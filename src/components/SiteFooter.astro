@@ -33,9 +33,13 @@ const links = [
         <p class="contact">
           写信给学校：<a class="hl" href={`mailto:${site.email}`} translate="no">{site.email}</a>
         </p>
-        <p class="contact" data-feedback-group>
-          反馈 QQ 群：<span class="qq" translate="no">{site.feedbackQQGroup}</span>
-        </p>
+        {
+          site.qqGroups.map((g) => (
+            <p class="contact" data-qq-group>
+              {g.name}（QQ）：<span class="qq" translate="no">{g.number}</span>
+            </p>
+          ))
+        }
       </div>
       <p class="copy">
         © 2026 机器人网校 · <a class="hl-hover" href={`${site.repos.assets}/blob/main/LICENSE`} data-assets-license>素材授权</a>

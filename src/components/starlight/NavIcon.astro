@@ -1,0 +1,36 @@
+---
+// The icon before each link of the top bar, by where the link goes. Decorative: the link's words are its name.
+import School from '@lucide/astro/icons/school'
+import BookOpen from '@lucide/astro/icons/book-open'
+import CircleQuestion from '@lucide/astro/icons/circle-question-mark'
+import ScrollText from '@lucide/astro/icons/scroll-text'
+import Megaphone from '@lucide/astro/icons/megaphone'
+import RadioTower from '@lucide/astro/icons/radio-tower'
+import Backpack from '@lucide/astro/icons/backpack'
+import BrandIcon from '../BrandIcon.astro'
+import { site } from '../../config/site'
+
+interface Props {
+  href: string
+  size?: number
+  cta?: boolean
+}
+const { href, size = 16, cta = false } = Astro.props
+const icons: Record<string, typeof School> = {
+  '/docs/enroll/': School,
+  '/docs/tutorials/': BookOpen,
+  '/docs/faq/': CircleQuestion,
+  '/docs/rules/': ScrollText,
+  '/docs/notices/': Megaphone,
+  '/live/': RadioTower,
+}
+const Icon = cta ? Backpack : icons[href]
+---
+
+{
+  href === site.repos.org && !cta ? (
+    <BrandIcon name="github" size={size} class="nav-icon" />
+  ) : Icon ? (
+    <Icon size={size} class="nav-icon" aria-hidden="true" />
+  ) : null
+}

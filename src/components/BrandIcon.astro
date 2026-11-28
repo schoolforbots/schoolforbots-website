@@ -1,0 +1,16 @@
+---
+// Brand silhouettes Lucide does not draw, from Simple Icons (CC0 1.0, simpleicons.org): QQ's penguin and GitHub's
+// Octocat, in src/icons/. Filled with the text colour, sized like the Lucide icons beside them.
+import qq from '../icons/qq.svg?raw'
+import github from '../icons/github.svg?raw'
+
+interface Props {
+  name: 'qq' | 'github'
+  size?: number
+  class?: string
+}
+const { name, size = 16, class: className } = Astro.props
+const path = ({ qq, github }[name].match(/<path[^>]*\/>/) ?? [''])[0]
+---
+
+<svg class={className} width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" set:html={path} />

@@ -1,10 +1,12 @@
 ---
-// One top nav for the homepage and the docs. Below 50rem the links, the switch
+// One top nav for the homepage and the docs. Below 67rem the links, the switch
 // and the main button fold into a <details> menu, so the menu works without script.
 import Search from '@astrojs/starlight/components/Search.astro'
 import ChevronDown from '@lucide/astro/icons/chevron-down'
 import Magnifier from '@lucide/astro/icons/search'
 import ThemeSelect from './ThemeSelect.astro'
+import QQGroups from './QQGroups.astro'
+import NavIcon from './NavIcon.astro'
 import Wordmark from '../Wordmark.astro'
 import { navCta, navLinks } from '../../config/nav'
 
@@ -21,6 +23,7 @@ const current = (href: string) => (href === here ? 'page' : undefined)
         navLinks.map((link) => (
           <li>
             <a href={link.href} aria-current={current(link.href)}>
+              <NavIcon href={link.href} />
               {link.label}
             </a>
           </li>
@@ -35,8 +38,9 @@ const current = (href: string) => (href === here ? 'page' : undefined)
       <Magnifier class="magnifier" aria-hidden="true" />
     </div>
     <div class="wide">
+      <QQGroups popup />
       <ThemeSelect />
-      <a class="cta" href={navCta.href}>{navCta.label}</a>
+      <a class="cta" href={navCta.href}><NavIcon href={navCta.href} cta />{navCta.label}</a>
     </div>
 
     <details class="menu">
@@ -51,6 +55,7 @@ const current = (href: string) => (href === here ? 'page' : undefined)
               navLinks.map((link) => (
                 <li>
                   <a href={link.href} aria-current={current(link.href)}>
+                    <NavIcon href={link.href} size={18} />
                     {link.label}
                   </a>
                 </li>
@@ -58,9 +63,12 @@ const current = (href: string) => (href === here ? 'page' : undefined)
             }
           </ul>
         </nav>
+        <div class="panel-feedback">
+          <QQGroups />
+        </div>
         <div class="panel-actions">
           <ThemeSelect />
-          <a class="cta" href={navCta.href}>{navCta.label}</a>
+          <a class="cta" href={navCta.href}><NavIcon href={navCta.href} cta />{navCta.label}</a>
         </div>
       </div>
     </details>
@@ -91,6 +99,10 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     list-style: none;
   }
 
+  /* The links never shrink under the name: the breakpoints below fold them away before they would. */
+  .links {
+    flex: none;
+  }
   .links ul {
     display: flex;
     align-items: center;
@@ -99,6 +111,7 @@ const current = (href: string) => (href === here ? 'page' : undefined)
   .links a {
     display: flex;
     align-items: center;
+    gap: 0.3rem;
     min-height: 2.5rem;
     padding-inline: 0.55rem;
     border-radius: 0.375rem;
@@ -117,6 +130,9 @@ const current = (href: string) => (href === here ? 'page' : undefined)
   /* A short 柿子橙 line slides in under a link from the left on hover, and stays under the current page. */
   .links a {
     position: relative;
+  }
+  :global(.nav-icon) {
+    flex: none;
   }
   .links a::after {
     content: '';
@@ -152,6 +168,7 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 0.35rem;
     min-height: 2.5rem;
     padding: 0 1rem;
     border-radius: 0.5rem;
@@ -251,6 +268,7 @@ const current = (href: string) => (href === here ? 'page' : undefined)
   .panel nav a {
     display: flex;
     align-items: center;
+    gap: 0.6rem;
     min-height: 3rem;
     color: var(--sfb-ink);
     font-size: 1rem;
@@ -259,6 +277,9 @@ const current = (href: string) => (href === here ? 'page' : undefined)
   .panel nav a[aria-current='page'] {
     color: var(--sfb-link);
     font-weight: 600;
+  }
+  .panel-feedback {
+    border-top: 1px solid var(--sfb-line);
   }
   .panel-actions {
     display: flex;
@@ -273,8 +294,8 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     font-size: 0.9375rem;
   }
 
-  /* Below 72rem the bar is full: drop the English name and the search label. */
-  @media (width < 72rem) {
+  /* Below 90rem the bar is full: drop the English name and the search label. */
+  @media (width < 90rem) {
     .home :global(.en) {
       display: none;
     }
@@ -306,7 +327,7 @@ const current = (href: string) => (href === here ? 'page' : undefined)
   }
 
   /* Narrow screens: name, search and the menu. */
-  @media (width < 50rem) {
+  @media (width < 67rem) {
     .links,
     .wide {
       display: none;
@@ -320,7 +341,7 @@ const current = (href: string) => (href === here ? 'page' : undefined)
   }
 
   /* Mid widths: tighten the links and buttons so they all fit. */
-  @media (50rem <= width < 72rem) {
+  @media (67rem <= width < 90rem) {
     .links ul {
       gap: 0.125rem;
     }
@@ -363,7 +384,7 @@ const current = (href: string) => (href === here ? 'page' : undefined)
   }
 
   /* Just above the narrow layout the 晚自习 switch shows only its track. Its words are only hidden from sight: they are its name. */
-  @media (50rem <= width < 56rem) {
+  @media (67rem <= width < 70rem) {
     .wide :global(.label) {
       position: absolute;
       width: 1px;

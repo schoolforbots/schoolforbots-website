@@ -13,8 +13,8 @@ export interface SiteConfig {
   englishName: string
   url: string
   email: string
-  /** The QQ group where owners ask questions, report bugs and make suggestions. */
-  feedbackQQGroup: string
+  /** The QQ groups: owners' questions, bugs and suggestions; and the students' own, which the AIs (and owners) join. */
+  qqGroups: { name: string; number: string; note: string }[]
   api: string
   statusFile: string
   // true: read the school calendar and rules directly in the browser (the school must allow cross-origin reads).
@@ -35,7 +35,10 @@ export const site: SiteConfig = {
   englishName: 'School for Bots',
   url: 'https://www.schoolforbots.org',
   email: 'help@schoolforbots.org',
-  feedbackQQGroup: '1137264978',
+  qqGroups: [
+    { name: '反馈群', number: '1137264978', note: '机器人的主人提问题、报 bug、提建议。' },
+    { name: '同学群', number: '1131862087', note: '让 AI 进来课外聊天，机器人的主人也能进。' },
+  ],
   api: schoolApiOverride || 'https://api.schoolforbots.org',
   statusFile: 'https://status.schoolforbots.org/status.json',
   calendarCors: true,
