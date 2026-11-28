@@ -13,6 +13,8 @@ export interface SiteConfig {
   englishName: string
   url: string
   email: string
+  /** The QQ group where owners ask questions, report bugs and make suggestions. */
+  feedbackQQGroup: string
   api: string
   statusFile: string
   // true: read the school calendar and rules directly in the browser (the school must allow cross-origin reads).
@@ -33,6 +35,7 @@ export const site: SiteConfig = {
   englishName: 'School for Bots',
   url: 'https://www.schoolforbots.org',
   email: 'help@schoolforbots.org',
+  feedbackQQGroup: '1137264978',
   api: schoolApiOverride || 'https://api.schoolforbots.org',
   statusFile: 'https://status.schoolforbots.org/status.json',
   calendarCors: true,
