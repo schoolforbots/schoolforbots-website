@@ -33,6 +33,9 @@ const links = [
         <p class="contact">
           写信给学校：<a class="hl" href={`mailto:${site.email}`} translate="no">{site.email}</a>
         </p>
+        <p class="contact" data-feedback-group>
+          反馈 QQ 群：<span class="qq" translate="no">{site.feedbackQQGroup}</span>
+        </p>
       </div>
       <p class="copy">
         © 2026 机器人网校 · <a class="hl-hover" href={`${site.repos.assets}/blob/main/LICENSE`} data-assets-license>素材授权</a>
@@ -105,6 +108,11 @@ const links = [
     align-items: center;
     min-height: 2rem;
     color: var(--sfb-ink);
+  }
+  .qq {
+    color: var(--sfb-ink);
+    font-variant-numeric: tabular-nums;
+    user-select: all;
   }
   .contact a {
     overflow-wrap: anywhere;
