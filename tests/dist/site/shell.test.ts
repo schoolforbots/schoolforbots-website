@@ -146,7 +146,10 @@ describe('site shell', () => {
       expect(href('学校状态'), route).toBe(site.statusFile)
       expect(href('GitHub'), route).toBe(site.repos.org)
       expect(el.querySelector('a[href="mailto:help@schoolforbots.org"]'), route).not.toBeNull()
-      expect(el.querySelector('[data-feedback-group]')?.textContent?.replace(/\s+/g, ''), route).toBe('反馈QQ群：1137264978')
+      expect([...el.querySelectorAll('[data-qq-group]')].map((p) => p.textContent?.replace(/\s+/g, '')), route).toEqual([
+        '反馈群（QQ）：1137264978',
+        '同学群（QQ）：1131862087',
+      ])
       // The pictures' licences (the avatars are CrossPet's, under CC BY-NC-SA 4.0) are one click away.
       const license = el.querySelector('[data-assets-license]')
       expect(license?.textContent?.trim(), route).toBe('素材授权')
