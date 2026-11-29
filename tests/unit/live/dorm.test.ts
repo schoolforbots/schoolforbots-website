@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildScene, parseClassLive, parseClubLive, parseResidents, placeSummary, placeTag } from '../../../src/lib/live/live'
 import { CampusReader, RESIDENTS_EVERY_MS, RESIDENTS_RETRY_MS } from '../../../src/lib/live/residents'
-import { DORM_CLOSEST, DORM_SMALLEST, dormSpots, type Point } from '../../../src/lib/live/rooms'
+import { DORM_CLOSEST, DORM_SMALLEST, dormSpots, layoutFor, type Point } from '../../../src/lib/live/rooms'
 
 const T0 = Date.parse('2026-11-29T04:00:00.000Z')
 const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString()
@@ -238,6 +238,24 @@ describe('the beds of the dorm', () => {
     expect(full.at.length).toBeLessThan(400)
     expect(full.size).toBe(DORM_SMALLEST)
     expect(nearest(full.at)).toBeGreaterThanOrEqual(DORM_SMALLEST * DORM_CLOSEST - 1e-9)
+  })
+
+  it('are on the map where the assets say, and stay put as others come and go', () => {
+    const ids = Array.from({ length: 160 }, (_, i) => i + 1)
+    const dorm = (inClass: number[], list = residents(ids, 3)) => {
+      const layout = layoutFor(scene(classLive(inClass.map(named)), clubLive(), list), { kind: 'campus' }, new Date(T0))
+      return { spots: new Map(layout.placed.filter((p) => p.figure.place === 'dorm').map((p) => [p.figure.key, p.at])), extra: layout.extra }
+    }
+    const all = dorm([])
+    expect(all.spots.size).toBe(163)
+    expect(all.extra).toEqual([])
+    const some = dorm([1, 2, 3])
+    expect(some.spots.size).toBe(160)
+    for (const [key, spot] of some.spots) expect(spot).toEqual(all.spots.get(key))
+    // More than there is room for: one "+N" for all the rest.
+    const full = dorm([], residents(Array.from({ length: 400 }, (_, i) => i + 1)))
+    expect(full.extra).toHaveLength(1)
+    expect(full.spots.size + full.extra[0].count).toBe(400)
   })
 
   it('are none when no one is enrolled', () => {
