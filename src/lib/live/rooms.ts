@@ -2,7 +2,8 @@
 // draws (map.ts). There are four views:
 //
 // - the campus: everyone in the open ground of their place (the three divisions'
-//   buildings, the club centre, the plaza);
+//   buildings, the club centre, the plaza), and everyone else in the dorm, each
+//   in a spot of their own that stays empty while they are out;
 // - a classroom: one class, the teacher at the lectern and the students in the
 //   seats, by student number from the front rows back (anonymous students after);
 // - the club hall: six tables at a time (more are paged through), each player in
@@ -15,7 +16,7 @@
 import manifest from '../../data/school-assets.json'
 import type { Division } from '../school/next-school-day'
 import { inHours } from './scene'
-import { classKey, className, divisionNames, PLACES, slotNames, stepText, type Classroom, type Figure, type PlaceKey, type Scene, type Table } from './live'
+import { classKey, className, divisionNames, isStudent, PLACES, slotNames, stepText, type Classroom, type Figure, type PlaceKey, type Scene, type Table } from './live'
 
 export type Point = [number, number]
 export type Box = [number, number, number, number]
@@ -75,7 +76,7 @@ const rooms = manifest.rooms as unknown as {
   clubHall: Room & { tables: { center: Point; seats: Point[]; spectators: Box }[] }
   clubTable: Room & { seats: Point[]; pile: Point; spectators: Box }
 }
-const campus = manifest.campus as unknown as { width: number; height: number; avatarSize?: number; scenes: Scenes; locations: Record<string, { label: string; labelAt: Point; area: Box | null; reserved?: boolean }> }
+const campus = manifest.campus as unknown as { width: number; height: number; avatarSize?: number; scenes: Scenes; locations: Record<string, { label: string; labelAt: Point; area?: Box | null; polygons?: Point[][]; reserved?: boolean }> }
 
 const minutesOf = (now: Date) => {
   const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -109,16 +110,15 @@ export interface Mark {
 export interface Layout {
   view: View
   picture: Picture
-  placed: { figure: Figure; at: Point }[]
-  extra: { count: number; at: Point }[]
+  /** `size` is an avatar's diameter where it is not the picture's `avatarSize` (the dorm). */
+  placed: { figure: Figure; at: Point; size?: number }[]
+  extra: { count: number; at: Point; size?: number }[]
   /** Places or tables to go into, drawn as labels over the picture. */
   marks: Mark[]
   /** For a table up close: where the cards are played, and from which seats. */
   pile: Point | null
   playing: Point[]
 }
-
-const isStudent = (f: Figure) => f.kind === 'student' || f.kind === 'anonymous'
 
 /**
  * Where each of `n` avatars goes in `area` (fractions of the picture), in rows, with the picture's aspect `aspect`
@@ -169,6 +169,95 @@ function fill(layout: Layout, people: Figure[], area: Box): void {
   if (shown.length < people.length) layout.extra.push({ count: people.length - shown.length, at: at[shown.length] })
 }
 
+/** The dorm's smallest avatar, a share of the width: 17px on the map at its widest. */
+export const DORM_SMALLEST = 0.0157
+/** How close together avatars of that size may come, as a share of it: a quarter of each may be covered. */
+export const DORM_CLOSEST = 0.75
+/** Few avatars are not spread further apart than this, a share of the width. */
+const DORM_WIDEST = 0.045
+
+/**
+ * Spots `step` apart whose avatars (`size` across) stay whole inside the convex `polygon`, from the top down: columns
+ * half a step out of line with their neighbours, like the slanting buildings, started where the most fit. Everything
+ * here, heights too, is a share of the picture's width.
+ */
+function gridIn(polygon: Point[], step: number, size: number): Point[] {
+  const xs = polygon.map((p) => p[0])
+  const ys = polygon.map((p) => p[1])
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  const middle: Point = [xs.reduce((a, x) => a + x, 0) / xs.length, ys.reduce((a, y) => a + y, 0) / ys.length]
+  // Each side as its unit normal, pointing inwards, and how far along it the side lies.
+  const sides = polygon.map(([x, y], i) => {
+    const [x2, y2] = polygon[(i + 1) % polygon.length]
+    const length = Math.hypot(x2 - x, y2 - y)
+    const n: Point = [(y - y2) / length, (x2 - x) / length]
+    const inwards = n[0] * (middle[0] - x) + n[1] * (middle[1] - y) > 0 ? 1 : -1
+    return { n: [n[0] * inwards, n[1] * inwards], at: (n[0] * x + n[1] * y) * inwards }
+  })
+  const fits = (x: number, y: number) => sides.every(({ n, at }) => n[0] * x + n[1] * y - at >= size / 2)
+  const across = (step * Math.sqrt(3)) / 2
+  const TRIES = 4
+  let best: Point[] = []
+  for (let i = 0; i < TRIES; i++) {
+    for (let j = 0; j < TRIES; j++) {
+      const spots: Point[] = []
+      let odd = false
+      for (let x = left + (across * i) / TRIES; x <= right; x += across, odd = !odd) {
+        for (let y = top - step + (step * j) / TRIES + (odd ? step / 2 : 0); y <= bottom; y += step) if (fits(x, y)) spots.push([x, y])
+      }
+      if (spots.length > best.length) best = spots
+    }
+  }
+  return best.sort((p, q) => p[1] - q[1] || p[0] - q[0])
+}
+
+/**
+ * Where the dorm's `beds` go in its `polygons`, all the same size: as far apart as they can be, each as large as that
+ * allows, up to `largest`. Once they are down to the smallest they overlap a little; past that, only the first ones have
+ * a spot, and the last spot is for a "+N". Each polygon takes its share, in order: the first beds in the first one.
+ */
+export function dormSpots(polygons: Point[][], beds: number, aspect: number, largest: number): { size: number; at: Point[] } {
+  const square = polygons.map((polygon) => polygon.map(([x, y]): Point => [x, y / aspect]))
+  const closest = DORM_SMALLEST * DORM_CLOSEST
+  let step = DORM_WIDEST
+  for (;;) {
+    const size = Math.min(largest, Math.max(step, DORM_SMALLEST))
+    const grids = square.map((polygon) => gridIn(polygon, step, size))
+    const room = grids.reduce((n, g) => n + g.length, 0)
+    if (room >= beds || step === closest) {
+      let left = Math.min(beds, room)
+      let rest = room
+      const at = grids.flatMap((grid) => {
+        const n = rest ? Math.ceil((left * grid.length) / rest) : 0
+        left -= n
+        rest -= grid.length
+        return grid.slice(0, n)
+      })
+      return { size, at: at.map(([x, y]): Point => [x, y * aspect]) }
+    }
+    step = Math.max(closest, step * 0.985)
+  }
+}
+
+// The dorm's spots change only with the number of beds (or the picture), not with each snapshot.
+let dormKept: { key: string; spots: ReturnType<typeof dormSpots> } | null = null
+
+/** Everyone in the dorm, each in their bed's spot. It goes by the beds, not by who is in, so no one shifts when others come and go. */
+function fillDorm(layout: Layout, scene: Scene, polygons: Point[][]): void {
+  const { width, height, avatarSize } = layout.picture
+  const key = JSON.stringify([polygons, scene.beds, width / height, avatarSize])
+  if (dormKept?.key !== key) dormKept = { key, spots: dormSpots(polygons, scene.beds, width / height, avatarSize) }
+  const { size, at } = dormKept.spots
+  const shown = at.length < scene.beds ? at.length - 1 : at.length
+  let more = 0
+  for (const figure of scene.figures) {
+    if (figure.place !== 'dorm' || figure.seat === null) continue
+    if (figure.seat < shown) layout.placed.push({ figure, at: at[figure.seat], size })
+    else more++
+  }
+  if (more && at[shown]) layout.extra.push({ count: more, at: at[shown], size })
+}
+
 /** The order of students in a class: named ones by student number, then the anonymous ones. */
 function byNumber(a: Figure, b: Figure): number {
   const n = (f: Figure) => (f.number ? Number(f.number.slice(1)) : Number.MAX_SAFE_INTEGER)
@@ -199,7 +288,8 @@ function empty(view: View, picture: Picture): Layout {
 export function layoutCampus(scene: Scene, now: Date): Layout {
   const layout = empty({ kind: 'campus' }, pictureFor(campus, now, 0.025))
   for (const key of PLACES) {
-    const area = campus.locations[key]?.area
+    const { area, polygons } = campus.locations[key] ?? {}
+    if (key === 'dorm' && polygons) fillDorm(layout, scene, polygons)
     if (!area) continue
     const rank = (f: Figure) => (f.kind === 'teacher' ? 0 : 1)
     const here = scene.figures
@@ -342,7 +432,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
   const view = layout.view
   const campusStep = { name: '全景', href: hashOf({ kind: 'campus' }) }
   const places: PanelLink[] = [
-    { href: '#', name: '全景', tag: String(scene.students || ''), current: view.kind === 'campus' },
+    { href: '#', name: '全景', tag: String(scene.students + (scene.dorm ?? 0) || ''), current: view.kind === 'campus' },
     ...DIVISIONS.map((d) => ({
       href: hashOf({ kind: 'building', division: d, room: null }),
       name: divisionNames[d],
@@ -358,7 +448,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
   ]
 
   if (view.kind === 'campus') {
-    return { trail: [campusStep], back: null, places, here: null, pager: null, info: ['点一栋楼或社团活动中心，进去看看。'] }
+    return { trail: [campusStep], back: null, places, here: null, pager: null, info: ['点教学楼或社团活动中心，进去看看。', '没在上课、也不在社团的同学，都在宿舍楼。'] }
   }
 
   if (view.kind === 'building') {

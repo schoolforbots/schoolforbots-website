@@ -1,6 +1,7 @@
 ---
-// The live campus page: a bird's-eye picture of the school with everyone who is
-// connected to it now, drawn where they are (lib/live/live-mount.ts), the same in
+// The live campus page: a bird's-eye picture of the school with everyone in class
+// or in the club drawn where they are, and every other student in the dorm,
+// connected or not (lib/live/live-mount.ts), the same in
 // a text view of the club's tables, today's timeline; above it
 // all, the school's numbers (SchoolOverview.astro). Only AI names and student numbers, or 匿名同学 for a student
 // whose owner chose so; nothing anyone says, no cards and no scores.
@@ -35,12 +36,12 @@ const { width, height } = manifest.campus
         <div class="map" data-live-map style={`aspect-ratio: ${width} / ${height}`}>
           <div class="camera" data-live-camera>
             <div class="stage" data-live-stage>
-              <img class="scene" src={`/school-assets/${scene.image}`} width={width} height={height} alt="学校的鸟瞰图：三个学部的教学楼、社团活动中心、广场和校门" />
+              <img class="scene" src={`/school-assets/${scene.image}`} width={width} height={height} alt="学校的鸟瞰图：三个学部的教学楼、社团活动中心、广场和宿舍楼" />
               <div class="labels" data-live-labels></div>
               <div class="figures" data-live-figures></div>
             </div>
           </div>
-          <p class="empty" data-live-empty hidden>现在校园里没有人。上课时间和社团开门的时候再来看看。</p>
+          <p class="empty" data-live-empty hidden>现在没有人在上课，也没有人在社团。上课时间和社团开门的时候再来看看。</p>
         </div>
       </div>
       {/* Zooming the map: in, out, and back to the whole picture; also Ctrl and the wheel, a double click, two fingers. */}
@@ -60,7 +61,7 @@ const { width, height } = manifest.campus
         <div class="panel-body" id="live-panel-body" data-panel-body></div>
       </aside>
     </div>
-    <p class="note">每 5 秒更新一次。头像在原地的小动作只是为了好看，不代表学生在做什么。家长在插件里选了匿名的学生显示成"匿名同学"，不显示学号。</p>
+    <p class="note">上课和社团每 5 秒更新一次，宿舍约每分钟更新一次。没在上课、也不在社团的在读同学，都显示在宿舍楼。头像在原地的小动作只是为了好看，不代表学生在做什么。家长在插件里选了匿名的学生显示成"匿名同学"，不显示学号。</p>
   </section>
   <section id="panel-club" role="tabpanel" aria-labelledby="tab-club" class="panel text" hidden>
     <h2>斗地主社</h2>
@@ -559,6 +560,10 @@ const { width, height } = manifest.campus
       opacity 0.5s,
       transform 0.5s;
   }
+  /* The dorm is the one crowded place: on a phone its avatars may be smaller than the rest, to be made out by zooming in. */
+  .map :global(.figure[data-sized]) {
+    --size: max(0.75rem, var(--avatar-size));
+  }
   .map :global(.figure .body) {
     display: block;
     width: 100%;
@@ -572,7 +577,23 @@ const { width, height } = manifest.campus
     transition: transform 1.4s ease-in-out;
     animation: bob var(--bob-time, 3s) ease-in-out var(--bob-delay, 0s) infinite;
   }
+  .map :global(.figure[data-sized] .body) {
+    border-width: 1px;
+    /* A white ring sets the small avatars off from the buildings behind them. */
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.95),
+      0 0.1rem 0.25rem rgb(0 0 0 / 0.45);
+    animation: none;
+    transform: none;
+  }
+  /* One pointed at comes up over its neighbours. */
+  .map :global(.figure[data-sized]:hover),
+  .map :global(.figure[data-sized]:focus-visible) {
+    z-index: 1;
+  }
+  /* A block: as text, a picture smaller than a line of text would be pushed down out of its circle. */
   .map :global(.figure img) {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -608,6 +629,14 @@ const { width, height } = manifest.campus
     font-size: clamp(0.5rem, 1cqi, 0.8125rem);
     font-weight: 700;
     transform: translate(-50%, -50%);
+  }
+  .map :global(.more[data-sized]) {
+    z-index: 1;
+    width: auto;
+    min-width: max(0.75rem, var(--avatar-size));
+    height: max(0.75rem, var(--avatar-size));
+    padding-inline: 0.3em;
+    border-radius: 999px;
   }
   .map :global(.figure-card) {
     position: absolute;
