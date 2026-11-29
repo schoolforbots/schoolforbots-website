@@ -593,14 +593,17 @@ const { width, height } = manifest.campus
     outline-offset: 2px;
     border-radius: 50%;
   }
+  /* A circle like the avatars, widening for a longer number. */
   .map :global(.more) {
     position: absolute;
     display: grid;
     place-items: center;
-    width: max(1.125rem, var(--avatar-size, 2.2cqi));
+    min-width: max(1.125rem, var(--avatar-size, 2.2cqi));
     height: max(1.125rem, var(--avatar-size, 2.2cqi));
-    border-radius: 50%;
-    background: rgb(255 255 255 / 0.9);
+    padding-inline: 0.2em;
+    border: 2px solid #1f1410;
+    border-radius: 999px;
+    background: #fff;
     color: #1f1410;
     font-size: clamp(0.5rem, 1cqi, 0.8125rem);
     font-weight: 700;
