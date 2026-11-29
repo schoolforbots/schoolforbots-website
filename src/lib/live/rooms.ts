@@ -143,13 +143,20 @@ export function slots(area: Box, n: number, aspect: number): Point[] {
   return out
 }
 
+/** How close together two avatars may come, as a share of their size: a quarter of one may be covered. */
+const CLOSEST = 0.75
+
 /**
- * How many avatars fit in `area` side by side without overlapping, at `size` (a share of the width) on a picture of
- * `aspect` (width over height). More than this and the last spot becomes a "+N".
+ * How many avatars of `size` (a share of the width) `slots` can place in `area`, on a picture of `aspect` (width over
+ * height), before two come closer than `CLOSEST`. More than this and the last spot becomes a "+N".
  */
 export function capacity(area: Box, size: number, aspect: number): number {
-  const [, , w, h] = area
-  return Math.max(1, Math.floor(w / size) * Math.floor((h * aspect) / size))
+  // Heights are shares of the picture's height: divided by the aspect, they are shares of its width, like `size`.
+  const apart = (spots: Point[]) =>
+    spots.every(([x, y], i) => spots.slice(i + 1).every(([x2, y2]) => Math.hypot(x2 - x, (y2 - y) / aspect) >= size * CLOSEST))
+  let n = 1
+  while (apart(slots(area, n + 1, aspect))) n++
+  return n
 }
 
 /** People in `area`, as many as fit, the rest folded into a "+N" in the last spot. */

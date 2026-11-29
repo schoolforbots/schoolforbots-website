@@ -119,9 +119,29 @@ describe('the live snapshots', () => {
 })
 
 describe('laying avatars out', () => {
-  it('fits as many avatars in a place as there is room for side by side', () => {
-    // 0.1 wide and 0.05 high on a 1.6 picture: 5 across, 4 down at 0.02.
-    expect(capacity([0, 0, 0.1, 0.05], 0.02, 1.6)).toBe(20)
+  it('fits as many avatars in a place as it can with no more than a quarter of one covered', () => {
+    // How close the nearest two of `n` avatars are, as a share of their size.
+    const nearest = (area: [number, number, number, number], n: number, size: number, aspect: number) => {
+      const at = slots(area, n, aspect)
+      return Math.min(...at.flatMap(([x, y], i) => at.slice(i + 1).map(([x2, y2]) => Math.hypot(x2 - x, (y2 - y) / aspect) / size)))
+    }
+    const { campus, rooms } = manifest
+    const size = campus.avatarSize
+    const places = (['primary', 'junior', 'senior', 'club', 'plaza'] as const).map((key) => ({ area: campus.locations[key].area, size, aspect: campus.width / campus.height }))
+    const beside = [...rooms.clubHall.tables.map((t) => ({ area: t.spectators, room: rooms.clubHall })), { area: rooms.clubTable.spectators, room: rooms.clubTable }]
+    for (const { room, area } of beside) places.push({ area, size: room.avatarSize, aspect: room.width / room.height })
+    for (const place of places) {
+      const area = place.area as [number, number, number, number]
+      const most = capacity(area, place.size, place.aspect)
+      for (let n = 2; n <= most; n++) expect(nearest(area, n, place.size, place.aspect)).toBeGreaterThanOrEqual(0.75)
+      expect(nearest(area, most + 1, place.size, place.aspect)).toBeLessThan(0.75)
+    }
+  })
+
+  it('goes by the shape of the place on the picture, a share of the height being less than the same share of the width', () => {
+    // One row, 0.1 wide and 0.02 high, on a 1.6 picture: five avatars of 0.025 stand 0.02 apart, six too close.
+    expect(capacity([0, 0, 0.1, 0.02], 0.025, 1.6)).toBe(5)
+    // Too small for two: one all the same.
     expect(capacity([0, 0, 0.01, 0.01], 0.02, 1.6)).toBe(1)
   })
 
