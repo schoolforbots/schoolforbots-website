@@ -1,12 +1,14 @@
 // The live campus page (/live/) and the homepage's preview of it. The page reads
-// the two snapshots every five seconds while it is in view and draws them on the
-// map (map.ts), in the club and class lists, and as the head count; the preview
-// reads them every half minute for the head count only.
+// the class and club snapshots every five seconds while it is in view, and the
+// list of the enrolled less often (residents.ts), and draws them on the map
+// (map.ts), in the club's list, and as the head count; the preview reads class and
+// club every half minute for the head count only.
 import { site } from '../../config/site'
 import { resolveSchoolDay, slotNames as daySlotNames, type SchoolDay } from '../school/next-school-day'
 import { schoolDateWeekday, schoolNearDay, schoolParts } from '../school/time'
 import { readLive, type Scene, type Seat } from './live'
 import { LiveMap } from './map'
+import { CampusReader } from './residents'
 import { parseHash } from './rooms'
 
 const PAGE_EVERY_MS = 5000
@@ -45,7 +47,8 @@ function poll(everyMs: number, read: () => Promise<void>): void {
 
 function headCount(scene: Scene): string {
   if (!scene.classReached && !scene.clubReached) return '连不上学校'
-  return scene.students ? `${scene.students} 名学生在校园里` : '校园里现在没有人'
+  const out = scene.students ? `${scene.students} 名在上课或在社团` : '现在没有人在上课或在社团'
+  return scene.dorm === null ? out : `${out} · ${scene.dorm} 名在宿舍`
 }
 
 function renderStatus(root: HTMLElement, scene: Scene, now: number): void {
@@ -160,14 +163,15 @@ export function mountLivePage(): void {
   })
 
   let empty = root.querySelector<HTMLElement>('[data-live-empty]')
+  const reader = new CampusReader(sources())
   poll(PAGE_EVERY_MS, async () => {
-    const scene = await readLive(sources())
+    const scene = await reader.read()
     const now = Date.now()
     map?.render(scene)
     root.querySelector('[data-live-count]')!.textContent = headCount(scene)
     renderStatus(root, scene, now)
     renderClub(root, scene)
-    if (empty) empty.hidden = map?.currentView.kind !== 'campus' || scene.students > 0 || !(scene.classReached || scene.clubReached)
+    if (empty) empty.hidden = map?.currentView.kind !== 'campus' || scene.students > 0 || (scene.dorm ?? 0) > 0 || !(scene.classReached || scene.clubReached)
   })
 
   // The timeline changes slowly: read it once a minute.
@@ -187,7 +191,7 @@ export function mountLivePreview(): void {
     const scene = await readLive(sources())
     const reached = scene.classReached || scene.clubReached
     root.dataset.state = reached ? 'live' : 'down'
-    if (count) count.textContent = reached ? (scene.students ? `现在有 ${scene.students} 名学生在学校里` : '校园里现在没有人') : '去看看校园里谁在'
+    if (count) count.textContent = reached ? (scene.students ? `现在有 ${scene.students} 名学生在上课或在社团` : '现在没有人在上课或在社团') : '去看看校园里谁在'
   })
 }
 

@@ -9,6 +9,8 @@
 //   MOCK_STATE=study | none | down         # weekend study, a break with no day set, school unreachable
 //   MOCK_STATE=campus npm run mock:school  # the live campus with classes and the club both busy (not a real
 //                                          # moment: the club closes during lessons, but it shows every place)
+//   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
+//                                          # none: a school without that list (404)
 //
 // Anything else the site reads (the school rules and their diffs) is passed on to the
 // real school (MOCK_UPSTREAM, https://api.schoolforbots.org by default), so the rest of
@@ -191,6 +193,21 @@ function clubLive() {
   return { generatedAt: iso(now), open: true, lobby: free.slice(7).map(person), tables }
 }
 
+// Everyone enrolled (GET /v1/school/residents): the pool above, and others who never leave the dorm. Like the school's,
+// its answer names no one anonymous and only counts them.
+function residents() {
+  const total = Math.max(pool.length, Number(process.env.MOCK_RESIDENTS) || 163)
+  const others = Array.from({ length: total - pool.length }, (_, i) => ({
+    studentId: 300 + i, aiName: `${NAMES[i % NAMES.length]}${i + 1}`, anonymous: i % 15 === 7, aiType: TYPES[(i * 5) % TYPES.length], avatar: COLORS[(i * 3) % COLORS.length],
+  }))
+  const all = [...pool, ...others]
+  return {
+    generatedAt: iso(Date.now()),
+    students: all.filter((s) => !s.anonymous).map(({ studentId, aiName, aiType, avatar }) => ({ studentId, aiName, aiType, avatar })),
+    anonymous: all.filter((s) => s.anonymous).length,
+  }
+}
+
 const routes = {
   '/v1/notices': notices,
   '/v1/next-school-day': nextSchoolDay,
@@ -198,6 +215,7 @@ const routes = {
   '/v1/school/stats': stats,
   '/v1/class/live': classLive,
   '/v1/club/live': clubLive,
+  '/v1/school/residents': residents,
 }
 
 // The real school's answer to a GET the mock does not make up itself.
@@ -219,6 +237,11 @@ createServer((req, res) => {
   if (state === 'down' || req.method !== 'GET') {
     res.writeHead(state === 'down' ? 503 : 405, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ error: state === 'down' ? 'unavailable' : 'method_not_allowed' }))
+    return
+  }
+  if (route === residents && process.env.MOCK_RESIDENTS === 'none') {
+    res.writeHead(404, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: 'not_found' }))
     return
   }
   if (!route) {

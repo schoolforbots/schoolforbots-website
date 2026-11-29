@@ -60,6 +60,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node
 }
 
+/** Gives an avatar (or a "+N") a size of its own, or the picture's when `size` is undefined. */
+function sizeAs(node: HTMLElement, size: number | undefined): void {
+  node.toggleAttribute('data-sized', size !== undefined)
+  if (size === undefined) node.style.removeProperty('--avatar-size')
+  else node.style.setProperty('--avatar-size', `${size * 100}cqi`)
+}
+
 interface Mounted {
   el: HTMLElement
   figure: Figure
@@ -120,6 +127,7 @@ export class LiveMap {
     root.addEventListener('click', (e) => {
       if (!(e.target as HTMLElement).closest('.figure')) this.hideCard()
     })
+    this.layer.addEventListener('keydown', (e) => this.stepThroughDorm(e))
     this.setUpPanel()
     // Zoom and drag: the camera moves the layer that holds the stage, within the picture's edges. Set up last: it
     // reports its first position at once, which hides the avatar card.
@@ -232,7 +240,7 @@ export class LiveMap {
     this.shownKind = kind
     const p = layout.picture
     if (this.picture.getAttribute('src') !== p.image) this.picture.src = p.image
-    this.picture.alt = { campus: '学校的鸟瞰图：三个学部的教学楼、社团活动中心、广场和校门', building: '教室：讲台和一排排座位', hall: '社团活动中心的大厅：几张斗地主牌桌', table: '一张斗地主牌桌的近景' }[layout.view.kind]
+    this.picture.alt = { campus: '学校的鸟瞰图：三个学部的教学楼、社团活动中心、广场和宿舍楼', building: '教室：讲台和一排排座位', hall: '社团活动中心的大厅：几张斗地主牌桌', table: '一张斗地主牌桌的近景' }[layout.view.kind]
     this.root.style.aspectRatio = `${p.width} / ${p.height}`
     this.root.style.setProperty('--avatar-size', `${p.avatarSize * 100}cqi`)
     for (const m of this.mounted.values()) m.el.remove()
@@ -247,7 +255,7 @@ export class LiveMap {
     if (!this.labelLayer.childElementCount) {
       for (const [key, loc] of Object.entries(locations)) {
         const live = (PLACES as readonly string[]).includes(key) && !loc.reserved
-        const enter = live && key !== 'plaza'
+        const enter = live && key !== 'plaza' && key !== 'dorm'
         const label = enter ? el('a', 'place-label') : el('div', 'place-label')
         if (enter) (label as HTMLAnchorElement).href = key === 'club' ? '#club' : `#${key}`
         label.dataset.place = key
@@ -271,7 +279,7 @@ export class LiveMap {
       span.textContent = tag
       span.hidden = tag === ''
       label.title = `${label.querySelector('strong')!.textContent} · ${placeSummary(scene, key)}`
-      label.toggleAttribute('data-busy', scene.figures.some((f) => f.place === key && f.kind !== 'teacher'))
+      label.toggleAttribute('data-busy', key !== 'dorm' && scene.figures.some((f) => f.place === key && f.kind !== 'teacher'))
     }
   }
 
@@ -301,7 +309,7 @@ export class LiveMap {
       window.setTimeout(() => m.el.remove(), this.reduce.matches ? 0 : 500)
     }
     // Stay (slide to the new spot) or come (fade in at it).
-    for (const [key, { figure, at }] of placed) {
+    for (const [key, { figure, at, size }] of placed) {
       let m = this.mounted.get(key)
       if (!m) {
         m = { el: this.figureEl(figure), figure }
@@ -315,17 +323,45 @@ export class LiveMap {
       this.dress(m.el, figure)
       m.el.dataset.place = figure.place
       m.el.dataset.role = figure.role
+      m.el.tabIndex = 0
+      sizeAs(m.el, size)
       m.el.setAttribute('aria-label', [figure.name, figure.number, figure.status].filter(Boolean).join(' · '))
       m.el.style.left = `${at[0] * 100}%`
       m.el.style.top = `${at[1] * 100}%`
     }
     this.layer.querySelectorAll('.more').forEach((n) => n.remove())
-    for (const { count, at } of layout.extra) {
+    for (const { count, at, size } of layout.extra) {
       const more = el('span', 'more', `+${count}`)
+      sizeAs(more, size)
       more.style.left = `${at[0] * 100}%`
       more.style.top = `${at[1] * 100}%`
       this.layer.append(more)
     }
+    // The dorm is one stop for the Tab key, or everything after it would be a hundred presses away.
+    const dorm = this.inDorm()
+    const stop = dorm.find((n) => n === document.activeElement) ?? dorm[0]
+    for (const n of dorm) n.tabIndex = n === stop ? 0 : -1
+  }
+
+  private inDorm(): HTMLElement[] {
+    return [...this.mounted.values()]
+      .filter((m) => m.figure.role === 'resident')
+      .sort((a, b) => (a.figure.seat ?? 0) - (b.figure.seat ?? 0))
+      .map((m) => m.el)
+  }
+
+  // Within the dorm, the left and right arrow keys go from one avatar to the next.
+  private stepThroughDorm(e: KeyboardEvent): void {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    const dorm = this.inDorm()
+    const i = dorm.findIndex((n) => n === e.target)
+    if (i < 0) return
+    e.preventDefault()
+    const next = dorm[(i + step + dorm.length) % dorm.length]
+    dorm[i].tabIndex = -1
+    next.tabIndex = 0
+    next.focus()
   }
 
   // ---------------------------------------------------------------------------
@@ -498,7 +534,7 @@ export class LiveMap {
     if (this.fidget !== undefined || this.reduce.matches) return
     this.fidget = window.setInterval(() => {
       if (document.hidden || !this.layout) return
-      const all = [...this.mounted.values()].filter((m) => m.figure.kind !== 'teacher')
+      const all = [...this.mounted.values()].filter((m) => m.figure.kind !== 'teacher' && m.figure.role !== 'resident')
       const view = this.layout.view.kind
       for (let i = 0; i < Math.ceil(all.length / 6); i++) {
         const m = all[Math.floor(Math.random() * all.length)]

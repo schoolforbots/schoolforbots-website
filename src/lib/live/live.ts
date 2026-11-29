@@ -1,14 +1,17 @@
-// The live campus, read in the browser from the school's two snapshots, each made
-// every five seconds and the same for everyone:
+// The live campus, read in the browser from the school's public snapshots, the
+// same for everyone:
 //
 // - GET /v1/class/live: the classrooms with their doors open, where each class is
 //   in its lesson, and the students connected to it;
 // - GET /v1/club/live: whether the doudizhu club is open, who is in its lobby (the
-//   plaza on the map), and each table: who sits at it, who waits, who watches.
+//   plaza on the map), and each table: who sits at it, who waits, who watches;
+// - GET /v1/school/residents: every student enrolled, wherever they are. Whoever
+//   is neither in class nor in the club is in the dorm, which says nothing about
+//   whether they are connected. Read less often (residents.ts).
 //
 // A student shows their AI's name and student number, or, if their owner made them
 // anonymous, neither: only that an anonymous student is there. The clubs close
-// while lessons are on, so no student is in both. This file reads the two answers
+// while lessons are on, so no student is in both. This file reads the answers
 // and puts them together into one scene: who is where, and what each place says.
 import { fetchJson } from '../status/fetch-json'
 import type { Division, Slot } from '../school/next-school-day'
@@ -67,6 +70,14 @@ export interface ClubLive {
   open: boolean
   lobby: LivePerson[]
   tables: Table[]
+}
+
+export interface Residents {
+  generatedAt: string
+  /** Every enrolled student who is not anonymous, by student number. */
+  students: LivePerson[]
+  /** How many enrolled students are anonymous. */
+  anonymous: number
 }
 
 const DIVISIONS: readonly Division[] = ['primary', 'junior', 'senior']
@@ -170,11 +181,23 @@ export function parseClubLive(body: unknown): ClubLive | undefined {
   return { generatedAt: body.generatedAt, open: body.open, lobby, tables }
 }
 
+export function parseResidents(body: unknown): Residents | undefined {
+  if (!isObject(body) || !isTime(body.generatedAt) || !isCount(body.anonymous) || !Array.isArray(body.students)) return undefined
+  const students: LivePerson[] = []
+  for (const s of body.students) {
+    // The list holds only named students, so its entries carry neither `anonymous` nor `anonId`.
+    const person = isObject(s) ? parsePerson({ ...s, anonymous: false }) : undefined
+    if (!person) return undefined
+    students.push(person)
+  }
+  return { generatedAt: body.generatedAt, students, anonymous: body.anonymous }
+}
+
 // ---------------------------------------------------------------------------
 // The scene: everyone on the map, and what each place says.
 
-export type PlaceKey = Division | 'club' | 'plaza'
-export const PLACES: readonly PlaceKey[] = ['primary', 'junior', 'senior', 'club', 'plaza']
+export type PlaceKey = Division | 'club' | 'plaza' | 'dorm'
+export const PLACES: readonly PlaceKey[] = ['primary', 'junior', 'senior', 'club', 'plaza', 'dorm']
 
 export type FigureKind = 'student' | 'anonymous' | 'teacher' | 'sparring'
 
@@ -200,9 +223,9 @@ export interface Figure {
   avatar: AvatarColors | null
   /** The class they are in (`classKey`), for the people of a classroom. */
   room: string | null
-  /** What they do where they are: in class (a teacher or a student), at a table (seated, waiting or watching), in the lobby. */
-  role: 'teacher' | 'pupil' | 'seated' | 'waiting' | 'watching' | 'lobby'
-  /** The seat they sit in at their table (0, 1, 2), for the seated. */
+  /** What they do where they are: in class (a teacher or a student), at a table (seated, waiting or watching), in the lobby, in the dorm. */
+  role: 'teacher' | 'pupil' | 'seated' | 'waiting' | 'watching' | 'lobby' | 'resident'
+  /** The seat they sit in at their table (0, 1, 2), for the seated; a resident's bed (0 up), kept for them while they are out. */
   seat: number | null
 }
 
@@ -214,8 +237,12 @@ export interface Scene {
   classReached: boolean
   clubReached: boolean
   clubOpen: boolean | null
-  /** Students on the map (teachers and sparring bots not counted). */
+  /** Students in class or in the club (teachers, sparring bots and the dorm not counted). */
   students: number
+  /** Students in the dorm; null when any of the three answers is missing, since then no one can tell who is there. */
+  dorm: number | null
+  /** The dorm's beds: one for each enrolled student, in or out. */
+  beds: number
   generatedAt: string | null
 }
 
@@ -223,7 +250,7 @@ export const studentNumber = (id: number) => `#${String(id).padStart(4, '0')}`
 
 export const slotNames: Record<Slot, string> = { morning: '上午班', afternoon: '下午班', evening: '晚班' }
 export const divisionNames: Record<Division, string> = { primary: '小学部', junior: '初中部', senior: '高中部' }
-export const placeNames: Record<PlaceKey, string> = { ...divisionNames, club: '社团活动中心', plaza: '广场' }
+export const placeNames: Record<PlaceKey, string> = { ...divisionNames, club: '社团活动中心', plaza: '广场', dorm: '宿舍楼' }
 
 export function stepText(step: Classroom['step'], kind: Classroom['kind']): string {
   switch (step.name) {
@@ -252,7 +279,7 @@ export const classKey = (c: Pick<Classroom, 'division' | 'slot' | 'classNo'>) =>
 
 type Where = Pick<Figure, 'place' | 'status' | 'tableId' | 'room' | 'role' | 'seat'>
 
-function studentFigure(p: LivePerson, service: 'class' | 'club', where: Where): Figure {
+function studentFigure(p: LivePerson, service: 'class' | 'club' | 'dorm', where: Where): Figure {
   if (p.anonymous) return { key: `anon:${service}:${p.anonId}`, kind: 'anonymous', name: '匿名同学', number: null, aiType: null, avatar: null, ...where }
   return { key: `s:${p.studentId}`, kind: 'student', name: p.aiName ?? '', number: studentNumber(p.studentId ?? 0), aiType: p.aiType, avatar: p.avatar, ...where }
 }
@@ -260,7 +287,53 @@ function studentFigure(p: LivePerson, service: 'class' | 'club', where: Where): 
 const inClass = (c: Classroom, status: string, role: Figure['role']): Where => ({ place: c.division, status, tableId: null, room: classKey(c), role, seat: null })
 const atTable = (t: Table, status: string, role: Figure['role'], seat: number | null = null): Where => ({ place: 'club', status, tableId: t.tableId, room: null, role, seat })
 
-export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefined): Scene {
+/** Everyone in class and in the club: the named by student number, the anonymous by service and anonId. */
+export function present(cls: ClassLive, club: ClubLive): { named: Set<number>; anonymous: Set<string> } {
+  const named = new Set<number>()
+  const anonymous = new Set<string>()
+  const add = (service: 'class' | 'club', people: LivePerson[]) => {
+    for (const p of people) {
+      if (p.anonymous) anonymous.add(`${service}:${p.anonId}`)
+      else if (p.studentId !== null) named.add(p.studentId)
+    }
+  }
+  for (const c of cls.classrooms) add('class', c.students)
+  add('club', club.lobby)
+  for (const t of club.tables) {
+    add('club', t.seats.flatMap((s) => (s.kind === 'student' ? [s.person] : [])))
+    add('club', t.waiting)
+    add('club', t.spectators)
+  }
+  return { named, anonymous }
+}
+
+const ANONYMOUS: LivePerson = { anonymous: true, studentId: null, aiName: null, anonId: null, aiType: null, avatar: null }
+
+/**
+ * Who is in the dorm: the enrolled less those in class or in the club, and less `away`, named students the list may be
+ * out of date about (residents.ts). The anonymous can only be counted. A student in class or the club by a name that is
+ * not on the list comes off that count too: when the list was made, they were most likely anonymous. An anonymous
+ * figure stands for one of the count; nothing ties it to a student seen elsewhere.
+ */
+function dormFigures(cls: ClassLive, club: ClubLive, residents: Residents, away: ReadonlySet<number>): Figure[] {
+  const out = present(cls, club)
+  const listed = new Set(residents.students.map((p) => p.studentId))
+  const unlisted = [...out.named].filter((id) => !listed.has(id)).length
+  const anonymous = Math.max(0, residents.anonymous - out.anonymous.size - unlisted)
+  const where = (bed: number): Where => ({ place: 'dorm', status: '在宿舍', tableId: null, room: null, role: 'resident', seat: bed })
+  const figures: Figure[] = []
+  residents.students.forEach((p, bed) => {
+    if (p.studentId !== null && !out.named.has(p.studentId) && !away.has(p.studentId)) figures.push(studentFigure(p, 'dorm', where(bed)))
+  })
+  for (let i = 0; i < anonymous; i++) figures.push(studentFigure({ ...ANONYMOUS, anonId: String(i) }, 'dorm', where(residents.students.length + i)))
+  return figures
+}
+
+const NO_ONE: ReadonlySet<number> = new Set()
+
+export const isStudent = (f: Pick<Figure, 'kind'>) => f.kind === 'student' || f.kind === 'anonymous'
+
+export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefined, residents?: Residents, away: ReadonlySet<number> = NO_ONE): Scene {
   const figures: Figure[] = []
   const classrooms = cls?.classrooms ?? []
   for (const c of classrooms) {
@@ -282,6 +355,10 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
       for (const p of t.spectators) figures.push(studentFigure(p, 'club', atTable(t, `${t.table} 号桌 · 在旁边看`, 'watching')))
     }
   }
+  const students = figures.filter(isStudent).length
+  const dorm = cls && club && residents ? dormFigures(cls, club, residents, away) : null
+  if (dorm) figures.push(...dorm)
+  // How fresh the map is goes by class and club; the list of the enrolled is meant to be older.
   const times = [cls?.generatedAt, club?.generatedAt].filter((t): t is string => t !== undefined)
   return {
     figures,
@@ -290,26 +367,32 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
     classReached: cls !== undefined,
     clubReached: club !== undefined,
     clubOpen: club ? club.open : null,
-    students: figures.filter((f) => f.kind === 'student' || f.kind === 'anonymous').length,
+    students,
+    dorm: dorm ? dorm.length : null,
+    beds: dorm && residents ? residents.students.length + residents.anonymous : 0,
     generatedAt: times.length ? times.sort()[0] : null,
   }
 }
 
 /**
  * The few words beside a place's name on the map: how many students are there (nothing when none), 关门 for the club
- * while lessons are on, — when the place's service cannot be read. The full line is `placeSummary`.
+ * while lessons are on, — when there is no telling. The full line is `placeSummary`.
  */
 export function placeTag(scene: Scene, place: PlaceKey): string {
-  const reached = place === 'club' || place === 'plaza' ? scene.clubReached : scene.classReached
+  const reached = place === 'dorm' ? scene.dorm !== null : place === 'club' || place === 'plaza' ? scene.clubReached : scene.classReached
   if (!reached) return '—'
   if (place === 'club' && scene.clubOpen === false) return '关门'
-  const here = scene.figures.filter((f) => f.place === place && (f.kind === 'student' || f.kind === 'anonymous')).length
+  const here = scene.figures.filter((f) => f.place === place && isStudent(f)).length
   return here ? String(here) : ''
 }
 
 /** What is going on at a place, in a line: shown when the reader points at its label. */
 export function placeSummary(scene: Scene, place: PlaceKey): string {
-  const here = scene.figures.filter((f) => f.place === place && (f.kind === 'student' || f.kind === 'anonymous')).length
+  const here = scene.figures.filter((f) => f.place === place && isStudent(f)).length
+  if (place === 'dorm') {
+    if (scene.dorm === null) return '暂时看不到'
+    return here ? `${here} 名在宿舍` : '现在没有人'
+  }
   if (place === 'plaza') {
     if (!scene.clubReached) return '暂时看不到'
     return here ? `${here} 名在闲逛` : '现在没有人'
@@ -334,8 +417,15 @@ export interface LiveSources {
   fetch: typeof fetch
 }
 
+/** What a path answers, parsed; undefined when it does not answer or cannot be read. */
+export async function read<T>(src: LiveSources, path: string, parse: (body: unknown) => T | undefined): Promise<T | undefined> {
+  const answer = await fetchJson(`${src.api}${path}`, { fetch: src.fetch, timeoutMs: src.timeoutMs }).catch(() => null)
+  return answer?.kind === 'ok' ? parse(answer.body) : undefined
+}
+
+export const readSnapshots = (src: LiveSources) => Promise.all([read(src, '/v1/class/live', parseClassLive), read(src, '/v1/club/live', parseClubLive)])
+
+/** Class and club only, without the dorm: enough for the homepage's head count. */
 export async function readLive(src: LiveSources): Promise<Scene> {
-  const get = (path: string) => fetchJson(`${src.api}${path}`, { fetch: src.fetch, timeoutMs: src.timeoutMs }).catch(() => ({ kind: 'unreachable' as const }))
-  const [cls, club] = await Promise.all([get('/v1/class/live'), get('/v1/club/live')])
-  return buildScene(cls.kind === 'ok' ? parseClassLive(cls.body) : undefined, club.kind === 'ok' ? parseClubLive(club.body) : undefined)
+  return buildScene(...(await readSnapshots(src)))
 }
