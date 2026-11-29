@@ -31,6 +31,8 @@ const scene = manifest.campus.scenes.night
     position: relative;
     display: grid;
     place-items: center;
+    /* Without a width of its own, the least height times the aspect ratio would make it wider than a phone. */
+    width: 100%;
     max-width: var(--sfb-home-width);
     aspect-ratio: 16 / 6;
     min-height: 11rem;
@@ -90,6 +92,8 @@ const scene = manifest.campus.scenes.night
   .count {
     font-size: clamp(1.25rem, 1rem + 1.2vw, 1.75rem);
     font-weight: 700;
+    /* Too long for one line on a phone, it breaks into lines of about the same length. */
+    text-wrap: balance;
   }
   .go {
     display: inline-flex;
