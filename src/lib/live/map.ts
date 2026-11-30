@@ -75,6 +75,16 @@ interface Mounted {
 /** Characters common in old poems, for the poetry room's made-up movements. */
 const POEM_CHARS = '春花秋月风山水云雪夜江天人归明心香柳烟雨落红长空远'
 const TILES = ['correct', 'present', 'absent'] as const
+/** How long a character from the poetry room stays in the air (its animation in LiveCampus.astro). */
+const POP_MS = 1900
+
+/** `count` of `list`, each at most once, in no order. */
+export function pickSome<T>(list: readonly T[], count: number): T[] {
+  const rest = [...list]
+  const picked: T[] = []
+  while (picked.length < count && rest.length) picked.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0])
+  return picked
+}
 
 const MOVE_MS = 420
 const EASE = 'cubic-bezier(0.45, 0, 0.25, 1)'
@@ -112,6 +122,8 @@ export class LiveMap {
   private layout: Layout | null = null
   private fidget: number | undefined
   private tossAt = 0
+  /** The avatars with a character from the poetry room over them now. */
+  private readonly popping = new WeakSet<HTMLElement>()
   /** Goes to a view by its address, as a link would (live-mount.ts sets it). */
   navigate: ((href: string) => void) | null = null
   /** The student the reader looked for (a figure's key), marked wherever they are; and whether their card was shown. */
@@ -632,12 +644,11 @@ export class LiveMap {
     if (this.fidget !== undefined || this.reduce.matches) return
     this.fidget = window.setInterval(() => {
       if (document.hidden || !this.layout) return
-      const all = [...this.mounted.values()].filter((m) => m.figure.kind !== 'teacher' && m.figure.role !== 'resident')
+      // Not one whose character from the poetry room is still in the air: one at a time over each head.
+      const all = [...this.mounted.values()].filter((m) => m.figure.kind !== 'teacher' && m.figure.role !== 'resident' && !this.popping.has(m.el))
       const view = this.layout.view.kind
-      // In the poetry room more of them move: there is little else to see there.
-      for (let i = 0; i < Math.ceil(all.length / (view === 'poetry' ? 3 : 6)); i++) {
-        const m = all[Math.floor(Math.random() * all.length)]
-        if (!m) continue
+      // In the poetry room more of them move: there is little else to see there. Each at most once a round.
+      for (const m of pickSome(all, Math.ceil(all.length / (view === 'poetry' ? 3 : 6)))) {
         if (m.figure.role === 'jielong' || m.figure.role === 'poemle') {
           this.popWord(m)
         } else if (view === 'building') {
@@ -665,7 +676,11 @@ export class LiveMap {
     word.style.top = m.el.style.top
     word.style.setProperty('--drift', `${(Math.random() - 0.5) * 2}rem`)
     this.layer.append(word)
-    window.setTimeout(() => word.remove(), 1900)
+    this.popping.add(m.el)
+    window.setTimeout(() => {
+      word.remove()
+      this.popping.delete(m.el)
+    }, POP_MS)
   }
 
   // Up close at a table in play: a card back flies from the next seat to the pile, round the table.
