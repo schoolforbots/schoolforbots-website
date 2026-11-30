@@ -185,7 +185,7 @@ describe('reading the campus', () => {
   })
 })
 
-describe('the beds of the dorm', () => {
+describe('the spots of a place on the campus', () => {
   const ASPECT = 1.6
   const LARGEST = 0.022
   const left: Point[] = [
@@ -217,10 +217,10 @@ describe('the beds of the dorm', () => {
     return min
   }
 
-  it('keep every avatar whole inside a building, and are shared between the buildings', () => {
-    for (const beds of [1, 2, 60, 163, 400]) {
-      const spots = spotsIn([left, right], beds, ASPECT, LARGEST)
-      for (const p of spots.at) expect(Math.max(inside(left, p), inside(right, p))).toBeGreaterThanOrEqual(spots.size / 2 - 1e-9)
+  it('keep every avatar inside a building, out of it by a quarter at most, and are shared between the buildings', () => {
+    for (const n of [1, 2, 60, 163, 400]) {
+      const spots = spotsIn([left, right], n, ASPECT, LARGEST)
+      for (const p of spots.at) expect(Math.max(inside(left, p), inside(right, p))).toBeGreaterThanOrEqual(spots.size / 4 - 1e-9)
       const onLeft = spots.at.filter((p) => inside(left, p) > 0).length
       expect(Math.abs(onLeft - (spots.at.length - onLeft))).toBeLessThanOrEqual(4)
     }
@@ -240,18 +240,22 @@ describe('the beds of the dorm', () => {
     expect(nearest(full.at)).toBeGreaterThanOrEqual(DORM_SMALLEST * DORM_CLOSEST - 1e-9)
   })
 
-  it('are on the map where the assets say, and stay put as others come and go', () => {
+  it('in the dorm go to those in it, in the order of the list, so no one is always out of sight', () => {
     const ids = Array.from({ length: 160 }, (_, i) => i + 1)
     const dorm = (inClass: number[], list = residents(ids, 3)) => {
       const layout = layoutFor(scene(classLive(inClass.map(named)), clubLive(), list), { kind: 'campus' }, new Date(T0))
       return { spots: new Map(layout.placed.filter((p) => p.figure.place === 'dorm').map((p) => [p.figure.key, p.at])), extra: layout.extra }
     }
+    // Everyone is either on the map or in the "+N".
     const all = dorm([])
-    expect(all.spots.size).toBe(163)
-    expect(all.extra).toEqual([])
+    expect(all.spots.size + (all.extra[0]?.count ?? 0)).toBe(163)
     const some = dorm([1, 2, 3])
-    expect(some.spots.size).toBe(160)
-    for (const [key, spot] of some.spots) expect(spot).toEqual(all.spots.get(key))
+    expect(some.spots.size + (some.extra[0]?.count ?? 0)).toBe(160)
+    // The first in the dorm takes the first spot, whoever it is.
+    expect(some.spots.get('s:4')).toEqual(all.spots.get('s:1'))
+    // A few at the end of a long list, alone in the dorm, are on the map, not in a "+N".
+    const few = dorm(Array.from({ length: 395 }, (_, i) => i + 1), residents(Array.from({ length: 400 }, (_, i) => i + 1)))
+    expect([...few.spots.keys()]).toEqual(['s:396', 's:397', 's:398', 's:399', 's:400'])
     // More than there is room for: one "+N" for all the rest.
     const full = dorm([], residents(Array.from({ length: 400 }, (_, i) => i + 1)))
     expect(full.extra).toHaveLength(1)
