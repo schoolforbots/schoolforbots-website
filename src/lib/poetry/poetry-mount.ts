@@ -1,8 +1,9 @@
 // The poetry club page (/poetry/), one day at a time. The day is in the bar at the
 // top and in the address (?date=2026-11-29); everything under it is of that day:
 // its chain poems (today also the one being written) and its 诗乐 (from the next
-// day on). Changing the day keeps each part's height until the new day is read, so
-// the page does not jump under the reader.
+// day on), one game at a time, slid or swiped from one to the other (?game=poemle).
+// Changing the day fades the old day out and the new one in, keeping each part's
+// height meanwhile so the page does not jump under the reader.
 import { site } from '../../config/site'
 import { addDays, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem } from './poetry'
 import { schoolTimeZone } from '../school/time'
@@ -96,18 +97,88 @@ export function mountPoetryPage(): void {
     }),
   )
 
-  // Fills `box` with what `fill` puts in, keeping its height meanwhile so nothing below it moves.
+  const still = matchMedia('(prefers-reduced-motion: reduce)')
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, still.matches ? 0 : ms))
+
+  // Fills `box` with what `fill` puts in: the old fades out, the new in; its height kept meanwhile so nothing moves.
   const replace = async (box: HTMLElement | null, mine: number, fill: (into: HTMLElement) => Promise<void>) => {
     if (!box) return
     box.style.minHeight = `${box.offsetHeight}px`
     box.setAttribute('aria-busy', 'true')
+    box.dataset.fade = 'out'
     const into = el('div')
-    await fill(into)
+    await Promise.all([fill(into), wait(200)])
     if (mine !== reading) return
     box.replaceChildren(...into.childNodes)
     box.removeAttribute('aria-busy')
     box.style.minHeight = ''
+    box.dataset.fade = 'in'
+    fit()
   }
+
+  // A pill under the chosen one of `buttons`, sliding to it.
+  const pillTo = (pill: HTMLElement | null, target: HTMLElement | null | undefined) => {
+    if (!pill || !target) return
+    pill.style.width = `${target.offsetWidth}px`
+    pill.style.transform = `translate(${target.offsetLeft}px, ${target.offsetTop}px)`
+    pill.style.height = `${target.offsetHeight}px`
+    requestAnimationFrame(() => pill.setAttribute('data-ready', ''))
+  }
+  const weekPill = root.querySelector<HTMLElement>('[data-week-pill]')
+  const placeWeekPill = () => pillTo(weekPill, week?.querySelector<HTMLElement>('button[aria-current="date"]')?.closest('li'))
+
+  // The games: one shown at a time, the track slid to it; the viewport as tall as the game shown.
+  const track = root.querySelector<HTMLElement>('[data-track]')
+  const viewport = root.querySelector<HTMLElement>('[data-viewport]')
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-game]')]
+  const gamePill = root.querySelector<HTMLElement>('[data-game-pill]')
+  const panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls') ?? ''))
+  let game = new URL(location.href).searchParams.get('game') === 'poemle' ? 1 : 0
+  function fit(): void {
+    const panel = panels[game]
+    if (viewport && panel) viewport.style.height = `${panel.offsetHeight}px`
+  }
+  const choose = (i: number, focus = false) => {
+    game = Math.max(0, Math.min(tabs.length - 1, i))
+    tabs.forEach((t, k) => {
+      t.setAttribute('aria-selected', String(k === game))
+      t.tabIndex = k === game ? 0 : -1
+      panels[k]?.toggleAttribute('inert', k !== game)
+    })
+    if (track) track.style.transform = `translateX(${-100 * game}%)`
+    pillTo(gamePill, tabs[game])
+    fit()
+    if (focus) tabs[game].focus()
+    const url = new URL(location.href)
+    if (game) url.searchParams.set('game', 'poemle')
+    else url.searchParams.delete('game')
+    history.replaceState(history.state, '', url)
+  }
+  tabs.forEach((t, k) => {
+    t.addEventListener('click', () => choose(k))
+    t.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+      if (step) choose((k + step + tabs.length) % tabs.length, true)
+    })
+  })
+  // A swipe sideways moves to the other game; an upward or downward one scrolls the page as ever.
+  let from: { x: number; y: number } | null = null
+  viewport?.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse') from = { x: e.clientX, y: e.clientY }
+  })
+  viewport?.addEventListener('pointerup', (e) => {
+    if (!from) return
+    const dx = e.clientX - from.x
+    const dy = e.clientY - from.y
+    from = null
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) choose(game + (dx < 0 ? 1 : -1))
+  })
+  viewport?.addEventListener('pointercancel', () => (from = null))
+  new ResizeObserver(() => {
+    fit()
+    pillTo(gamePill, tabs[game])
+    placeWeekPill()
+  }).observe(root)
 
   const show = async () => {
     const mine = ++reading
@@ -117,6 +188,9 @@ export function mountPoetryPage(): void {
       if (b.dataset.date === date) b.setAttribute('aria-current', 'date')
       else b.removeAttribute('aria-current')
     }
+    // A day before the week shown has no button: the pill goes.
+    if (weekPill) weekPill.hidden = !week?.querySelector('button[aria-current="date"]')
+    placeWeekPill()
     const isToday = date === today
     const day = date
 
@@ -188,5 +262,6 @@ export function mountPoetryPage(): void {
   }
   root.querySelector('[data-step="-1"]')?.addEventListener('click', () => go(addDays(date, -1)))
   next?.addEventListener('click', () => go(addDays(date, 1)))
+  choose(game)
   void show()
 }
