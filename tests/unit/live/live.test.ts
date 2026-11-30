@@ -132,7 +132,7 @@ describe('laying avatars out', () => {
     const places = ['primary', 'junior', 'senior', 'club', 'plaza']
       .flatMap((key) => (locations[key].area ? [locations[key].area as number[]] : []))
       .map((area) => ({ area, size, aspect: campus.width / campus.height }))
-    const beside = [...rooms.dshHall.tables.map((t) => ({ area: t.spectators, room: rooms.dshHall })), { area: rooms.dshTable.spectators, room: rooms.dshTable }]
+    const beside = [...rooms.ddzHall.tables.map((t) => ({ area: t.spectators, room: rooms.ddzHall })), { area: rooms.ddzTable.spectators, room: rooms.ddzTable }]
     for (const { room, area } of beside) places.push({ area, size: room.avatarSize, aspect: room.width / room.height })
     for (const place of places) {
       const area = place.area as [number, number, number, number]

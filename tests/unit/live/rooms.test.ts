@@ -104,7 +104,7 @@ describe('in the club', () => {
   it('seats each player in their seat of the hall, the onlookers beside, a label over each table', () => {
     const s = scene([], [table(1), table(2)])
     const layout = layoutFor(s, { kind: 'hall', page: 1 }, NOON)
-    const spot = manifest.rooms.dshHall.tables[0]
+    const spot = manifest.rooms.ddzHall.tables[0]
     expect(layout.placed.find((p) => p.figure.key === 's:103')?.at).toEqual(spot.seats[0])
     expect(layout.placed.find((p) => p.figure.kind === 'sparring')?.at).toEqual(spot.seats[1])
     const [x, y, w, h] = spot.spectators
@@ -139,15 +139,15 @@ describe('in the club', () => {
     expect(close.back?.href).toBe('#club/page/2')
     expect(close.here?.links.find((l) => l.current)?.href).toBe(`#club/${id}`)
     // The zoom goes towards the table only from the page it is on.
-    expect(focusPoint({ kind: 'hall', page: 2 }, { kind: 'table', tableId: id }, s)).toEqual(manifest.rooms.dshHall.tables[1].center)
+    expect(focusPoint({ kind: 'hall', page: 2 }, { kind: 'table', tableId: id }, s)).toEqual(manifest.rooms.ddzHall.tables[1].center)
     expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: id }, s)).toEqual([0.5, 0.5])
   })
 
   it('shows a table up close, its seats in play throwing to the pile; a table that is gone falls back to the hall', () => {
     const s = scene([], [table(1)])
     const close = layoutFor(s, { kind: 'table', tableId: 't1' }, NOON)
-    expect(close.placed.find((p) => p.figure.key === 's:103')?.at).toEqual(manifest.rooms.dshTable.seats[0])
-    expect(close.pile).toEqual(manifest.rooms.dshTable.pile)
+    expect(close.placed.find((p) => p.figure.key === 's:103')?.at).toEqual(manifest.rooms.ddzTable.seats[0])
+    expect(close.pile).toEqual(manifest.rooms.ddzTable.pile)
     expect(close.playing).toHaveLength(2)
     expect(layoutFor(s, { kind: 'table', tableId: 'gone' }, NOON).view).toEqual({ kind: 'hall', page: 1 })
   })
@@ -223,7 +223,7 @@ describe('going in and out', () => {
     const [fx, fy] = focusPoint({ kind: 'campus' }, { kind: 'building', division: 'junior', room: null }, s)
     expect(fx).toBeCloseTo(x + w / 2, 9)
     expect(fy).toBeCloseTo(y + h / 2, 9)
-    expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: 't2' }, s)).toEqual(manifest.rooms.dshHall.tables[1].center)
+    expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: 't2' }, s)).toEqual(manifest.rooms.ddzHall.tables[1].center)
     expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: 'gone' }, s)).toEqual([0.5, 0.5])
   })
 })
