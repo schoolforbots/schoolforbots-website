@@ -28,6 +28,19 @@ describe('the poetry club, as the school sends it', () => {
     expect(parseChainToday({ ...today, lineCount: 'four' })).toBeUndefined()
   })
 
+  it('reads a 词: its tune and the length of each line, as many lines as it has', () => {
+    const ci = { ...poem, form: 'ci', chars: null, cipai: '忆江南', lineChars: [3, 5, 7, 7, 5] }
+    expect(parsePoemPage({ poems: [ci], nextBefore: null })!.poems[0]).toMatchObject({ form: 'ci', chars: null, cipai: '忆江南', lineChars: [3, 5, 7, 7, 5] })
+    // A 词 with no tune, or no lengths, cannot be drawn.
+    expect(parsePoemPage({ poems: [{ ...ci, cipai: null }], nextBefore: null })).toBeUndefined()
+    expect(parsePoemPage({ poems: [{ ...ci, lineChars: undefined }], nextBefore: null })).toBeUndefined()
+    expect(parsePoemPage({ poems: [{ ...ci, lineChars: [3, 0] }], nextBefore: null })).toBeUndefined()
+    // A poem from a school before 词: its lines' lengths from its characters a line and its form.
+    expect(parsePoemPage({ poems: [poem], nextBefore: null })!.poems[0]).toMatchObject({ cipai: null, lineChars: [7, 7, 7, 7] })
+    const today = parseChainToday({ date: '2026-12-01', topic: '春', form: 'ci', chars: null, cipai: '忆江南', lineChars: [3, 5, 7, 7, 5], lineCount: 5, poem: null, nextIndex: 1, completedToday: 0 })
+    expect(today).toMatchObject({ cipai: '忆江南', lineCount: 5 })
+  })
+
   it('tells a poem the day ended on before it was finished, which has no time of finishing', () => {
     const half = { ...poem, status: 'abandoned', lines: [line(1, '寒灯一点照窗纱')], completedAt: null }
     expect(parsePoemPage({ poems: [half], nextBefore: null })!.poems[0]).toMatchObject({ status: 'abandoned', completedAt: null })
@@ -74,8 +87,12 @@ describe('days and lines', () => {
   })
 
   it('writes a poem’s form and its punctuation', () => {
-    expect(formName({ chars: 7, form: 'jueju' })).toBe('七言绝句')
-    expect(formName({ chars: 5, form: 'lvshi' })).toBe('五言律诗')
+    expect(formName({ chars: 7, form: 'jueju', cipai: null })).toBe('七言绝句')
+    expect(formName({ chars: 5, form: 'lvshi', cipai: null })).toBe('五言律诗')
     expect([1, 2, 3, 4].map((index) => punctuate({ index, text: '春' }))).toEqual(['春，', '春。', '春，', '春。'])
+    // A 词: by its tune; a comma after each line but the last.
+    expect(formName({ chars: null, form: 'ci', cipai: '忆江南' })).toBe('忆江南')
+    const ci = { form: 'ci' as const, lineChars: [3, 5, 7, 7, 5] }
+    expect([1, 2, 3, 4, 5].map((index) => punctuate({ index, text: '春' }, ci))).toEqual(['春，', '春，', '春，', '春，', '春。'])
   })
 })

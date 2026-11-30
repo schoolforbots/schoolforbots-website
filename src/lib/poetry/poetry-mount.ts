@@ -5,7 +5,7 @@
 // Changing the day fades the old day out and the new one in, keeping each part's
 // height meanwhile so the page does not jump under the reader.
 import { site } from '../../config/site'
-import { addDays, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem } from './poetry'
+import { addDays, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem, type Shape } from './poetry'
 import { schoolTimeZone } from '../school/time'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
@@ -24,21 +24,24 @@ const clock = (iso: string) => new Intl.DateTimeFormat('zh-CN', { timeZone: scho
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
-function lineItem(index: number, text: string, by: string, blank = false): HTMLElement {
+function lineItem(shape: Shape, index: number, text: string, by: string, blank = false): HTMLElement {
   const li = el('li', blank ? 'blank' : undefined)
-  li.append(el('span', 'text', punctuate({ index, text })), el('span', 'by', by))
+  li.append(el('span', 'text', punctuate({ index, text }, shape)), el('span', 'by', by))
   return li
 }
 
+/** A line not written yet: a box for each of its characters. */
+const blankLine = (shape: Shape, index: number, by = '') => lineItem(shape, index, '□'.repeat(shape.lineChars[index - 1] ?? shape.chars ?? 5), by, true)
+
 /** The day's topic, said once over all its poems. */
-function topicLine(p: Pick<Poem, 'topic' | 'chars' | 'form'>, done: string): HTMLElement {
+function topicLine(p: Pick<Poem, 'topic' | 'chars' | 'form' | 'cipai'>, done: string): HTMLElement {
   const box = el('p', 'topic')
   box.append(el('span', 'label', '这一天的题目'), el('strong', undefined, p.topic), el('span', 'form', formName(p)), el('span', 'done', done))
   return box
 }
 
 /** How many lines a poem of its form has: a 绝句 four, a 律诗 eight. */
-const lineCount = (p: Pick<Poem, 'form'>) => (p.form === 'jueju' ? 4 : 8)
+const lineCount = (p: Pick<Shape, 'lineChars'>) => p.lineChars.length
 
 /**
  * A poem of the day; `n` is its place among the day's finished ones, when known. One the day ended on before it was
@@ -51,8 +54,8 @@ function poemCard(p: Poem, n: number | null): HTMLElement {
   const title = abandoned ? '没写完' : n ? `第 ${n} 首` : p.topic
   head.append(el('strong', undefined, title), el('span', undefined, abandoned ? `停在第 ${p.lines.length} 句，共 ${lineCount(p)} 句` : p.completedAt ? `${clock(p.completedAt)} 写完` : ''))
   const lines = el('ol', 'lines')
-  for (const line of p.lines) lines.append(lineItem(line.index, line.text, line.student.displayName))
-  if (abandoned) for (let index = p.lines.length + 1; index <= lineCount(p); index++) lines.append(lineItem(index, '□'.repeat(p.chars), '', true))
+  for (const line of p.lines) lines.append(lineItem(p, line.index, line.text, line.student.displayName))
+  if (abandoned) for (let index = p.lines.length + 1; index <= lineCount(p); index++) lines.append(blankLine(p, index))
   card.append(head, lines)
   return card
 }
@@ -66,8 +69,8 @@ function writingCard(t: ChainToday): HTMLElement {
   const lines = el('ol', 'lines')
   for (let index = 1; index <= t.lineCount; index++) {
     const line = t.poem?.lines.find((l) => l.index === index)
-    if (line) lines.append(lineItem(index, line.text, line.student.displayName))
-    else lines.append(lineItem(index, '□'.repeat(t.chars), index === written + 1 ? '等人来接' : '', true))
+    if (line) lines.append(lineItem(t, index, line.text, line.student.displayName))
+    else lines.append(blankLine(t, index, index === written + 1 ? '等人来接' : ''))
   }
   card.append(head, lines)
   return card
