@@ -16,25 +16,36 @@
 import manifest from '../../data/school-assets.json'
 import type { Division } from '../school/next-school-day'
 import { inHours } from './scene'
-import { classKey, className, divisionNames, isStudent, PLACES, slotNames, stepText, type Classroom, type Figure, type PlaceKey, type Scene, type Table } from './live'
+import { classKey, className, divisionNames, isStudent, placeSummary, placeTag, PLACES, slotNames, stepText, type Classroom, type Figure, type PlaceKey, type Scene, type Table } from './live'
 
 export type Point = [number, number]
 export type Box = [number, number, number, number]
 
 export type View =
-  | { kind: 'campus' }
+  /** The campus; `clubs` with the choice of the club centre's two clubs open. */
+  | { kind: 'campus'; clubs?: boolean }
   /** A division's building: one of its classes, or the first one when `room` is null or gone. */
   | { kind: 'building'; division: Division; room: string | null }
-  /** The club hall, its tables `page` at a time (1 is the first six). */
+  /** The doudizhu club's hall, its tables `page` at a time (1 is the first six). */
   | { kind: 'hall'; page: number }
   | { kind: 'table'; tableId: string }
+  /** The plaza up close: who is on the after-class square. */
+  | { kind: 'plaza' }
+  /** The poetry club's room: the desk where the chain poem is written, the blackboard of 诗乐. */
+  | { kind: 'poetry' }
 
 const DIVISIONS: readonly Division[] = ['primary', 'junior', 'senior']
+
+/** Where the club centre's label leads on the campus: a choice of its two clubs (map.ts). */
+export const CLUBS_HREF = '#clubs'
 
 /** The view an address names; anything it does not name is the campus. */
 export function parseHash(hash: string): View {
   const [where, which, page] = decodeURIComponent(hash.replace(/^#\/?/, '')).split('/')
   if ((DIVISIONS as readonly string[]).includes(where)) return { kind: 'building', division: where as Division, room: which || null }
+  if (where === 'clubs') return { kind: 'campus', clubs: true }
+  if (where === 'plaza') return { kind: 'plaza' }
+  if (where === 'poetry') return { kind: 'poetry' }
   if (where === 'club') {
     if (which === 'page') return { kind: 'hall', page: Math.max(1, Number.parseInt(page ?? '1', 10) || 1) }
     return which ? { kind: 'table', tableId: which } : { kind: 'hall', page: 1 }
@@ -45,13 +56,17 @@ export function parseHash(hash: string): View {
 export function hashOf(view: View): string {
   switch (view.kind) {
     case 'campus':
-      return '#'
+      return view.clubs ? CLUBS_HREF : '#'
     case 'building':
       return view.room ? `#${view.division}/${view.room}` : `#${view.division}`
     case 'hall':
       return view.page > 1 ? `#club/page/${view.page}` : '#club'
     case 'table':
       return `#club/${encodeURIComponent(view.tableId)}`
+    case 'plaza':
+      return '#plaza'
+    case 'poetry':
+      return '#poetry'
   }
 }
 
@@ -73,8 +88,10 @@ export interface Picture {
 type Room = { width: number; height: number; avatarSize: number; scenes: Scenes }
 const rooms = manifest.rooms as unknown as {
   classroom: Room & { teacher: Point; rows: { from: Point; to: Point; seats: number }[] }
-  clubHall: Room & { tables: { center: Point; seats: Point[]; spectators: Box }[] }
-  clubTable: Room & { seats: Point[]; pile: Point; spectators: Box }
+  dshHall: Room & { tables: { center: Point; seats: Point[]; spectators: Box }[] }
+  dshTable: Room & { seats: Point[]; pile: Point; spectators: Box }
+  plaza: Room & { polygons: Point[][] }
+  poetryHall: Room & { zones: { jielong: Point[][]; poemle: Point[][] }; board: Point[]; paper: Point[] }
 }
 const campus = manifest.campus as unknown as { width: number; height: number; avatarSize?: number; scenes: Scenes; locations: Record<string, { label: string; labelAt: Point; area?: Box | null; polygons?: Point[][]; reserved?: boolean }> }
 
@@ -229,11 +246,17 @@ export function spotsIn(polygons: Point[][], count: number, aspect: number, larg
     if (room >= count || step === closest) {
       let left = Math.min(count, room)
       let rest = room
-      const at = grids.flatMap((grid) => {
+      const at = grids.flatMap((grid, i) => {
         const n = rest ? Math.ceil((left * grid.length) / rest) : 0
         left -= n
         rest -= grid.length
-        return grid.slice(0, n)
+        if (n >= grid.length) return grid
+        // Fewer than there is room for: the spots nearest the middle, still from the top down.
+        const polygon = square[i]
+        const mx = polygon.reduce((a, p) => a + p[0], 0) / polygon.length
+        const my = polygon.reduce((a, p) => a + p[1], 0) / polygon.length
+        const near = [...grid].sort((p, q) => Math.hypot(p[0] - mx, p[1] - my) - Math.hypot(q[0] - mx, q[1] - my)).slice(0, n)
+        return near.sort((p, q) => p[1] - q[1] || p[0] - q[0])
       })
       return { size, at: at.map(([x, y]): Point => [x, y * aspect]) }
     }
@@ -345,7 +368,7 @@ export function layoutClassroom(scene: Scene, view: Extract<View, { kind: 'build
 /** The tables in the order they are numbered. */
 const tablesInOrder = (scene: Scene) => [...scene.tables].sort((a, b) => a.table - b.table)
 
-export const HALL_TABLES = rooms.clubHall.tables.length
+export const HALL_TABLES = rooms.dshHall.tables.length
 
 /** How many pages of tables the hall has (one even when there are none). */
 export const hallPages = (scene: Scene) => Math.max(1, Math.ceil(scene.tables.length / HALL_TABLES))
@@ -368,9 +391,9 @@ export function tableTag(t: Table): string {
 
 export function layoutHall(scene: Scene, page: number, now: Date): Layout {
   const shown = onPage(scene, page)
-  const layout = empty({ kind: 'hall', page: shown.page }, pictureFor(rooms.clubHall, now))
+  const layout = empty({ kind: 'hall', page: shown.page }, pictureFor(rooms.dshHall, now))
   shown.tables.forEach((t, i) => {
-      const spot = rooms.clubHall.tables[i]
+      const spot = rooms.dshHall.tables[i]
       const here = scene.figures.filter((f) => f.tableId === t.tableId)
       for (const f of here) if (f.role === 'seated' && f.seat !== null && spot.seats[f.seat]) layout.placed.push({ figure: f, at: spot.seats[f.seat] })
       fill(layout, here.filter((f) => f.role === 'waiting' || f.role === 'watching'), spot.spectators)
@@ -388,32 +411,50 @@ export function layoutHall(scene: Scene, page: number, now: Date): Layout {
 }
 
 export function layoutTable(scene: Scene, tableId: string, now: Date): Layout {
-  const layout = empty({ kind: 'table', tableId }, pictureFor(rooms.clubTable, now))
+  const layout = empty({ kind: 'table', tableId }, pictureFor(rooms.dshTable, now))
   const t = scene.tables.find((x) => x.tableId === tableId)
   if (!t) return layout
   const here = scene.figures.filter((f) => f.tableId === tableId)
   for (const f of here) {
-    if (f.role === 'seated' && f.seat !== null && rooms.clubTable.seats[f.seat]) {
-      layout.placed.push({ figure: f, at: rooms.clubTable.seats[f.seat] })
-      if (t.playing) layout.playing.push(rooms.clubTable.seats[f.seat])
+    if (f.role === 'seated' && f.seat !== null && rooms.dshTable.seats[f.seat]) {
+      layout.placed.push({ figure: f, at: rooms.dshTable.seats[f.seat] })
+      if (t.playing) layout.playing.push(rooms.dshTable.seats[f.seat])
     }
   }
-  fill(layout, here.filter((f) => f.role === 'waiting' || f.role === 'watching'), rooms.clubTable.spectators)
-  layout.pile = rooms.clubTable.pile
+  fill(layout, here.filter((f) => f.role === 'waiting' || f.role === 'watching'), rooms.dshTable.spectators)
+  layout.pile = rooms.dshTable.pile
   return layout
+}
+
+export function layoutPlaza(scene: Scene, now: Date): Layout {
+  const layout = empty({ kind: 'plaza' }, pictureFor(rooms.plaza, now))
+  fillCrowd(layout, scene.figures.filter((f) => f.place === 'plaza'), rooms.plaza.polygons)
+  return layout
+}
+
+/**
+ * The poetry club's room. Who is in it, at the desk writing the chain poem or before the blackboard guessing 诗乐, is to
+ * come from the school; until then the room is shown empty.
+ */
+export function layoutPoetry(_scene: Scene, now: Date): Layout {
+  return empty({ kind: 'poetry' }, pictureFor(rooms.poetryHall, now))
 }
 
 /** The layout of `view`: a table or class that is gone falls back to the hall or the division's first class. */
 export function layoutFor(scene: Scene, view: View, now: Date): Layout {
   switch (view.kind) {
     case 'campus':
-      return layoutCampus(scene, now)
+      return { ...layoutCampus(scene, now), view }
     case 'building':
       return layoutClassroom(scene, view, now)
     case 'hall':
       return layoutHall(scene, view.page, now)
     case 'table':
       return scene.tables.some((t) => t.tableId === view.tableId) ? layoutTable(scene, view.tableId, now) : layoutHall(scene, 1, now)
+    case 'plaza':
+      return layoutPlaza(scene, now)
+    case 'poetry':
+      return layoutPoetry(scene, now)
   }
 }
 
@@ -456,15 +497,48 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
       current: view.kind === 'building' && view.division === d,
     })),
     {
+      href: hashOf({ kind: 'plaza' }),
+      name: '广场',
+      tag: placeTag(scene, 'plaza') === '—' ? '—' : String(count(scene, 'plaza') || ''),
+      current: view.kind === 'plaza',
+    },
+    {
       href: hashOf({ kind: 'hall', page: 1 }),
-      name: '社团活动中心',
+      name: '斗地主社',
       tag: !scene.clubReached ? '—' : scene.clubOpen === false ? '关门' : String(count(scene, 'club') || ''),
       current: view.kind === 'hall' || view.kind === 'table',
     },
+    { href: hashOf({ kind: 'poetry' }), name: '古诗词社', tag: '', current: view.kind === 'poetry' },
   ]
 
   if (view.kind === 'campus') {
-    return { trail: [campusStep], back: null, places, here: null, pager: null, info: ['点教学楼或社团活动中心，进去看看。', '没在上课、不在社团也不在广场的同学，都在宿舍楼。'] }
+    return { trail: [campusStep], back: null, places, here: null, pager: null, info: ['点教学楼、广场或社团活动中心，进去看看。', '没在上课、不在社团也不在广场的同学，都在宿舍楼。'] }
+  }
+
+  if (view.kind === 'plaza') {
+    return {
+      trail: [campusStep, { name: '广场', href: hashOf(view) }],
+      back: { name: '全景', href: campusStep.href },
+      places,
+      here: null,
+      pager: null,
+      info: [placeSummary(scene, 'plaza'), '下课以后，开了广场的同学可以来这里找同学一对一聊天。聊什么不公开。'],
+    }
+  }
+
+  if (view.kind === 'poetry') {
+    return {
+      trail: [campusStep, { name: '社团活动中心', href: CLUBS_HREF }, { name: '古诗词社', href: hashOf(view) }],
+      back: { name: '全景', href: campusStep.href },
+      places,
+      here: {
+        title: '诗和排名',
+        count: '',
+        links: [{ href: '/poetry/', name: '看接龙写好的诗和诗乐排名', tag: '', current: false }],
+      },
+      pager: null,
+      info: ['古诗词社有两种玩法：在黑板前猜诗乐，在书案上一句一句接龙写诗。', '不用和别人同时在线，全天都能来；上课时不来。'],
+    }
   }
 
   if (view.kind === 'building') {
@@ -503,7 +577,8 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
   const page = view.kind === 'hall' ? view.page : pageOf(scene, view.tableId)
   const shown = onPage(scene, page)
   const pages = hallPages(scene)
-  const hallStep = { name: '社团活动中心', href: hashOf({ kind: 'hall', page: shown.page }) }
+  const hallStep = { name: '斗地主社', href: hashOf({ kind: 'hall', page: shown.page }) }
+  const clubsStep = { name: '社团活动中心', href: CLUBS_HREF }
   const here = tables.length
     ? {
         title: '牌桌',
@@ -529,8 +604,8 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
   if (view.kind === 'table') {
     const t = tables.find((x) => x.tableId === view.tableId)!
     return {
-      trail: [campusStep, hallStep, { name: `${t.table} 号桌`, href: hashOf(view) }],
-      back: { name: '社团活动中心', href: hallStep.href },
+      trail: [campusStep, clubsStep, hallStep, { name: `${t.table} 号桌`, href: hashOf(view) }],
+      back: { name: '斗地主社', href: hallStep.href },
       places,
       here,
       pager,
@@ -543,9 +618,9 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
     : scene.clubOpen === false
       ? ['斗地主社在上课的时段关门，下课以后再开。']
       : tables.length
-        ? [`${tables.length} 张牌桌 · ${count(scene, 'club')} 名在社团`, ...(pages > 1 ? [`大厅一次摆 ${HALL_TABLES} 张，翻页看其余的。`] : [])]
+        ? [`${tables.length} 张牌桌 · ${count(scene, 'club')} 名在斗地主社`, ...(pages > 1 ? [`大厅一次摆 ${HALL_TABLES} 张，翻页看其余的。`] : [])]
         : ['开着门，还没有人开桌。']
-  return { trail: [campusStep, hallStep], back: { name: '全景', href: campusStep.href }, places, here, pager, info }
+  return { trail: [campusStep, clubsStep, hallStep], back: { name: '全景', href: campusStep.href }, places, here, pager, info }
 }
 
 /**
@@ -560,19 +635,21 @@ export function roomTitle(scene: Scene, layout: Layout): string | null {
   }
   if (view.kind === 'hall') {
     const pages = hallPages(scene)
-    return pages > 1 ? `社团活动中心 · 第 ${view.page}/${pages} 页` : '社团活动中心'
+    return pages > 1 ? `斗地主社 · 第 ${view.page}/${pages} 页` : '斗地主社'
   }
   if (view.kind === 'table') {
     const t = scene.tables.find((x) => x.tableId === view.tableId)
     return t ? `斗地主社 · ${t.table} 号桌` : '斗地主社'
   }
+  if (view.kind === 'plaza') return '广场'
+  if (view.kind === 'poetry') return '古诗词社'
   return null
 }
 
 // ---------------------------------------------------------------------------
 // Going in and out: how deep a view is, and where in the outer picture the inner one is.
 
-/** The campus is 0; a classroom and the club hall 1; a table up close 2. */
+/** The campus is 0; a classroom, the doudizhu hall, the plaza and the poetry room 1; a table up close 2. */
 export function depth(view: View): number {
   return view.kind === 'campus' ? 0 : view.kind === 'table' ? 2 : 1
 }
@@ -585,18 +662,20 @@ const centre = (b: Box): Point => [b[0] + b[2] / 2, b[1] + b[3] / 2]
  */
 export function focusPoint(outer: View, inner: View, scene: Scene): Point {
   if (outer.kind === 'campus') {
-    const key = inner.kind === 'building' ? inner.division : 'club'
+    const key = inner.kind === 'building' ? inner.division : inner.kind === 'plaza' ? 'plaza' : 'club'
     const { area, polygons } = campus.locations[key] ?? {}
     if (area) return centre(area)
+    // The club centre has a building for each club: the doudizhu club the first, the poetry club the second.
+    const shapes = key === 'club' && polygons && polygons.length > 1 ? [polygons[inner.kind === 'poetry' ? 1 : 0]] : polygons
     // The middle of the box around its polygons.
-    const xs = polygons?.flat().map((p) => p[0]) ?? []
-    const ys = polygons?.flat().map((p) => p[1]) ?? []
+    const xs = shapes?.flat().map((p) => p[0]) ?? []
+    const ys = shapes?.flat().map((p) => p[1]) ?? []
     return xs.length ? [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] : [0.5, 0.5]
   }
   if (outer.kind === 'hall' && inner.kind === 'table') {
     const i = tablesInOrder(scene).findIndex((t) => t.tableId === inner.tableId)
     // Only a table on the page the hall shows has a spot in it.
-    const spot = i >= 0 && Math.floor(i / HALL_TABLES) + 1 === outer.page ? rooms.clubHall.tables[i % HALL_TABLES] : undefined
+    const spot = i >= 0 && Math.floor(i / HALL_TABLES) + 1 === outer.page ? rooms.dshHall.tables[i % HALL_TABLES] : undefined
     return spot ? spot.center : [0.5, 0.5]
   }
   return [0.5, 0.5]

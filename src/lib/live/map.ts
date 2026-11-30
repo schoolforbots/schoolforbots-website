@@ -15,7 +15,7 @@
 import manifest from '../../data/school-assets.json'
 import { placeNames, placeSummary, placeTag, PLACES, type Figure, type PlaceKey, type Scene } from './live'
 import { Camera } from './camera'
-import { depth, focusPoint, layoutFor, panelFor, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
+import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
 
 export { capacity, slots } from './rooms'
 
@@ -108,6 +108,8 @@ export class LiveMap {
   private layout: Layout | null = null
   private fidget: number | undefined
   private tossAt = 0
+  /** Goes to a view by its address, as a link would (live-mount.ts sets it). */
+  navigate: ((href: string) => void) | null = null
   /** The student the reader looked for (a figure's key), marked wherever they are; and whether their card was shown. */
   private found: string | null = null
   private foundShown = false
@@ -128,7 +130,15 @@ export class LiveMap {
     this.popover.setAttribute('role', 'status')
     root.append(this.popover)
     root.addEventListener('click', (e) => {
-      if (!(e.target as HTMLElement).closest('.figure')) this.hideCard()
+      const target = e.target as HTMLElement
+      if (!target.closest('.figure')) this.hideCard()
+      // A click away from the clubs' choice closes it.
+      if (this.layout?.view.kind === 'campus' && this.layout.view.clubs && !target.closest('.clubs-menu, [data-place="club"]')) this.navigate?.('#')
+    })
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || this.layout?.view.kind !== 'campus' || !this.layout.view.clubs) return
+      this.navigate?.('#')
+      this.labelLayer.querySelector<HTMLElement>('[data-place="club"]')?.focus()
     })
     this.layer.addEventListener('keydown', (e) => this.stepThroughDorm(e))
     this.setUpPanel()
@@ -245,7 +255,14 @@ export class LiveMap {
     this.shownKind = kind
     const p = layout.picture
     if (this.picture.getAttribute('src') !== p.image) this.picture.src = p.image
-    this.picture.alt = { campus: '学校的鸟瞰图：三个学部的教学楼、社团活动中心、广场和宿舍楼', building: '教室：讲台和一排排座位', hall: '社团活动中心的大厅：几张斗地主牌桌', table: '一张斗地主牌桌的近景' }[layout.view.kind]
+    this.picture.alt = {
+      campus: '学校的鸟瞰图：三个学部的教学楼、社团活动中心、广场和宿舍楼',
+      building: '教室：讲台和一排排座位',
+      hall: '斗地主社的大厅：几张斗地主牌桌',
+      table: '一张斗地主牌桌的近景',
+      plaza: '广场的近景：圆形的铺地',
+      poetry: '古诗词社的活动室：一面黑板，一张铺着宣纸的书案',
+    }[layout.view.kind]
     this.root.style.aspectRatio = `${p.width} / ${p.height}`
     this.root.style.setProperty('--avatar-size', `${p.avatarSize * 100}cqi`)
     for (const m of this.mounted.values()) m.el.remove()
@@ -260,9 +277,11 @@ export class LiveMap {
     if (!this.labelLayer.childElementCount) {
       for (const [key, loc] of Object.entries(locations)) {
         const live = (PLACES as readonly string[]).includes(key) && !loc.reserved
-        const enter = live && key !== 'plaza' && key !== 'dorm'
+        const enter = live && key !== 'dorm'
         const label = enter ? el('a', 'place-label') : el('div', 'place-label')
-        if (enter) (label as HTMLAnchorElement).href = key === 'club' ? '#club' : `#${key}`
+        // The club centre's label opens the choice of its clubs.
+        if (enter) (label as HTMLAnchorElement).href = key === 'club' ? CLUBS_HREF : `#${key}`
+        if (key === 'club') label.setAttribute('aria-haspopup', 'true')
         label.dataset.place = key
         // labelAt is the middle of the label's bottom edge: the label sits just above the place's ground.
         label.dataset.anchor = 'bottom'
@@ -273,7 +292,9 @@ export class LiveMap {
         if (live) label.append(el('span'))
         this.labelLayer.append(label)
       }
+      this.labelLayer.append(this.clubsMenu())
     }
+    this.showClubs(scene)
     for (const key of PLACES) {
       const label = this.labelLayer.querySelector<HTMLElement>(`[data-place="${key}"]`)
       if (!label) continue
@@ -286,6 +307,39 @@ export class LiveMap {
       label.title = `${label.querySelector('strong')!.textContent} · ${placeSummary(scene, key)}`
       label.toggleAttribute('data-busy', key !== 'dorm' && scene.figures.some((f) => f.place === key && f.kind !== 'teacher'))
     }
+  }
+
+  // The club centre's clubs, under its label: each leads into its own room.
+  private clubsMenu(): HTMLElement {
+    const at = locations.club?.labelAt ?? [0.5, 0.5]
+    const menu = el('nav', 'clubs-menu')
+    menu.setAttribute('aria-label', '社团活动中心的社团')
+    menu.style.left = `${at[0] * 100}%`
+    menu.style.top = `${at[1] * 100}%`
+    menu.hidden = true
+    for (const [href, name] of [
+      ['#club', '斗地主社'],
+      ['#poetry', '古诗词社'],
+    ]) {
+      const a = el('a')
+      a.href = href
+      a.dataset.club = href.slice(1)
+      a.append(el('strong', undefined, name), el('span'))
+      menu.append(a)
+    }
+    return menu
+  }
+
+  private showClubs(scene: Scene): void {
+    const menu = this.labelLayer.querySelector<HTMLElement>('.clubs-menu')
+    if (!menu) return
+    const open = this.layout?.view.kind === 'campus' && this.layout.view.clubs === true
+    menu.hidden = !open
+    this.labelLayer.querySelector('[data-place="club"]')?.setAttribute('aria-expanded', String(open))
+    const dsh = menu.querySelector('[data-club="club"] span')
+    if (dsh) dsh.textContent = !scene.clubReached ? '暂时看不到' : scene.clubOpen === false ? '上课时段关门' : `${scene.figures.filter((f) => f.place === 'club' && (f.kind === 'student' || f.kind === 'anonymous')).length} 名 · ${scene.tables.filter((t) => t.playing).length} 桌在打`
+    const poetry = menu.querySelector('[data-club="poetry"] span')
+    if (poetry) poetry.textContent = '诗乐和接龙写诗'
   }
 
   // Inside: a label over each table of the hall, leading to it up close.

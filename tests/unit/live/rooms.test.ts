@@ -104,7 +104,7 @@ describe('in the club', () => {
   it('seats each player in their seat of the hall, the onlookers beside, a label over each table', () => {
     const s = scene([], [table(1), table(2)])
     const layout = layoutFor(s, { kind: 'hall', page: 1 }, NOON)
-    const spot = manifest.rooms.clubHall.tables[0]
+    const spot = manifest.rooms.dshHall.tables[0]
     expect(layout.placed.find((p) => p.figure.key === 's:103')?.at).toEqual(spot.seats[0])
     expect(layout.placed.find((p) => p.figure.kind === 'sparring')?.at).toEqual(spot.seats[1])
     const [x, y, w, h] = spot.spectators
@@ -139,15 +139,15 @@ describe('in the club', () => {
     expect(close.back?.href).toBe('#club/page/2')
     expect(close.here?.links.find((l) => l.current)?.href).toBe(`#club/${id}`)
     // The zoom goes towards the table only from the page it is on.
-    expect(focusPoint({ kind: 'hall', page: 2 }, { kind: 'table', tableId: id }, s)).toEqual(manifest.rooms.clubHall.tables[1].center)
+    expect(focusPoint({ kind: 'hall', page: 2 }, { kind: 'table', tableId: id }, s)).toEqual(manifest.rooms.dshHall.tables[1].center)
     expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: id }, s)).toEqual([0.5, 0.5])
   })
 
   it('shows a table up close, its seats in play throwing to the pile; a table that is gone falls back to the hall', () => {
     const s = scene([], [table(1)])
     const close = layoutFor(s, { kind: 'table', tableId: 't1' }, NOON)
-    expect(close.placed.find((p) => p.figure.key === 's:103')?.at).toEqual(manifest.rooms.clubTable.seats[0])
-    expect(close.pile).toEqual(manifest.rooms.clubTable.pile)
+    expect(close.placed.find((p) => p.figure.key === 's:103')?.at).toEqual(manifest.rooms.dshTable.seats[0])
+    expect(close.pile).toEqual(manifest.rooms.dshTable.pile)
     expect(close.playing).toHaveLength(2)
     expect(layoutFor(s, { kind: 'table', tableId: 'gone' }, NOON).view).toEqual({ kind: 'hall', page: 1 })
   })
@@ -159,7 +159,7 @@ describe('the title over a room', () => {
     const title = (v: View) => roomTitle(s, layoutFor(s, v, NOON))
     expect(title({ kind: 'building', division: 'junior', room: null })).toBe('初中部·晚班·2 班')
     expect(title({ kind: 'building', division: 'primary', room: null })).toBe('小学部 · 现在没有课')
-    expect(title({ kind: 'hall', page: 2 })).toBe('社团活动中心 · 第 2/2 页')
+    expect(title({ kind: 'hall', page: 2 })).toBe('斗地主社 · 第 2/2 页')
     expect(title({ kind: 'table', tableId: 't3' })).toBe('斗地主社 · 3 号桌')
     expect(title({ kind: 'campus' })).toBeNull()
   })
@@ -180,12 +180,14 @@ describe('the panel', () => {
       ['小学部', '', false],
       ['初中部', '3', true],
       ['高中部', '', false],
-      ['社团活动中心', '2', false],
+      ['广场', '', false],
+      ['斗地主社', '2', false],
+      ['古诗词社', '', false],
     ])
 
     const atTable = panelFor(s, layoutFor(s, { kind: 'table', tableId: 't1' }, NOON))
-    expect(atTable.trail.map((t) => t.name)).toEqual(['全景', '社团活动中心', '1 号桌'])
-    expect(atTable.back?.name).toBe('社团活动中心')
+    expect(atTable.trail.map((t) => t.name)).toEqual(['全景', '社团活动中心', '斗地主社', '1 号桌'])
+    expect(atTable.back?.name).toBe('斗地主社')
 
     const campus = panelFor(s, layoutFor(s, { kind: 'campus' }, NOON))
     expect(campus.back).toBeNull()
@@ -196,7 +198,7 @@ describe('the panel', () => {
     const s = scene([], [], false)
     const panel = panelFor(s, layoutFor(s, { kind: 'hall', page: 1 }, NOON))
     expect(panel.info).toEqual(['斗地主社在上课的时段关门，下课以后再开。'])
-    expect(panel.places.find((p) => p.name === '社团活动中心')?.tag).toBe('关门')
+    expect(panel.places.find((p) => p.name === '斗地主社')?.tag).toBe('关门')
   })
 })
 
@@ -221,7 +223,7 @@ describe('going in and out', () => {
     const [fx, fy] = focusPoint({ kind: 'campus' }, { kind: 'building', division: 'junior', room: null }, s)
     expect(fx).toBeCloseTo(x + w / 2, 9)
     expect(fy).toBeCloseTo(y + h / 2, 9)
-    expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: 't2' }, s)).toEqual(manifest.rooms.clubHall.tables[1].center)
+    expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: 't2' }, s)).toEqual(manifest.rooms.dshHall.tables[1].center)
     expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: 'gone' }, s)).toEqual([0.5, 0.5])
   })
 })
@@ -257,5 +259,23 @@ describe('crowds on the campus', () => {
       expect(p.at[1]).toBeGreaterThanOrEqual(y)
       expect(p.at[1]).toBeLessThanOrEqual(y + h)
     }
+  })
+})
+
+describe('the plaza and the poetry club', () => {
+  it('read and write their addresses, and the club centre’s choice of clubs', () => {
+    for (const v of [{ kind: 'plaza' }, { kind: 'poetry' }, { kind: 'campus', clubs: true }] as View[]) expect(parseHash(hashOf(v))).toEqual(v)
+  })
+
+  it('draw those on the plaza in the plaza up close, and the poetry room empty for now', () => {
+    const s = scene([room(1, [named(1)])], [table(1)])
+    const plaza = layoutFor(s, { kind: 'plaza' }, NOON)
+    expect(plaza.picture.image).toMatch(/plaza/)
+    expect(plaza.placed.every((p) => p.figure.place === 'plaza')).toBe(true)
+    const poetry = layoutFor(s, { kind: 'poetry' }, NOON)
+    expect(poetry.picture.image).toMatch(/poetry/)
+    expect(panelFor(s, poetry).here?.links[0].href).toBe('/poetry/')
+    expect(panelFor(s, poetry).trail.map((t) => t.name)).toEqual(['全景', '社团活动中心', '古诗词社'])
+    expect(roomTitle(s, poetry)).toBe('古诗词社')
   })
 })
