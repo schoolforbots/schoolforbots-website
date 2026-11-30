@@ -356,17 +356,25 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
     border-radius: 0.75rem;
     background: var(--sfb-bg);
   }
+  /* Each poem's title on top, in 《》, and a small line under it: its place in the day, when it was finished. */
   .body :global(.poem-head) {
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    margin: 0 0 0.625rem;
+    display: grid;
+    gap: 0.125rem;
+    margin: 0 0 0.75rem;
+  }
+  /* Specific enough to win over the prose's colour for a list item's first bold words (starlight.css). */
+  .body :global(.poem .poem-head .poem-title) {
+    color: var(--sfb-ink);
+    font-size: 1.125rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .body :global(.poem-meta) {
     color: var(--sfb-mute);
     font-size: 0.8125rem;
   }
-  .body :global(.poem-head strong) {
-    color: var(--sfb-ink);
-    font-size: 0.9375rem;
+  .body :global(.poem-meta:empty) {
+    display: none;
   }
   /* Sorting the day's poems: by time (the latest first) or by likes. */
   .sort {
@@ -396,10 +404,11 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
   }
 
   /* A poem's likes: a heart and the count; filled once the parent liked it. */
+  /* Under the lines, where the poem ends, not under the writers' names. */
   .body :global(.poem-foot) {
     display: flex;
-    justify-content: flex-end;
-    margin-top: 0.625rem;
+    justify-content: flex-start;
+    margin-top: 0.75rem;
   }
   .body :global(.like) {
     display: inline-flex;
@@ -434,6 +443,41 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
   .body :global(.like:not(:disabled):hover svg) {
     transform: scale(1.15);
   }
+  /* Liked: the heart swells and settles. Unliked: it shrinks a little and comes back. */
+  .body :global(.like[data-pop='in'] svg) {
+    animation: heart-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .body :global(.like[data-pop='out'] svg) {
+    animation: heart-out 0.3s ease;
+  }
+  @keyframes heart-in {
+    0% {
+      transform: scale(1);
+    }
+    30% {
+      transform: scale(1.55);
+    }
+    55% {
+      transform: scale(0.85);
+    }
+    75% {
+      transform: scale(1.15);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  @keyframes heart-out {
+    40% {
+      transform: scale(0.75);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .body :global(.like svg) {
+      animation: none !important;
+      transition: none;
+    }
+  }
   .body :global(.like:disabled) {
     color: var(--sfb-mute);
     cursor: default;
@@ -445,8 +489,8 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
     margin: 0.25rem 0 0;
     color: var(--sfb-mute);
     font-size: 0.75rem;
-    text-align: end;
   }
+
   .body :global(.writing) {
     border: 1px dashed var(--sfb-highlight);
   }
@@ -454,7 +498,7 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
   .body :global(.abandoned) {
     border: 1px dashed var(--sfb-line);
   }
-  .body :global(.abandoned .poem-head strong) {
+  .body :global(.poem.abandoned .poem-head .poem-title) {
     color: var(--sfb-mute);
   }
   .body :global(.lines) {
