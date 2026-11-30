@@ -28,6 +28,13 @@ const { width, height } = manifest.campus
     <h2 class="title">机器人网校全景</h2>
     <span class="count" data-live-count aria-live="polite">正在看校园里谁在…</span>
     <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span>连接中</span></span>
+    {/* Looking a student up by their number: the map goes where they are and marks them. */}
+    <form class="find" data-live-find role="search" aria-label="按学号找学生">
+      <label for="live-find-input">按学号找</label>
+      <input id="live-find-input" name="student" type="search" inputmode="numeric" autocomplete="off" placeholder="如 12 或 #0012" maxlength="9" />
+      <button type="submit">找</button>
+    </form>
+    <p class="find-result" data-live-find-result aria-live="polite" hidden></p>
   </header>
 
   <section id="panel-map" role="tabpanel" aria-labelledby="tab-map" class="panel">
@@ -132,6 +139,56 @@ const { width, height } = manifest.campus
     color: var(--sfb-num-ink);
     font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
+  }
+  .find {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: center;
+    gap: 0.5rem;
+    order: 10;
+  }
+  .find label {
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+  .find input {
+    flex: 0 1 11rem;
+    min-width: 0;
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: 999px;
+    background: var(--sfb-bg);
+    color: var(--sfb-ink);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .find input:focus-visible {
+    border-color: var(--sfb-highlight);
+    outline: 2px solid color-mix(in srgb, var(--sfb-highlight) 35%, transparent);
+  }
+  .find button {
+    min-height: 2.25rem;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--sfb-bg-soft);
+    color: var(--sfb-ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .find button:hover {
+    background: var(--sfb-line);
+  }
+  .find-result {
+    flex: 1 1 100%;
+    order: 11;
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
   }
   .status {
     display: inline-flex;
@@ -598,6 +655,24 @@ const { width, height } = manifest.campus
     height: 100%;
     object-fit: cover;
   }
+  /* The student looked for: a ring in the school's orange, over everyone around. */
+  .map :global(.figure[data-found]) {
+    z-index: 3;
+  }
+  .map :global(.figure[data-found] .body),
+  .map :global(.more[data-found]) {
+    outline: 3px solid var(--sfb-highlight);
+    outline-offset: 2px;
+    animation: found 1.6s ease-in-out infinite;
+  }
+  .map :global(.figure[data-sized][data-found]) {
+    --size: max(1.125rem, var(--avatar-size));
+  }
+  @keyframes found {
+    50% {
+      outline-offset: 5px;
+    }
+  }
   .map :global(.figure[data-kind='teacher']) {
     --size: max(1.375rem, calc(var(--avatar-size, 2.2cqi) * 1.2));
   }
@@ -763,7 +838,9 @@ const { width, height } = manifest.campus
       transition: none;
       animation: none;
     }
-    .status[data-state='live'] i {
+    .status[data-state='live'] i,
+    .map :global(.figure[data-found] .body),
+    .map :global(.more[data-found]) {
       animation: none;
     }
   }
