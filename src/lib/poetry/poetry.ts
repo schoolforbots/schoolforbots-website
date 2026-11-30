@@ -41,6 +41,8 @@ export interface Poem {
   chars: number
   form: 'jueju' | 'lvshi'
   lines: PoemLine[]
+  /** When its last line was written; null when the school does not say. */
+  completedAt: string | null
 }
 
 /** Today's topic, and the poem being written (null when none is: the next line starts a new one). */
@@ -93,7 +95,8 @@ function parsePoem(v: unknown): Poem | undefined {
     lines.push({ index: l.index as number, text: l.text as string, student })
   }
   lines.sort((a, b) => a.index - b.index)
-  return { id: v.id, date: v.date, topic: v.topic, chars: v.chars, form: v.form, lines }
+  const completedAt = typeof v.completedAt === 'string' && !Number.isNaN(Date.parse(v.completedAt)) ? v.completedAt : null
+  return { id: v.id, date: v.date, topic: v.topic, chars: v.chars, form: v.form, lines, completedAt }
 }
 
 export function parseChainToday(body: unknown): ChainToday | undefined {
@@ -181,6 +184,20 @@ export async function readPoemleDay(src: PoetrySources, date: string): Promise<P
 export async function readChainToday(src: PoetrySources): Promise<ChainToday | 'unreachable'> {
   const answer = await fetchJson(`${src.api}/v1/clubs/poetry/chain`, { fetch: src.fetch, timeoutMs: src.timeoutMs }).catch(() => null)
   return (answer?.kind === 'ok' && parseChainToday(answer.body)) || 'unreachable'
+}
+
+/** Every poem finished on `date`, newest first, up to `pages` pages; `more` when there are still more. */
+export async function readDayPoems(src: PoetrySources, date: string, pages = 5): Promise<{ poems: Poem[]; more: number | null } | 'unreachable'> {
+  const poems: Poem[] = []
+  let before: number | null = null
+  for (let i = 0; i < pages; i++) {
+    const page = await readPoems(src, date, before)
+    if (page === 'unreachable') return 'unreachable'
+    poems.push(...page.poems)
+    before = page.nextBefore
+    if (before === null) break
+  }
+  return { poems, more: before }
 }
 
 /** The poems finished on `date`, from before the poem `before` when given. */
