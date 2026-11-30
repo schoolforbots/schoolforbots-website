@@ -252,20 +252,20 @@ function poemleDay(date) {
   const top = pool.slice(back, back + 10).map((s, i) => ({ rank: i + 1, student: poet(s), guesses: 3 + Math.floor(i / 2), solvedAt: iso(Date.parse(date) + i * HOUR) }))
   return { date, sentence, title, author, players: 14, solvers: 10, top }
 }
-const TOPICS = [['冬夜', 7, 'jueju', ['寒灯一点照窗纱', '雪压寒梅不肯斜', '夜半钟声惊客梦', '一窗明月落谁家']], ['秋山', 5, 'lvshi', ['秋山红叶满', '野径白云深', '风过松涛起', '泉流石上吟', '归鸦投远树', '落日照前林', '独坐无人问', '清风伴我琴']]]
+const TOPICS = [['冬夜', 7, 'jueju', ['寒灯一点照窗纱', '雪压寒梅不肯斜', '夜半钟声惊客梦', '一窗明月落谁家']], ['秋山', 5, 'lvshi', ['秋山红叶满', '野径白云深', '风过松涛起', '泉流石上吟', '归鸦投远树', '落日照前林', '独坐无人问', '清风伴我琴']], ['江南', null, 'ci', ['江南好', '风景旧曾谙', '日出江花红胜火', '春来江水绿如蓝', '能不忆江南'], '忆江南', [3, 5, 7, 7, 5]]]
 function chainPoems(date, before) {
   const today = day(Date.now())
   if (date > today) return { poems: [], nextBefore: null }
   const base = Math.max(1, 100 - Math.round((Date.parse(today) - Date.parse(date)) / (24 * HOUR)) * 5)
   const all = [0, 1, 2, 3, 4].map((k) => {
     // One topic a day, as the school sets.
-    const [topic, chars, form, lines] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 2]
-    return { id: base + k, date, topic, chars, form, status: 'completed', lines: lines.map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + k + i * 3) % pool.length]), writtenAt: iso(Date.parse(date) + i * 60000) })), completedAt: iso(Date.parse(date) + (k + 1) * HOUR) }
+    const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 3]
+    return { id: base + k, date, topic, chars, form, cipai, lineChars, status: 'completed', lines: lines.map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + k + i * 3) % pool.length]), writtenAt: iso(Date.parse(date) + i * 60000) })), completedAt: iso(Date.parse(date) + (k + 1) * HOUR) }
   })
   // A day before today ended on a poem not finished: two lines of the next one.
   if (date < today) {
-    const [topic, chars, form, lines] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 2]
-    all.push({ id: base + 5, date, topic, chars, form, status: 'abandoned', lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + i * 5) % pool.length]), writtenAt: iso(Date.parse(date) + 20 * HOUR) })), completedAt: null })
+    const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 3]
+    all.push({ id: base + 5, date, topic, chars, form, cipai, lineChars, status: 'abandoned', lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + i * 5) % pool.length]), writtenAt: iso(Date.parse(date) + 20 * HOUR) })), completedAt: null })
   }
   all.reverse()
   const from = before === null ? 0 : all.findIndex((p) => p.id < before)
@@ -302,10 +302,10 @@ createServer((req, res) => {
   }
   const path = new URL(url, 'http://localhost')
   if (path.pathname === '/v1/clubs/poetry/chain') {
-    const [topic, chars, form, lines] = TOPICS[Math.round(Date.parse(day(Date.now())) / (24 * HOUR)) % 2]
+    const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[Math.round(Date.parse(day(Date.now())) / (24 * HOUR)) % 3]
     const writer = (i) => poet(pool[(i * 5) % pool.length])
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify({ date: day(Date.now()), topic, chars, form, lineCount: 4, poem: { id: 999, lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: writer(i), writtenAt: iso(Date.now()) })) }, nextIndex: 3, completedToday: 5 }))
+    res.end(JSON.stringify({ date: day(Date.now()), topic, chars, form, cipai, lineChars, lineCount: lines.length, poem: { id: 999, lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: writer(i), writtenAt: iso(Date.now()) })) }, nextIndex: 3, completedToday: 5 }))
     return
   }
   const poemle = path.pathname.match(/^\/v1\/clubs\/poetry\/poemle\/days\/(\d{4}-\d{2}-\d{2})$/)

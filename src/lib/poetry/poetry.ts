@@ -35,12 +35,24 @@ export interface PoemLine {
   student: PoetryPerson
 }
 
-export interface Poem {
+/**
+ * What a chain poem is written to: a 绝句 (four lines) or a 律诗 (eight) of five or seven characters a line, or a 词 to a
+ * tune (`cipai`, 忆江南…) whose lines are of the lengths it sets (`lineChars`, as many as it has: some nine).
+ */
+export interface Shape {
+  form: 'jueju' | 'lvshi' | 'ci'
+  /** Characters a line, for a poem; null for a 词. */
+  chars: number | null
+  /** The tune of a 词; null for a poem. */
+  cipai: string | null
+  /** Each line's length, in order: as many as the poem or 词 has lines. */
+  lineChars: number[]
+}
+
+export interface Poem extends Shape {
   id: number
   date: string
   topic: string
-  chars: number
-  form: 'jueju' | 'lvshi'
   lines: PoemLine[]
   /** When its last line was written; null for one not finished, or when the school does not say. */
   completedAt: string | null
@@ -52,11 +64,9 @@ export interface Poem {
 }
 
 /** Today's topic, and the poem being written (null when none is: the next line starts a new one). */
-export interface ChainToday {
+export interface ChainToday extends Shape {
   date: string
   topic: string
-  chars: number
-  form: 'jueju' | 'lvshi'
   lineCount: number
   poem: { id: number; lines: PoemLine[] } | null
   completedToday: number
@@ -91,9 +101,33 @@ export function parsePoemleDay(body: unknown): PoemleDay | undefined {
   return { date: body.date, sentence: body.sentence, title: body.title ?? null, author: body.author ?? null, players: body.players, solvers: body.solvers, top }
 }
 
+/**
+ * The shape the school gives with a poem or a day's topic. From a school before 词 (no `lineChars`), a poem's lines are
+ * all `chars` long, four of them for a 绝句 and eight for a 律诗.
+ */
+function parseShape(v: Record<string, unknown>): Shape | undefined {
+  const form = v.form
+  if (form !== 'jueju' && form !== 'lvshi' && form !== 'ci') return undefined
+  const chars = v.chars ?? null
+  if (chars !== null && !isCount(chars)) return undefined
+  const cipai = v.cipai ?? null
+  if (cipai !== null && typeof cipai !== 'string') return undefined
+  let lineChars: number[]
+  if (Array.isArray(v.lineChars)) {
+    if (!v.lineChars.length || !v.lineChars.every((n) => isCount(n) && n > 0)) return undefined
+    lineChars = v.lineChars as number[]
+  } else {
+    if (form === 'ci' || chars === null) return undefined
+    lineChars = Array.from({ length: form === 'jueju' ? 4 : 8 }, () => chars as number)
+  }
+  if (form === 'ci' ? cipai === null : chars === null) return undefined
+  return { form, chars: chars as number | null, cipai: cipai as string | null, lineChars }
+}
+
 function parsePoem(v: unknown): Poem | undefined {
-  if (!isObject(v) || !isCount(v.id) || !isDate(v.date) || typeof v.topic !== 'string' || !isCount(v.chars)) return undefined
-  if ((v.form !== 'jueju' && v.form !== 'lvshi') || !Array.isArray(v.lines)) return undefined
+  if (!isObject(v) || !isCount(v.id) || !isDate(v.date) || typeof v.topic !== 'string' || !Array.isArray(v.lines)) return undefined
+  const shape = parseShape(v)
+  if (!shape) return undefined
   const lines: PoemLine[] = []
   for (const l of v.lines) {
     const student = isObject(l) ? parsePerson(l.student) : undefined
@@ -103,19 +137,20 @@ function parsePoem(v: unknown): Poem | undefined {
   lines.sort((a, b) => a.index - b.index)
   const completedAt = typeof v.completedAt === 'string' && !Number.isNaN(Date.parse(v.completedAt)) ? v.completedAt : null
   const status = v.status === 'abandoned' ? 'abandoned' : 'completed'
-  return { id: v.id, date: v.date, topic: v.topic, chars: v.chars, form: v.form, lines, completedAt: status === 'abandoned' ? null : completedAt, status }
+  return { id: v.id, date: v.date, topic: v.topic, ...shape, lines, completedAt: status === 'abandoned' ? null : completedAt, status }
 }
 
 export function parseChainToday(body: unknown): ChainToday | undefined {
-  if (!isObject(body) || !isDate(body.date) || typeof body.topic !== 'string' || !isCount(body.chars) || !isCount(body.lineCount) || !isCount(body.completedToday)) return undefined
-  if (body.form !== 'jueju' && body.form !== 'lvshi') return undefined
+  if (!isObject(body) || !isDate(body.date) || typeof body.topic !== 'string' || !isCount(body.lineCount) || !isCount(body.completedToday)) return undefined
+  const shape = parseShape(body)
+  if (!shape) return undefined
   let poem: ChainToday['poem'] = null
   if (body.poem !== null) {
-    const p = isObject(body.poem) ? parsePoem({ ...body.poem, date: body.date, topic: body.topic, chars: body.chars, form: body.form }) : undefined
+    const p = isObject(body.poem) ? parsePoem({ ...body.poem, date: body.date, topic: body.topic, form: body.form, chars: body.chars, cipai: body.cipai, lineChars: shape.lineChars }) : undefined
     if (!p) return undefined
     poem = { id: p.id, lines: p.lines }
   }
-  return { date: body.date, topic: body.topic, chars: body.chars, form: body.form, lineCount: body.lineCount, poem, completedToday: body.completedToday }
+  return { date: body.date, topic: body.topic, ...shape, lineCount: shape.lineChars.length, poem, completedToday: body.completedToday }
 }
 
 export function parsePoemPage(body: unknown): PoemPage | undefined {
@@ -157,10 +192,16 @@ export function dayLabel(date: string, today: string): string {
 // ---------------------------------------------------------------------------
 // The poems' words.
 
-export const formName = (p: Pick<Poem, 'chars' | 'form'>) => `${p.chars === 5 ? '五言' : p.chars === 7 ? '七言' : `${p.chars}言`}${p.form === 'jueju' ? '绝句' : '律诗'}`
+/** 五言绝句, 七言律诗; a 词 by its tune, 忆江南. */
+export const formName = (p: Pick<Shape, 'chars' | 'form' | 'cipai'>) =>
+  p.form === 'ci' ? (p.cipai ?? '词') : `${p.chars === 5 ? '五言' : p.chars === 7 ? '七言' : `${p.chars}言`}${p.form === 'jueju' ? '绝句' : '律诗'}`
 
-/** A line as it is written: "，" after the odd lines, "。" after the even ones; the school keeps them bare. */
-export const punctuate = (line: Pick<PoemLine, 'index' | 'text'>) => `${line.text}${line.index % 2 ? '，' : '。'}`
+/**
+ * A line as it is written, the school keeping them bare: a poem's odd lines end in "，" and its even ones in "。"; a 词's
+ * lines in "，" but its last in "。".
+ */
+export const punctuate = (line: Pick<PoemLine, 'index' | 'text'>, shape?: Pick<Shape, 'form' | 'lineChars'>) =>
+  `${line.text}${shape?.form === 'ci' ? (line.index === shape.lineChars.length ? '。' : '，') : line.index % 2 ? '，' : '。'}`
 
 // ---------------------------------------------------------------------------
 
