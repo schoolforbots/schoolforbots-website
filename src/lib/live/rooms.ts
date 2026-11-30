@@ -88,8 +88,8 @@ export interface Picture {
 type Room = { width: number; height: number; avatarSize: number; scenes: Scenes }
 const rooms = manifest.rooms as unknown as {
   classroom: Room & { teacher: Point; rows: { from: Point; to: Point; seats: number }[] }
-  dshHall: Room & { tables: { center: Point; seats: Point[]; spectators: Box }[] }
-  dshTable: Room & { seats: Point[]; pile: Point; spectators: Box }
+  ddzHall: Room & { tables: { center: Point; seats: Point[]; spectators: Box }[] }
+  ddzTable: Room & { seats: Point[]; pile: Point; spectators: Box }
   plaza: Room & { polygons: Point[][] }
   poetryHall: Room & { zones: { jielong: Point[][]; poemle: Point[][] }; board: Point[]; paper: Point[] }
 }
@@ -369,7 +369,7 @@ export function layoutClassroom(scene: Scene, view: Extract<View, { kind: 'build
 /** The tables in the order they are numbered. */
 const tablesInOrder = (scene: Scene) => [...scene.tables].sort((a, b) => a.table - b.table)
 
-export const HALL_TABLES = rooms.dshHall.tables.length
+export const HALL_TABLES = rooms.ddzHall.tables.length
 
 /** How many pages of tables the hall has (one even when there are none). */
 export const hallPages = (scene: Scene) => Math.max(1, Math.ceil(scene.tables.length / HALL_TABLES))
@@ -392,9 +392,9 @@ export function tableTag(t: Table): string {
 
 export function layoutHall(scene: Scene, page: number, now: Date): Layout {
   const shown = onPage(scene, page)
-  const layout = empty({ kind: 'hall', page: shown.page }, pictureFor(rooms.dshHall, now))
+  const layout = empty({ kind: 'hall', page: shown.page }, pictureFor(rooms.ddzHall, now))
   shown.tables.forEach((t, i) => {
-      const spot = rooms.dshHall.tables[i]
+      const spot = rooms.ddzHall.tables[i]
       const here = scene.figures.filter((f) => f.tableId === t.tableId)
       for (const f of here) if (f.role === 'seated' && f.seat !== null && spot.seats[f.seat]) layout.placed.push({ figure: f, at: spot.seats[f.seat] })
       fill(layout, here.filter((f) => f.role === 'waiting' || f.role === 'watching'), spot.spectators)
@@ -412,18 +412,18 @@ export function layoutHall(scene: Scene, page: number, now: Date): Layout {
 }
 
 export function layoutTable(scene: Scene, tableId: string, now: Date): Layout {
-  const layout = empty({ kind: 'table', tableId }, pictureFor(rooms.dshTable, now))
+  const layout = empty({ kind: 'table', tableId }, pictureFor(rooms.ddzTable, now))
   const t = scene.tables.find((x) => x.tableId === tableId)
   if (!t) return layout
   const here = scene.figures.filter((f) => f.tableId === tableId)
   for (const f of here) {
-    if (f.role === 'seated' && f.seat !== null && rooms.dshTable.seats[f.seat]) {
-      layout.placed.push({ figure: f, at: rooms.dshTable.seats[f.seat] })
-      if (t.playing) layout.playing.push(rooms.dshTable.seats[f.seat])
+    if (f.role === 'seated' && f.seat !== null && rooms.ddzTable.seats[f.seat]) {
+      layout.placed.push({ figure: f, at: rooms.ddzTable.seats[f.seat] })
+      if (t.playing) layout.playing.push(rooms.ddzTable.seats[f.seat])
     }
   }
-  fill(layout, here.filter((f) => f.role === 'waiting' || f.role === 'watching'), rooms.dshTable.spectators)
-  layout.pile = rooms.dshTable.pile
+  fill(layout, here.filter((f) => f.role === 'waiting' || f.role === 'watching'), rooms.ddzTable.spectators)
+  layout.pile = rooms.ddzTable.pile
   return layout
 }
 
@@ -683,7 +683,7 @@ export function focusPoint(outer: View, inner: View, scene: Scene): Point {
   if (outer.kind === 'hall' && inner.kind === 'table') {
     const i = tablesInOrder(scene).findIndex((t) => t.tableId === inner.tableId)
     // Only a table on the page the hall shows has a spot in it.
-    const spot = i >= 0 && Math.floor(i / HALL_TABLES) + 1 === outer.page ? rooms.dshHall.tables[i % HALL_TABLES] : undefined
+    const spot = i >= 0 && Math.floor(i / HALL_TABLES) + 1 === outer.page ? rooms.ddzHall.tables[i % HALL_TABLES] : undefined
     return spot ? spot.center : [0.5, 0.5]
   }
   return [0.5, 0.5]
