@@ -2,9 +2,12 @@
 // same for everyone:
 //
 // - GET /v1/class/live: the classrooms with their doors open, where each class is
-//   in its lesson, and the students connected to it;
-// - GET /v1/club/live: whether the doudizhu club is open, who is in its lobby (the
-//   plaza on the map), and each table: who sits at it, who waits, who watches;
+//   in its lesson, and the students connected to it; from the after-class square
+//   on, also who is on the square (the plaza on the map), never who talks to whom;
+// - GET /v1/club/live: whether the doudizhu club is open, who is in its lobby, and
+//   each table: who sits at it, who waits, who watches. A school without the
+//   square has no one on the plaza but the club's lobby, so then the lobby stands
+//   on the plaza, as it did before the square;
 // - GET /v1/school/residents: every student enrolled, wherever they are. Whoever
 //   is neither in class nor in the club is in the dorm, which says nothing about
 //   whether they are connected. Read less often (residents.ts).
@@ -63,6 +66,8 @@ export interface Table {
 export interface ClassLive {
   generatedAt: string
   classrooms: Classroom[]
+  /** The after-class square; undefined from a school that has none yet. */
+  square?: { open: boolean; students: LivePerson[] }
 }
 
 export interface ClubLive {
@@ -144,7 +149,11 @@ export function parseClassLive(body: unknown): ClassLive | undefined {
       students,
     })
   }
-  return { generatedAt: body.generatedAt, classrooms }
+  if (body.square === undefined) return { generatedAt: body.generatedAt, classrooms }
+  const sq = body.square
+  const onSquare = isObject(sq) && typeof sq.open === 'boolean' ? parsePeople(sq.students) : undefined
+  if (!isObject(sq) || !onSquare) return undefined
+  return { generatedAt: body.generatedAt, classrooms, square: { open: sq.open as boolean, students: onSquare } }
 }
 
 // A seat's `player`: null when empty, `{ bot: true, name }` for a sparring bot, `{ bot: false, person }` for a student.
@@ -223,8 +232,8 @@ export interface Figure {
   avatar: AvatarColors | null
   /** The class they are in (`classKey`), for the people of a classroom. */
   room: string | null
-  /** What they do where they are: in class (a teacher or a student), at a table (seated, waiting or watching), in the lobby, in the dorm. */
-  role: 'teacher' | 'pupil' | 'seated' | 'waiting' | 'watching' | 'lobby' | 'resident'
+  /** What they do where they are: in class (a teacher or a student), at a table (seated, waiting or watching), in the club's lobby, on the square, in the dorm. */
+  role: 'teacher' | 'pupil' | 'seated' | 'waiting' | 'watching' | 'lobby' | 'square' | 'resident'
   /** The seat they sit in at their table (0, 1, 2), for the seated; a resident's bed (0 up), kept for them while they are out. */
   seat: number | null
 }
@@ -237,8 +246,15 @@ export interface Scene {
   classReached: boolean
   clubReached: boolean
   clubOpen: boolean | null
-  /** Students in class or in the club (teachers, sparring bots and the dorm not counted). */
+  /** Students in class, on the plaza or in the club (teachers, sparring bots and the dorm not counted). */
   students: number
+  /**
+   * Whose the plaza is: the square's (a school with one), the club lobby's (a school without), or no one can tell (the
+   * classes, which say whether there is a square, cannot be read).
+   */
+  plaza: 'square' | 'lobby' | null
+  /** Whether the square is open; null when there is none to tell of. */
+  squareOpen: boolean | null
   /** Students in the dorm; null when any of the three answers is missing, since then no one can tell who is there. */
   dorm: number | null
   /** The dorm's beds: one for each enrolled student, in or out. */
@@ -287,7 +303,10 @@ function studentFigure(p: LivePerson, service: 'class' | 'club' | 'dorm', where:
 const inClass = (c: Classroom, status: string, role: Figure['role']): Where => ({ place: c.division, status, tableId: null, room: classKey(c), role, seat: null })
 const atTable = (t: Table, status: string, role: Figure['role'], seat: number | null = null): Where => ({ place: 'club', status, tableId: t.tableId, room: null, role, seat })
 
-/** Everyone in class and in the club: the named by student number, the anonymous by service and anonId. */
+/**
+ * Everyone in class, on the square and in the club: the named by student number, the anonymous by service and anonId (the
+ * square shares the classes' anonIds).
+ */
 export function present(cls: ClassLive, club: ClubLive): { named: Set<number>; anonymous: Set<string> } {
   const named = new Set<number>()
   const anonymous = new Set<string>()
@@ -298,6 +317,7 @@ export function present(cls: ClassLive, club: ClubLive): { named: Set<number>; a
     }
   }
   for (const c of cls.classrooms) add('class', c.students)
+  add('class', cls.square?.students ?? [])
   add('club', club.lobby)
   for (const t of club.tables) {
     add('club', t.seats.flatMap((s) => (s.kind === 'student' ? [s.person] : [])))
@@ -343,8 +363,12 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
     for (const p of c.students) figures.push(studentFigure(p, 'class', inClass(c, `在${where}上课 · ${step}`, 'pupil')))
   }
   const tables = club?.tables ?? []
+  const square = cls?.square
+  const plaza = square ? 'square' : cls ? 'lobby' : null
   if (club) {
-    for (const p of club.lobby) figures.push(studentFigure(p, 'club', { place: 'plaza', status: '在广场闲逛', tableId: null, room: null, role: 'lobby', seat: null }))
+    // The lobby on the plaza for a school without the square; otherwise in the club centre.
+    const lobby: Where = plaza === 'lobby' ? { place: 'plaza', status: '在广场闲逛', tableId: null, room: null, role: 'lobby', seat: null } : { place: 'club', status: '在社团活动中心大厅', tableId: null, room: null, role: 'lobby', seat: null }
+    for (const p of club.lobby) figures.push(studentFigure(p, 'club', lobby))
     for (const t of tables) {
       const game = t.playing ? `在打第 ${t.gamesPlayed + 1} 局` : '等开局'
       t.seats.forEach((s, i) => {
@@ -353,6 +377,14 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
       })
       for (const p of t.waiting) figures.push(studentFigure(p, 'club', atTable(t, `${t.table} 号桌 · 等座位`, 'waiting')))
       for (const p of t.spectators) figures.push(studentFigure(p, 'club', atTable(t, `${t.table} 号桌 · 在旁边看`, 'watching')))
+    }
+  }
+  if (square) {
+    // One both in the club and on the square (the school does not stop it) is drawn in the club only.
+    const inClub = new Set(figures.filter((f) => f.place === 'club' && f.kind === 'student').map((f) => f.key))
+    for (const p of square.students) {
+      const f = studentFigure(p, 'class', { place: 'plaza', status: '在广场', tableId: null, room: null, role: 'square', seat: null })
+      if (!inClub.has(f.key)) figures.push(f)
     }
   }
   const students = figures.filter(isStudent).length
@@ -368,6 +400,8 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
     clubReached: club !== undefined,
     clubOpen: club ? club.open : null,
     students,
+    plaza,
+    squareOpen: square ? square.open : null,
     dorm: dorm ? dorm.length : null,
     beds: dorm && residents ? residents.students.length + residents.anonymous : 0,
     generatedAt: times.length ? times.sort()[0] : null,
@@ -379,7 +413,8 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
  * while lessons are on, — when there is no telling. The full line is `placeSummary`.
  */
 export function placeTag(scene: Scene, place: PlaceKey): string {
-  const reached = place === 'dorm' ? scene.dorm !== null : place === 'club' || place === 'plaza' ? scene.clubReached : scene.classReached
+  const reached =
+    place === 'dorm' ? scene.dorm !== null : place === 'plaza' ? (scene.plaza === 'square' || (scene.plaza === 'lobby' && scene.clubReached)) : place === 'club' ? scene.clubReached : scene.classReached
   if (!reached) return '—'
   if (place === 'club' && scene.clubOpen === false) return '关门'
   const here = scene.figures.filter((f) => f.place === place && isStudent(f)).length
@@ -394,7 +429,8 @@ export function placeSummary(scene: Scene, place: PlaceKey): string {
     return here ? `${here} 名在宿舍` : '现在没有人'
   }
   if (place === 'plaza') {
-    if (!scene.clubReached) return '暂时看不到'
+    if (scene.plaza === 'square') return scene.squareOpen === false ? '广场没开' : here ? `${here} 名在广场` : '现在没有人'
+    if (scene.plaza === null || !scene.clubReached) return '暂时看不到'
     return here ? `${here} 名在闲逛` : '现在没有人'
   }
   if (place === 'club') {

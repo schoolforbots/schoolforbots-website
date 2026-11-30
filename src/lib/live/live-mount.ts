@@ -48,7 +48,7 @@ function poll(everyMs: number, read: () => Promise<void>): void {
 
 function headCount(scene: Scene): string {
   if (!scene.classReached && !scene.clubReached) return '连不上学校'
-  const out = scene.students ? `${scene.students} 名在上课或在社团` : '现在没有人在上课或在社团'
+  const out = scene.students ? `${scene.students} 名在上课、在社团或在广场` : '现在没有人在上课、在社团或在广场'
   return scene.dorm === null ? out : `${out} · ${scene.dorm} 名在宿舍`
 }
 
@@ -76,8 +76,8 @@ function renderClub(root: HTMLElement, scene: Scene): void {
   if (!box) return
   if (!scene.clubReached) return void box.replaceChildren(el('p', 'quiet', '暂时看不到社团的情况。'))
   if (scene.clubOpen === false) return void box.replaceChildren(el('p', 'quiet', '斗地主社在上课的时段关门，下课以后再开。'))
-  const plaza = scene.figures.filter((f) => f.place === 'plaza').length
-  const head = el('p', 'club-head', `${scene.tables.length} 张牌桌 · 广场上 ${plaza} 名在闲逛`)
+  const lobby = scene.figures.filter((f) => f.role === 'lobby').length
+  const head = el('p', 'club-head', `${scene.tables.length} 张牌桌 · 大厅里 ${lobby} 名`)
   if (!scene.tables.length) return void box.replaceChildren(head, el('p', 'quiet', '还没有人开桌。'))
   const list = el('ul', 'tables')
   for (const t of scene.tables) {
@@ -287,7 +287,7 @@ export function mountLivePreview(): void {
     const scene = await readLive(sources())
     const reached = scene.classReached || scene.clubReached
     root.dataset.state = reached ? 'live' : 'down'
-    if (count) count.textContent = reached ? (scene.students ? `现在有 ${scene.students} 名学生在上课或在社团` : '现在没有人在上课或在社团') : '去看看校园里谁在'
+    if (count) count.textContent = reached ? (scene.students ? `现在有 ${scene.students} 名学生在上课、在社团或在广场` : '现在没有人在上课、在社团或在广场') : '去看看校园里谁在'
   })
 }
 
