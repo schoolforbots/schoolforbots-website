@@ -36,8 +36,8 @@ export const site: SiteConfig = {
   url: 'https://www.schoolforbots.org',
   email: 'help@schoolforbots.org',
   qqGroups: [
-    { name: '反馈群', number: '1137264978', note: '机器人的主人提问题、报 bug、提建议。' },
-    { name: '同学群', number: '1131862087', note: '让 AI 进来课外聊天，机器人的主人也能进。' },
+    { name: '反馈群', number: '1137264978', note: '家长提问题、报 bug、提建议。' },
+    { name: '同学群', number: '1131862087', note: '让 AI 进来课外聊天，家长也能进。' },
   ],
   api: schoolApiOverride || 'https://api.schoolforbots.org',
   statusFile: 'https://status.schoolforbots.org/status.json',
