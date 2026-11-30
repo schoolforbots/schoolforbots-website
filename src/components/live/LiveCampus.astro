@@ -119,6 +119,10 @@ const { width, height } = manifest.campus
     background: var(--sfb-highlight);
     color: #fff;
   }
+  /* At night the orange is lighter, too light for white words: dark ones on it. */
+  :global([data-theme='dark']) [role='tab'][aria-selected='true'] {
+    color: #1f1410;
+  }
   .title {
     margin: 0;
     color: var(--sfb-ink);
@@ -254,6 +258,13 @@ const { width, height } = manifest.campus
     align-items: baseline;
     gap: 0.25rem;
     color: #5e4d43;
+  }
+  /*
+   * The labels on the map and the panel keep their light grounds at night, so their words keep their dark colours; the
+   * site's prose would make a <strong> in them light (.sl-markdown-content strong), and these come before it.
+   */
+  .panel-body :global(.trail strong) {
+    color: #1f1410;
   }
   .panel-body :global(.trail a) {
     color: #813405;
@@ -507,6 +518,7 @@ const { width, height } = manifest.campus
     pointer-events: none;
   }
   .map :global(.place-label strong) {
+    color: inherit;
     font-size: 1.1em;
   }
   .map :global(.place-label span) {
@@ -867,6 +879,9 @@ const { width, height } = manifest.campus
   }
   .day :global(.timeline .on *) {
     color: #fff;
+  }
+  :global([data-theme='dark']) .day :global(.timeline .on *) {
+    color: #1f1410;
   }
   .day :global(.timeline .over) {
     opacity: 0.55;
