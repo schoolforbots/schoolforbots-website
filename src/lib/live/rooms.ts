@@ -476,7 +476,7 @@ export interface PanelLink {
 export interface Panel {
   /** Where the reader is, from the campus down: each step but the last is a link. */
   trail: { name: string; href: string }[]
-  /** The view one level up; null on the campus. */
+  /** The view one level up (a table's hall, a club's club centre, the campus): the map's back button. Null on the campus. */
   back: { name: string; href: string } | null
   /** Every place one can go into, with how many students are there. */
   places: PanelLink[]
@@ -534,7 +534,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
   if (view.kind === 'poetry') {
     return {
       trail: [campusStep, { name: '社团活动中心', href: CLUBS_HREF }, { name: '古诗词社', href: hashOf(view) }],
-      back: { name: '全景', href: campusStep.href },
+      back: { name: '社团活动中心', href: CLUBS_HREF },
       places,
       here: {
         title: '诗和排名',
@@ -628,7 +628,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
       : tables.length
         ? [`${tables.length} 张牌桌 · ${count(scene, 'club')} 名在斗地主社`, ...(pages > 1 ? [`大厅一次摆 ${HALL_TABLES} 张，翻页看其余的。`] : [])]
         : ['开着门，还没有人开桌。']
-  return { trail: [campusStep, clubsStep, hallStep], back: { name: '全景', href: campusStep.href }, places, here, pager, info }
+  return { trail: [campusStep, clubsStep, hallStep], back: { name: '社团活动中心', href: CLUBS_HREF }, places, here, pager, info }
 }
 
 /**

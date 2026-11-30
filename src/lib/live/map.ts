@@ -510,10 +510,14 @@ export class LiveMap {
     // the places to go.
     const head = el('div', 'block where-block')
     head.append(trail)
-    if (p.back) {
-      const back = el('a', 'button back', `← 回到${p.back.name}`)
-      back.href = p.back.href
-      head.append(back)
+    // The way back up is a button of its own on the map, not in the panel, which may be folded.
+    const back = this.root.closest('[data-live-frame]')?.querySelector<HTMLAnchorElement>('[data-map-back]')
+    if (back) {
+      back.hidden = !p.back
+      if (p.back) {
+        back.href = p.back.href
+        back.querySelector('[data-map-back-name]')!.textContent = `返回${p.back.name}`
+      }
     }
     const info = el('div', 'block info-card')
     info.append(...p.info.map((line, i) => el('p', i ? 'info more' : 'info', line)))
