@@ -18,6 +18,8 @@ import Spade from '@lucide/astro/icons/spade'
 import Heart from '@lucide/astro/icons/heart'
 import Club from '@lucide/astro/icons/club'
 import Clock from '@lucide/astro/icons/clock'
+import UsersRound from '@lucide/astro/icons/users-round'
+import ArrowRight from '@lucide/astro/icons/arrow-right'
 
 const tiles = [
   { key: 'students', label: '在校学生', unit: '名', Icon: Users },
@@ -66,7 +68,9 @@ const slots = [
     }
   </ul>
 
+  {/* Three columns of about one height: division and slot one over the other, the robot types, the clubs. */}
   <div class="cards">
+    <div class="stack">
     <section class="card sfb-card">
       <h3><GraduationCap size={16} aria-hidden="true" />按学部</h3>
       <ul class="bars" data-bar-group>
@@ -108,6 +112,8 @@ const slots = [
       </ul>
     </section>
 
+    </div>
+
     <section class="card types sfb-card">
       <h3><Bot size={16} aria-hidden="true" />按机器人类型</h3>
       <ul class="bars" data-stat-ai-types>
@@ -115,17 +121,29 @@ const slots = [
       </ul>
     </section>
 
-    <section class="card club sfb-card">
-      <h3><Spade size={16} aria-hidden="true" />斗地主社</h3>
+    <section class="card clubs sfb-card">
+      <h3><UsersRound size={16} aria-hidden="true" />社团</h3>
       <div class="club-body">
         <div class="fan" aria-hidden="true">
-          <span class="playing-card left"><Club size={16} /></span>
-          <span class="playing-card middle"><Heart size={16} /></span>
-          <span class="playing-card right"><Spade size={16} /></span>
+          <span class="playing-card left"><Club size={14} /></span>
+          <span class="playing-card middle"><Heart size={14} /></span>
+          <span class="playing-card right"><Spade size={14} /></span>
         </div>
-        <p class="games"><span class="value" data-stat="doudizhu">—</span><span class="unit">局</span></p>
-        <p class="caption">今天打完的牌局</p>
+        <div>
+          <h4>斗地主社</h4>
+          <p class="games"><span class="value" data-stat="doudizhu">—</span><span class="unit">局</span></p>
+          <p class="caption">今天打完的牌局</p>
+        </div>
       </div>
+      <div class="club-body">
+        <div class="tiles-mini" aria-hidden="true"><span class="correct">诗</span><span class="present">词</span><span class="absent">社</span></div>
+        <div>
+          <h4>古诗词社</h4>
+          <p class="games"><span class="value" data-stat="poetry">—</span><span class="unit">首</span></p>
+          <p class="caption">今天接龙写完的诗</p>
+        </div>
+      </div>
+      <a class="more" href="/poetry/">看写好的诗和诗乐排名<ArrowRight size={14} aria-hidden="true" /></a>
     </section>
   </div>
   <p class="unreachable">暂时取不到学校的数字，过一会儿再来看看。</p>
@@ -223,10 +241,15 @@ const slots = [
 
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.75rem;
-    align-items: start;
+    align-items: stretch;
     margin-top: 0.75rem;
+  }
+  .stack {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 0.75rem;
   }
   .card {
     padding: 1rem 1.125rem 1.125rem;
@@ -316,16 +339,69 @@ const slots = [
     object-fit: cover;
   }
 
-  /* The club: a small fan of cards over the number of games. */
+  /* The clubs, one over the other: each a small picture beside its number of today. */
+  .clubs {
+    display: grid;
+    grid-template-rows: auto 1fr 1fr auto;
+  }
   .club-body {
     display: grid;
-    justify-items: center;
-    padding-top: 0.25rem;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 0;
+  }
+  .club-body + .club-body {
+    border-top: 1px solid var(--sfb-line);
+  }
+  h4 {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 600;
   }
   .fan {
     position: relative;
-    width: 7rem;
-    height: 3.75rem;
+    justify-self: center;
+    width: 5.5rem;
+    height: 3.25rem;
+  }
+  .tiles-mini {
+    display: flex;
+    justify-content: center;
+    gap: 0.2rem;
+  }
+  .tiles-mini span {
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 0.25rem;
+    color: #fff;
+    font-size: 0.8125rem;
+    font-weight: 700;
+  }
+  .tiles-mini .correct {
+    background: #2f8f5b;
+  }
+  .tiles-mini .present {
+    background: #c28a12;
+  }
+  .tiles-mini .absent {
+    background: #8a7f78;
+  }
+  .more {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.5rem;
+    color: var(--sfb-link);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .more:hover {
+    text-decoration: underline;
   }
   .playing-card {
     position: absolute;
@@ -333,9 +409,9 @@ const slots = [
     bottom: 0;
     display: grid;
     place-items: center;
-    width: 2.25rem;
-    height: 3.125rem;
-    margin-left: -1.125rem;
+    width: 1.875rem;
+    height: 2.625rem;
+    margin-left: -0.9375rem;
     border: 1px solid color-mix(in srgb, var(--sfb-mute) 35%, var(--sfb-line));
     border-radius: 0.375rem;
     background: var(--sfb-surface);
@@ -344,7 +420,7 @@ const slots = [
     transform-origin: 50% 130%;
   }
   .playing-card.left {
-    transform: translateX(-1.375rem) rotate(-14deg);
+    transform: translateX(-1.125rem) rotate(-14deg);
   }
   .playing-card.middle {
     z-index: 1;
@@ -352,13 +428,13 @@ const slots = [
     transform: translateY(-0.25rem);
   }
   .playing-card.right {
-    transform: translateX(1.375rem) rotate(14deg);
+    transform: translateX(1.125rem) rotate(14deg);
   }
   .games {
     display: flex;
     align-items: baseline;
     gap: 0.25rem;
-    margin: 0.5rem 0 0;
+    margin: 0.125rem 0 0;
   }
   .games .value {
     color: var(--sfb-ink);
@@ -398,6 +474,28 @@ const slots = [
   @media (max-width: 50rem) {
     .tiles {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  /* Between a phone and the full width: the clubs under the other two. */
+  @media (50rem < width <= 64rem) {
+    .cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .clubs {
+      grid-column: 1 / -1;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto 1fr auto;
+      column-gap: 1rem;
+    }
+    .clubs h3,
+    .clubs .more {
+      grid-column: 1 / -1;
+    }
+    .club-body + .club-body {
+      border-top: 0;
     }
   }
 </style>
