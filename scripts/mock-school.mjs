@@ -260,8 +260,14 @@ function chainPoems(date, before) {
   const all = [0, 1, 2, 3, 4].map((k) => {
     // One topic a day, as the school sets.
     const [topic, chars, form, lines] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 2]
-    return { id: base + k, date, topic, chars, form, lines: lines.map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + k + i * 3) % pool.length]), writtenAt: iso(Date.parse(date) + i * 60000) })), completedAt: iso(Date.parse(date) + (k + 1) * HOUR) }
-  }).reverse()
+    return { id: base + k, date, topic, chars, form, status: 'completed', lines: lines.map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + k + i * 3) % pool.length]), writtenAt: iso(Date.parse(date) + i * 60000) })), completedAt: iso(Date.parse(date) + (k + 1) * HOUR) }
+  })
+  // A day before today ended on a poem not finished: two lines of the next one.
+  if (date < today) {
+    const [topic, chars, form, lines] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 2]
+    all.push({ id: base + 5, date, topic, chars, form, status: 'abandoned', lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + i * 5) % pool.length]), writtenAt: iso(Date.parse(date) + 20 * HOUR) })), completedAt: null })
+  }
+  all.reverse()
   const from = before === null ? 0 : all.findIndex((p) => p.id < before)
   if (from < 0) return { poems: [], nextBefore: null }
   const poems = all.slice(from, from + 2)

@@ -37,13 +37,22 @@ function topicLine(p: Pick<Poem, 'topic' | 'chars' | 'form'>, done: string): HTM
   return box
 }
 
-/** A finished poem; `n` is its place in the day, when the day's count is known. */
+/** How many lines a poem of its form has: a 绝句 four, a 律诗 eight. */
+const lineCount = (p: Pick<Poem, 'form'>) => (p.form === 'jueju' ? 4 : 8)
+
+/**
+ * A poem of the day; `n` is its place among the day's finished ones, when known. One the day ended on before it was
+ * finished has no place: it says so, and shows its lines still to write as blanks.
+ */
 function poemCard(p: Poem, n: number | null): HTMLElement {
-  const card = el('li', 'poem')
+  const abandoned = p.status === 'abandoned'
+  const card = el('li', abandoned ? 'poem abandoned' : 'poem')
   const head = el('p', 'poem-head')
-  head.append(el('strong', undefined, n ? `第 ${n} 首` : p.topic), el('span', undefined, p.completedAt ? `${clock(p.completedAt)} 写完` : ''))
+  const title = abandoned ? '没写完' : n ? `第 ${n} 首` : p.topic
+  head.append(el('strong', undefined, title), el('span', undefined, abandoned ? `停在第 ${p.lines.length} 句，共 ${lineCount(p)} 句` : p.completedAt ? `${clock(p.completedAt)} 写完` : ''))
   const lines = el('ol', 'lines')
   for (const line of p.lines) lines.append(lineItem(line.index, line.text, line.student.displayName))
+  if (abandoned) for (let index = p.lines.length + 1; index <= lineCount(p); index++) lines.append(lineItem(index, '□'.repeat(p.chars), '', true))
   card.append(head, lines)
   return card
 }
@@ -201,19 +210,27 @@ export function mountPoetryPage(): void {
         const [page, writing] = await Promise.all([readDayPoems(src, day), isToday ? readChainToday(src) : null])
         if (page === 'unreachable') return void into.append(el('p', 'quiet', '暂时读不到这一天的诗。'))
         const live = writing && writing !== 'unreachable' && writing.date === day ? writing : null
-        // How many the day finished: today's from what is being written; another day's when all were read.
-        const total = live ? live.completedToday : page.more === null ? page.poems.length : null
+        // How many the day finished (not those it ended on unfinished): today's from what is being written; another
+        // day's when all were read.
+        const finished = page.poems.filter((p) => p.status === 'completed')
+        const unfinished = page.poems.length - finished.length
+        const total = live ? live.completedToday : page.more === null ? finished.length : null
         // The topic: today's from what is being written, another day's from its poems.
         const about = live ?? page.poems[0]
-        if (about) into.append(topicLine(about, total === null ? `写完 ${page.poems.length} 首以上` : `写完 ${total} 首`))
+        const done = total === null ? `写完 ${finished.length} 首以上` : `写完 ${total} 首`
+        if (about) into.append(topicLine(about, unfinished ? `${done}，另有 ${unfinished} 首没写完` : done))
         if (live) into.append(writingCard(live))
         if (!page.poems.length) {
           into.append(el('p', 'quiet', isToday ? '今天还没有写完的诗。' : '这一天没有写完的诗。'))
           return
         }
-        // The day's poems, the latest first, numbered in the order they were finished.
+        // The day's poems, the latest first, the finished numbered in the order they were finished.
         const list = el('ol', 'poems')
-        page.poems.forEach((p, i) => list.append(poemCard(p, total === null ? null : total - i)))
+        let place = total
+        for (const p of page.poems) {
+          list.append(poemCard(p, p.status === 'completed' ? place : null))
+          if (p.status === 'completed' && place !== null) place--
+        }
         into.append(list)
         let before = page.more
         if (before === null) return
