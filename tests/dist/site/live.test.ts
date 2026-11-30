@@ -60,7 +60,9 @@ describe('the live campus page', () => {
     expect(text(overview.querySelector('h2'))).toBe('学校概况')
     expect(overview.compareDocumentPosition(doc().querySelector('[data-live-map]')!) & 4).toBe(4)
     const keys = [...overview.querySelectorAll('[data-stat]')].map((n) => n.getAttribute('data-stat'))
-    expect(keys).toEqual(['students', 'owners', 'classes', 'day', 'division-primary', 'division-junior', 'division-senior', 'slot-morning', 'slot-afternoon', 'slot-evening', 'doudizhu'])
+    expect(keys).toEqual(['students', 'owners', 'classes', 'day', 'division-primary', 'division-junior', 'division-senior', 'slot-morning', 'slot-afternoon', 'slot-evening', 'doudizhu', 'poetry'])
+    // The clubs card leads to the poetry club's page.
+    expect(overview.querySelector('.clubs a')?.getAttribute('href')).toBe('/poetry/')
     // Each division and slot has a bar beside its count; the robot types get theirs from the school.
     expect([...overview.querySelectorAll('[data-bar-group] [data-bar]')].map((n) => n.getAttribute('data-bar'))).toEqual(keys.slice(4, 10))
     expect(overview.querySelector('[data-stat-ai-types]')).not.toBeNull()

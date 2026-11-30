@@ -613,6 +613,56 @@ const { width, height } = manifest.campus
     border-color: #d45113;
     box-shadow: 0 0 0 2px rgb(212 81 19 / 0.35);
   }
+  /* The poetry room: a character rises from a student and fades, in ink at the desk, on a 诗乐 tile before the board. */
+  .map :global(.pop) {
+    position: absolute;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    color: #1f1410;
+    font-family: 'STKaiti', 'KaiTi', 'Kaiti SC', serif;
+    font-size: calc(var(--avatar-size, 3cqi) * 0.75);
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 0 0.25rem rgb(255 250 240 / 0.95);
+    transform: translate(-50%, -150%);
+    pointer-events: none;
+    animation: pop-word 1.8s ease-out forwards;
+  }
+  .map :global(.pop[data-tile]) {
+    width: calc(var(--avatar-size, 3cqi) * 0.7);
+    height: calc(var(--avatar-size, 3cqi) * 0.7);
+    border-radius: 0.25rem;
+    color: #fff;
+    font-family: inherit;
+    font-size: calc(var(--avatar-size, 3cqi) * 0.45);
+    text-shadow: none;
+    box-shadow: 0 0.2rem 0.5rem rgb(0 0 0 / 0.25);
+  }
+  .map :global(.pop[data-tile='correct']) {
+    background: #2f8f5b;
+  }
+  .map :global(.pop[data-tile='present']) {
+    background: #c28a12;
+  }
+  .map :global(.pop[data-tile='absent']) {
+    background: #8a7f78;
+  }
+  @keyframes pop-word {
+    0% {
+      opacity: 0;
+      transform: translate(-50%, -110%) scale(0.6);
+    }
+    20% {
+      opacity: 1;
+      transform: translate(-50%, -160%) scale(1.05);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(calc(-50% + var(--drift, 0rem)), -330%) scale(1);
+    }
+  }
+
   /* The club centre's two clubs, opened under its label. */
   .map :global(.clubs-menu) {
     position: absolute;

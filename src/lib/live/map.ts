@@ -72,6 +72,10 @@ interface Mounted {
   figure: Figure
 }
 
+/** Characters common in old poems, for the poetry room's made-up movements. */
+const POEM_CHARS = '春花秋月风山水云雪夜江天人归明心香柳烟雨落红长空远'
+const TILES = ['correct', 'present', 'absent'] as const
+
 const MOVE_MS = 420
 const EASE = 'cubic-bezier(0.45, 0, 0.25, 1)'
 
@@ -626,10 +630,13 @@ export class LiveMap {
       if (document.hidden || !this.layout) return
       const all = [...this.mounted.values()].filter((m) => m.figure.kind !== 'teacher' && m.figure.role !== 'resident')
       const view = this.layout.view.kind
-      for (let i = 0; i < Math.ceil(all.length / 6); i++) {
+      // In the poetry room more of them move: there is little else to see there.
+      for (let i = 0; i < Math.ceil(all.length / (view === 'poetry' ? 3 : 6)); i++) {
         const m = all[Math.floor(Math.random() * all.length)]
         if (!m) continue
-        if (view === 'building') {
+        if (m.figure.role === 'jielong' || m.figure.role === 'poemle') {
+          this.popWord(m)
+        } else if (view === 'building') {
           m.el.dataset.gesture = Math.random() < 0.5 ? 'hand' : 'dots'
           window.setTimeout(() => m.el.removeAttribute('data-gesture'), 1500)
         } else if (m.figure.role === 'seated' && m.figure.status.includes('在打')) {
@@ -642,6 +649,19 @@ export class LiveMap {
       }
       this.tossCard()
     }, 1600)
+  }
+
+  // In the poetry room a character rises from a student and fades: brushed in ink at the desk, on a 诗乐 tile (right,
+  // in the line, not in it) before the blackboard. Made up, as the other movements: it is not what they wrote.
+  private popWord(m: Mounted): void {
+    const word = el('span', 'pop', POEM_CHARS[Math.floor(Math.random() * POEM_CHARS.length)])
+    word.setAttribute('aria-hidden', 'true')
+    if (m.figure.role === 'poemle') word.dataset.tile = TILES[Math.floor(Math.random() * TILES.length)]
+    word.style.left = m.el.style.left
+    word.style.top = m.el.style.top
+    word.style.setProperty('--drift', `${(Math.random() - 0.5) * 2}rem`)
+    this.layer.append(word)
+    window.setTimeout(() => word.remove(), 1900)
   }
 
   // Up close at a table in play: a card back flies from the next seat to the pile, round the table.
