@@ -267,3 +267,25 @@ describe('the spots of a place on the campus', () => {
     expect(spotsIn([left, right], 0, ASPECT, LARGEST).at).toEqual([])
   })
 })
+
+describe('reading the campus from a school that says who is in the dorm', () => {
+  it('stops reading the list of the enrolled', async () => {
+    const asked: string[] = []
+    const fetch = (async (url: RequestInfo | URL) => {
+      const path = new URL(String(url)).pathname
+      asked.push(path)
+      const answers: Record<string, unknown> = {
+        '/v1/class/live': { ...classLive([]), dorm: [named(4), named(5)] },
+        '/v1/club/live': clubLive(),
+        '/v1/school/residents': residents([4, 5, 6]),
+      }
+      return new Response(JSON.stringify(answers[path]))
+    }) as typeof globalThis.fetch
+    const reader = new CampusReader({ api: 'https://api.test', timeoutMs: 1000, fetch }, () => T0)
+    expect(inDorm(await reader.read())).toEqual(['#0004', '#0005'])
+    expect(inDorm(await reader.read())).toEqual(['#0004', '#0005'])
+    // The first read may ask for the list, before the school is known to have a dorm; never after.
+    expect(asked.filter((p) => p === '/v1/school/residents').length).toBeLessThanOrEqual(1)
+    expect(asked.slice(3).filter((p) => p === '/v1/school/residents')).toEqual([])
+  })
+})
