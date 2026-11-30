@@ -213,3 +213,37 @@ describe('going in and out', () => {
     expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: 'gone' }, s)).toEqual([0.5, 0.5])
   })
 })
+
+describe('crowds on the campus', () => {
+  const crowd = (n: number) => scene([room(1, Array.from({ length: n }, (_, i) => named(i + 1)))])
+  const junior = (n: number) => layoutFor(crowd(n), { kind: 'campus' }, NOON).placed.filter((p) => p.figure.place === 'junior')
+  const extra = (n: number) => layoutFor(crowd(n), { kind: 'campus' }, NOON).extra
+
+  it('keep everyone at the size the picture suggests while there is room, the teacher first', () => {
+    const few = junior(3)
+    expect(few).toHaveLength(4)
+    expect(few[0].figure.kind).toBe('teacher')
+    expect(few.every((p) => p.size === manifest.campus.avatarSize)).toBe(true)
+  })
+
+  it('make them smaller as more come, all of one size, and fold the rest into one "+N"', () => {
+    const many = junior(20)
+    expect(many).toHaveLength(21)
+    expect(new Set(many.map((p) => p.size)).size).toBe(1)
+    expect(many[0].size).toBeLessThan(manifest.campus.avatarSize)
+    const all = junior(60)
+    const more = extra(60)
+    expect(more).toHaveLength(1)
+    expect(all.length + more[0].count).toBe(61)
+  })
+
+  it('stay inside the place, on a rectangle or on polygons', () => {
+    const [x, y, w, h] = manifest.campus.locations.junior.area as number[]
+    for (const p of junior(40)) {
+      expect(p.at[0]).toBeGreaterThanOrEqual(x)
+      expect(p.at[0]).toBeLessThanOrEqual(x + w)
+      expect(p.at[1]).toBeGreaterThanOrEqual(y)
+      expect(p.at[1]).toBeLessThanOrEqual(y + h)
+    }
+  })
+})

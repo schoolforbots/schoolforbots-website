@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildScene, parseClassLive, parseClubLive, parseResidents, placeSummary, placeTag } from '../../../src/lib/live/live'
 import { CampusReader, RESIDENTS_EVERY_MS, RESIDENTS_RETRY_MS } from '../../../src/lib/live/residents'
-import { DORM_CLOSEST, DORM_SMALLEST, dormSpots, layoutFor, type Point } from '../../../src/lib/live/rooms'
+import { DORM_CLOSEST, DORM_SMALLEST, spotsIn, layoutFor, type Point } from '../../../src/lib/live/rooms'
 
 const T0 = Date.parse('2026-11-29T04:00:00.000Z')
 const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString()
@@ -219,7 +219,7 @@ describe('the beds of the dorm', () => {
 
   it('keep every avatar whole inside a building, and are shared between the buildings', () => {
     for (const beds of [1, 2, 60, 163, 400]) {
-      const spots = dormSpots([left, right], beds, ASPECT, LARGEST)
+      const spots = spotsIn([left, right], beds, ASPECT, LARGEST)
       for (const p of spots.at) expect(Math.max(inside(left, p), inside(right, p))).toBeGreaterThanOrEqual(spots.size / 2 - 1e-9)
       const onLeft = spots.at.filter((p) => inside(left, p) > 0).length
       expect(Math.abs(onLeft - (spots.at.length - onLeft))).toBeLessThanOrEqual(4)
@@ -227,14 +227,14 @@ describe('the beds of the dorm', () => {
   })
 
   it('are large and apart for a few, smaller for more, then overlap by a quarter at most, then run out', () => {
-    const few = dormSpots([left, right], 60, ASPECT, LARGEST)
+    const few = spotsIn([left, right], 60, ASPECT, LARGEST)
     expect(few.at).toHaveLength(60)
     expect(few.size).toBe(LARGEST)
     expect(nearest(few.at)).toBeGreaterThanOrEqual(LARGEST - 1e-9)
-    const more = dormSpots([left, right], 163, ASPECT, LARGEST)
+    const more = spotsIn([left, right], 163, ASPECT, LARGEST)
     expect(more.at).toHaveLength(163)
     expect(more.size).toBe(DORM_SMALLEST)
-    const full = dormSpots([left, right], 400, ASPECT, LARGEST)
+    const full = spotsIn([left, right], 400, ASPECT, LARGEST)
     expect(full.at.length).toBeLessThan(400)
     expect(full.size).toBe(DORM_SMALLEST)
     expect(nearest(full.at)).toBeGreaterThanOrEqual(DORM_SMALLEST * DORM_CLOSEST - 1e-9)
@@ -259,6 +259,6 @@ describe('the beds of the dorm', () => {
   })
 
   it('are none when no one is enrolled', () => {
-    expect(dormSpots([left, right], 0, ASPECT, LARGEST).at).toEqual([])
+    expect(spotsIn([left, right], 0, ASPECT, LARGEST).at).toEqual([])
   })
 })

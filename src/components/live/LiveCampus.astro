@@ -646,7 +646,8 @@ const { width, height } = manifest.campus
     transition: transform 1.4s ease-in-out;
     animation: bob var(--bob-time, 3s) ease-in-out var(--bob-delay, 0s) infinite;
   }
-  .map :global(.figure[data-sized] .body) {
+  /* The dorm's avatars hold still, thinly edged, so its hundreds stay calm. */
+  .map :global(.figure[data-role='resident'] .body) {
     border-width: 1px;
     /* A white ring sets the small avatars off from the buildings behind them. */
     box-shadow:
