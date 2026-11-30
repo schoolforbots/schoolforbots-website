@@ -234,7 +234,7 @@ export interface Figure {
   room: string | null
   /** What they do where they are: in class (a teacher or a student), at a table (seated, waiting or watching), in the club's lobby, on the square, in the dorm. */
   role: 'teacher' | 'pupil' | 'seated' | 'waiting' | 'watching' | 'lobby' | 'square' | 'resident'
-  /** The seat they sit in at their table (0, 1, 2), for the seated; a resident's bed (0 up), kept for them while they are out. */
+  /** The seat they sit in at their table (0, 1, 2), for the seated; for a resident, where they are in the list of the enrolled, which orders the dorm. */
   seat: number | null
 }
 
@@ -257,8 +257,6 @@ export interface Scene {
   squareOpen: boolean | null
   /** Students in the dorm; null when any of the three answers is missing, since then no one can tell who is there. */
   dorm: number | null
-  /** The dorm's beds: one for each enrolled student, in or out. */
-  beds: number
   generatedAt: string | null
 }
 
@@ -403,7 +401,6 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
     plaza,
     squareOpen: square ? square.open : null,
     dorm: dorm ? dorm.length : null,
-    beds: dorm && residents ? residents.students.length + residents.anonymous : 0,
     generatedAt: times.length ? times.sort()[0] : null,
   }
 }

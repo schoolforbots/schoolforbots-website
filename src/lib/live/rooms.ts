@@ -2,9 +2,8 @@
 // draws (map.ts). There are four views:
 //
 // - the campus: everyone on the ground of their place (the three divisions'
-//   buildings, the club centre, the plaza), smaller the more there are, and
-//   everyone else in the dorm, each in a spot of their own that stays empty while
-//   they are out;
+//   buildings, the club centre, the plaza), and everyone else in the dorm,
+//   smaller the more there are;
 // - a classroom: one class, the teacher at the lectern and the students in the
 //   seats, by student number from the front rows back (anonymous students after);
 // - the club hall: six tables at a time (more are paged through), each player in
@@ -178,7 +177,8 @@ export const DORM_CLOSEST = 0.75
 const DORM_WIDEST = 0.045
 
 /**
- * Spots `step` apart whose avatars (`size` across) stay whole inside the convex `polygon`, from the top down: columns
+ * Spots `step` apart whose avatars (`size` across) stay inside the convex `polygon`, out of it by `OVERHANG` at most,
+ * from the top down: columns
  * half a step out of line with their neighbours, like the slanting buildings, started where the most fit. Everything
  * here, heights too, is a share of the picture's width.
  */
@@ -195,7 +195,7 @@ function gridIn(polygon: Point[], step: number, size: number): Point[] {
     const inwards = n[0] * (middle[0] - x) + n[1] * (middle[1] - y) > 0 ? 1 : -1
     return { n: [n[0] * inwards, n[1] * inwards], at: (n[0] * x + n[1] * y) * inwards }
   })
-  const fits = (x: number, y: number) => sides.every(({ n, at }) => n[0] * x + n[1] * y - at >= size / 2)
+  const fits = (x: number, y: number) => sides.every(({ n, at }) => n[0] * x + n[1] * y - at >= size * (0.5 - OVERHANG))
   const across = (step * Math.sqrt(3)) / 2
   const TRIES = 4
   let best: Point[] = []
@@ -213,12 +213,12 @@ function gridIn(polygon: Point[], step: number, size: number): Point[] {
 }
 
 /**
- * Where `beds` avatars go in a place's `polygons` (the dorm's beds, or the people of any place on the campus), all the
+ * Where `count` avatars go in a place's `polygons`, all the
  * same size: as far apart as they can be, each as large as that allows, up to `largest`. Once they are down to the
  * smallest they overlap a little; past that, only the first ones have a spot, and the last spot is for a "+N". Each
  * polygon takes its share, in order: the first in the first one.
  */
-export function spotsIn(polygons: Point[][], beds: number, aspect: number, largest: number): { size: number; at: Point[] } {
+export function spotsIn(polygons: Point[][], count: number, aspect: number, largest: number): { size: number; at: Point[] } {
   const square = polygons.map((polygon) => polygon.map(([x, y]): Point => [x, y / aspect]))
   const closest = DORM_SMALLEST * DORM_CLOSEST
   let step = DORM_WIDEST
@@ -226,8 +226,8 @@ export function spotsIn(polygons: Point[][], beds: number, aspect: number, large
     const size = Math.min(largest, Math.max(step, DORM_SMALLEST))
     const grids = square.map((polygon) => gridIn(polygon, step, size))
     const room = grids.reduce((n, g) => n + g.length, 0)
-    if (room >= beds || step === closest) {
-      let left = Math.min(beds, room)
+    if (room >= count || step === closest) {
+      let left = Math.min(count, room)
       let rest = room
       const at = grids.flatMap((grid) => {
         const n = rest ? Math.ceil((left * grid.length) / rest) : 0
@@ -241,24 +241,6 @@ export function spotsIn(polygons: Point[][], beds: number, aspect: number, large
   }
 }
 
-// The dorm's spots change only with the number of beds (or the picture), not with each snapshot.
-let dormKept: { key: string; spots: ReturnType<typeof spotsIn> } | null = null
-
-/** Everyone in the dorm, each in their bed's spot. It goes by the beds, not by who is in, so no one shifts when others come and go. */
-function fillDorm(layout: Layout, scene: Scene, polygons: Point[][]): void {
-  const { width, height, avatarSize } = layout.picture
-  const key = JSON.stringify([polygons, scene.beds, width / height, avatarSize])
-  if (dormKept?.key !== key) dormKept = { key, spots: spotsIn(polygons, scene.beds, width / height, avatarSize) }
-  const { size, at } = dormKept.spots
-  const shown = at.length < scene.beds ? at.length - 1 : at.length
-  let more = 0
-  for (const figure of scene.figures) {
-    if (figure.place !== 'dorm' || figure.seat === null) continue
-    if (figure.seat < shown) layout.placed.push({ figure, at: at[figure.seat], size })
-    else more++
-  }
-  if (more && at[shown]) layout.extra.push({ count: more, at: at[shown], size })
-}
 
 /** The order of students in a class: named ones by student number, then the anonymous ones. */
 function byNumber(a: Figure, b: Figure): number {
@@ -286,6 +268,9 @@ export function classroomSeats(): Point[] {
 function empty(view: View, picture: Picture): Layout {
   return { view, picture, placed: [], extra: [], marks: [], pile: null, playing: [] }
 }
+
+/** How far an avatar may stick out of its place's edge, as a share of its size: a quarter, as one may be covered by another. */
+const OVERHANG = 0.25
 
 /** A rectangle [x, y, width, height] as the polygon of its corners. */
 const corners = ([x, y, w, h]: Box): Point[] => [
@@ -319,10 +304,6 @@ export function layoutCampus(scene: Scene, now: Date): Layout {
   const layout = empty({ kind: 'campus' }, pictureFor(campus, now, 0.025))
   for (const key of PLACES) {
     const { area, polygons } = campus.locations[key] ?? {}
-    if (key === 'dorm') {
-      if (polygons) fillDorm(layout, scene, polygons)
-      continue
-    }
     // A place's ground: polygons that follow the buildings, or a rectangle.
     const ground = polygons ?? (area ? [corners(area)] : null)
     if (!ground) continue

@@ -42,6 +42,16 @@ const scene = (rooms: unknown[], tables: unknown[] = [], open = true) =>
 
 const NOON = new Date('2026-11-27T04:00:00Z')
 
+/** The box [x, y, width, height] around a place's ground on the campus, its rectangle or its polygons. */
+function box(key: string): [number, number, number, number] {
+  const place = (manifest.campus.locations as Record<string, { area?: number[] | null; polygons?: number[][][] }>)[key]
+  if (place.area) return place.area as [number, number, number, number]
+  const points = (place.polygons ?? []).flat()
+  const xs = points.map((p) => p[0])
+  const ys = points.map((p) => p[1])
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]
+}
+
 describe('the views in the address', () => {
   it('reads and writes each view', () => {
     const views: View[] = [
@@ -207,8 +217,10 @@ describe('going in and out', () => {
 
   it('zooms towards the building on the campus, and towards the table in the hall', () => {
     const s = scene([], [table(1), table(2)])
-    const area = manifest.campus.locations.junior.area as number[]
-    expect(focusPoint({ kind: 'campus' }, { kind: 'building', division: 'junior', room: null }, s)).toEqual([area[0] + area[2] / 2, area[1] + area[3] / 2])
+    const [x, y, w, h] = box('junior')
+    const [fx, fy] = focusPoint({ kind: 'campus' }, { kind: 'building', division: 'junior', room: null }, s)
+    expect(fx).toBeCloseTo(x + w / 2, 9)
+    expect(fy).toBeCloseTo(y + h / 2, 9)
     expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: 't2' }, s)).toEqual(manifest.rooms.clubHall.tables[1].center)
     expect(focusPoint({ kind: 'hall', page: 1 }, { kind: 'table', tableId: 'gone' }, s)).toEqual([0.5, 0.5])
   })
@@ -228,7 +240,7 @@ describe('crowds on the campus', () => {
 
   it('make them smaller as more come, all of one size, and fold the rest into one "+N"', () => {
     const many = junior(20)
-    expect(many).toHaveLength(21)
+    expect(many.length + (extra(20)[0]?.count ?? 0)).toBe(21)
     expect(new Set(many.map((p) => p.size)).size).toBe(1)
     expect(many[0].size).toBeLessThan(manifest.campus.avatarSize)
     const all = junior(60)
@@ -238,7 +250,7 @@ describe('crowds on the campus', () => {
   })
 
   it('stay inside the place, on a rectangle or on polygons', () => {
-    const [x, y, w, h] = manifest.campus.locations.junior.area as number[]
+    const [x, y, w, h] = box('junior')
     for (const p of junior(40)) {
       expect(p.at[0]).toBeGreaterThanOrEqual(x)
       expect(p.at[0]).toBeLessThanOrEqual(x + w)

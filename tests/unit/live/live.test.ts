@@ -127,7 +127,11 @@ describe('laying avatars out', () => {
     }
     const { campus, rooms } = manifest
     const size = campus.avatarSize
-    const places = (['primary', 'junior', 'senior', 'club', 'plaza'] as const).map((key) => ({ area: campus.locations[key].area, size, aspect: campus.width / campus.height }))
+    // The campus places drawn on a rectangle (those on polygons are laid out as the dorm is, tested with it).
+    const locations = campus.locations as Record<string, { area?: number[] | null }>
+    const places = ['primary', 'junior', 'senior', 'club', 'plaza']
+      .flatMap((key) => (locations[key].area ? [locations[key].area as number[]] : []))
+      .map((area) => ({ area, size, aspect: campus.width / campus.height }))
     const beside = [...rooms.clubHall.tables.map((t) => ({ area: t.spectators, room: rooms.clubHall })), { area: rooms.clubTable.spectators, room: rooms.clubTable }]
     for (const { room, area } of beside) places.push({ area, size: room.avatarSize, aspect: room.width / room.height })
     for (const place of places) {
