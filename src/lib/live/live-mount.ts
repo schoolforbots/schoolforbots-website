@@ -9,7 +9,8 @@ import { schoolDateWeekday, schoolNearDay, schoolParts } from '../school/time'
 import { readLive, type Scene, type Seat } from './live'
 import { LiveMap } from './map'
 import { CampusReader } from './residents'
-import { parseHash } from './rooms'
+import { findStudent, parseStudentNumber, viewOf } from './find'
+import { hashOf, parseHash } from './rooms'
 
 const PAGE_EVERY_MS = 5000
 const PREVIEW_EVERY_MS = 30_000
@@ -121,6 +122,96 @@ function renderTimeline(root: HTMLElement, day: SchoolDay | null | 'unreachable'
 
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Looking a student up by their number.
+
+/**
+ * Sets up the search in the bar and returns what to do with each snapshot: say again where the student is, and go after
+ * them when they move, as long as the reader is still on the view the search took them to. The number is kept in the
+ * address (?student=12), so a search can be shared and survives a reload.
+ */
+function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) => Promise<void> | undefined, showMap: () => void): (scene: Scene) => Promise<void> {
+  const form = root.querySelector<HTMLFormElement>('[data-live-find]')
+  const input = form?.querySelector('input')
+  const out = root.querySelector<HTMLElement>('[data-live-find-result]')
+  let id: number | null = null
+  let scene: Scene | null = null
+  /** The view the search went to, while the reader stays on it; null once they go elsewhere. */
+  let following: string | null = null
+
+  const keep = (n: number | null) => {
+    const url = new URL(location.href)
+    if (n === null) url.searchParams.delete('student')
+    else url.searchParams.set('student', String(n))
+    history.replaceState(history.state, '', url)
+  }
+
+  const update = async (move: boolean) => {
+    if (!out) return
+    if (id === null) {
+      map?.mark(null)
+      out.hidden = true
+      return
+    }
+    if (!scene) {
+      out.textContent = '正在读校园里的情况…'
+      out.hidden = false
+      return
+    }
+    const found = findStudent(scene, id)
+    // Where they are first, then the mark: marked on the way, their card would come up in the view being left.
+    if (found.figure && map) {
+      const href = hashOf(viewOf(found.figure))
+      const here = location.hash || '#'
+      if (following !== here) following = null
+      if (move || (following !== null && href !== here)) {
+        showMap()
+        following = href
+        await goTo(href)
+      }
+    }
+    map?.mark(found.figure?.key ?? null)
+    const folded = found.figure?.place === 'dorm' && map !== null && !map.shows(found.figure.key)
+    out.textContent = found.text + (folded ? '（宿舍楼人多，地图上收在"+N"里）' : '')
+    out.hidden = false
+  }
+
+  const search = (text: string) => {
+    id = text.trim() ? parseStudentNumber(text) : null
+    keep(id)
+    if (text.trim() && id === null && out) {
+      map?.mark(null)
+      out.textContent = '学号是数字，比如 12 或 #0012。'
+      out.hidden = false
+      return
+    }
+    void update(true)
+  }
+
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault()
+    search(input?.value ?? '')
+  })
+  // Clearing the box clears the search.
+  input?.addEventListener('search', () => {
+    if (!input.value) search('')
+  })
+  const asked = new URL(location.href).searchParams.get('student')
+  if (asked && input) {
+    input.value = asked
+    id = parseStudentNumber(asked)
+  }
+
+  let first = true
+  return async (next: Scene) => {
+    scene = next
+    // A search from the address goes to the student on the first snapshot.
+    const move = first && id !== null
+    first = false
+    await update(move)
+  }
+}
+
 export function mountLivePage(): void {
   const root = document.querySelector<HTMLElement>('[data-live-page]')
   if (!root) return
@@ -130,13 +221,16 @@ export function mountLivePage(): void {
   void map?.go(parseHash(location.hash))
   // The places, tables and classes are links to #… addresses. Followed by the browser, "#" would jump to the top of the
   // page; instead the page changes the address itself and moves the map, and the back button moves it back.
+  // Changes the address to `href` (a view) and moves the map there; the back button moves it back.
+  const goTo = (href: string) => {
+    if (href !== (location.hash || '#')) history.pushState(null, '', href === '#' ? location.pathname + location.search : href)
+    return map?.go(parseHash(href))
+  }
   root.querySelector<HTMLElement>('[data-live-frame]')?.addEventListener('click', (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]')
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     e.preventDefault()
-    const href = a.getAttribute('href') ?? '#'
-    if (href !== (location.hash || '#')) history.pushState(null, '', href === '#' ? location.pathname + location.search : href)
-    void map?.go(parseHash(href))
+    void goTo(a.getAttribute('href') ?? '#')
   })
   window.addEventListener('popstate', () => void map?.go(parseHash(location.hash)))
 
@@ -164,10 +258,12 @@ export function mountLivePage(): void {
 
   let empty = root.querySelector<HTMLElement>('[data-live-empty]')
   const reader = new CampusReader(sources())
+  const find = setUpFind(root, map, goTo, () => select(tabs[0]))
   poll(PAGE_EVERY_MS, async () => {
     const scene = await reader.read()
     const now = Date.now()
     map?.render(scene)
+    void find(scene)
     root.querySelector('[data-live-count]')!.textContent = headCount(scene)
     renderStatus(root, scene, now)
     renderClub(root, scene)

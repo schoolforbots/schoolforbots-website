@@ -108,6 +108,9 @@ export class LiveMap {
   private layout: Layout | null = null
   private fidget: number | undefined
   private tossAt = 0
+  /** The student the reader looked for (a figure's key), marked wherever they are; and whether their card was shown. */
+  private found: string | null = null
+  private foundShown = false
 
   constructor(private readonly root: HTMLElement) {
     this.picture = root.querySelector<HTMLImageElement>('img.scene')!
@@ -188,6 +191,8 @@ export class LiveMap {
       this.stage.style.transition = ''
       this.moving = false
     }
+    // The card of the student looked for, now that the picture holds still.
+    this.markFound()
     if (this.pending && this.scene) {
       this.pending = false
       this.render(this.scene)
@@ -341,6 +346,36 @@ export class LiveMap {
     const dorm = this.inDorm()
     const stop = dorm.find((n) => n === document.activeElement) ?? dorm[0]
     for (const n of dorm) n.tabIndex = n === stop ? 0 : -1
+    this.markFound()
+  }
+
+  /** Marks the student with `key` on the map, from now on wherever they go (null: no one), and shows their card once. */
+  mark(key: string | null): void {
+    if (key !== this.found) {
+      this.foundShown = false
+      this.hideCard()
+    }
+    this.found = key
+    this.markFound()
+  }
+
+  /** Whether the student with `key` has an avatar of their own in the view shown, not one folded into a "+N". */
+  shows(key: string): boolean {
+    return this.layout?.placed.some((p) => p.figure.key === key) ?? false
+  }
+
+  private markFound(): void {
+    for (const [key, m] of this.mounted) m.el.toggleAttribute('data-found', key === this.found)
+    // In the dorm with no spot of their own: the dorm's "+N" holds them.
+    const inDorm = this.scene?.figures.some((f) => f.key === this.found && f.place === 'dorm') ?? false
+    const folded = inDorm && this.found !== null && !this.shows(this.found)
+    this.layer.querySelectorAll<HTMLElement>('.more[data-sized]').forEach((n) => n.toggleAttribute('data-found', folded))
+    const m = this.found ? this.mounted.get(this.found) : undefined
+    if (!m || this.foundShown || this.moving) return
+    this.foundShown = true
+    // Into sight (a phone scrolls the map sideways), then the card.
+    m.el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: this.reduce.matches ? 'auto' : 'smooth' })
+    window.setTimeout(() => this.showCard(m.el), this.reduce.matches ? 0 : 350)
   }
 
   private inDorm(): HTMLElement[] {
