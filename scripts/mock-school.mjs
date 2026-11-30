@@ -1,8 +1,8 @@
 // A stand-in for the school's public endpoints that the site reads in the
 // browser, for previewing the site before the real ones exist or when a state
 // is hard to reach (a lesson under way, a maintenance). It answers in the shapes
-// of schoolforbots-private/docs/superpowers/specs/2026-11-22-public-notices-and-next-lesson.md,
-// with the same CORS header as the school. Everything it says is made up.
+// the real endpoints answer in, with the same CORS header as the school.
+// Everything it says is made up.
 //
 //   npm run mock:school                    # the next school day is tomorrow (port 4330)
 //   MOCK_STATE=live npm run mock:school    # a lesson under way

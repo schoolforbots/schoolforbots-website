@@ -1,8 +1,7 @@
 // The school's notices, read in the browser. They are written in the school's
 // admin pages and served by GET /v1/notices; the status worker copies the latest
 // few into status.json, so while the school cannot be reached the notices that
-// matter most then (a maintenance) still show. Shapes follow
-// schoolforbots-private/docs/superpowers/specs/2026-11-22-public-notices-and-next-lesson.md.
+// matter most then (a maintenance) still show.
 import { fetchJson } from '../status/fetch-json'
 
 export interface Notice {
