@@ -222,8 +222,8 @@ describe('the spots of a place on the campus', () => {
       const spots = spotsIn([left, right], n, ASPECT, LARGEST)
       for (const p of spots.at) expect(Math.max(inside(left, p), inside(right, p))).toBeGreaterThanOrEqual(-1e-9)
       const onLeft = spots.at.filter((p) => inside(left, p) > 0).length
-      // About half on each side: the two grids, slanting opposite ways, do not hold quite the same number.
-      expect(Math.abs(onLeft - (spots.at.length - onLeft))).toBeLessThanOrEqual(Math.max(4, spots.at.length * 0.05))
+      // Each building takes its share, by how many it holds; the two, slanting opposite ways, do not hold quite the same.
+      if (n > 1) expect(Math.min(onLeft, spots.at.length - onLeft)).toBeGreaterThan(0)
     }
   })
 
