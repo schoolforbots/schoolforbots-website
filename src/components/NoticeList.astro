@@ -14,7 +14,7 @@ interface Props {
 const { mode = 'brief', limit } = Astro.props
 ---
 
-<div class:list={['notices', 'not-content', mode]} data-notice-list data-mode={mode} data-limit={limit} aria-live="polite">
+<div class:list={['notices', 'not-content', mode, mode === 'brief' && 'sfb-card']} data-notice-list data-mode={mode} data-limit={limit} aria-live="polite">
   <p class="state" data-notices-loading>正在读公告…</p>
   <noscript><p class="state">公告要在浏览器里打开脚本才能看到。学校现在的状态见 <a href={site.statusFile}>状态文件</a>。</p></noscript>
 </div>

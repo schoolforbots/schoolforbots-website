@@ -24,7 +24,7 @@ const where = (name: string) => (/[\x21-\x7e]$/.test(name) ? `在 ${name} 里` :
               <FrameworkLogo id={f.id} size={18} />
               {f.name}
             </label>
-            <ol class="steps" data-framework={f.id}>
+            <ol class="steps sfb-card" data-framework={f.id}>
               <li>
                 <span class="num" aria-hidden="true">1</span>
                 <h3>装插件</h3>

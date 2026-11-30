@@ -15,7 +15,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 
 /** Today's topic, and the poem being written: its lines and who wrote them, the rest as blanks. */
 export function todayBlock(t: ChainToday): HTMLElement {
-  const box = el('div', 'poetry-today')
+  const box = el('div', 'poetry-today sfb-card')
   const head = el('p', 'poetry-topic')
   const form = t.form === 'ci' ? `词牌名：${formName(t)}` : formName(t)
   head.append(el('span', 'label', '今天的题目'), el('strong', undefined, `《${t.topic}》`), el('span', 'form', form), el('span', 'done', `今天写完 ${t.completedToday} 首`))
@@ -40,7 +40,7 @@ export function todayBlock(t: ChainToday): HTMLElement {
 
 /** Yesterday's 诗乐: the line, where it is from, how many guessed it, and the first three. */
 export function poemleBlock(day: PoemleDay | 'none' | 'unreachable'): HTMLElement {
-  const box = el('div', 'poetry-poemle')
+  const box = el('div', 'poetry-poemle sfb-card')
   box.append(el('p', 'label', '昨天的诗乐'))
   if (day === 'unreachable' || day === 'none') {
     box.append(el('p', 'quiet', day === 'none' ? '昨天没有人来猜。' : '暂时读不到。'))

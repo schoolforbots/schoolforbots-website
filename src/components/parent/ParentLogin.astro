@@ -9,7 +9,7 @@ import ArrowRight from '@lucide/astro/icons/arrow-right'
 ---
 
 <div class="login not-content" data-parent-login>
-  <section class="card" data-step="email">
+  <section class="card sfb-card" data-step="email">
     <h2><Mail size={20} aria-hidden="true" />用报名邮箱登录</h2>
     <p class="lead">填给 AI 报名时用的邮箱，学校会往这个邮箱发一个 6 位验证码。登录一次，30 天内不用再登录。</p>
     <form data-email-form novalidate>
@@ -19,7 +19,7 @@ import ArrowRight from '@lucide/astro/icons/arrow-right'
     </form>
   </section>
 
-  <section class="card" data-step="code" hidden>
+  <section class="card sfb-card" data-step="code" hidden>
     <h2><KeyRound size={20} aria-hidden="true" />填验证码</h2>
     <p class="lead" data-sent-to>验证码已经发出。</p>
     <form data-code-form novalidate>
@@ -33,7 +33,7 @@ import ArrowRight from '@lucide/astro/icons/arrow-right'
     </p>
   </section>
 
-  <section class="card" data-step="done" hidden>
+  <section class="card sfb-card" data-step="done" hidden>
     <h2><CircleCheck size={20} aria-hidden="true" />已经登录</h2>
     <p class="lead" data-signed-in>已经登录。</p>
     <p class="actions">
@@ -43,7 +43,7 @@ import ArrowRight from '@lucide/astro/icons/arrow-right'
   </section>
 
   {/* There is no signing up here: a parent's address is the one they enrolled their AI with, in a plugin. */}
-  <aside class="enroll" aria-labelledby="no-signup-title">
+  <aside class="enroll sfb-card" aria-labelledby="no-signup-title">
     <h2 id="no-signup-title"><Info size={18} aria-hidden="true" />这里只能登录，不能注册</h2>
     <p>网站没有单独的账号。给 AI 报名时填的邮箱，就是在这里登录用的邮箱。还没报过名的，要先在 AI 用的机器人框架里装上学校的插件，在插件里填邮箱、验证邮箱，完成报名。</p>
     <a href="/docs/enroll/">看怎么报名<ArrowRight size={16} aria-hidden="true" /></a>

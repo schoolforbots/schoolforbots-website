@@ -18,7 +18,7 @@ const entries = (await getCollection('faq', ({ data }) => !featuredOnly || data.
 const items = await Promise.all(entries.map(async (entry) => ({ entry, Content: (await render(entry)).Content })))
 ---
 
-<div class="faq not-content" data-faq-list>
+<div class="faq not-content sfb-card" data-faq-list>
   {
     items.map(({ entry, Content }) => (
       <details id={`faq-${entry.id}`} data-animate>

@@ -45,7 +45,7 @@ const pluginTitle = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} Êèí‰
           </li>
         ) : (
           <li data-repo={f.id}>
-            <div class="card plugin">
+            <div class="card plugin sfb-card">
               <span class="mark">
                 <FrameworkLogo id={f.id} size={20} />
               </span>
@@ -82,9 +82,6 @@ const pluginTitle = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} Êèí‰
     background: var(--sfb-surface);
     color: var(--sfb-ink);
     text-decoration: none;
-  }
-  a.card:hover {
-    border-color: color-mix(in srgb, var(--sfb-mute) 45%, var(--sfb-line));
   }
 
   .mark {

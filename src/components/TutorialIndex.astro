@@ -24,7 +24,7 @@ const groups = Astro.locals.starlightRoute.sidebar.filter(
     groups.map((group, i) => (
       <section aria-labelledby={`tutorials-${i}`}>
         <h2 id={`tutorials-${i}`}>{group.label}</h2>
-        <ul>
+        <ul class="sfb-card">
           {links(group).map((link) => (
             <li>
               <a href={link.href}>
