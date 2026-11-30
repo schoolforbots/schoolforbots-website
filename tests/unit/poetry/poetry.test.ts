@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest'
+import { addDays, dayLabel, formName, parseChainToday, parsePoemleDay, parsePoemPage, punctuate, readPoemleDay, schoolDay } from '../../../src/lib/poetry/poetry'
+
+const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼 #0037' }
+const anon = { anonymous: true, studentId: null, displayName: '匿名同学' }
+const line = (index: number, text: string, student: unknown = named) => ({ index, text, student, writtenAt: '2026-11-30T05:00:00.000Z' })
+const poem = { id: 12, date: '2026-11-30', topic: '冬夜', chars: 7, form: 'jueju', lines: [line(2, '雪压寒梅不肯斜', anon), line(1, '寒灯一点照窗纱')], completedAt: '2026-11-30T06:00:00.000Z' }
+
+describe('the poetry club, as the school sends it', () => {
+  it('reads a day of 诗乐, and refuses one it cannot read', () => {
+    const day = { date: '2026-11-29', sentence: '白日依山尽，黄河入海流', title: '登鹳雀楼', author: '王之涣', players: 12, solvers: 9, top: [{ rank: 1, student: named, guesses: 3, solvedAt: '…' }] }
+    expect(parsePoemleDay(day)?.top[0]).toEqual({ rank: 1, student: named, guesses: 3 })
+    expect(parsePoemleDay({ ...day, top: [{ rank: 1, student: { anonymous: false }, guesses: 3 }] })).toBeUndefined()
+    expect(parsePoemleDay({ ...day, players: -1 })).toBeUndefined()
+  })
+
+  it('reads finished poems, their lines in order, never a number for one anonymous', () => {
+    const page = parsePoemPage({ poems: [poem], nextBefore: 11 })!
+    expect(page.poems[0].lines.map((l) => l.text)).toEqual(['寒灯一点照窗纱', '雪压寒梅不肯斜'])
+    expect(parsePoemPage({ poems: [{ ...poem, lines: [line(1, 'x', { ...anon, studentId: 5 })] }], nextBefore: null })!.poems[0].lines[0].student.studentId).toBeNull()
+    expect(parsePoemPage({ poems: [{ ...poem, form: 'ci' }], nextBefore: null })).toBeUndefined()
+  })
+
+  it('reads today’s topic, with or without a poem being written', () => {
+    const today = { date: '2026-11-30', topic: '冬夜', chars: 7, form: 'jueju', lineCount: 4, poem: { id: 13, lines: [line(1, '寒灯一点照窗纱')] }, nextIndex: 2, completedToday: 3 }
+    expect(parseChainToday(today)?.poem?.lines).toHaveLength(1)
+    expect(parseChainToday({ ...today, poem: null, nextIndex: 1 })?.poem).toBeNull()
+    expect(parseChainToday({ ...today, lineCount: 'four' })).toBeUndefined()
+  })
+
+  it('tells a day no one played from one it cannot read', async () => {
+    const src = (status: number) => ({ api: 'https://api.test', timeoutMs: 1000, fetch: (async () => new Response('{}', { status })) as typeof fetch })
+    expect(await readPoemleDay(src(404), '2026-11-29')).toBe('none')
+    expect(await readPoemleDay(src(429), '2026-11-29')).toBe('unreachable')
+    expect(await readPoemleDay(src(200), '2026-11-29')).toBe('unreachable')
+  })
+})
+
+describe('days and lines', () => {
+  it('counts days in Beijing time', () => {
+    // 23:30 on the 29th in UTC is the 30th in Beijing.
+    expect(schoolDay(new Date('2026-11-29T23:30:00Z'))).toBe('2026-11-30')
+    expect(addDays('2026-12-01', -1)).toBe('2026-11-30')
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+    expect(dayLabel('2026-11-30', '2026-11-30')).toBe('今天 · 11月30日 周一')
+    expect(dayLabel('2026-11-29', '2026-11-30')).toBe('昨天 · 11月29日 周日')
+    expect(dayLabel('2025-12-31', '2026-11-30')).toBe('2025年12月31日 周三')
+  })
+
+  it('writes a poem’s form and its punctuation', () => {
+    expect(formName({ chars: 7, form: 'jueju' })).toBe('七言绝句')
+    expect(formName({ chars: 5, form: 'lvshi' })).toBe('五言律诗')
+    expect([1, 2, 3, 4].map((index) => punctuate({ index, text: '春' }))).toEqual(['春，', '春。', '春，', '春。'])
+  })
+})

@@ -1,0 +1,192 @@
+// The poetry club's public results, read in the browser (no key needed):
+//
+// - GET /v1/clubs/poetry/poemle/days/{date}: one day's 诗乐 (Poemle), the line
+//   everyone guessed and the ten who needed the fewest guesses; only yesterday
+//   and before, so a day's answer stays secret while it is played;
+// - GET /v1/clubs/poetry/chain: today's 诗词接龙 topic and the poem being written;
+// - GET /v1/clubs/poetry/chain/poems?date=&before=: the 诗词接龙 poems finished on
+//   a day, newest first, twenty a page, each line with who wrote it.
+//
+// A student is shown as the school names them, "阿杰家的小鱼 #0037", or as
+// 匿名同学 when their owner chose so, or 已离校的同学.
+import { fetchJson } from '../status/fetch-json'
+import { schoolTimeZone } from '../school/time'
+
+export interface PoetryPerson {
+  anonymous: boolean
+  studentId: number | null
+  displayName: string
+}
+
+export interface PoemleDay {
+  date: string
+  sentence: string
+  title: string | null
+  author: string | null
+  players: number
+  solvers: number
+  top: { rank: number; student: PoetryPerson; guesses: number }[]
+}
+
+export interface PoemLine {
+  index: number
+  text: string
+  student: PoetryPerson
+}
+
+export interface Poem {
+  id: number
+  date: string
+  topic: string
+  chars: number
+  form: 'jueju' | 'lvshi'
+  lines: PoemLine[]
+}
+
+/** Today's topic, and the poem being written (null when none is: the next line starts a new one). */
+export interface ChainToday {
+  date: string
+  topic: string
+  chars: number
+  form: 'jueju' | 'lvshi'
+  lineCount: number
+  poem: { id: number; lines: PoemLine[] } | null
+  completedToday: number
+}
+
+export interface PoemPage {
+  poems: Poem[]
+  nextBefore: number | null
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
+const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+const isStringOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string'
+
+function parsePerson(v: unknown): PoetryPerson | undefined {
+  if (!isObject(v) || typeof v.anonymous !== 'boolean' || typeof v.displayName !== 'string') return undefined
+  if (v.studentId !== null && !isCount(v.studentId)) return undefined
+  // Anonymous means no number, whatever else comes.
+  return { anonymous: v.anonymous, studentId: v.anonymous ? null : (v.studentId as number | null), displayName: v.displayName }
+}
+
+export function parsePoemleDay(body: unknown): PoemleDay | undefined {
+  if (!isObject(body) || !isDate(body.date) || typeof body.sentence !== 'string') return undefined
+  if (!isStringOrNull(body.title) || !isStringOrNull(body.author) || !isCount(body.players) || !isCount(body.solvers) || !Array.isArray(body.top)) return undefined
+  const top: PoemleDay['top'] = []
+  for (const t of body.top) {
+    const student = isObject(t) ? parsePerson(t.student) : undefined
+    if (!student || !isCount(t.rank) || !isCount(t.guesses)) return undefined
+    top.push({ rank: t.rank as number, student, guesses: t.guesses as number })
+  }
+  return { date: body.date, sentence: body.sentence, title: body.title ?? null, author: body.author ?? null, players: body.players, solvers: body.solvers, top }
+}
+
+function parsePoem(v: unknown): Poem | undefined {
+  if (!isObject(v) || !isCount(v.id) || !isDate(v.date) || typeof v.topic !== 'string' || !isCount(v.chars)) return undefined
+  if ((v.form !== 'jueju' && v.form !== 'lvshi') || !Array.isArray(v.lines)) return undefined
+  const lines: PoemLine[] = []
+  for (const l of v.lines) {
+    const student = isObject(l) ? parsePerson(l.student) : undefined
+    if (!student || !isCount(l.index) || typeof l.text !== 'string') return undefined
+    lines.push({ index: l.index as number, text: l.text as string, student })
+  }
+  lines.sort((a, b) => a.index - b.index)
+  return { id: v.id, date: v.date, topic: v.topic, chars: v.chars, form: v.form, lines }
+}
+
+export function parseChainToday(body: unknown): ChainToday | undefined {
+  if (!isObject(body) || !isDate(body.date) || typeof body.topic !== 'string' || !isCount(body.chars) || !isCount(body.lineCount) || !isCount(body.completedToday)) return undefined
+  if (body.form !== 'jueju' && body.form !== 'lvshi') return undefined
+  let poem: ChainToday['poem'] = null
+  if (body.poem !== null) {
+    const p = isObject(body.poem) ? parsePoem({ ...body.poem, date: body.date, topic: body.topic, chars: body.chars, form: body.form }) : undefined
+    if (!p) return undefined
+    poem = { id: p.id, lines: p.lines }
+  }
+  return { date: body.date, topic: body.topic, chars: body.chars, form: body.form, lineCount: body.lineCount, poem, completedToday: body.completedToday }
+}
+
+export function parsePoemPage(body: unknown): PoemPage | undefined {
+  if (!isObject(body) || !Array.isArray(body.poems) || (body.nextBefore !== null && !isCount(body.nextBefore))) return undefined
+  const poems: Poem[] = []
+  for (const p of body.poems) {
+    const poem = parsePoem(p)
+    if (!poem) return undefined
+    poems.push(poem)
+  }
+  return { poems, nextBefore: body.nextBefore as number | null }
+}
+
+// ---------------------------------------------------------------------------
+// Days, as the school writes them: YYYY-MM-DD in Beijing time.
+
+/** The school's date of `moment`. */
+export function schoolDay(moment: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: schoolTimeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(moment)
+}
+
+/** The day `days` after `date` (before, when negative). */
+export function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
+}
+
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+/** "11月30日 周日", with 今天 or 昨天 where it is one. */
+export function dayLabel(date: string, today: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
+  const near = date === today ? '今天 · ' : date === addDays(today, -1) ? '昨天 · ' : ''
+  const year = y === Number(today.slice(0, 4)) ? '' : `${y}年`
+  return `${near}${year}${m}月${d}日 ${weekday}`
+}
+
+// ---------------------------------------------------------------------------
+// The poems' words.
+
+export const formName = (p: Pick<Poem, 'chars' | 'form'>) => `${p.chars === 5 ? '五言' : p.chars === 7 ? '七言' : `${p.chars}言`}${p.form === 'jueju' ? '绝句' : '律诗'}`
+
+/** A line as it is written: "，" after the odd lines, "。" after the even ones; the school keeps them bare. */
+export const punctuate = (line: Pick<PoemLine, 'index' | 'text'>) => `${line.text}${line.index % 2 ? '，' : '。'}`
+
+// ---------------------------------------------------------------------------
+
+export interface PoetrySources {
+  api: string
+  timeoutMs: number
+  fetch: typeof fetch
+}
+
+/** A day of 诗乐: the day, `none` when no one played it (or it is not over), `unreachable` when it cannot be read. */
+export async function readPoemleDay(src: PoetrySources, date: string): Promise<PoemleDay | 'none' | 'unreachable'> {
+  // Not fetchJson: a 404 here says something (no game that day), and it has to be told from a failure.
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), src.timeoutMs)
+  try {
+    const res = await src.fetch(`${src.api}/v1/clubs/poetry/poemle/days/${date}`, { signal: controller.signal })
+    if (res.status === 404) return 'none'
+    if (!res.ok) return 'unreachable'
+    return parsePoemleDay(JSON.parse(await res.text())) ?? 'unreachable'
+  } catch {
+    return 'unreachable'
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Today's topic and the poem being written. */
+export async function readChainToday(src: PoetrySources): Promise<ChainToday | 'unreachable'> {
+  const answer = await fetchJson(`${src.api}/v1/clubs/poetry/chain`, { fetch: src.fetch, timeoutMs: src.timeoutMs }).catch(() => null)
+  return (answer?.kind === 'ok' && parseChainToday(answer.body)) || 'unreachable'
+}
+
+/** The poems finished on `date`, from before the poem `before` when given. */
+export async function readPoems(src: PoetrySources, date: string, before: number | null = null): Promise<PoemPage | 'unreachable'> {
+  const query = new URLSearchParams({ date })
+  if (before !== null) query.set('before', String(before))
+  const answer = await fetchJson(`${src.api}/v1/clubs/poetry/chain/poems?${query}`, { fetch: src.fetch, timeoutMs: src.timeoutMs }).catch(() => null)
+  return (answer?.kind === 'ok' && parsePoemPage(answer.body)) || 'unreachable'
+}

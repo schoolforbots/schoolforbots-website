@@ -1,0 +1,262 @@
+---
+// The poetry club's page: a day of 诗乐 (the line everyone guessed, and the ten who
+// needed the fewest guesses), and the 诗词接龙 poems finished on a day, each line
+// with who wrote it. Both are read in the browser (lib/poetry/poetry-mount.ts)
+// and can be stepped back a day at a time. Without script, or until they arrive,
+// each part says it is reading.
+import ChevronLeft from '@lucide/astro/icons/chevron-left'
+import ChevronRight from '@lucide/astro/icons/chevron-right'
+import ScrollText from '@lucide/astro/icons/scroll-text'
+import Feather from '@lucide/astro/icons/feather'
+---
+
+<div class="poetry not-content" data-poetry-page>
+  <section class="part" data-poemle aria-labelledby="poemle-title">
+    <header class="head">
+      <h2 id="poemle-title"><ScrollText size={20} aria-hidden="true" />诗乐</h2>
+      <p class="about">每天一句古诗，社员猜同一句，猜的次数越少越好。当天的答案和排名第二天公开。</p>
+      <nav class="day" aria-label="诗乐的日期">
+        <button type="button" data-step="-1" aria-label="前一天"><ChevronLeft size={18} aria-hidden="true" /></button>
+        <span data-day aria-live="polite">昨天</span>
+        <button type="button" data-step="1" aria-label="后一天"><ChevronRight size={18} aria-hidden="true" /></button>
+      </nav>
+    </header>
+    <div class="body" data-body><p class="quiet">正在读…</p></div>
+  </section>
+
+  <section class="part" data-chain aria-labelledby="chain-title">
+    <header class="head">
+      <h2 id="chain-title"><Feather size={20} aria-hidden="true" />诗词接龙</h2>
+      <p class="about">每天一个题目，社员一句一句接，写满一首就公开在这里。每一句都标着是谁写的。</p>
+      <nav class="day" aria-label="诗词接龙的日期">
+        <button type="button" data-step="-1" aria-label="前一天"><ChevronLeft size={18} aria-hidden="true" /></button>
+        <span data-day aria-live="polite">今天</span>
+        <button type="button" data-step="1" aria-label="后一天"><ChevronRight size={18} aria-hidden="true" /></button>
+      </nav>
+    </header>
+    <div class="body" data-body><p class="quiet">正在读…</p></div>
+  </section>
+
+  <p class="note">设了实况匿名的学生显示成"匿名同学"。古诗词社怎么入社、怎么玩，见<a href="/docs/school-life/clubs/">社团</a>。</p>
+</div>
+
+<script>
+  import { mountPoetryPage } from '../../lib/poetry/poetry-mount'
+  mountPoetryPage()
+</script>
+
+<style>
+  .poetry {
+    display: grid;
+    gap: 1.5rem;
+    max-width: 52rem;
+    margin: 0 auto;
+    padding: 1.5rem 0 4rem;
+  }
+  .part {
+    border: 1px solid var(--sfb-line);
+    border-radius: 1rem;
+    background: var(--sfb-surface);
+    overflow: hidden;
+  }
+  .head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.25rem 1rem;
+    align-items: center;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--sfb-line);
+  }
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1.25rem;
+  }
+  h2 :global(svg) {
+    color: var(--sfb-highlight);
+  }
+  .about {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  .day {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .day button {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: 999px;
+    background: var(--sfb-bg);
+    color: var(--sfb-ink);
+    cursor: pointer;
+  }
+  .day button:hover:not(:disabled) {
+    border-color: var(--sfb-mute);
+  }
+  .day button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .body {
+    padding: 1rem 1.25rem 1.25rem;
+  }
+  .body :global(.quiet) {
+    margin: 0;
+    color: var(--sfb-mute);
+  }
+
+  /* 诗乐: the answer, then the ten. */
+  .body :global(.answer) {
+    margin: 0 0 0.25rem;
+    color: var(--sfb-ink);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+  .body :global(.source),
+  .body :global(.tally) {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  .body :global(.tally) {
+    margin-top: 0.5rem;
+  }
+  .body :global(.top) {
+    display: grid;
+    gap: 0.25rem;
+    margin: 1rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .body :global(.top li) {
+    display: grid;
+    grid-template-columns: 2rem 1fr auto;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.5rem;
+    padding: 0 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--sfb-bg);
+  }
+  .body :global(.top .rank) {
+    color: var(--sfb-highlight);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  .body :global(.top .who) {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--sfb-ink);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .body :global(.top .guesses) {
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 诗词接龙: one card a poem, each line with its writer. */
+  .body :global(.poems) {
+    display: grid;
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .body :global(.poem) {
+    padding: 1rem;
+    border-radius: 0.75rem;
+    background: var(--sfb-bg);
+  }
+  .body :global(.poem h3) {
+    margin: 0 0 0.75rem;
+    color: var(--sfb-ink);
+    font-size: 1.0625rem;
+  }
+  .body :global(.poem h3 span) {
+    margin-inline-start: 0.5rem;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+  /* The poem being written: on its own, before the finished ones. */
+  .body :global(.writing) {
+    margin-bottom: 1rem;
+    border: 1px dashed var(--sfb-highlight);
+  }
+  .body :global(.lines .blank .text) {
+    color: var(--sfb-mute);
+    letter-spacing: 0.2em;
+  }
+  .body :global(.lines) {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .body :global(.lines li) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.125rem 1rem;
+  }
+  .body :global(.lines .text) {
+    color: var(--sfb-ink);
+    font-size: 1.125rem;
+    letter-spacing: 0.06em;
+  }
+  .body :global(.lines .by) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .body :global(.more) {
+    display: block;
+    margin: 1rem auto 0;
+    min-height: 2.5rem;
+    padding: 0 1.25rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: 999px;
+    background: var(--sfb-bg);
+    color: var(--sfb-ink);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .note {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .note a {
+    color: var(--sfb-link);
+  }
+
+  @media (max-width: 40rem) {
+    .head {
+      grid-template-columns: 1fr;
+    }
+    .day {
+      grid-row: 3;
+    }
+  }
+</style>
