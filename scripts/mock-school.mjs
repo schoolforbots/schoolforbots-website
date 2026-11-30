@@ -10,6 +10,8 @@
 //   MOCK_STATE=campus npm run mock:school  # the live campus with classes and the club both busy (not a real
 //                                          # moment: the club closes during lessons, but it shows every place)
 //   MOCK_DORM=none npm run mock:school     # a school before 1.6.0: no dorm in GET /v1/class/live
+//   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
+//   kept in memory, so restarting the mock signs everyone out.
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
 //                                          # none: a school without that list (404)
 //
@@ -253,6 +255,20 @@ function poemleDay(date) {
   return { date, sentence, title, author, players: 14, solvers: 10, top }
 }
 const TOPICS = [['冬夜', 7, 'jueju', ['寒灯一点照窗纱', '雪压寒梅不肯斜', '夜半钟声惊客梦', '一窗明月落谁家']], ['秋山', 5, 'lvshi', ['秋山红叶满', '野径白云深', '风过松涛起', '泉流石上吟', '归鸦投远树', '落日照前林', '独坐无人问', '清风伴我琴']], ['江南', null, 'ci', ['江南好', '风景旧曾谙', '日出江花红胜火', '春来江水绿如蓝', '能不忆江南'], '忆江南', [3, 5, 7, 7, 5]]]
+// Parents: signed in by a cookie (sfb_parent), as the school does; the likes of each poem, and who gave them.
+const sessions = new Map()
+const likes = new Map()
+const liked = new Map()
+const cookieOf = (req) => (req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).find(([k]) => k === 'sfb_parent')?.[1]
+const parentOf = (req) => sessions.get(cookieOf(req) ?? '') ?? null
+// A poem can be liked until the end of the third day from the day it was begun (the school's day, Beijing time).
+const likeUntil = (date) => iso(Date.parse(`${date}T00:00:00+08:00`) + 3 * 24 * HOUR)
+function withLikes(poem, parent) {
+  const n = likes.get(poem.id) ?? (poem.id * 7) % 11
+  if (!likes.has(poem.id)) likes.set(poem.id, n)
+  return { ...poem, likes: likes.get(poem.id), liked: parent ? (liked.get(poem.id)?.has(parent) ?? false) : null, likeUntil: likeUntil(poem.date) }
+}
+
 function chainPoems(date, before) {
   const today = day(Date.now())
   if (date > today) return { poems: [], nextBefore: null }
@@ -286,10 +302,79 @@ async function passOn(url, res) {
   }
 }
 
-createServer((req, res) => {
+// The answer to a parent's request (sign-in, likes): JSON, or nothing.
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers })
+  res.end(body === undefined ? '' : JSON.stringify(body))
+}
+const readBody = (req) =>
+  new Promise((done) => {
+    let s = ''
+    req.on('data', (c) => (s += c))
+    req.on('end', () => {
+      try {
+        done(JSON.parse(s || '{}'))
+      } catch {
+        done({})
+      }
+    })
+  })
+
+async function parentRoute(req, res, path) {
+  const parent = parentOf(req)
+  if (path === '/v1/parent/login/code' && req.method === 'POST') return send(res, 200, { sent: true })
+  if (path === '/v1/parent/login' && req.method === 'POST') {
+    const { email, code } = await readBody(req)
+    if (code === '000000') return send(res, 410, { error: 'code_expired' })
+    if (code !== '123456' || typeof email !== 'string') return send(res, 400, { error: 'code_invalid' })
+    const id = Math.random().toString(36).slice(2)
+    sessions.set(id, email)
+    const expiresAt = iso(Date.now() + 30 * 24 * HOUR)
+    return send(res, 200, { email, expiresAt }, { 'Set-Cookie': `sfb_parent=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 24 * 3600}` })
+  }
+  if (path === '/v1/parent/me' && req.method === 'GET') return parent ? send(res, 200, { email: parent, expiresAt: iso(Date.now() + 29 * 24 * HOUR) }) : send(res, 401, { error: 'not_logged_in' })
+  if (path === '/v1/parent/logout' && req.method === 'POST') {
+    sessions.delete(cookieOf(req) ?? '')
+    return send(res, 204, undefined, { 'Set-Cookie': 'sfb_parent=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' })
+  }
+  const like = path.match(/^\/v1\/clubs\/poetry\/chain\/poems\/(\d+)\/like$/)
+  if (like && (req.method === 'PUT' || req.method === 'DELETE')) {
+    if (!parent) return send(res, 401, { error: 'not_logged_in' })
+    const id = Number(like[1])
+    const who = liked.get(id) ?? new Set()
+    liked.set(id, who)
+    const n = likes.get(id) ?? 0
+    if (req.method === 'PUT' && !who.has(parent)) {
+      who.add(parent)
+      likes.set(id, n + 1)
+    }
+    if (req.method === 'DELETE' && who.has(parent)) {
+      who.delete(parent)
+      likes.set(id, n - 1)
+    }
+    return send(res, 200, { likes: likes.get(id), liked: who.has(parent) })
+  }
+  return false
+}
+
+createServer(async (req, res) => {
   const url = req.url ?? '/'
   const route = routes[new URL(url, 'http://localhost').pathname]
-  res.setHeader('Access-Control-Allow-Origin', '*')
+  // As the school: a page of the site (here, any local one) gets its own origin back and may send its cookie.
+  const origin = req.headers.origin
+  if (origin && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin)
+    res.setHeader('Access-Control-Allow-Credentials', 'true')
+    res.setHeader('Vary', 'Origin')
+  } else res.setHeader('Access-Control-Allow-Origin', '*')
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' })
+    return res.end()
+  }
+  const pathname = new URL(url, 'http://localhost').pathname
+  if (state !== 'down' && (pathname.startsWith('/v1/parent/') || /\/like$/.test(pathname))) {
+    if ((await parentRoute(req, res, pathname)) !== false) return
+  }
   if (state === 'down' || req.method !== 'GET') {
     res.writeHead(state === 'down' ? 503 : 405, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ error: state === 'down' ? 'unavailable' : 'method_not_allowed' }))
@@ -305,12 +390,27 @@ createServer((req, res) => {
     const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[Math.round(Date.parse(day(Date.now())) / (24 * HOUR)) % 3]
     const writer = (i) => poet(pool[(i * 5) % pool.length])
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify({ date: day(Date.now()), topic, chars, form, cipai, lineChars, lineCount: lines.length, poem: { id: 999, lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: writer(i), writtenAt: iso(Date.now()) })) }, nextIndex: 3, completedToday: 5 }))
+    res.end(JSON.stringify({ date: day(Date.now()), topic, chars, form, cipai, lineChars, lineCount: lines.length, poem: { ...withLikes({ id: 999, date: day(Date.now()) }, parentOf(req)), lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: writer(i), writtenAt: iso(Date.now()) })) }, nextIndex: 3, completedToday: 5 }))
     return
   }
   const poemle = path.pathname.match(/^\/v1\/clubs\/poetry\/poemle\/days\/(\d{4}-\d{2}-\d{2})$/)
   if (poemle || path.pathname === '/v1/clubs/poetry/chain/poems') {
-    const answer = poemle ? poemleDay(poemle[1]) : chainPoems(path.searchParams.get('date') ?? day(Date.now()), path.searchParams.has('before') ? Number(path.searchParams.get('before')) : null)
+    let answer = poemle ? poemleDay(poemle[1]) : chainPoems(path.searchParams.get('date') ?? day(Date.now()), path.searchParams.has('before') ? Number(path.searchParams.get('before')) : null)
+    if (!poemle) {
+      const parent = parentOf(req)
+      if (path.searchParams.get('sort') === 'likes') {
+        // The whole day at once, the most liked first; finished before unfinished on a tie.
+        const date = path.searchParams.get('date') ?? day(Date.now())
+        const all = []
+        for (let before = null, page; (page = chainPoems(date, before)); before = page.nextBefore) {
+          all.push(...page.poems)
+          if (page.nextBefore === null) break
+        }
+        const withL = all.map((p) => withLikes(p, parent))
+        withL.sort((a, b) => b.likes - a.likes || (a.status === 'abandoned') - (b.status === 'abandoned') || a.id - b.id)
+        answer = { poems: withL, nextBefore: null }
+      } else answer = { ...answer, poems: answer.poems.map((p) => withLikes(p, parent)) }
+    }
     res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify(answer ?? { error: 'not_found' }))
     return

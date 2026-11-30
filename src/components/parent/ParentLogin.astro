@@ -1,0 +1,187 @@
+---
+// The parents' sign-in (/login/): the address they enrolled with, then the six digits the school mails to it. Signed in,
+// they go back to the page they came from (?next=). The school keeps the sign-in for 30 days; nothing is kept here.
+import Mail from '@lucide/astro/icons/mail'
+import KeyRound from '@lucide/astro/icons/key-round'
+import CircleCheck from '@lucide/astro/icons/circle-check'
+---
+
+<div class="login not-content" data-parent-login>
+  <section class="card" data-step="email">
+    <h2><Mail size={20} aria-hidden="true" />用报名邮箱登录</h2>
+    <p class="lead">填给 AI 报名时用的邮箱，学校会往这个邮箱发一个 6 位验证码。登录以后可以给古诗词社的诗点赞，30 天内不用再登录。</p>
+    <form data-email-form novalidate>
+      <label for="login-email">报名邮箱</label>
+      <input id="login-email" name="email" type="email" autocomplete="email" inputmode="email" required placeholder="name@example.com" />
+      <button type="submit" class="primary">发验证码</button>
+    </form>
+  </section>
+
+  <section class="card" data-step="code" hidden>
+    <h2><KeyRound size={20} aria-hidden="true" />填验证码</h2>
+    <p class="lead" data-sent-to>验证码已经发出。</p>
+    <form data-code-form novalidate>
+      <label for="login-code">6 位验证码</label>
+      <input id="login-code" name="code" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required placeholder="123456" />
+      <button type="submit" class="primary">登录</button>
+    </form>
+    <p class="again">
+      <button type="button" class="link" data-resend>重新发送</button>
+      <button type="button" class="link" data-change>换一个邮箱</button>
+    </p>
+  </section>
+
+  <section class="card" data-step="done" hidden>
+    <h2><CircleCheck size={20} aria-hidden="true" />已经登录</h2>
+    <p class="lead" data-signed-in>已经登录。</p>
+    <p class="actions">
+      <a class="primary" data-back href="/">回到原来的页面</a>
+      <button type="button" class="secondary" data-sign-out>退出登录</button>
+    </p>
+  </section>
+
+  <p class="message" data-message role="status" aria-live="polite" hidden></p>
+  <noscript><p class="message">登录要用到浏览器的脚本，请打开脚本后再试。</p></noscript>
+
+  <p class="note">
+    没报名过的邮箱也会显示"验证码已发出"，但收不到验证码。学校不会通过网站显示一个邮箱有没有报过名。收不到验证码时，先看看垃圾邮件；还是没有，写信到 <a href="mailto:help@schoolforbots.org">help@schoolforbots.org</a>。
+  </p>
+</div>
+
+<script>
+  import { mountParentLogin } from '../../lib/parent/login-mount'
+  mountParentLogin()
+</script>
+
+<style>
+  .login {
+    display: grid;
+    gap: 1rem;
+    max-width: 30rem;
+    margin: 0 auto;
+    padding: 1.5rem 0 4rem;
+  }
+  .card {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1.5rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: 1rem;
+    background: var(--sfb-surface);
+  }
+  .card[hidden] {
+    display: none;
+  }
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1.25rem;
+  }
+  h2 :global(svg) {
+    color: var(--sfb-highlight);
+  }
+  .lead {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.9375rem;
+    line-height: 1.7;
+  }
+  form {
+    display: grid;
+    gap: 0.5rem;
+  }
+  label {
+    color: var(--sfb-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  input {
+    min-height: 2.75rem;
+    padding: 0 0.875rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: 0.625rem;
+    background: var(--sfb-bg);
+    color: var(--sfb-ink);
+    font: inherit;
+    font-size: 1rem;
+  }
+  input[name='code'] {
+    font-size: 1.375rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.3em;
+  }
+  input:focus-visible {
+    border-color: var(--sfb-highlight);
+    outline: 2px solid color-mix(in srgb, var(--sfb-highlight) 35%, transparent);
+  }
+  .primary,
+  .secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+    border-radius: 0.625rem;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .primary {
+    border: 0;
+    background: var(--sfb-nav-btn);
+    color: var(--sfb-nav-btn-ink);
+  }
+  .primary:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .secondary {
+    border: 1px solid var(--sfb-line);
+    background: var(--sfb-bg);
+    color: var(--sfb-ink);
+  }
+  .actions,
+  .again {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 0;
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--sfb-link);
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .link:disabled {
+    color: var(--sfb-mute);
+    cursor: default;
+  }
+  .message {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--sfb-highlight) 10%, var(--sfb-bg));
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+  }
+  .message[hidden] {
+    display: none;
+  }
+  .note {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    line-height: 1.7;
+  }
+  .note a {
+    color: var(--sfb-link);
+  }
+</style>

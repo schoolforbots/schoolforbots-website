@@ -61,6 +61,12 @@ export interface Poem extends Shape {
    * form; `completed` otherwise, and for a school that does not say.
    */
   status: 'completed' | 'abandoned'
+  /** How many parents liked it; null from a school without likes. */
+  likes: number | null
+  /** Whether the parent signed in liked it (false signed out). */
+  liked: boolean
+  /** Until when it can be liked; null when it cannot (or the school does not say). */
+  likeUntil: string | null
 }
 
 /** Today's topic, and the poem being written (null when none is: the next line starts a new one). */
@@ -68,7 +74,8 @@ export interface ChainToday extends Shape {
   date: string
   topic: string
   lineCount: number
-  poem: { id: number; lines: PoemLine[] } | null
+  /** The poem being written, which can be liked too. */
+  poem: (Pick<Poem, 'id' | 'lines' | 'likes' | 'liked' | 'likeUntil'>) | null
   completedToday: number
 }
 
@@ -81,6 +88,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 const isStringOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string'
+const isTime = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v))
 
 function parsePerson(v: unknown): PoetryPerson | undefined {
   if (!isObject(v) || typeof v.anonymous !== 'boolean' || typeof v.displayName !== 'string') return undefined
@@ -137,7 +145,10 @@ function parsePoem(v: unknown): Poem | undefined {
   lines.sort((a, b) => a.index - b.index)
   const completedAt = typeof v.completedAt === 'string' && !Number.isNaN(Date.parse(v.completedAt)) ? v.completedAt : null
   const status = v.status === 'abandoned' ? 'abandoned' : 'completed'
-  return { id: v.id, date: v.date, topic: v.topic, ...shape, lines, completedAt: status === 'abandoned' ? null : completedAt, status }
+  const likes = isCount(v.likes) ? v.likes : null
+  const liked = v.liked === true
+  const likeUntil = isTime(v.likeUntil) ? v.likeUntil : null
+  return { id: v.id, date: v.date, topic: v.topic, ...shape, lines, completedAt: status === 'abandoned' ? null : completedAt, status, likes, liked, likeUntil }
 }
 
 export function parseChainToday(body: unknown): ChainToday | undefined {
@@ -148,7 +159,7 @@ export function parseChainToday(body: unknown): ChainToday | undefined {
   if (body.poem !== null) {
     const p = isObject(body.poem) ? parsePoem({ ...body.poem, date: body.date, topic: body.topic, form: body.form, chars: body.chars, cipai: body.cipai, lineChars: shape.lineChars }) : undefined
     if (!p) return undefined
-    poem = { id: p.id, lines: p.lines }
+    poem = { id: p.id, lines: p.lines, likes: p.likes, liked: p.liked, likeUntil: p.likeUntil }
   }
   return { date: body.date, topic: body.topic, ...shape, lineCount: shape.lineChars.length, poem, completedToday: body.completedToday }
 }
@@ -228,18 +239,36 @@ export async function readPoemleDay(src: PoetrySources, date: string): Promise<P
   }
 }
 
-/** Today's topic and the poem being written. */
-export async function readChainToday(src: PoetrySources): Promise<ChainToday | 'unreachable'> {
-  const answer = await fetchJson(`${src.api}/v1/clubs/poetry/chain`, { fetch: src.fetch, timeoutMs: src.timeoutMs }).catch(() => null)
-  return (answer?.kind === 'ok' && parseChainToday(answer.body)) || 'unreachable'
+/** Today's topic and the poem being written (with the parent's cookie when signed in, to say whether they liked it). */
+export async function readChainToday(src: PoetrySources, signedIn = false): Promise<ChainToday | 'unreachable'> {
+  const body = await readJson(src, `${src.api}/v1/clubs/poetry/chain`, signedIn)
+  return (body !== undefined && parseChainToday(body)) || 'unreachable'
+}
+
+/** A JSON answer, with the parent's cookie or without; undefined when there is none to read. */
+async function readJson(src: PoetrySources, url: string, signedIn: boolean): Promise<unknown> {
+  if (!signedIn) {
+    const answer = await fetchJson(url, { fetch: src.fetch, timeoutMs: src.timeoutMs }).catch(() => null)
+    return answer?.kind === 'ok' ? answer.body : undefined
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), src.timeoutMs)
+  try {
+    const res = await src.fetch(url, { credentials: 'include', signal: controller.signal })
+    return res.ok ? JSON.parse(await res.text()) : undefined
+  } catch {
+    return undefined
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** Every poem finished on `date`, newest first, up to `pages` pages; `more` when there are still more. */
-export async function readDayPoems(src: PoetrySources, date: string, pages = 5): Promise<{ poems: Poem[]; more: number | null } | 'unreachable'> {
+export async function readDayPoems(src: PoetrySources, date: string, pages = 5, how: ReadHow = {}): Promise<{ poems: Poem[]; more: number | null } | 'unreachable'> {
   const poems: Poem[] = []
   let before: number | null = null
   for (let i = 0; i < pages; i++) {
-    const page = await readPoems(src, date, before)
+    const page = await readPoems(src, date, before, how)
     if (page === 'unreachable') return 'unreachable'
     poems.push(...page.poems)
     before = page.nextBefore
@@ -249,9 +278,21 @@ export async function readDayPoems(src: PoetrySources, date: string, pages = 5):
 }
 
 /** The poems finished on `date`, from before the poem `before` when given. */
-export async function readPoems(src: PoetrySources, date: string, before: number | null = null): Promise<PoemPage | 'unreachable'> {
+/**
+ * How to read the poems: `likes` sorted by likes, most first (the school's `sort=likes`); `signedIn` with the parent's
+ * cookie, so each poem says whether they liked it. Signed out the cookie is not sent: a school that does not yet take
+ * it from this site would refuse the whole answer.
+ */
+export interface ReadHow {
+  sort?: 'time' | 'likes'
+  signedIn?: boolean
+}
+
+export async function readPoems(src: PoetrySources, date: string, before: number | null = null, how: ReadHow = {}): Promise<PoemPage | 'unreachable'> {
   const query = new URLSearchParams({ date })
-  if (before !== null) query.set('before', String(before))
-  const answer = await fetchJson(`${src.api}/v1/clubs/poetry/chain/poems?${query}`, { fetch: src.fetch, timeoutMs: src.timeoutMs }).catch(() => null)
-  return (answer?.kind === 'ok' && parsePoemPage(answer.body)) || 'unreachable'
+  // By likes the school gives the whole day at once and takes no `before`.
+  if (how.sort === 'likes') query.set('sort', 'likes')
+  else if (before !== null) query.set('before', String(before))
+  const body = await readJson(src, `${src.api}/v1/clubs/poetry/chain/poems?${query}`, how.signedIn === true)
+  return (body !== undefined && parsePoemPage(body)) || 'unreachable'
 }
