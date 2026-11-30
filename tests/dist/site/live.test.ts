@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { distExists, readPage } from '../helpers'
+import { distExists, readDist, readPage } from '../helpers'
 
 const text = (el: { textContent: string | null } | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 
@@ -75,5 +75,23 @@ describe('the live campus page', () => {
       ...Object.values(manifest.characters).flatMap((c) => c.avatars.map((a) => a.image)),
     ]
     for (const image of images) expect(distExists(`school-assets/${image}`), image).toBe(true)
+  })
+
+  it('keeps the dark words on the light labels and panel at night, whatever the site does with bold text', () => {
+    // The page sits in the prose area, whose bold text turns light at night.
+    expect(doc().querySelector('.sl-markdown-content [data-live-page]')).not.toBeNull()
+    const css = [...doc().querySelectorAll('link[rel="stylesheet"]')]
+      .map((l) => readDist((l.getAttribute('href') ?? '').slice(1)))
+      .join('\n')
+      // Without Astro's scoping, which is :where(.astro-…) or [data-astro-cid-…].
+      .replace(/:where\(\.astro-[\w-]+\)|\[data-astro-cid-[\w-]+\]/g, '')
+      .replace(/\s+/g, ' ')
+    expect(css).toMatch(/\.sl-markdown-content strong ?\{color:/)
+    // The place names on the map and the place the reader is at, in the panel.
+    expect(css).toMatch(/\.map \.place-label strong ?\{color:inherit/)
+    expect(css).toMatch(/\.panel-body \.trail strong ?\{color:#1f1410/)
+    // On the lighter orange of the night, the chosen tab and the slot on now in dark words.
+    expect(css).toMatch(/\[data-theme=['"]?dark['"]?\] ?\[role=['"]?tab['"]?\]\[aria-selected=['"]?true['"]?\] ?\{color:#1f1410/)
+    expect(css).toMatch(/\[data-theme=['"]?dark['"]?\] ?\.day \.timeline \.on \* ?\{color:#1f1410/)
   })
 })
