@@ -231,8 +231,8 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
   /* The games lie one over the other; the one shown is clear, the other faded and moved a little aside, towards where
      its tab is. The viewport is as tall as the one shown, and grows or shrinks to the next. */
   .viewport {
-    overflow-x: visible;
-    overflow-y: clip;
+    /* Clipped both ways: the game waiting aside would otherwise widen the page on a phone. */
+    overflow: clip;
     touch-action: pan-y;
     transition: height 0.42s cubic-bezier(0.22, 1, 0.36, 1);
   }
