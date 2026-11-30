@@ -339,7 +339,8 @@ export class LiveMap {
     const dsh = menu.querySelector('[data-club="club"] span')
     if (dsh) dsh.textContent = !scene.clubReached ? '暂时看不到' : scene.clubOpen === false ? '上课时段关门' : `${scene.figures.filter((f) => f.place === 'club' && (f.kind === 'student' || f.kind === 'anonymous')).length} 名 · ${scene.tables.filter((t) => t.playing).length} 桌在打`
     const poetry = menu.querySelector('[data-club="poetry"] span')
-    if (poetry) poetry.textContent = '诗乐和接龙写诗'
+    const writing = scene.figures.filter((f) => f.place === 'poetry').length
+    if (poetry) poetry.textContent = !scene.clubReached ? '暂时看不到' : writing ? `${writing} 名 · 诗乐和接龙写诗` : '诗乐和接龙写诗'
   }
 
   // Inside: a label over each table of the hall, leading to it up close.

@@ -331,8 +331,9 @@ export function layoutCampus(scene: Scene, now: Date): Layout {
     const ground = polygons ?? (area ? [corners(area)] : null)
     if (!ground) continue
     const rank = (f: Figure) => (f.kind === 'teacher' ? 0 : 1)
+    // The club centre holds both clubs.
     const here = scene.figures
-      .filter((f) => f.place === key)
+      .filter((f) => f.place === key || (key === 'club' && f.place === 'poetry'))
       .map((f, i) => ({ f, i }))
       .sort((a, b) => rank(a.f) - rank(b.f) || (a.f.tableId ?? '').localeCompare(b.f.tableId ?? '') || a.i - b.i)
       .map((x) => x.f)
@@ -436,8 +437,12 @@ export function layoutPlaza(scene: Scene, now: Date): Layout {
  * The poetry club's room. Who is in it, at the desk writing the chain poem or before the blackboard guessing 诗乐, is to
  * come from the school; until then the room is shown empty.
  */
-export function layoutPoetry(_scene: Scene, now: Date): Layout {
-  return empty({ kind: 'poetry' }, pictureFor(rooms.poetryHall, now))
+export function layoutPoetry(scene: Scene, now: Date): Layout {
+  const layout = empty({ kind: 'poetry' }, pictureFor(rooms.poetryHall, now))
+  const here = scene.figures.filter((f) => f.place === 'poetry')
+  fillCrowd(layout, here.filter((f) => f.role === 'jielong'), rooms.poetryHall.zones.jielong)
+  fillCrowd(layout, here.filter((f) => f.role === 'poemle'), rooms.poetryHall.zones.poemle)
+  return layout
 }
 
 /** The layout of `view`: a table or class that is gone falls back to the hall or the division's first class. */
@@ -508,7 +513,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
       tag: !scene.clubReached ? '—' : scene.clubOpen === false ? '关门' : String(count(scene, 'club') || ''),
       current: view.kind === 'hall' || view.kind === 'table',
     },
-    { href: hashOf({ kind: 'poetry' }), name: '古诗词社', tag: '', current: view.kind === 'poetry' },
+    { href: hashOf({ kind: 'poetry' }), name: '古诗词社', tag: !scene.clubReached ? '—' : String(count(scene, 'poetry') || ''), current: view.kind === 'poetry' },
   ]
 
   if (view.kind === 'campus') {
@@ -537,7 +542,10 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
         links: [{ href: '/poetry/', name: '看接龙写好的诗和诗乐排名', tag: '', current: false }],
       },
       pager: null,
-      info: ['古诗词社有两种玩法：在黑板前猜诗乐，在书案上一句一句接龙写诗。', '不用和别人同时在线，全天都能来；上课时不来。'],
+      info: [
+        scene.clubReached ? `${count(scene, 'poetry')} 名在古诗词社：书案后写接龙，黑板前猜诗乐` : '暂时看不到古诗词社的情况。',
+        '不用和别人同时在线，全天都能来；上课时不来。',
+      ],
     }
   }
 
