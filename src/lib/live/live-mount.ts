@@ -110,7 +110,7 @@ function renderTimeline(root: HTMLElement, day: SchoolDay | null | 'unreachable'
     const over = isToday && Date.parse(s.endsAt) <= t
     const li = el('li', on ? 'on' : over ? 'over' : undefined)
     li.append(el('span', 'name', daySlotNames[s.slot]), el('span', 'time', `${clock(s.startsAt)}–${clock(s.endsAt)}`))
-    if (on) li.append(el('span', 'note', '上课中 · 社团关门'))
+    if (on) li.append(el('span', 'note', '上课中 · 斗地主社关门'))
     list.append(li)
   }
   const rest = el('li', 'club')

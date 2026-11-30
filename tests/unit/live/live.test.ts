@@ -80,24 +80,36 @@ describe('the live snapshots', () => {
     expect(scene.figures.filter((f) => f.kind === 'anonymous').every((f) => f.number === null && !/#\d/.test(f.status))).toBe(true)
   })
 
-  it('tags each place on the map with a count, 关门 or a dash', () => {
+  it('tags each place on the map with a count or a dash', () => {
     const scene = buildScene(parseClassLive(classLive()), parseClubLive(clubLive()))
     expect(placeTag(scene, 'junior')).toBe('2')
     expect(placeTag(scene, 'primary')).toBe('')
     expect(placeTag(scene, 'club')).toBe('2')
     const closed = buildScene(undefined, parseClubLive(clubLive({ open: false, lobby: [], tables: [] })))
-    expect(placeTag(closed, 'club')).toBe('关门')
+    // The doudizhu club shut is not the club centre shut: the poetry club is open all day.
+    expect(placeTag(closed, 'club')).toBe('')
     expect(placeTag(closed, 'senior')).toBe('—')
+  })
+
+  it('counts both clubs on the club centre, and says each', () => {
+    const poetry = { jielong: [named(41, '墨墨')], poemle: [named(42, '笺笺'), anon('p7')] }
+    const open = buildScene(parseClassLive(classLive()), parseClubLive(clubLive({ poetry })))
+    expect(placeTag(open, 'club')).toBe('5')
+    expect(placeSummary(open, 'club')).toBe('斗地主社 2 名 · 1 桌在打；古诗词社 3 名')
+    expect(placeSummary(open, 'poetry')).toBe('古诗词社 3 名')
+    const shut = buildScene(undefined, parseClubLive(clubLive({ open: false, lobby: [], tables: [], poetry })))
+    expect(placeTag(shut, 'club')).toBe('3')
+    expect(placeSummary(shut, 'club')).toBe('斗地主社上课时段关门；古诗词社 3 名')
   })
 
   it('says what each place is doing', () => {
     const scene = buildScene(parseClassLive(classLive()), parseClubLive(clubLive()))
     expect(placeSummary(scene, 'junior')).toBe('1 个班 · 2 名在上课 · 光的折射')
     expect(placeSummary(scene, 'primary')).toBe('现在没有课')
-    expect(placeSummary(scene, 'club')).toBe('1 桌在打 · 2 名在社团')
+    expect(placeSummary(scene, 'club')).toBe('斗地主社 2 名 · 1 桌在打；古诗词社现在没有人')
     expect(placeSummary(scene, 'plaza')).toBe('1 名在闲逛')
     const closed = buildScene(undefined, parseClubLive(clubLive({ open: false, lobby: [], tables: [] })))
-    expect(placeSummary(closed, 'club')).toBe('上课时段关门')
+    expect(placeSummary(closed, 'club')).toBe('斗地主社上课时段关门；古诗词社现在没有人')
     expect(placeSummary(closed, 'junior')).toBe('暂时看不到')
   })
 
