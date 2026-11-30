@@ -1,9 +1,10 @@
 // Where everyone goes on each picture of the live campus, as plain data the map
 // draws (map.ts). There are four views:
 //
-// - the campus: everyone in the open ground of their place (the three divisions'
-//   buildings, the club centre, the plaza), and everyone else in the dorm, each
-//   in a spot of their own that stays empty while they are out;
+// - the campus: everyone on the ground of their place (the three divisions'
+//   buildings, the club centre, the plaza), smaller the more there are, and
+//   everyone else in the dorm, each in a spot of their own that stays empty while
+//   they are out;
 // - a classroom: one class, the teacher at the lectern and the students in the
 //   seats, by student number from the front rows back (anonymous students after);
 // - the club hall: six tables at a time (more are paged through), each player in
@@ -212,11 +213,12 @@ function gridIn(polygon: Point[], step: number, size: number): Point[] {
 }
 
 /**
- * Where the dorm's `beds` go in its `polygons`, all the same size: as far apart as they can be, each as large as that
- * allows, up to `largest`. Once they are down to the smallest they overlap a little; past that, only the first ones have
- * a spot, and the last spot is for a "+N". Each polygon takes its share, in order: the first beds in the first one.
+ * Where `beds` avatars go in a place's `polygons` (the dorm's beds, or the people of any place on the campus), all the
+ * same size: as far apart as they can be, each as large as that allows, up to `largest`. Once they are down to the
+ * smallest they overlap a little; past that, only the first ones have a spot, and the last spot is for a "+N". Each
+ * polygon takes its share, in order: the first in the first one.
  */
-export function dormSpots(polygons: Point[][], beds: number, aspect: number, largest: number): { size: number; at: Point[] } {
+export function spotsIn(polygons: Point[][], beds: number, aspect: number, largest: number): { size: number; at: Point[] } {
   const square = polygons.map((polygon) => polygon.map(([x, y]): Point => [x, y / aspect]))
   const closest = DORM_SMALLEST * DORM_CLOSEST
   let step = DORM_WIDEST
@@ -240,13 +242,13 @@ export function dormSpots(polygons: Point[][], beds: number, aspect: number, lar
 }
 
 // The dorm's spots change only with the number of beds (or the picture), not with each snapshot.
-let dormKept: { key: string; spots: ReturnType<typeof dormSpots> } | null = null
+let dormKept: { key: string; spots: ReturnType<typeof spotsIn> } | null = null
 
 /** Everyone in the dorm, each in their bed's spot. It goes by the beds, not by who is in, so no one shifts when others come and go. */
 function fillDorm(layout: Layout, scene: Scene, polygons: Point[][]): void {
   const { width, height, avatarSize } = layout.picture
   const key = JSON.stringify([polygons, scene.beds, width / height, avatarSize])
-  if (dormKept?.key !== key) dormKept = { key, spots: dormSpots(polygons, scene.beds, width / height, avatarSize) }
+  if (dormKept?.key !== key) dormKept = { key, spots: spotsIn(polygons, scene.beds, width / height, avatarSize) }
   const { size, at } = dormKept.spots
   const shown = at.length < scene.beds ? at.length - 1 : at.length
   let more = 0
@@ -285,19 +287,52 @@ function empty(view: View, picture: Picture): Layout {
   return { view, picture, placed: [], extra: [], marks: [], pile: null, playing: [] }
 }
 
+/** A rectangle [x, y, width, height] as the polygon of its corners. */
+const corners = ([x, y, w, h]: Box): Point[] => [
+  [x, y],
+  [x + w, y],
+  [x + w, y + h],
+  [x, y + h],
+]
+
+// The spots of a place change only with how many are there, not with each snapshot.
+const spotsKept = new Map<string, ReturnType<typeof spotsIn>>()
+
+/** People in a place on the campus, in order, made smaller as more come, as the dorm's; the rest in a "+N". */
+function fillCrowd(layout: Layout, people: Figure[], polygons: Point[][]): void {
+  if (!people.length) return
+  const { width, height, avatarSize } = layout.picture
+  const key = JSON.stringify([polygons, people.length, width / height, avatarSize])
+  let spots = spotsKept.get(key)
+  if (!spots) {
+    if (spotsKept.size > 200) spotsKept.clear()
+    spots = spotsIn(polygons, people.length, width / height, avatarSize)
+    spotsKept.set(key, spots)
+  }
+  const { size, at } = spots
+  const shown = at.length < people.length ? at.length - 1 : at.length
+  people.slice(0, shown).forEach((figure, i) => layout.placed.push({ figure, at: at[i], size }))
+  if (shown < people.length && at[shown]) layout.extra.push({ count: people.length - shown, at: at[shown], size })
+}
+
 export function layoutCampus(scene: Scene, now: Date): Layout {
   const layout = empty({ kind: 'campus' }, pictureFor(campus, now, 0.025))
   for (const key of PLACES) {
     const { area, polygons } = campus.locations[key] ?? {}
-    if (key === 'dorm' && polygons) fillDorm(layout, scene, polygons)
-    if (!area) continue
+    if (key === 'dorm') {
+      if (polygons) fillDorm(layout, scene, polygons)
+      continue
+    }
+    // A place's ground: polygons that follow the buildings, or a rectangle.
+    const ground = polygons ?? (area ? [corners(area)] : null)
+    if (!ground) continue
     const rank = (f: Figure) => (f.kind === 'teacher' ? 0 : 1)
     const here = scene.figures
       .filter((f) => f.place === key)
       .map((f, i) => ({ f, i }))
       .sort((a, b) => rank(a.f) - rank(b.f) || (a.f.tableId ?? '').localeCompare(b.f.tableId ?? '') || a.i - b.i)
       .map((x) => x.f)
-    fill(layout, here, area)
+    fillCrowd(layout, here, ground)
   }
   return layout
 }
@@ -570,8 +605,12 @@ const centre = (b: Box): Point => [b[0] + b[2] / 2, b[1] + b[3] / 2]
 export function focusPoint(outer: View, inner: View, scene: Scene): Point {
   if (outer.kind === 'campus') {
     const key = inner.kind === 'building' ? inner.division : 'club'
-    const area = campus.locations[key]?.area
-    return area ? centre(area) : [0.5, 0.5]
+    const { area, polygons } = campus.locations[key] ?? {}
+    if (area) return centre(area)
+    // The middle of the box around its polygons.
+    const xs = polygons?.flat().map((p) => p[0]) ?? []
+    const ys = polygons?.flat().map((p) => p[1]) ?? []
+    return xs.length ? [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] : [0.5, 0.5]
   }
   if (outer.kind === 'hall' && inner.kind === 'table') {
     const i = tablesInOrder(scene).findIndex((t) => t.tableId === inner.tableId)
