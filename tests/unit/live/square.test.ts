@@ -108,3 +108,29 @@ describe("the school's own dorm (1.6.0 on)", () => {
     expect(parseClassLive(dormClass([{ anonymous: false }]))).toBeUndefined()
   })
 })
+
+describe('the poetry club room', () => {
+  const poetryClub = (jielong: unknown[], poemle: unknown[], lobby: unknown[] = []) => ({ ...clubLive, lobby, poetry: { jielong, poemle } })
+
+  it('puts those writing the chain poem at the desk and those guessing 诗乐 before the blackboard', () => {
+    const s = scene(classLive({ open: true, students: [] }), poetryClub([named(1)], [named(2), anon('p1')]))
+    expect(s.figures.filter((f) => f.place === 'poetry').map((f) => [f.number ?? f.name, f.role, f.status])).toEqual([
+      ['#0001', 'jielong', '在古诗词社写接龙'],
+      ['#0002', 'poemle', '在古诗词社猜诗乐'],
+      ['匿名同学', 'poemle', '在古诗词社猜诗乐'],
+    ])
+    expect(placeTag(s, 'poetry')).toBe('3')
+    // Those in the poetry room are not in the dorm (5 is not in the lobby here, so is in it).
+    expect(s.figures.filter((f) => f.place === 'dorm').map((f) => f.number ?? f.name)).toEqual(['#0005', '#0009', '匿名同学'])
+  })
+
+  it('draws one both in the doudizhu lobby and in the poetry room once, in the lobby', () => {
+    const s = scene(classLive({ open: true, students: [] }), poetryClub([named(5)], [], [named(5)]))
+    expect(s.figures.filter((f) => f.number === '#0005').map((f) => f.place)).toEqual(['club'])
+  })
+
+  it('refuses a poetry room it cannot read, and does without one a school does not send', () => {
+    expect(parseClubLive({ ...clubLive, poetry: { jielong: [] } })).toBeUndefined()
+    expect(parseClubLive(clubLive)?.poetry).toBeUndefined()
+  })
+})

@@ -208,7 +208,9 @@ function clubLive() {
     const p = (k) => pool[(n * 3 + k) % pool.length]
     tables.push({ tableId: `tx${n}`, table: n, playing: n % 3 !== 0, gamesPlayed: n % 5, seats: [seat(p(0), 0), seat(p(1), 1), bot(2, '三号')], waiting: [], spectators: n % 2 ? [person(p(2))] : [] })
   }
-  return { generatedAt: iso(now), open: true, lobby: free.slice(7).map(person), tables }
+  // The poetry club's room (MOCK_POETRY=none: a school that does not say who is in it).
+  const poetry = process.env.MOCK_POETRY === 'none' ? {} : { poetry: { jielong: [3, 4, 5].map(enrolled).map(person), poemle: [8, 9, 10, 11, 12].map(enrolled).map(person) } }
+  return { generatedAt: iso(now), open: true, lobby: free.slice(7).map(person), tables, ...poetry }
 }
 
 // Everyone enrolled (GET /v1/school/residents): the pool above, and others who never leave the dorm. Like the school's,
