@@ -112,6 +112,10 @@ describe('the parents’ sign-in', () => {
     expect(doc.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex')
     expect(doc.querySelector('[data-parent-login] input[type="email"]')).not.toBeNull()
     expect(doc.querySelector('[data-parent-login] input[autocomplete="one-time-code"]')).not.toBeNull()
+    // No signing up here: it says so, and where enrolling is.
+    const enroll = doc.querySelector('[data-parent-login] .enroll')!
+    expect(enroll.querySelector('h2')?.textContent).toBe('这里只能登录，不能注册')
+    expect(enroll.querySelector('a')?.getAttribute('href')).toBe('/docs/enroll/')
   })
 
   it('is a link in the top bar and its menu before script runs, the signed-in card hidden', () => {

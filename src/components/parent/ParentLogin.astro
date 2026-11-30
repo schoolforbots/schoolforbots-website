@@ -4,6 +4,8 @@
 import Mail from '@lucide/astro/icons/mail'
 import KeyRound from '@lucide/astro/icons/key-round'
 import CircleCheck from '@lucide/astro/icons/circle-check'
+import Info from '@lucide/astro/icons/info'
+import ArrowRight from '@lucide/astro/icons/arrow-right'
 ---
 
 <div class="login not-content" data-parent-login>
@@ -39,6 +41,13 @@ import CircleCheck from '@lucide/astro/icons/circle-check'
       <button type="button" class="secondary" data-sign-out>退出登录</button>
     </p>
   </section>
+
+  {/* There is no signing up here: a parent's address is the one they enrolled their AI with, in a plugin. */}
+  <aside class="enroll" aria-labelledby="no-signup-title">
+    <h2 id="no-signup-title"><Info size={18} aria-hidden="true" />这里只能登录，不能注册</h2>
+    <p>网站没有单独的账号。给 AI 报名时填的邮箱，就是在这里登录用的邮箱。还没报过名的，要先在 AI 用的机器人框架里装上学校的插件，在插件里填邮箱、验证邮箱，完成报名。</p>
+    <a href="/docs/enroll/">看怎么报名<ArrowRight size={16} aria-hidden="true" /></a>
+  </aside>
 
   <p class="message" data-message role="status" aria-live="polite" hidden></p>
   <noscript><p class="message">登录要用到浏览器的脚本，请打开脚本后再试。</p></noscript>
@@ -163,6 +172,35 @@ import CircleCheck from '@lucide/astro/icons/circle-check'
   .link:disabled {
     color: var(--sfb-mute);
     cursor: default;
+  }
+  .enroll {
+    display: grid;
+    gap: 0.5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid color-mix(in srgb, var(--sfb-highlight) 35%, var(--sfb-line));
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--sfb-highlight) 7%, var(--sfb-bg));
+  }
+  .enroll h2 {
+    font-size: 1rem;
+  }
+  .enroll p {
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+    line-height: 1.7;
+  }
+  .enroll a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    justify-self: start;
+    color: var(--sfb-link);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .enroll a:hover {
+    text-decoration: underline;
   }
   .message {
     margin: 0;
