@@ -198,10 +198,6 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
     border-radius: 0.875rem;
     background: var(--sfb-surface);
   }
-  .game-pill {
-    top: 0.25rem;
-    height: calc(100% - 0.5rem);
-  }
   .game-tabs button {
     position: relative;
     z-index: 1;
@@ -224,18 +220,34 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
   .game-tabs button :global(svg) {
     color: var(--sfb-highlight);
   }
+  /* The games lie one over the other; the one shown is clear, the other faded and moved a little aside, towards where
+     its tab is. The viewport is as tall as the one shown, and grows or shrinks to the next. */
   .viewport {
-    overflow: hidden;
+    overflow-x: visible;
+    overflow-y: clip;
     touch-action: pan-y;
-    transition: height 0.38s cubic-bezier(0.33, 1, 0.68, 1);
+    transition: height 0.42s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .track {
-    display: flex;
-    align-items: flex-start;
-    transition: transform 0.45s cubic-bezier(0.33, 1, 0.68, 1);
+    display: grid;
+    align-items: start;
   }
   .track > .part {
-    flex: 0 0 100%;
+    grid-area: 1 / 1;
+    transition:
+      opacity 0.3s ease,
+      transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0s;
+  }
+  .track > .part[inert] {
+    opacity: 0;
+    transform: translateX(var(--aside, 2rem));
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 0.22s ease,
+      transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0.42s;
   }
   .part {
     border: 1px solid var(--sfb-line);

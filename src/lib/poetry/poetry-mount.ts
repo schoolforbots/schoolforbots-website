@@ -127,8 +127,7 @@ export function mountPoetryPage(): void {
   const weekPill = root.querySelector<HTMLElement>('[data-week-pill]')
   const placeWeekPill = () => pillTo(weekPill, week?.querySelector<HTMLElement>('button[aria-current="date"]')?.closest('li'))
 
-  // The games: one shown at a time, the track slid to it; the viewport as tall as the game shown.
-  const track = root.querySelector<HTMLElement>('[data-track]')
+  // The games: one shown at a time, the other faded aside; the viewport as tall as the game shown.
   const viewport = root.querySelector<HTMLElement>('[data-viewport]')
   const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-game]')]
   const gamePill = root.querySelector<HTMLElement>('[data-game-pill]')
@@ -143,9 +142,10 @@ export function mountPoetryPage(): void {
     tabs.forEach((t, k) => {
       t.setAttribute('aria-selected', String(k === game))
       t.tabIndex = k === game ? 0 : -1
+      // A game not shown waits aside on the side of its tab: going right, the old one leaves left and the new comes from the right.
+      panels[k]?.style.setProperty('--aside', k < game ? '-2.5rem' : '2.5rem')
       panels[k]?.toggleAttribute('inert', k !== game)
     })
-    if (track) track.style.transform = `translateX(${-100 * game}%)`
     pillTo(gamePill, tabs[game])
     fit()
     if (focus) tabs[game].focus()
