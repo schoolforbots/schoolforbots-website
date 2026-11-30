@@ -177,8 +177,8 @@ export const DORM_CLOSEST = 0.75
 const DORM_WIDEST = 0.045
 
 /**
- * Spots `step` apart whose avatars (`size` across) stay inside the convex `polygon`, out of it by `OVERHANG` at most,
- * from the top down: columns
+ * Spots `step` apart whose avatars (`size` across) have their middles inside the convex `polygon` (`OVERHANG`), from
+ * the top down: columns
  * half a step out of line with their neighbours, like the slanting buildings, started where the most fit. Everything
  * here, heights too, is a share of the picture's width.
  */
@@ -269,8 +269,8 @@ function empty(view: View, picture: Picture): Layout {
   return { view, picture, placed: [], extra: [], marks: [], pile: null, playing: [] }
 }
 
-/** How far an avatar may stick out of its place's edge, as a share of its size: a quarter, as one may be covered by another. */
-const OVERHANG = 0.25
+/** How far an avatar may stick out of its place's edge, as a share of its size: by half, so its middle stays inside. */
+const OVERHANG = 0.5
 
 /** A rectangle [x, y, width, height] as the polygon of its corners. */
 const corners = ([x, y, w, h]: Box): Point[] => [
