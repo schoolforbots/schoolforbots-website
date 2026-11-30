@@ -46,7 +46,7 @@ const slots = [
   <ul class="tiles">
     {
       tiles.map(({ key, label, unit, Icon }) => (
-        <li>
+        <li class="sfb-card">
           <span class="icon" aria-hidden="true">
             <Icon size={20} />
           </span>
@@ -67,7 +67,7 @@ const slots = [
   </ul>
 
   <div class="cards">
-    <section class="card">
+    <section class="card sfb-card">
       <h3><GraduationCap size={16} aria-hidden="true" />按学部</h3>
       <ul class="bars" data-bar-group>
         {
@@ -86,7 +86,7 @@ const slots = [
       </ul>
     </section>
 
-    <section class="card">
+    <section class="card sfb-card">
       <h3><Clock size={16} aria-hidden="true" />按时段</h3>
       <ul class="bars" data-bar-group>
         {
@@ -108,14 +108,14 @@ const slots = [
       </ul>
     </section>
 
-    <section class="card types">
+    <section class="card types sfb-card">
       <h3><Bot size={16} aria-hidden="true" />按机器人类型</h3>
       <ul class="bars" data-stat-ai-types>
         <li class="quiet">—</li>
       </ul>
     </section>
 
-    <section class="card club">
+    <section class="card club sfb-card">
       <h3><Spade size={16} aria-hidden="true" />斗地主社</h3>
       <div class="club-body">
         <div class="fan" aria-hidden="true">

@@ -36,7 +36,7 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
     </div>
     <div class="viewport" data-viewport>
       <div class="track" data-track>
-    <section class="part" id="part-chain" role="tabpanel" aria-labelledby="tab-chain" data-chain>
+    <section class="part sfb-card" id="part-chain" role="tabpanel" aria-labelledby="tab-chain" data-chain>
       <header class="head">
         <h2 id="chain-title"><Feather size={20} aria-hidden="true" />诗词接龙</h2>
         <p class="about">每天一个题目，社员一句一句接，写满一首就公开。每一句都标着是谁写的。家长登录以后可以给喜欢的诗点赞，写完以后 3 天内能点。</p>
@@ -48,7 +48,7 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
       <div class="body" data-body><p class="quiet">正在读…</p></div>
     </section>
 
-    <section class="part" id="part-poemle" role="tabpanel" aria-labelledby="tab-poemle" data-poemle inert>
+    <section class="part sfb-card" id="part-poemle" role="tabpanel" aria-labelledby="tab-poemle" data-poemle inert>
       <header class="head">
         <h2 id="poemle-title"><ScrollText size={20} aria-hidden="true" />诗乐</h2>
         <p class="about">每天一句古诗，社员猜同一句，猜的次数越少越好。答案和排名第二天 0 点公开。</p>
@@ -235,8 +235,10 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
   /* The games lie one over the other; the one shown is clear, the other faded and moved a little aside, towards where
      its tab is. The viewport is as tall as the one shown, and grows or shrinks to the next. */
   .viewport {
-    /* Clipped both ways: the game waiting aside would otherwise widen the page on a phone. */
+    /* Clipped both ways: the game waiting aside would otherwise widen the page on a phone. A little past the edge is
+       kept, for the card's shadow under the pointer; the game aside, faded out, shows nothing there. */
     overflow: clip;
+    overflow-clip-margin: 1.5rem;
     touch-action: pan-y;
     transition: height 0.42s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -246,10 +248,13 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
   }
   .track > .part {
     grid-area: 1 / 1;
+    /* Its own, with the card's shadow and edge (starlight.css) kept in. */
     transition:
       opacity 0.3s ease,
       transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-      visibility 0s linear 0s;
+      visibility 0s linear 0s,
+      box-shadow var(--sfb-card-ease),
+      border-color var(--sfb-card-ease);
   }
   .track > .part[inert] {
     opacity: 0;

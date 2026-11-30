@@ -109,7 +109,7 @@ function renderBlocks(el: HTMLElement, blocks: RulesBlock[], known: Set<number>)
       }
       case 'term': {
         if (!terms) {
-          terms = make(el, 'dl', undefined, 'rules-terms')
+          terms = make(el, 'dl', undefined, 'rules-terms sfb-card')
           body.appendChild(terms)
         }
         terms.append(make(el, 'dt', block.term), make(el, 'dd', block.definition))
@@ -144,7 +144,7 @@ function render(el: HTMLElement, rules: SchoolRules, serverRepo: string) {
   const known = new Set(blocks.flatMap((b) => (b.type === 'article' ? [b.n] : [])))
   const out: HTMLElement[] = []
 
-  const summary = make(el, 'div', undefined, 'rules-summary')
+  const summary = make(el, 'div', undefined, 'rules-summary sfb-card')
   summary.appendChild(make(el, 'p', `当前版本：${rules.version}`, 'rules-version'))
   const changes = make(el, 'p', undefined, 'rules-changes')
   changes.appendChild(make(el, 'strong', '本次修改：'))

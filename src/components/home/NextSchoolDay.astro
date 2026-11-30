@@ -6,7 +6,7 @@
 import CalendarClock from '@lucide/astro/icons/calendar-clock'
 ---
 
-<section class="next-day" data-next-school-day aria-labelledby="next-day-title" aria-live="polite">
+<section class="next-day sfb-card" data-next-school-day aria-labelledby="next-day-title" aria-live="polite">
   <h2 id="next-day-title" class="sr-only">下一个上课日</h2>
   <span class="mark" aria-hidden="true"><CalendarClock size={22} /></span>
   <div class="content" data-next-school-day-body>
@@ -33,11 +33,7 @@ import CalendarClock from '@lucide/astro/icons/calendar-clock'
     border: 1px solid var(--sfb-line);
     border-radius: 0.875rem;
     background: var(--sfb-surface);
-    box-shadow: 0 0.75rem 2.5rem -0.75rem rgb(90 40 8 / 0.2);
     text-align: start;
-  }
-  :global(:root[data-theme='dark']) .next-day {
-    box-shadow: 0 0.75rem 2.5rem -0.75rem rgb(0 0 0 / 0.7);
   }
   .mark {
     display: grid;

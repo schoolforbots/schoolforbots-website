@@ -81,7 +81,7 @@ function renderClub(root: HTMLElement, scene: Scene): void {
   if (!scene.tables.length) return void box.replaceChildren(head, el('p', 'quiet', '还没有人开桌。'))
   const list = el('ul', 'tables')
   for (const t of scene.tables) {
-    const li = el('li')
+    const li = el('li', 'sfb-card')
     const top = el('div', 'table-head')
     top.append(el('strong', undefined, `${t.table} 号桌`), el('span', t.playing ? 'badge live' : 'badge', t.playing ? `在打第 ${t.gamesPlayed + 1} 局` : '等开局'))
     li.append(top, el('p', 'seats', t.seats.map(seatText).join('、')))

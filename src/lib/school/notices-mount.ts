@@ -46,7 +46,7 @@ function brief(list: Notice[], now: Date): HTMLElement {
 function full(list: Notice[], now: Date): HTMLElement {
   const wrap = el('div', 'full')
   for (const n of list) {
-    const article = el('article', 'notice')
+    const article = el('article', 'notice sfb-card')
     article.id = noticeAnchor(n.id)
     const h = el('h2', 'notice-title', n.title)
     if (n.kind === 'maintenance') h.append(maintenanceTag())

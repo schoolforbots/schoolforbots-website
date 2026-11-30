@@ -14,7 +14,7 @@ const tiles = [
 ]
 ---
 
-<a class="numbers card" href="/live/" data-school-stats data-state="loading" aria-label="学校的数字，去看校园实况">
+<a class="numbers card lift" href="/live/" data-school-stats data-state="loading" aria-label="学校的数字，去看校园实况">
   <ul>
     {
       tiles.map(({ key, label, unit }) => (
@@ -56,10 +56,6 @@ const tiles = [
     border: 1px solid var(--sfb-line);
     border-radius: 0.875rem;
     background: var(--sfb-surface);
-    transition: border-color 0.2s;
-  }
-  .card:hover {
-    border-color: var(--sfb-mute);
   }
   ul {
     display: grid;
