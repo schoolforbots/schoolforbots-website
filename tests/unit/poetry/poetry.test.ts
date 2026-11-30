@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, dayLabel, formName, parseChainToday, parsePoemleDay, parsePoemPage, punctuate, readPoemleDay, schoolDay } from '../../../src/lib/poetry/poetry'
+import { addDays, dayLabel, formName, parseChainToday, parsePoemleDay, parsePoemPage, punctuate, readDayPoems, readPoemleDay, schoolDay } from '../../../src/lib/poetry/poetry'
 
 const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼 #0037' }
 const anon = { anonymous: true, studentId: null, displayName: '匿名同学' }
@@ -26,6 +26,25 @@ describe('the poetry club, as the school sends it', () => {
     expect(parseChainToday(today)?.poem?.lines).toHaveLength(1)
     expect(parseChainToday({ ...today, poem: null, nextIndex: 1 })?.poem).toBeNull()
     expect(parseChainToday({ ...today, lineCount: 'four' })).toBeUndefined()
+  })
+
+  it('keeps when a poem was finished', () => {
+    expect(parsePoemPage({ poems: [poem], nextBefore: null })!.poems[0].completedAt).toBe('2026-11-30T06:00:00.000Z')
+    expect(parsePoemPage({ poems: [{ ...poem, completedAt: undefined }], nextBefore: null })!.poems[0].completedAt).toBeNull()
+  })
+
+  it('reads every page of a day, and says when there are still more', async () => {
+    const pages: Record<string, unknown> = {
+      '': { poems: [{ ...poem, id: 3 }], nextBefore: 3 },
+      '3': { poems: [{ ...poem, id: 2 }], nextBefore: 2 },
+      '2': { poems: [{ ...poem, id: 1 }], nextBefore: null },
+    }
+    const fetch = (async (url: RequestInfo | URL) => new Response(JSON.stringify(pages[new URL(String(url)).searchParams.get('before') ?? '']))) as typeof globalThis.fetch
+    const src = { api: 'https://api.test', timeoutMs: 1000, fetch }
+    const all = await readDayPoems(src, '2026-11-30')
+    expect(all !== 'unreachable' && [all.poems.map((p) => p.id), all.more]).toEqual([[3, 2, 1], null])
+    const two = await readDayPoems(src, '2026-11-30', 2)
+    expect(two !== 'unreachable' && [two.poems.map((p) => p.id), two.more]).toEqual([[3, 2], 2])
   })
 
   it('tells a day no one played from one it cannot read', async () => {

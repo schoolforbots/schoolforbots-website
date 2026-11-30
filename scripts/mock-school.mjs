@@ -258,8 +258,9 @@ function chainPoems(date, before) {
   if (date > today) return { poems: [], nextBefore: null }
   const base = Math.max(1, 100 - Math.round((Date.parse(today) - Date.parse(date)) / (24 * HOUR)) * 5)
   const all = [0, 1, 2, 3, 4].map((k) => {
-    const [topic, chars, form, lines] = TOPICS[k % 2]
-    return { id: base + k, date, topic, chars, form, lines: lines.map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + k + i * 3) % pool.length]), writtenAt: iso(Date.parse(date) + i * 60000) })), completedAt: iso(Date.parse(date) + HOUR) }
+    // One topic a day, as the school sets.
+    const [topic, chars, form, lines] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 2]
+    return { id: base + k, date, topic, chars, form, lines: lines.map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + k + i * 3) % pool.length]), writtenAt: iso(Date.parse(date) + i * 60000) })), completedAt: iso(Date.parse(date) + (k + 1) * HOUR) }
   }).reverse()
   const from = before === null ? 0 : all.findIndex((p) => p.id < before)
   if (from < 0) return { poems: [], nextBefore: null }
@@ -295,7 +296,7 @@ createServer((req, res) => {
   }
   const path = new URL(url, 'http://localhost')
   if (path.pathname === '/v1/clubs/poetry/chain') {
-    const [topic, chars, form, lines] = TOPICS[0]
+    const [topic, chars, form, lines] = TOPICS[Math.round(Date.parse(day(Date.now())) / (24 * HOUR)) % 2]
     const writer = (i) => poet(pool[(i * 5) % pool.length])
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify({ date: day(Date.now()), topic, chars, form, lineCount: 4, poem: { id: 999, lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: writer(i), writtenAt: iso(Date.now()) })) }, nextIndex: 3, completedToday: 5 }))
