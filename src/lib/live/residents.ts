@@ -1,6 +1,9 @@
-// Reads the live campus with its dorm. Class and club are read every time; the
-// list of the enrolled (GET /v1/school/residents), which is long and changes
-// slowly, about once a minute, and sooner when it may be out of date.
+// Reads the live campus with its dorm. From 1.6.0 the school's class snapshot says
+// who is in the dorm (`dorm`), and that is all: the rest of this file is for an
+// older school. There, class and club are read every time, and the list of the
+// enrolled (GET /v1/school/residents), which is long and changes slowly, about once
+// a minute, and sooner when it may be out of date; the dorm is the enrolled less
+// everyone elsewhere.
 //
 // The three answers are made at different moments, so a student who has just
 // been made anonymous, or named again, could appear twice: by name in the dorm
@@ -25,6 +28,8 @@ export class CampusReader {
   private seen: ReturnType<typeof present> | null = null
   /** Students kept out of the dorm until the list is as new as `wanted`. */
   private readonly away = new Set<number>()
+  /** Whether the school's class snapshot carries its own dorm (1.6.0 on), so the list of the enrolled is not read. */
+  private schoolHasDorm = false
 
   constructor(
     private readonly src: LiveSources,
@@ -32,8 +37,19 @@ export class CampusReader {
   ) {}
 
   async read(): Promise<Scene> {
+    // From 1.6.0 the school says who is in the dorm: the list of the enrolled is not needed.
+    if (this.schoolHasDorm) {
+      const [cls, club] = await readSnapshots(this.src)
+      if (cls?.dorm || !cls) return buildScene(cls, club)
+      this.schoolHasDorm = false
+      return this.read()
+    }
     const due = this.now() >= this.nextRead
     const [[cls, club]] = await Promise.all([readSnapshots(this.src), due ? this.readResidents() : undefined])
+    if (cls?.dorm) {
+      this.schoolHasDorm = true
+      return buildScene(cls, club)
+    }
     if (cls && club) {
       const here = present(cls, club)
       this.compare(here, Math.max(Date.parse(cls.generatedAt), Date.parse(club.generatedAt)))
