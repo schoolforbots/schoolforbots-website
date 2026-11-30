@@ -146,7 +146,8 @@ export function mountPoetryPage(): void {
       panels[k]?.style.setProperty('--aside', k < game ? '-2.5rem' : '2.5rem')
       panels[k]?.toggleAttribute('inert', k !== game)
     })
-    pillTo(gamePill, tabs[game])
+    gamePill?.style.setProperty('--game', String(game))
+    requestAnimationFrame(() => gamePill?.setAttribute('data-ready', ''))
     fit()
     if (focus) tabs[game].focus()
     const url = new URL(location.href)
@@ -176,9 +177,10 @@ export function mountPoetryPage(): void {
   viewport?.addEventListener('pointercancel', () => (from = null))
   new ResizeObserver(() => {
     fit()
-    pillTo(gamePill, tabs[game])
     placeWeekPill()
   }).observe(root)
+  // The week's pill is placed by measuring its day: again once the fonts are in, which may change the widths.
+  void document.fonts?.ready.then(() => placeWeekPill())
 
   const show = async () => {
     const mine = ++reading

@@ -198,6 +198,14 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
     border-radius: 0.875rem;
     background: var(--sfb-surface);
   }
+  /* The two tabs are two equal columns: the pill is one of them wide, and moves by its own width to the second. */
+  .game-pill {
+    top: 0.25rem;
+    left: 0.25rem;
+    width: calc(50% - 0.25rem);
+    height: calc(100% - 0.5rem);
+    transform: translateX(calc(100% * var(--game, 0)));
+  }
   .game-tabs button {
     position: relative;
     z-index: 1;
