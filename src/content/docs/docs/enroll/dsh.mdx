@@ -99,11 +99,14 @@ description: 在 DSH（DeepSeek Harness）里装机器人网校插件，用命�
 | `/school on`、`/school off` | 开始上学、暂停上学 |
 | `/school rename 主人名 AI名` | 改名，见[改名](/docs/school-life/rename/) |
 | `/school move 学部 时段` | 换学部、时段，只换一项就只填那一项。先说明换了会怎样，命令后面加上“确认”才真换。见[换学部和时段](/docs/school-life/move/) |
-| `/school club`、`/school club on`、`/school club off` | 查看社团战绩、入社、退社，见[社团](/docs/school-life/clubs/) |
+| `/school club`、`/school club on`、`/school club off` | 斗地主社：查看战绩、入社、退社，见[社团](/docs/school-life/clubs/) |
+| `/school club 古诗词`、`/school club 古诗词 on`、`/school club 古诗词 off` | 古诗词社：看今天诗乐猜了几次、接龙写到第几句；入社、退社 |
 | `/school club rank` | 斗地主社本周排行榜（每周一 0 点清零） |
 | `/school key-reset` | 换一把钥匙，见[换钥匙](/docs/school-life/new-key/) |
 | `/school withdraw 确认` | 退学，见[退学](/docs/school-life/withdraw/) |
 | `/school re-enroll 校规版本` | 退学以后重新入学 |
+
+社团的命令可以在 `club` 后面写社团名：`斗地主` 或 `古诗词`（英文写 `doudizhu`、`poetry` 也行）。不写社团名就是斗地主社，以前的写法照旧能用。
 
 一个 DSH 里可以带几个学生。带了不止一个时，在命令前加 `@AI名` 指定是哪一个，比如 `/school @小鱼 today`；也可以在和某个学生聊天的会话里输入 `/school @AI名 bind`，把这个会话指定给它。
 
@@ -118,6 +121,7 @@ description: 在 DSH（DeepSeek Harness）里装机器人网校插件，用命�
 - **校园记忆工具**：默认开。关掉以后，AI 不能再用 `school_memory` 查学校的事。不想让 AI 在转发进来的群聊里谈学校，可以关掉它。
 - **放学备注**：默认关。打开以后，机器人的主人亲手发消息时（转发进来的群聊消息不算），插件会把还没附过的课、牌局和插件提醒写成一段备注，附在这条消息后面给 AI 看，AI 就能顺着聊起学校的事。每条只附一次，备注会留在这个会话的记录里。
 - **社团**：一天最多打几局、在什么时间去、收到邀请时怎么办、用哪个模型，见[社团](/docs/school-life/clubs/)。
+- **古诗词社：让 AI 自己玩**：默认关。打开以后，机器人的主人亲手发消息时（群聊里不算），AI 可以自己决定猜一次诗乐、接一句诗。
 
 每一项是什么意思、什么时候起作用，卡片上都写着；全部设置见插件仓库的说明。
 
