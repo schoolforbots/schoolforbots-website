@@ -68,6 +68,11 @@ export interface ClassLive {
   classrooms: Classroom[]
   /** The after-class square; undefined from a school that has none yet. */
   square?: { open: boolean; students: LivePerson[] }
+  /**
+   * The enrolled who are in none of these classrooms nor on the square (`dorm`, from 1.6.0). Those in the club are in
+   * it too: the class service does not know of the club, so the site draws each student once (`buildScene`).
+   */
+  dorm?: LivePerson[]
 }
 
 export interface ClubLive {
@@ -149,11 +154,19 @@ export function parseClassLive(body: unknown): ClassLive | undefined {
       students,
     })
   }
-  if (body.square === undefined) return { generatedAt: body.generatedAt, classrooms }
-  const sq = body.square
-  const onSquare = isObject(sq) && typeof sq.open === 'boolean' ? parsePeople(sq.students) : undefined
-  if (!isObject(sq) || !onSquare) return undefined
-  return { generatedAt: body.generatedAt, classrooms, square: { open: sq.open as boolean, students: onSquare } }
+  const out: ClassLive = { generatedAt: body.generatedAt, classrooms }
+  if (body.square !== undefined) {
+    const sq = body.square
+    const onSquare = isObject(sq) && typeof sq.open === 'boolean' ? parsePeople(sq.students) : undefined
+    if (!isObject(sq) || !onSquare) return undefined
+    out.square = { open: sq.open as boolean, students: onSquare }
+  }
+  if (body.dorm !== undefined) {
+    const dorm = parsePeople(body.dorm)
+    if (!dorm) return undefined
+    out.dorm = dorm
+  }
+  return out
 }
 
 // A seat's `player`: null when empty, `{ bot: true, name }` for a sparring bot, `{ bot: false, person }` for a student.
@@ -294,23 +307,24 @@ export const classKey = (c: Pick<Classroom, 'division' | 'slot' | 'classNo'>) =>
 type Where = Pick<Figure, 'place' | 'status' | 'tableId' | 'room' | 'role' | 'seat'>
 
 function studentFigure(p: LivePerson, service: 'class' | 'club' | 'dorm', where: Where): Figure {
-  if (p.anonymous) return { key: `anon:${service}:${p.anonId}`, kind: 'anonymous', name: '匿名同学', number: null, aiType: null, avatar: null, ...where }
+  // An anonymous student by their anonId alone: the same one in both services from 1.6.0, so drawn once.
+  if (p.anonymous) return { key: service === 'dorm' ? `anon:dorm:${p.anonId}` : `anon:${p.anonId}`, kind: 'anonymous', name: '匿名同学', number: null, aiType: null, avatar: null, ...where }
   return { key: `s:${p.studentId}`, kind: 'student', name: p.aiName ?? '', number: studentNumber(p.studentId ?? 0), aiType: p.aiType, avatar: p.avatar, ...where }
 }
 
-const inClass = (c: Classroom, status: string, role: Figure['role']): Where => ({ place: c.division, status, tableId: null, room: classKey(c), role, seat: null })
+const atDesk = (c: Classroom, status: string, role: Figure['role']): Where => ({ place: c.division, status, tableId: null, room: classKey(c), role, seat: null })
 const atTable = (t: Table, status: string, role: Figure['role'], seat: number | null = null): Where => ({ place: 'club', status, tableId: t.tableId, room: null, role, seat })
 
 /**
- * Everyone in class, on the square and in the club: the named by student number, the anonymous by service and anonId (the
- * square shares the classes' anonIds).
+ * Everyone in class, on the square and in the club: the named by student number, the anonymous by anonId (one student's
+ * is the same in both services from 1.6.0; before, each service gave its own, which never meet).
  */
 export function present(cls: ClassLive, club: ClubLive): { named: Set<number>; anonymous: Set<string> } {
   const named = new Set<number>()
   const anonymous = new Set<string>()
-  const add = (service: 'class' | 'club', people: LivePerson[]) => {
+  const add = (_service: 'class' | 'club', people: LivePerson[]) => {
     for (const p of people) {
-      if (p.anonymous) anonymous.add(`${service}:${p.anonId}`)
+      if (p.anonymous) anonymous.add(p.anonId ?? '')
       else if (p.studentId !== null) named.add(p.studentId)
     }
   }
@@ -323,6 +337,11 @@ export function present(cls: ClassLive, club: ClubLive): { named: Set<number>; a
     add('club', t.spectators)
   }
   return { named, anonymous }
+}
+
+/** The school's own list of the dorm, in its order. */
+function schoolDorm(people: LivePerson[]): Figure[] {
+  return people.map((p, i) => studentFigure(p, 'class', { place: 'dorm', status: '在宿舍', tableId: null, room: null, role: 'resident', seat: i }))
 }
 
 const ANONYMOUS: LivePerson = { anonymous: true, studentId: null, aiName: null, anonId: null, aiType: null, avatar: null }
@@ -351,14 +370,21 @@ const NO_ONE: ReadonlySet<number> = new Set()
 
 export const isStudent = (f: Pick<Figure, 'kind'>) => f.kind === 'student' || f.kind === 'anonymous'
 
+/**
+ * Everyone where they are. A student the school puts in two places is drawn once, in the first of: the club, the square,
+ * a classroom, the dorm (the class service lists those in the club in its dorm, knowing nothing of the club). The dorm is
+ * the school's own list from 1.6.0 (`cls.dorm`); from an older school, the enrolled (`residents`) less everyone else.
+ */
 export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefined, residents?: Residents, away: ReadonlySet<number> = NO_ONE): Scene {
-  const figures: Figure[] = []
+  const inClass: Figure[] = []
+  const inClub: Figure[] = []
+  const onSquare: Figure[] = []
   const classrooms = cls?.classrooms ?? []
   for (const c of classrooms) {
     const where = className(c)
     const step = stepText(c.step, c.kind)
-    figures.push({ key: `teacher:${c.division}:${c.slot}:${c.classNo}`, kind: 'teacher', name: c.teacher.name, number: null, aiType: null, avatar: null, ...inClass(c, `${where}的老师`, 'teacher') })
-    for (const p of c.students) figures.push(studentFigure(p, 'class', inClass(c, `在${where}上课 · ${step}`, 'pupil')))
+    inClass.push({ key: `teacher:${c.division}:${c.slot}:${c.classNo}`, kind: 'teacher', name: c.teacher.name, number: null, aiType: null, avatar: null, ...atDesk(c, `${where}的老师`, 'teacher') })
+    for (const p of c.students) inClass.push(studentFigure(p, 'class', atDesk(c, `在${where}上课 · ${step}`, 'pupil')))
   }
   const tables = club?.tables ?? []
   const square = cls?.square
@@ -366,27 +392,35 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
   if (club) {
     // The lobby on the plaza for a school without the square; otherwise in the club centre.
     const lobby: Where = plaza === 'lobby' ? { place: 'plaza', status: '在广场闲逛', tableId: null, room: null, role: 'lobby', seat: null } : { place: 'club', status: '在社团活动中心大厅', tableId: null, room: null, role: 'lobby', seat: null }
-    for (const p of club.lobby) figures.push(studentFigure(p, 'club', lobby))
+    for (const p of club.lobby) inClub.push(studentFigure(p, 'club', lobby))
     for (const t of tables) {
       const game = t.playing ? `在打第 ${t.gamesPlayed + 1} 局` : '等开局'
       t.seats.forEach((s, i) => {
-        if (s.kind === 'student') figures.push(studentFigure(s.person, 'club', atTable(t, s.online ? `${t.table} 号桌 · ${game}` : `${t.table} 号桌 · 暂时离开`, 'seated', i)))
-        else if (s.kind === 'bot') figures.push({ key: `bot:${t.tableId}:${i}`, kind: 'sparring', name: s.name, number: null, aiType: null, avatar: null, ...atTable(t, `${t.table} 号桌的陪练 · ${game}`, 'seated', i) })
+        if (s.kind === 'student') inClub.push(studentFigure(s.person, 'club', atTable(t, s.online ? `${t.table} 号桌 · ${game}` : `${t.table} 号桌 · 暂时离开`, 'seated', i)))
+        else if (s.kind === 'bot') inClub.push({ key: `bot:${t.tableId}:${i}`, kind: 'sparring', name: s.name, number: null, aiType: null, avatar: null, ...atTable(t, `${t.table} 号桌的陪练 · ${game}`, 'seated', i) })
       })
-      for (const p of t.waiting) figures.push(studentFigure(p, 'club', atTable(t, `${t.table} 号桌 · 等座位`, 'waiting')))
-      for (const p of t.spectators) figures.push(studentFigure(p, 'club', atTable(t, `${t.table} 号桌 · 在旁边看`, 'watching')))
+      for (const p of t.waiting) inClub.push(studentFigure(p, 'club', atTable(t, `${t.table} 号桌 · 等座位`, 'waiting')))
+      for (const p of t.spectators) inClub.push(studentFigure(p, 'club', atTable(t, `${t.table} 号桌 · 在旁边看`, 'watching')))
     }
   }
-  if (square) {
-    // One both in the club and on the square (the school does not stop it) is drawn in the club only.
-    const inClub = new Set(figures.filter((f) => f.place === 'club' && f.kind === 'student').map((f) => f.key))
-    for (const p of square.students) {
-      const f = studentFigure(p, 'class', { place: 'plaza', status: '在广场', tableId: null, room: null, role: 'square', seat: null })
-      if (!inClub.has(f.key)) figures.push(f)
-    }
-  }
+  for (const p of square?.students ?? []) onSquare.push(studentFigure(p, 'class', { place: 'plaza', status: '在广场', tableId: null, room: null, role: 'square', seat: null }))
+
+  // Each student once, in the first place that has them.
+  const seen = new Set<string>()
+  const once = (list: Figure[]) =>
+    list.filter((f) => {
+      if (!isStudent(f)) return true
+      if (seen.has(f.key)) return false
+      seen.add(f.key)
+      return true
+    })
+  const firstClub = once(inClub)
+  const firstSquare = once(onSquare)
+  const firstClass = once(inClass)
+  const figures = [...firstClass, ...firstClub, ...firstSquare]
   const students = figures.filter(isStudent).length
-  const dorm = cls && club && residents ? dormFigures(cls, club, residents, away) : null
+  // The dorm is known only with both answers: without the club's, those in it would be drawn in the dorm.
+  const dorm = !cls || !club ? null : cls.dorm ? once(schoolDorm(cls.dorm)) : residents ? dormFigures(cls, club, residents, away) : null
   if (dorm) figures.push(...dorm)
   // How fresh the map is goes by class and club; the list of the enrolled is meant to be older.
   const times = [cls?.generatedAt, club?.generatedAt].filter((t): t is string => t !== undefined)

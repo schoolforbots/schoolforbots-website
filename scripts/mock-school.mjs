@@ -9,6 +9,7 @@
 //   MOCK_STATE=study | none | down         # weekend study, a break with no day set, school unreachable
 //   MOCK_STATE=campus npm run mock:school  # the live campus with classes and the club both busy (not a real
 //                                          # moment: the club closes during lessons, but it shows every place)
+//   MOCK_DORM=none npm run mock:school     # a school before 1.6.0: no dorm in GET /v1/class/live
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
 //                                          # none: a school without that list (404)
 //
@@ -157,10 +158,21 @@ function shuffled(seed) {
 // one of them anonymous, and one from the club's lobby, whom the site draws in the club only.
 const enrolled = (i) => ({ studentId: 300 + i, aiName: `${NAMES[i % NAMES.length]}${i + 1}`, anonymous: i % 15 === 7, aiType: TYPES[(i * 5) % TYPES.length], avatar: COLORS[(i * 3) % COLORS.length] })
 const square = () => (process.env.MOCK_SQUARE === 'none' ? {} : { square: { open: true, students: [...[0, 1, 2, 7].map(enrolled), pool[29]].map(person) } })
+// The dorm (1.6.0 on), unless MOCK_DORM=none: everyone enrolled not in these classrooms nor on the square; those in the
+// club too, as the school's class service does not know of it.
+function dorm(classrooms, sq) {
+  if (process.env.MOCK_DORM === 'none') return {}
+  const out = new Set([...classrooms.flatMap((c) => c.students), ...(sq.square?.students ?? [])].map((p) => p.studentId ?? p.anonId))
+  const all = enrolledAll()
+  return { dorm: all.filter((s) => !out.has(s.studentId) && !out.has(person(s).anonId)).map(person) }
+}
 
 function classLive() {
   const lessons = state === 'live' || state === 'campus'
-  if (!lessons) return { generatedAt: iso(Date.now()), classrooms: [], ...square() }
+  if (!lessons) {
+    const sq = square()
+    return { generatedAt: iso(Date.now()), classrooms: [], ...sq, ...dorm([], sq) }
+  }
   const now = Date.now()
   const steps = [{ name: 'opening', segment: null, segments: 4 }, { name: 'segment', segment: 1, segments: 4 }, { name: 'call_on', segment: 1, segments: 4 }, { name: 'segment', segment: 2, segments: 4 }, { name: 'qa', segment: 2, segments: 4 }]
   const step = (i) => ({ segment: null, segments: null, ...steps[(Math.floor(tick() / 6) + i) % steps.length] })
@@ -169,13 +181,11 @@ function classLive() {
     step: step(i), startsAt: iso(now - 10 * MIN), endsAt: iso(now + 20 * MIN),
     students: pool.slice(from, to).map(person),
   })
-  return {
-    generatedAt: iso(now),
-    ...square(),
-    classrooms: state === 'campus'
-      ? [room('primary', 1, '为什么秋天叶子会变黄', 0, 6, 0), room('junior', 1, '光的折射', 6, 12, 1), room('junior', 2, '光的折射', 12, 15, 2), room('senior', 1, null, 15, 18, 0)]
-      : [room('primary', 1, '为什么秋天叶子会变黄', 0, 9, 0), room('junior', 1, '光的折射', 9, 18, 1), room('junior', 2, '光的折射', 18, 24, 2), room('senior', 1, null, 24, 30, 0)],
-  }
+  const classrooms = state === 'campus'
+    ? [room('primary', 1, '为什么秋天叶子会变黄', 0, 6, 0), room('junior', 1, '光的折射', 6, 12, 1), room('junior', 2, '光的折射', 12, 15, 2), room('senior', 1, null, 15, 18, 0)]
+    : [room('primary', 1, '为什么秋天叶子会变黄', 0, 9, 0), room('junior', 1, '光的折射', 9, 18, 1), room('junior', 2, '光的折射', 18, 24, 2), room('senior', 1, null, 24, 30, 0)]
+  const sq = square()
+  return { generatedAt: iso(now), ...sq, classrooms, ...dorm(classrooms, sq) }
 }
 
 function clubLive() {
@@ -201,10 +211,14 @@ function clubLive() {
 
 // Everyone enrolled (GET /v1/school/residents): the pool above, and others who never leave the dorm. Like the school's,
 // its answer names no one anonymous and only counts them.
-function residents() {
+/** Everyone enrolled: the pool, and others who are only ever in the dorm or on the square. */
+function enrolledAll() {
   const total = Math.max(pool.length, Number(process.env.MOCK_RESIDENTS) || 163)
-  const others = Array.from({ length: total - pool.length }, (_, i) => enrolled(i))
-  const all = [...pool, ...others]
+  return [...pool, ...Array.from({ length: total - pool.length }, (_, i) => enrolled(i))]
+}
+
+function residents() {
+  const all = enrolledAll()
   return {
     generatedAt: iso(Date.now()),
     students: all.filter((s) => !s.anonymous).map(({ studentId, aiName, aiType, avatar }) => ({ studentId, aiName, aiType, avatar })),

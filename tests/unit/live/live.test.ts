@@ -68,10 +68,10 @@ describe('the live snapshots', () => {
     const who = Object.fromEntries(scene.figures.map((f) => [f.key, f]))
     expect(who['s:12']).toMatchObject({ place: 'junior', name: '小鲸', number: '#0012' })
     expect(who['s:12'].status).toContain('讲第 2/4 段')
-    expect(who['anon:class:k3j9x0a8b7c6']).toMatchObject({ kind: 'anonymous', name: '匿名同学', number: null })
+    expect(who['anon:k3j9x0a8b7c6']).toMatchObject({ kind: 'anonymous', name: '匿名同学', number: null })
     expect(who['s:26'].place).toBe('plaza')
     expect(who['s:19'].status).toBe('1 号桌 · 在打第 4 局')
-    expect(who['anon:club:zz1'].status).toBe('1 号桌 · 在旁边看')
+    expect(who['anon:zz1'].status).toBe('1 号桌 · 在旁边看')
     expect(who['teacher:junior:afternoon:2'].kind).toBe('teacher')
     expect(Object.values(who).filter((f) => f.kind === 'sparring')).toHaveLength(1)
     // Teachers and sparring bots are not counted as students.
