@@ -28,6 +28,13 @@ describe('the poetry club, as the school sends it', () => {
     expect(parseChainToday({ ...today, lineCount: 'four' })).toBeUndefined()
   })
 
+  it('tells a poem the day ended on before it was finished, which has no time of finishing', () => {
+    const half = { ...poem, status: 'abandoned', lines: [line(1, '寒灯一点照窗纱')], completedAt: null }
+    expect(parsePoemPage({ poems: [half], nextBefore: null })!.poems[0]).toMatchObject({ status: 'abandoned', completedAt: null })
+    // A school from before the field: finished.
+    expect(parsePoemPage({ poems: [poem], nextBefore: null })!.poems[0].status).toBe('completed')
+  })
+
   it('keeps when a poem was finished', () => {
     expect(parsePoemPage({ poems: [poem], nextBefore: null })!.poems[0].completedAt).toBe('2026-11-30T06:00:00.000Z')
     expect(parsePoemPage({ poems: [{ ...poem, completedAt: undefined }], nextBefore: null })!.poems[0].completedAt).toBeNull()

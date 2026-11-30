@@ -367,6 +367,13 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
   .body :global(.writing) {
     border: 1px dashed var(--sfb-highlight);
   }
+  /* One the day ended on before it was finished: drawn as the one being written, but grey and done with. */
+  .body :global(.abandoned) {
+    border: 1px dashed var(--sfb-line);
+  }
+  .body :global(.abandoned .poem-head strong) {
+    color: var(--sfb-mute);
+  }
   .body :global(.lines) {
     display: grid;
     gap: 0.375rem;

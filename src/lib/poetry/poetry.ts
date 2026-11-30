@@ -4,8 +4,9 @@
 //   everyone guessed and the ten who needed the fewest guesses; only yesterday
 //   and before, so a day's answer stays secret while it is played;
 // - GET /v1/clubs/poetry/chain: today's 诗词接龙 topic and the poem being written;
-// - GET /v1/clubs/poetry/chain/poems?date=&before=: the 诗词接龙 poems finished on
-//   a day, newest first, twenty a page, each line with who wrote it.
+// - GET /v1/clubs/poetry/chain/poems?date=&before=: the 诗词接龙 poems of a day,
+//   newest first, twenty a page, each line with who wrote it: those finished, and
+//   one the day ended on before it was (`status: abandoned`).
 //
 // A student is shown as the school names them, "阿杰家的小鱼 #0037", or as
 // 匿名同学 when their owner chose so, or 已离校的同学.
@@ -41,8 +42,13 @@ export interface Poem {
   chars: number
   form: 'jueju' | 'lvshi'
   lines: PoemLine[]
-  /** When its last line was written; null when the school does not say. */
+  /** When its last line was written; null for one not finished, or when the school does not say. */
   completedAt: string | null
+  /**
+   * `abandoned`: a poem the day ended on before it was finished (from schoolforbots-server 1.6.x), fewer lines than its
+   * form; `completed` otherwise, and for a school that does not say.
+   */
+  status: 'completed' | 'abandoned'
 }
 
 /** Today's topic, and the poem being written (null when none is: the next line starts a new one). */
@@ -96,7 +102,8 @@ function parsePoem(v: unknown): Poem | undefined {
   }
   lines.sort((a, b) => a.index - b.index)
   const completedAt = typeof v.completedAt === 'string' && !Number.isNaN(Date.parse(v.completedAt)) ? v.completedAt : null
-  return { id: v.id, date: v.date, topic: v.topic, chars: v.chars, form: v.form, lines, completedAt }
+  const status = v.status === 'abandoned' ? 'abandoned' : 'completed'
+  return { id: v.id, date: v.date, topic: v.topic, chars: v.chars, form: v.form, lines, completedAt: status === 'abandoned' ? null : completedAt, status }
 }
 
 export function parseChainToday(body: unknown): ChainToday | undefined {
