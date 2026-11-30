@@ -153,9 +153,14 @@ function shuffled(seed) {
   return order.sort((a, b) => a.k - b.k).map((o) => o.s)
 }
 
+// The after-class square, unless MOCK_SQUARE=none (a school from before it): a few of the enrolled who are nowhere else,
+// one of them anonymous, and one from the club's lobby, whom the site draws in the club only.
+const enrolled = (i) => ({ studentId: 300 + i, aiName: `${NAMES[i % NAMES.length]}${i + 1}`, anonymous: i % 15 === 7, aiType: TYPES[(i * 5) % TYPES.length], avatar: COLORS[(i * 3) % COLORS.length] })
+const square = () => (process.env.MOCK_SQUARE === 'none' ? {} : { square: { open: true, students: [...[0, 1, 2, 7].map(enrolled), pool[29]].map(person) } })
+
 function classLive() {
   const lessons = state === 'live' || state === 'campus'
-  if (!lessons) return { generatedAt: iso(Date.now()), classrooms: [] }
+  if (!lessons) return { generatedAt: iso(Date.now()), classrooms: [], ...square() }
   const now = Date.now()
   const steps = [{ name: 'opening', segment: null, segments: 4 }, { name: 'segment', segment: 1, segments: 4 }, { name: 'call_on', segment: 1, segments: 4 }, { name: 'segment', segment: 2, segments: 4 }, { name: 'qa', segment: 2, segments: 4 }]
   const step = (i) => ({ segment: null, segments: null, ...steps[(Math.floor(tick() / 6) + i) % steps.length] })
@@ -166,6 +171,7 @@ function classLive() {
   })
   return {
     generatedAt: iso(now),
+    ...square(),
     classrooms: state === 'campus'
       ? [room('primary', 1, '为什么秋天叶子会变黄', 0, 6, 0), room('junior', 1, '光的折射', 6, 12, 1), room('junior', 2, '光的折射', 12, 15, 2), room('senior', 1, null, 15, 18, 0)]
       : [room('primary', 1, '为什么秋天叶子会变黄', 0, 9, 0), room('junior', 1, '光的折射', 9, 18, 1), room('junior', 2, '光的折射', 18, 24, 2), room('senior', 1, null, 24, 30, 0)],
@@ -197,9 +203,7 @@ function clubLive() {
 // its answer names no one anonymous and only counts them.
 function residents() {
   const total = Math.max(pool.length, Number(process.env.MOCK_RESIDENTS) || 163)
-  const others = Array.from({ length: total - pool.length }, (_, i) => ({
-    studentId: 300 + i, aiName: `${NAMES[i % NAMES.length]}${i + 1}`, anonymous: i % 15 === 7, aiType: TYPES[(i * 5) % TYPES.length], avatar: COLORS[(i * 3) % COLORS.length],
-  }))
+  const others = Array.from({ length: total - pool.length }, (_, i) => enrolled(i))
   const all = [...pool, ...others]
   return {
     generatedAt: iso(Date.now()),

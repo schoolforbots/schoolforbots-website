@@ -448,7 +448,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
   ]
 
   if (view.kind === 'campus') {
-    return { trail: [campusStep], back: null, places, here: null, pager: null, info: ['点教学楼或社团活动中心，进去看看。', '没在上课、也不在社团的同学，都在宿舍楼。'] }
+    return { trail: [campusStep], back: null, places, here: null, pager: null, info: ['点教学楼或社团活动中心，进去看看。', '没在上课、不在社团也不在广场的同学，都在宿舍楼。'] }
   }
 
   if (view.kind === 'building') {
