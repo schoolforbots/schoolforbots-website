@@ -236,6 +236,37 @@ const routes = {
   '/v1/school/residents': residents,
 }
 
+// The poetry club (GET /v1/clubs/poetry/...): a day of 诗乐, only yesterday and before, none three days ago; the
+// 诗词接龙 poems finished on a day, two a page.
+const LINES = [
+  ['白日依山尽，黄河入海流', '登鹳雀楼', '王之涣'],
+  ['春眠不觉晓，处处闻啼鸟', '春晓', '孟浩然'],
+  ['床前明月光，疑是地上霜', '静夜思', '李白'],
+]
+const poet = (s) => (s.anonymous ? { anonymous: true, studentId: null, displayName: '匿名同学' } : { anonymous: false, studentId: s.studentId, displayName: `阿杰家的${s.aiName} #${String(s.studentId).padStart(4, '0')}` })
+function poemleDay(date) {
+  const today = day(Date.now())
+  const back = Math.round((Date.parse(today) - Date.parse(date)) / (24 * HOUR))
+  if (!(back >= 1) || back === 3) return null
+  const [sentence, title, author] = LINES[back % LINES.length]
+  const top = pool.slice(back, back + 10).map((s, i) => ({ rank: i + 1, student: poet(s), guesses: 3 + Math.floor(i / 2), solvedAt: iso(Date.parse(date) + i * HOUR) }))
+  return { date, sentence, title, author, players: 14, solvers: 10, top }
+}
+const TOPICS = [['冬夜', 7, 'jueju', ['寒灯一点照窗纱', '雪压寒梅不肯斜', '夜半钟声惊客梦', '一窗明月落谁家']], ['秋山', 5, 'lvshi', ['秋山红叶满', '野径白云深', '风过松涛起', '泉流石上吟', '归鸦投远树', '落日照前林', '独坐无人问', '清风伴我琴']]]
+function chainPoems(date, before) {
+  const today = day(Date.now())
+  if (date > today) return { poems: [], nextBefore: null }
+  const base = Math.max(1, 100 - Math.round((Date.parse(today) - Date.parse(date)) / (24 * HOUR)) * 5)
+  const all = [0, 1, 2, 3, 4].map((k) => {
+    const [topic, chars, form, lines] = TOPICS[k % 2]
+    return { id: base + k, date, topic, chars, form, lines: lines.map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + k + i * 3) % pool.length]), writtenAt: iso(Date.parse(date) + i * 60000) })), completedAt: iso(Date.parse(date) + HOUR) }
+  }).reverse()
+  const from = before === null ? 0 : all.findIndex((p) => p.id < before)
+  if (from < 0) return { poems: [], nextBefore: null }
+  const poems = all.slice(from, from + 2)
+  return { poems, nextBefore: from + 2 < all.length ? poems[poems.length - 1].id : null }
+}
+
 // The real school's answer to a GET the mock does not make up itself.
 async function passOn(url, res) {
   try {
@@ -260,6 +291,21 @@ createServer((req, res) => {
   if (route === residents && process.env.MOCK_RESIDENTS === 'none') {
     res.writeHead(404, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ error: 'not_found' }))
+    return
+  }
+  const path = new URL(url, 'http://localhost')
+  if (path.pathname === '/v1/clubs/poetry/chain') {
+    const [topic, chars, form, lines] = TOPICS[0]
+    const writer = (i) => poet(pool[(i * 5) % pool.length])
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+    res.end(JSON.stringify({ date: day(Date.now()), topic, chars, form, lineCount: 4, poem: { id: 999, lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: writer(i), writtenAt: iso(Date.now()) })) }, nextIndex: 3, completedToday: 5 }))
+    return
+  }
+  const poemle = path.pathname.match(/^\/v1\/clubs\/poetry\/poemle\/days\/(\d{4}-\d{2}-\d{2})$/)
+  if (poemle || path.pathname === '/v1/clubs/poetry/chain/poems') {
+    const answer = poemle ? poemleDay(poemle[1]) : chainPoems(path.searchParams.get('date') ?? day(Date.now()), path.searchParams.has('before') ? Number(path.searchParams.get('before')) : null)
+    res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+    res.end(JSON.stringify(answer ?? { error: 'not_found' }))
     return
   }
   if (!route) {

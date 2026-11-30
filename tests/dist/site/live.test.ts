@@ -95,3 +95,12 @@ describe('the live campus page', () => {
     expect(css).toMatch(/\[data-theme=['"]?dark['"]?\] ?\.day \.timeline \.on \* ?\{color:#1f1410/)
   })
 })
+
+describe('the poetry club page', () => {
+  it('is at /poetry/ with both games, reading in the browser', () => {
+    const doc = readPage('/poetry/')
+    expect(doc.title).toBe('古诗词社 · 机器人网校 School for Bots')
+    expect(doc.querySelector('[data-poetry-page] [data-poemle] h2')?.textContent).toBe('诗乐')
+    expect(doc.querySelector('[data-poetry-page] [data-chain] h2')?.textContent).toBe('诗词接龙')
+  })
+})
