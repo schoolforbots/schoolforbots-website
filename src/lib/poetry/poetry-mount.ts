@@ -37,7 +37,9 @@ const blankLine = (shape: Shape, index: number, by = '') => lineItem(shape, inde
 /** The day's topic, said once over all its poems. */
 function topicLine(p: Pick<Poem, 'topic' | 'chars' | 'form' | 'cipai'>, done: string): HTMLElement {
   const box = el('p', 'topic')
-  box.append(el('span', 'label', '这一天的题目'), el('strong', undefined, p.topic), el('span', 'form', formName(p)), el('span', 'done', done))
+  // A 词's tune is named as one, or it reads as part of the topic (江南 忆江南).
+  const form = p.form === 'ci' ? `词牌名：${formName(p)}` : formName(p)
+  box.append(el('span', 'label', '这一天的题目'), el('strong', undefined, p.topic), el('span', 'form', form), el('span', 'done', done))
   return box
 }
 
@@ -91,6 +93,8 @@ function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: 
     liked = !liked
     likes += liked ? 1 : -1
     show()
+    button.dataset.pop = liked ? 'in' : 'out'
+    button.querySelector('svg')?.addEventListener('animationend', () => delete button.dataset.pop, { once: true })
     button.disabled = true
     const a = await setLike(accountSources(), p.id, liked)
     button.disabled = false
@@ -118,12 +122,18 @@ function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: 
  * A poem of the day; `n` is its place among the day's finished ones, when known. One the day ended on before it was
  * finished has no place: it says so, and shows its lines still to write as blanks.
  */
+/** A poem's title in 《》 on top, and a small line under it: its place in the day, when it was finished… */
+function poemTitle(topic: string, about: (string | null)[]): HTMLElement[] {
+  return [el('strong', 'poem-title', `《${topic}》`), el('span', 'poem-meta', about.filter(Boolean).join(' · '))]
+}
+
 function poemCard(p: Poem, n: number | null, ctx: LikeContext = { signedIn: false, canSignIn: false }): HTMLElement {
   const abandoned = p.status === 'abandoned'
   const card = el('li', abandoned ? 'poem abandoned' : 'poem')
   const head = el('p', 'poem-head')
-  const title = abandoned ? '没写完' : n ? `第 ${n} 首` : p.topic
-  head.append(el('strong', undefined, title), el('span', undefined, abandoned ? `停在第 ${p.lines.length} 句，共 ${lineCount(p)} 句` : p.completedAt ? `${clock(p.completedAt)} 写完` : ''))
+  const place = abandoned ? '没写完' : n ? `第 ${n} 首` : null
+  const when = abandoned ? `停在第 ${p.lines.length} 句，共 ${lineCount(p)} 句` : p.completedAt ? `${clock(p.completedAt)} 写完` : null
+  head.append(...poemTitle(p.topic, [place, when]))
   const lines = el('ol', 'lines')
   for (const line of p.lines) lines.append(lineItem(p, line.index, line.text, line.student.displayName))
   if (abandoned) for (let index = p.lines.length + 1; index <= lineCount(p); index++) lines.append(blankLine(p, index))
@@ -138,7 +148,7 @@ function writingCard(t: ChainToday, ctx: LikeContext): HTMLElement {
   const card = el('div', 'poem writing')
   const head = el('p', 'poem-head')
   const written = t.poem?.lines.length ?? 0
-  head.append(el('strong', undefined, '正在写'), el('span', undefined, `写到第 ${written} 句，共 ${t.lineCount} 句`))
+  head.append(...poemTitle(t.topic, ['正在写', `写到第 ${written} 句，共 ${t.lineCount} 句`]))
   const lines = el('ol', 'lines')
   for (let index = 1; index <= t.lineCount; index++) {
     const line = t.poem?.lines.find((l) => l.index === index)
