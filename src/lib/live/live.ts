@@ -461,8 +461,10 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
 }
 
 /**
- * The few words beside a place's name on the map: how many students are there (nothing when none), 关门 for the club
- * while lessons are on, — when there is no telling. The full line is `placeSummary`.
+ * The few words beside a place's name on the map: how many students are there (nothing when none), — when there is no
+ * telling. The full line is `placeSummary`.
+ * `club` on the campus is the club centre, both clubs in it: the doudizhu club shuts while lessons are on, the poetry
+ * club never does, so the centre is not 关门 then (the line says which is).
  */
 export function placeTag(scene: Scene, place: PlaceKey): string {
   const reached =
@@ -474,10 +476,11 @@ export function placeTag(scene: Scene, place: PlaceKey): string {
           ? scene.clubReached
           : scene.classReached
   if (!reached) return '—'
-  if (place === 'club' && scene.clubOpen === false) return '关门'
-  const here = scene.figures.filter((f) => f.place === place && isStudent(f)).length
+  const here = studentsAt(scene, place) + (place === 'club' ? studentsAt(scene, 'poetry') : 0)
   return here ? String(here) : ''
 }
+
+const studentsAt = (scene: Scene, place: PlaceKey) => scene.figures.filter((f) => f.place === place && isStudent(f)).length
 
 /** What is going on at a place, in a line: shown when the reader points at its label. */
 export function placeSummary(scene: Scene, place: PlaceKey): string {
@@ -491,12 +494,14 @@ export function placeSummary(scene: Scene, place: PlaceKey): string {
     if (scene.plaza === null || !scene.clubReached) return '暂时看不到'
     return here ? `${here} 名在闲逛` : '现在没有人'
   }
-  if (place === 'club') {
+  if (place === 'club' || place === 'poetry') {
     if (!scene.clubReached) return '暂时看不到'
-    if (scene.clubOpen === false) return '上课时段关门'
     const playing = scene.tables.filter((t) => t.playing).length
-    if (!scene.tables.length) return '开着门 · 还没有人开桌'
-    return `${playing} 桌在打 · ${here} 名在社团`
+    const doudizhu = scene.clubOpen === false ? '斗地主社上课时段关门' : !scene.tables.length ? '斗地主社还没有人开桌' : `斗地主社 ${here} 名 · ${playing} 桌在打`
+    const poets = studentsAt(scene, 'poetry')
+    const poetry = poets ? `古诗词社 ${poets} 名` : '古诗词社现在没有人'
+    // The club centre says both; the poetry room only itself.
+    return place === 'club' ? `${doudizhu}；${poetry}` : poetry
   }
   if (!scene.classReached) return '暂时看不到'
   const rooms = scene.classrooms.filter((c) => c.division === place)

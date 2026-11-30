@@ -321,7 +321,9 @@ export class LiveMap {
       span.textContent = tag
       span.hidden = tag === ''
       label.title = `${label.querySelector('strong')!.textContent} · ${placeSummary(scene, key)}`
-      label.toggleAttribute('data-busy', key !== 'dorm' && scene.figures.some((f) => f.place === key && f.kind !== 'teacher'))
+      // The club centre is busy with either club in it.
+      const at = (f: Figure) => f.place === key || (key === 'club' && f.place === 'poetry')
+      label.toggleAttribute('data-busy', key !== 'dorm' && scene.figures.some((f) => at(f) && f.kind !== 'teacher'))
     }
   }
 
