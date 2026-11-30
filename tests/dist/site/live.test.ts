@@ -128,3 +128,12 @@ describe('the parents’ sign-in', () => {
     }
   })
 })
+
+describe('the club tab on the live page', () => {
+  it('has the poetry club under the 斗地主 tables, reading in the browser, with the way to its page', () => {
+    const panel = readPage('/live/').getElementById('panel-club')!
+    expect([...panel.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['斗地主社', '古诗词社'])
+    expect(panel.querySelector('[data-live-poetry]')).not.toBeNull()
+    expect(panel.querySelector('.poetry-more a')?.getAttribute('href')).toBe('/poetry/')
+  })
+})
