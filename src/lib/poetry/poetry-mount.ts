@@ -5,6 +5,7 @@
 // Changing the day fades the old day out and the new one in, keeping each part's
 // height meanwhile so the page does not jump under the reader.
 import { site } from '../../config/site'
+import { account, canSignIn, setLike, signInHref, sources as accountSources } from '../parent/account'
 import { addDays, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem, type Shape } from './poetry'
 import { schoolTimeZone } from '../school/time'
 
@@ -43,11 +44,81 @@ function topicLine(p: Pick<Poem, 'topic' | 'chars' | 'form' | 'cipai'>, done: st
 /** How many lines a poem of its form has: a 绝句 four, a 律诗 eight. */
 const lineCount = (p: Pick<Shape, 'lineChars'>) => p.lineChars.length
 
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.35-9.33-8.7C1.1 8.3 2.9 4.5 6.5 4.5c2.1 0 3.5 1.2 4.5 2.6 1-1.4 2.4-2.6 4.5-2.6 3.6 0 5.4 3.8 3.83 6.8C19 15.65 12 20 12 20z"/></svg>'
+
+/** What a like button does: the poem, and whether the parent is signed in (and can be, on this host). */
+interface LikeContext {
+  signedIn: boolean
+  canSignIn: boolean
+}
+
+/**
+ * A poem's like button: the count, filled once liked. Signed out, it leads to signing in; past the poem's days to be
+ * liked (`likeUntil`), it is greyed and says so. A school without likes: none.
+ */
+function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: LikeContext): HTMLElement | null {
+  if (p.likes === null) return null
+  const foot = el('div', 'poem-foot')
+  const button = el('button', 'like')
+  button.type = 'button'
+  let likes = p.likes
+  let liked = p.liked
+  const open = p.likeUntil !== null && Date.parse(p.likeUntil) > Date.now()
+  const show = () => {
+    button.innerHTML = HEART
+    button.append(el('span', undefined, String(likes)))
+    button.setAttribute('aria-pressed', String(liked))
+    button.setAttribute('aria-label', `${liked ? '已点赞' : '点赞'}，${likes} 个赞`)
+  }
+  show()
+  if (!open) {
+    button.disabled = true
+    button.title = '写完 3 天以后就不能再点赞了'
+  }
+  const note = el('p', 'like-note')
+  note.hidden = true
+  button.addEventListener('click', async () => {
+    if (!ctx.signedIn) {
+      if (!ctx.canSignIn) {
+        note.textContent = '这是网站的预览，不能登录点赞。'
+        note.hidden = false
+        return
+      }
+      return location.assign(signInHref(location.pathname + location.search))
+    }
+    // At once on the page; back if the school says no.
+    const before = { likes, liked }
+    liked = !liked
+    likes += liked ? 1 : -1
+    show()
+    button.disabled = true
+    const a = await setLike(accountSources(), p.id, liked)
+    button.disabled = false
+    if (a.kind === 'ok') {
+      if (typeof a.body?.likes === 'number') likes = a.body.likes
+      if (typeof a.body?.liked === 'boolean') liked = a.body.liked
+      return show()
+    }
+    ;({ likes, liked } = before)
+    show()
+    if (a.kind === 'refused' && a.status === 401) return location.assign(signInHref(location.pathname + location.search))
+    if (a.kind === 'refused' && a.code === 'like_closed') {
+      button.disabled = true
+      note.textContent = '这首诗已经过了点赞的 3 天。'
+    } else note.textContent = '没有点上，过一会儿再试。'
+    note.hidden = false
+  })
+  foot.append(button)
+  const wrap = el('div')
+  wrap.append(foot, note)
+  return wrap
+}
+
 /**
  * A poem of the day; `n` is its place among the day's finished ones, when known. One the day ended on before it was
  * finished has no place: it says so, and shows its lines still to write as blanks.
  */
-function poemCard(p: Poem, n: number | null): HTMLElement {
+function poemCard(p: Poem, n: number | null, ctx: LikeContext = { signedIn: false, canSignIn: false }): HTMLElement {
   const abandoned = p.status === 'abandoned'
   const card = el('li', abandoned ? 'poem abandoned' : 'poem')
   const head = el('p', 'poem-head')
@@ -57,11 +128,13 @@ function poemCard(p: Poem, n: number | null): HTMLElement {
   for (const line of p.lines) lines.append(lineItem(p, line.index, line.text, line.student.displayName))
   if (abandoned) for (let index = p.lines.length + 1; index <= lineCount(p); index++) lines.append(blankLine(p, index))
   card.append(head, lines)
+  const like = likeButton(p, ctx)
+  if (like) card.append(like)
   return card
 }
 
 /** Today's poem as far as it is written; the lines still to write as blanks of their length. */
-function writingCard(t: ChainToday): HTMLElement {
+function writingCard(t: ChainToday, ctx: LikeContext): HTMLElement {
   const card = el('div', 'poem writing')
   const head = el('p', 'poem-head')
   const written = t.poem?.lines.length ?? 0
@@ -73,6 +146,9 @@ function writingCard(t: ChainToday): HTMLElement {
     else lines.append(blankLine(t, index, index === written + 1 ? '等人来接' : ''))
   }
   card.append(head, lines)
+  // The poem being written can be liked as well.
+  const like = t.poem ? likeButton(t.poem, ctx) : null
+  if (like) card.append(like)
   return card
 }
 
@@ -84,6 +160,10 @@ export function mountPoetryPage(): void {
   const asked = new URL(location.href).searchParams.get('date')
   let date = isDate(asked) && asked <= today ? asked : today
   let reading = 0
+  // The order of the day's poems: by time, or by likes (?sort=likes).
+  let sort: 'time' | 'likes' = new URL(location.href).searchParams.get('sort') === 'likes' ? 'likes' : 'time'
+  const ctx: LikeContext = { signedIn: false, canSignIn: canSignIn(location.hostname) }
+  const signedIn = ctx.canSignIn ? account(accountSources()).then((a) => (ctx.signedIn = a.signedIn)) : Promise.resolve(false)
 
   const label = root.querySelector<HTMLElement>('[data-day-label]')
   const next = root.querySelector<HTMLButtonElement>('[data-step="1"]')
@@ -210,7 +290,9 @@ export function mountPoetryPage(): void {
 
     await Promise.all([
       replace(chain, mine, async (into) => {
-        const [page, writing] = await Promise.all([readDayPoems(src, day), isToday ? readChainToday(src) : null])
+        await signedIn
+        const how = { sort, signedIn: ctx.signedIn }
+        const [page, writing] = await Promise.all([readDayPoems(src, day, 5, how), isToday ? readChainToday(src, ctx.signedIn) : null])
         if (page === 'unreachable') return void into.append(el('p', 'quiet', '暂时读不到这一天的诗。'))
         const live = writing && writing !== 'unreachable' && writing.date === day ? writing : null
         // How many the day finished (not those it ended on unfinished): today's from what is being written; another
@@ -222,18 +304,20 @@ export function mountPoetryPage(): void {
         const about = live ?? page.poems[0]
         const done = total === null ? `写完 ${finished.length} 首以上` : `写完 ${total} 首`
         if (about) into.append(topicLine(about, unfinished ? `${done}，另有 ${unfinished} 首没写完` : done))
-        if (live) into.append(writingCard(live))
+        if (live) into.append(writingCard(live, ctx))
         if (!page.poems.length) {
           into.append(el('p', 'quiet', isToday ? '今天还没有写完的诗。' : '这一天没有写完的诗。'))
           return
         }
-        // The day's poems, the latest first, the finished numbered in the order they were finished.
+        // The day's poems, the latest first (or the most liked), the finished numbered in the order they were finished,
+        // whichever order they are shown in.
         const list = el('ol', 'poems')
-        let place = total
-        for (const p of page.poems) {
-          list.append(poemCard(p, p.status === 'completed' ? place : null))
-          if (p.status === 'completed' && place !== null) place--
+        const places = new Map<number, number>()
+        if (total !== null) {
+          const inOrder = [...finished].sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? '') || a.id - b.id)
+          inOrder.forEach((p, i) => places.set(p.id, total - finished.length + i + 1))
         }
+        for (const p of page.poems) list.append(poemCard(p, places.get(p.id) ?? null, ctx))
         into.append(list)
         let before = page.more
         if (before === null) return
@@ -241,10 +325,10 @@ export function mountPoetryPage(): void {
         more.type = 'button'
         more.addEventListener('click', async () => {
           more.disabled = true
-          const older = await readPoems(src, day, before)
+          const older = await readPoems(src, day, before, how)
           more.disabled = false
           if (older === 'unreachable') return void (more.textContent = '暂时读不到，再试一次')
-          older.poems.forEach((p) => list.append(poemCard(p, null)))
+          older.poems.forEach((p) => list.append(poemCard(p, null, ctx)))
           before = older.nextBefore
           more.textContent = '更早写完的诗'
           if (before === null) more.remove()
@@ -281,6 +365,23 @@ export function mountPoetryPage(): void {
     else url.searchParams.set('date', d)
     history.replaceState(history.state, '', url)
     void show()
+  }
+  // The sort: kept in the address, and the day read again in it.
+  const sortButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-sort]')]
+  const showSort = () => sortButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sort === sort)))
+  showSort()
+  for (const b of sortButtons) {
+    b.addEventListener('click', () => {
+      const next = b.dataset.sort === 'likes' ? 'likes' : 'time'
+      if (next === sort) return
+      sort = next
+      showSort()
+      const url = new URL(location.href)
+      if (sort === 'likes') url.searchParams.set('sort', 'likes')
+      else url.searchParams.delete('sort')
+      history.replaceState(history.state, '', url)
+      void show()
+    })
   }
   root.querySelector('[data-step="-1"]')?.addEventListener('click', () => go(addDays(date, -1)))
   next?.addEventListener('click', () => go(addDays(date, 1)))

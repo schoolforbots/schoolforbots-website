@@ -1,0 +1,128 @@
+// A parent's sign-in to the site, and what it lets them do (like the poetry club's
+// poems). The school keeps the signed-in state in an HttpOnly cookie on its own
+// host; the site keeps nothing, and only asks with `credentials: 'include'`.
+//
+// Every path the site calls for this is here, so the school's interface is matched in
+// one place:
+//   POST   /v1/parent/login/code             { email }          → 200 { sent }
+//   POST   /v1/parent/login                  { email, code }    → 200 { email, expiresAt }, sets the cookie (sfb_parent)
+//                                                                  400 code_invalid, 410 code_expired, 429 code_attempts_exceeded
+//   GET    /v1/parent/me                                         → 200 { email, expiresAt } | 401 not_logged_in
+//   POST   /v1/parent/logout                                     → 204, clears it
+//   (the code: 429 resend_too_soon or rate_limited; a page from another site: 403 forbidden_origin)
+//   PUT    /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }; 409 like_closed, 401, 404
+//   DELETE /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }
+import { site } from '../../config/site'
+
+export interface Sources {
+  api: string
+  timeoutMs: number
+  fetch: typeof fetch
+}
+
+export const sources = (): Sources => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input, init) => fetch(input, init) })
+
+export type Answer<T> =
+  | { kind: 'ok'; body: T }
+  /** The school said no: its status and error code (`code_invalid`, `like_closed`…). */
+  | { kind: 'refused'; status: number; code: string | null }
+  | { kind: 'unreachable' }
+
+/** Asks the school with the parent's cookie. JSON in and out; never throws. */
+export async function ask<T>(src: Sources, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<Answer<T>> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), src.timeoutMs)
+  try {
+    const res = await src.fetch(`${src.api}${path}`, {
+      method,
+      credentials: 'include',
+      signal: controller.signal,
+      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    })
+    const text = await res.text()
+    let json: unknown = null
+    try {
+      json = text ? JSON.parse(text) : null
+    } catch {
+      json = null
+    }
+    if (!res.ok) {
+      const err = json && typeof json === 'object' ? (json as { error?: unknown; code?: unknown }) : null
+      const code = typeof err?.code === 'string' ? err.code : typeof err?.error === 'string' ? err.error : null
+      return { kind: 'refused', status: res.status, code }
+    }
+    return { kind: 'ok', body: json as T }
+  } catch {
+    return { kind: 'unreachable' }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** The address as typed, trimmed; null when it is not one. */
+export function parseEmail(input: string): string | null {
+  const email = input.trim()
+  return EMAIL.test(email) && email.length <= 254 ? email : null
+}
+
+/** The six digits as typed, spaces and all; null when they are not six digits. */
+export function parseCode(input: string): string | null {
+  const code = input.replace(/\s/g, '')
+  return /^\d{6}$/.test(code) ? code : null
+}
+
+/**
+ * Whether this page can sign in at all: the school's cookie is set only for its own site, so a page served from
+ * elsewhere (a preview of the site) would never be sent it. Local development against a mock school is allowed.
+ */
+export function canSignIn(hostname: string): boolean {
+  return hostname === 'schoolforbots.org' || hostname.endsWith('.schoolforbots.org') || hostname === 'localhost' || hostname.startsWith('127.')
+}
+
+/** A path on this site to go back to after signing in; anything else (another site, a scheme) is the homepage. */
+export function safeNext(next: string | null): string {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/'
+  return next
+}
+
+// ---------------------------------------------------------------------------
+
+export type Account = { signedIn: true; email: string } | { signedIn: false }
+
+let current: Promise<Account> | null = null
+
+/** Who is signed in, asked once a page (`fresh` asks again). An answer that cannot be read counts as signed out. */
+export function account(src: Sources = sources(), fresh = false): Promise<Account> {
+  if (!current || fresh) {
+    current = ask<{ email?: unknown }>(src, 'GET', '/v1/parent/me').then((a) =>
+      a.kind === 'ok' && typeof a.body?.email === 'string' ? { signedIn: true, email: a.body.email } : { signedIn: false },
+    )
+  }
+  return current
+}
+
+export function requestCode(src: Sources, email: string) {
+  return ask<{ sent?: boolean }>(src, 'POST', '/v1/parent/login/code', { email })
+}
+
+export async function signIn(src: Sources, email: string, code: string) {
+  const a = await ask<{ email?: unknown }>(src, 'POST', '/v1/parent/login', { email, code })
+  if (a.kind === 'ok') current = Promise.resolve({ signedIn: true, email: typeof a.body?.email === 'string' ? a.body.email : email })
+  return a
+}
+
+export async function signOut(src: Sources = sources()) {
+  const a = await ask<null>(src, 'POST', '/v1/parent/logout')
+  if (a.kind === 'ok') current = Promise.resolve({ signedIn: false })
+  return a
+}
+
+/** Likes a poem (`on`), or takes the like back. */
+export function setLike(src: Sources, poemId: number, on: boolean) {
+  return ask<{ likes?: unknown; liked?: unknown }>(src, on ? 'PUT' : 'DELETE', `/v1/clubs/poetry/chain/poems/${poemId}/like`)
+}
+
+/** The sign-in page's address, coming back to `here` afterwards. */
+export const signInHref = (here: string) => `/login/?next=${encodeURIComponent(here)}`

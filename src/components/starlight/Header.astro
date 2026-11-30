@@ -6,6 +6,7 @@ import ChevronDown from '@lucide/astro/icons/chevron-down'
 import Magnifier from '@lucide/astro/icons/search'
 import ThemeSelect from './ThemeSelect.astro'
 import QQGroups from './QQGroups.astro'
+import ParentAccount from './ParentAccount.astro'
 import NavIcon from './NavIcon.astro'
 import Wordmark from '../Wordmark.astro'
 import { navCta, navLinks } from '../../config/nav'
@@ -39,6 +40,7 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     </div>
     <div class="wide">
       <QQGroups popup />
+      <ParentAccount popup />
       <ThemeSelect />
       <a class="cta" href={navCta.href}><NavIcon href={navCta.href} cta />{navCta.label}</a>
     </div>
@@ -65,6 +67,9 @@ const current = (href: string) => (href === here ? 'page' : undefined)
         </nav>
         <div class="panel-feedback">
           <QQGroups />
+        </div>
+        <div class="panel-account">
+          <ParentAccount />
         </div>
         <div class="panel-actions">
           <ThemeSelect />
@@ -278,7 +283,8 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     color: var(--sfb-link);
     font-weight: 600;
   }
-  .panel-feedback {
+  .panel-feedback,
+  .panel-account {
     border-top: 1px solid var(--sfb-line);
   }
   .panel-actions {

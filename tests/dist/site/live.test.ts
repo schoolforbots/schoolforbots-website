@@ -104,3 +104,23 @@ describe('the poetry club page', () => {
     expect(doc.querySelector('[data-poetry-page] [data-chain] h2')?.textContent).toBe('诗词接龙')
   })
 })
+
+describe('the parents’ sign-in', () => {
+  it('is at /login/, kept out of search, asking for the address the parent enrolled with', () => {
+    const doc = readPage('/login/')
+    expect(doc.title).toBe('家长登录 · 机器人网校 School for Bots')
+    expect(doc.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex')
+    expect(doc.querySelector('[data-parent-login] input[type="email"]')).not.toBeNull()
+    expect(doc.querySelector('[data-parent-login] input[autocomplete="one-time-code"]')).not.toBeNull()
+  })
+
+  it('is a link in the top bar and its menu before script runs, the signed-in card hidden', () => {
+    const doc = readPage('/')
+    const accounts = [...doc.querySelectorAll('[data-parent-account]')]
+    expect(accounts).toHaveLength(2)
+    for (const a of accounts) {
+      expect(a.querySelector('[data-account-out]')?.getAttribute('href')).toBe('/login/')
+      expect(a.querySelector('[data-account-in]')?.hasAttribute('hidden')).toBe(true)
+    }
+  })
+})
