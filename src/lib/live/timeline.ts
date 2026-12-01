@@ -1,0 +1,453 @@
+// The timeline under the live campus: today from midnight to midnight (Beijing
+// time), with where the day is now. Three lanes: the classes (each slot's doors
+// opening, then its lesson or study hall), the doudizhu club (open, or closed for
+// a class or by the school), and the poetry club (open all day); a maintenance
+// covers them all. Over them, a line at the moment now; above them, a sentence
+// saying what is on now and what comes next.
+//
+// From the school, read in the browser:
+//   GET /v1/timetable?days=2  today and tomorrow: a holiday, or the slots' times
+//   GET /v1/school-calendar   the maintenance, and when the clubs are closed in the next 24 hours
+import { site } from '../../config/site'
+import { fetchJson } from '../status/fetch-json'
+import { divisionNames, slotNames, type Division, type Slot } from '../school/next-school-day'
+import { schoolParts } from '../school/time'
+
+const DAY_MS = 86_400_000
+/** How often the data is read again, and the line moved. */
+const READ_EVERY_MS = 5 * 60_000
+const DRAW_EVERY_MS = 30_000
+
+export interface SlotTimes {
+  slot: Slot
+  doorsOpenAt: number
+  startsAt: number
+  endsAt: number
+}
+
+export interface DayPlan {
+  date: string
+  kind: 'lesson' | 'study' | 'holiday'
+  /** Why there is no class: the weekend, a break (and its name), or before the opening day. */
+  holiday: { reason: 'weekend' | 'break' | 'not_started'; name: string | null } | null
+  slots: SlotTimes[]
+  /** Each division's lesson or study hall that day: its subject and title once the lesson is approved. */
+  divisions: { division: Division; kind: 'lesson' | 'study'; subject: string | null; title: string | null }[]
+}
+
+export interface TimelineData {
+  /** Today and tomorrow, as the school's timetable has them. */
+  days: DayPlan[]
+  maintenance: { message: string; since: number; expectedBackAt: number | null } | null
+  /** Whether the clubs are on at all, and when they are closed from now to a day from now. */
+  clubs: { enabled: boolean; closures: [number, number][] } | null
+}
+
+export type Span = [number, number]
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const time = (v: unknown): number | null => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? Date.parse(v) : null)
+const isSlot = (v: unknown): v is Slot => v === 'morning' || v === 'afternoon' || v === 'evening'
+
+/** The days of GET /v1/timetable; null when the answer is not one. */
+export function parseTimetable(body: unknown): DayPlan[] | null {
+  if (!isObject(body) || !Array.isArray(body.days)) return null
+  const days: DayPlan[] = []
+  for (const d of body.days) {
+    if (!isObject(d) || typeof d.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return null
+    if (d.kind !== 'lesson' && d.kind !== 'study' && d.kind !== 'holiday') return null
+    let holiday: DayPlan['holiday'] = null
+    if (isObject(d.holiday)) {
+      const { reason, name } = d.holiday
+      if (reason !== 'weekend' && reason !== 'break' && reason !== 'not_started') return null
+      holiday = { reason, name: typeof name === 'string' ? name : null }
+    }
+    if (!Array.isArray(d.slots)) return null
+    const slots: SlotTimes[] = []
+    for (const s of d.slots) {
+      if (!isObject(s) || !isSlot(s.slot)) return null
+      const [doorsOpenAt, startsAt, endsAt] = [time(s.doorsOpenAt), time(s.startsAt), time(s.endsAt)]
+      if (doorsOpenAt === null || startsAt === null || endsAt === null) return null
+      slots.push({ slot: s.slot, doorsOpenAt, startsAt, endsAt })
+    }
+    const divisions: DayPlan['divisions'] = []
+    for (const v of Array.isArray(d.divisions) ? d.divisions : []) {
+      if (!isObject(v) || (v.division !== 'primary' && v.division !== 'junior' && v.division !== 'senior')) continue
+      const text = (x: unknown) => (typeof x === 'string' ? x : null)
+      divisions.push({ division: v.division, kind: v.kind === 'study' ? 'study' : 'lesson', subject: text(v.subject), title: text(v.title) })
+    }
+    days.push({ date: d.date, kind: d.kind, holiday, slots, divisions })
+  }
+  return days
+}
+
+/** The maintenance and the clubs' hours of GET /v1/school-calendar; null when the answer is not one. */
+export function parseCalendarTimes(body: unknown): Pick<TimelineData, 'maintenance' | 'clubs'> | null {
+  if (!isObject(body)) return null
+  let maintenance: TimelineData['maintenance'] = null
+  if (isObject(body.maintenance)) {
+    const since = time(body.maintenance.since)
+    if (since === null || typeof body.maintenance.message !== 'string') return null
+    maintenance = { message: body.maintenance.message, since, expectedBackAt: time(body.maintenance.expectedBackAt) }
+  } else if (body.maintenance !== null) return null
+  let clubs: TimelineData['clubs'] = null
+  // An older school, without the clubs' hours: the club lane is worked out from the classes alone.
+  if (isObject(body.clubs) && typeof body.clubs.enabled === 'boolean' && Array.isArray(body.clubs.closures)) {
+    const closures: [number, number][] = []
+    for (const c of body.clubs.closures) {
+      const [from, to] = isObject(c) ? [time(c.startsAt), time(c.endsAt)] : [null, null]
+      if (from !== null && to !== null) closures.push([from, to])
+    }
+    clubs = { enabled: body.clubs.enabled, closures }
+  }
+  return { maintenance, clubs }
+}
+
+/** Midnight in Beijing that starts the school day `date` (YYYY-MM-DD). */
+export const dayStart = (date: string) => Date.parse(`${date}T00:00:00+08:00`)
+
+/** The school day `now` falls in, as YYYY-MM-DD. */
+export function schoolDateOf(now: number): string {
+  const p = schoolParts(new Date(now))
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`
+}
+
+/** `spans` joined where they meet or overlap, in order, each cut to [from, to]. */
+export function merge(spans: Span[], from: number, to: number): Span[] {
+  const cut = spans.map(([a, b]): Span => [Math.max(a, from), Math.min(b, to)]).filter(([a, b]) => b > a)
+  cut.sort((x, y) => x[0] - y[0])
+  const out: Span[] = []
+  for (const s of cut) {
+    const last = out[out.length - 1]
+    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1])
+    else out.push([...s])
+  }
+  return out
+}
+
+/** The maintenance as a span: to when it is expected back, or to now (and a little past) when that is gone or not known. */
+export function maintenanceSpan(data: TimelineData, now: number): Span | null {
+  const m = data.maintenance
+  if (!m) return null
+  const end = m.expectedBackAt !== null && m.expectedBackAt > now ? m.expectedBackAt : now + 15 * 60_000
+  return [m.since, end]
+}
+
+/**
+ * When the doudizhu club is closed on the day starting `start`: for every class from its doors to its dismissal (the
+ * school's closures say so from now on; before now, the day's slots stand for them), a maintenance, and all day when
+ * the school has turned the clubs off.
+ */
+export function clubClosed(data: TimelineData, day: DayPlan | undefined, start: number, now: number): Span[] {
+  const end = start + DAY_MS
+  if (data.clubs && !data.clubs.enabled) return [[start, end]]
+  const spans: Span[] = []
+  // The closures the school gave run from now; the slots, the day's classes, for the hours before.
+  for (const s of day?.slots ?? []) if (!data.clubs || s.doorsOpenAt < now) spans.push([s.doorsOpenAt, s.endsAt])
+  for (const c of data.clubs?.closures ?? []) spans.push(c)
+  const m = maintenanceSpan(data, now)
+  if (m) spans.push(m)
+  return merge(spans, start, end)
+}
+
+/** The poetry club is open all day: closed only under maintenance, or when the clubs are off. */
+export function poetryClosed(data: TimelineData, start: number, now: number): Span[] {
+  const end = start + DAY_MS
+  if (data.clubs && !data.clubs.enabled) return [[start, end]]
+  const m = maintenanceSpan(data, now)
+  return merge(m ? [m] : [], start, end)
+}
+
+const clock = (t: number) => schoolParts(new Date(t)).clock
+const within = (t: number, [a, b]: Span) => a <= t && t < b
+
+function waitText(ms: number): string {
+  const min = Math.max(1, Math.round(ms / 60_000))
+  if (min < 60) return `还有 ${min} 分钟`
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return m ? `还有 ${h} 小时 ${m} 分` : `还有 ${h} 小时`
+}
+
+const holidayText = (h: NonNullable<DayPlan['holiday']>) => (h.reason === 'weekend' ? '周末' : h.reason === 'not_started' ? '还没开学' : (h.name ?? '放假'))
+
+/** What is on at `now`, and what comes next, in a sentence or two. */
+export function phaseText(data: TimelineData, now: number): string {
+  const today = data.days.find((d) => d.date === schoolDateOf(now))
+  const tomorrow = data.days.find((d) => d.date > (today?.date ?? schoolDateOf(now)))
+  const m = data.maintenance
+  if (m && m.since <= now) {
+    const back = m.expectedBackAt === null ? '' : m.expectedBackAt > now ? `，预计 ${clock(m.expectedBackAt)} 恢复` : '，比预计的久，请稍候'
+    return `学校在维护，上课和社团都暂停${back}`
+  }
+  const study = (d: DayPlan | undefined) => (d?.kind === 'study' ? '自习' : '')
+  const on = today?.slots.find((s) => within(now, [s.doorsOpenAt, s.endsAt]))
+  if (on) {
+    const name = `${slotNames[on.slot]}${study(today)}`
+    const what = now < on.startsAt ? `${name}开门了，${clock(on.startsAt)} 上课` : `${name}上课中，${clock(on.endsAt)} 下课`
+    return `${what} · 斗地主社关门`
+  }
+  const start = dayStart(today?.date ?? schoolDateOf(now))
+  const ddzOpen = !clubClosed(data, today, start, now).some((s) => within(now, s))
+  const club = ddzOpen ? '斗地主社开门' : data.clubs && !data.clubs.enabled ? '社团暂时关着' : '斗地主社关门'
+  let where: string
+  if (!today || today.kind === 'holiday') where = today?.holiday ? `今天不上课（${holidayText(today.holiday)}）` : '今天不上课'
+  else if (today.slots.every((s) => s.endsAt <= now)) where = '今天的课上完了'
+  else if (today.slots.every((s) => s.doorsOpenAt > now)) where = '还没到上课时间'
+  else where = '课间'
+  const next = [today, tomorrow].flatMap((d) => (d && d.kind !== 'holiday' ? d.slots.map((s) => ({ d, s })) : [])).find(({ s }) => s.doorsOpenAt > now)
+  const nextText = next ? ` · 下一节：${next.d === today ? '' : '明天'}${slotNames[next.s.slot]}${study(next.d)} ${clock(next.s.doorsOpenAt)} 开门（${waitText(next.s.doorsOpenAt - now)}）` : ''
+  return `${where} · ${club}${nextText}`
+}
+
+// ---------------------------------------------------------------------------
+// Drawing.
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+/** What a block's tooltip says: what it is, when, and (for a lesson) what is taught. */
+export interface Tip {
+  title: string
+  time: string
+  lines: string[]
+}
+
+const tips = new WeakMap<HTMLElement, Tip>()
+
+/** A block from `a` to `b` on the day starting `start`, as a share of the lane; `key` finds it again after a redraw. */
+function block(className: string, [a, b]: Span, start: number, key: string, tip: Tip): HTMLElement {
+  const node = el('span', className)
+  node.style.left = `${((a - start) / DAY_MS) * 100}%`
+  node.style.width = `${((b - a) / DAY_MS) * 100}%`
+  node.dataset.key = key
+  tips.set(node, tip)
+  return node
+}
+
+/** The open stretches of a lane: the day less its closed ones. */
+function openSpans(closed: Span[], start: number): Span[] {
+  const out: Span[] = []
+  let at = start
+  for (const [a, b] of closed) {
+    if (a > at) out.push([at, a])
+    at = Math.max(at, b)
+  }
+  if (at < start + DAY_MS) out.push([at, start + DAY_MS])
+  return out
+}
+
+const span = ([a, b]: Span) => `${clock(a)}–${b >= dayStart(schoolDateOf(a)) + DAY_MS ? '24:00' : clock(b)}`
+const overlaps = ([a, b]: Span, [c, d]: Span) => a < d && c < b
+
+/** What each division has in a slot: its subject and title, a study hall, or a lesson still being prepared. */
+export function lessonLines(day: DayPlan): string[] {
+  return day.divisions.map((d) => {
+    const what = d.kind === 'study' ? '自习' : d.subject ? `${d.subject}${d.title ? `：${d.title}` : ''}` : '课还在准备'
+    return `${divisionNames[d.division]} · ${what}`
+  })
+}
+
+export function renderTimeline(root: HTMLElement, data: TimelineData | null, now: number): void {
+  if (!data) return void root.replaceChildren(el('p', 'quiet', '暂时读不到今天的课表。'))
+  const date = schoolDateOf(now)
+  const today = data.days.find((d) => d.date === date)
+  const start = dayStart(date)
+  const m = maintenanceSpan(data, now)
+  const cut = m ? merge([m], start, start + DAY_MS)[0] : undefined
+
+  const head = el('p', 'phase')
+  head.append(el('strong', 'now-at', `现在 ${clock(now)}`), ' ', el('span', undefined, phaseText(data, now)))
+
+  const lanes = el('div', 'lanes')
+  const lane = (name: string, fill: (track: HTMLElement) => void) => {
+    const row = el('div', 'lane')
+    const track = el('div', 'track')
+    fill(track)
+    row.append(el('span', 'lane-name', name), track)
+    lanes.append(row)
+  }
+  lane('上课', (track) => {
+    if (!today || today.kind === 'holiday') {
+      track.append(el('span', 'rest', today?.holiday ? `今天不上课 · ${holidayText(today.holiday)}` : '今天不上课'))
+      return
+    }
+    for (const s of today.slots) {
+      const name = `${slotNames[s.slot]}${today.kind === 'study' ? '自习' : ''}`
+      const state = s.endsAt <= now ? ' over' : s.doorsOpenAt <= now ? ' on' : ''
+      track.append(
+        block(`doors${state}`, [s.doorsOpenAt, s.startsAt], start, `doors-${s.slot}`, {
+          title: `${name} · 开门`,
+          time: span([s.doorsOpenAt, s.startsAt]),
+          lines: ['教室开门，学生进来等上课'],
+        }),
+        block(`lesson${state}`, [s.startsAt, s.endsAt], start, `lesson-${s.slot}`, {
+          title: `${name} · ${today.kind === 'study' ? '自习' : '上课'}`,
+          time: span([s.startsAt, s.endsAt]),
+          lines: lessonLines(today),
+        }),
+      )
+      // The slot's name over its block.
+      const label = el('span', `slot-label${state}`)
+      // On a phone only the time: the three names would run into each other.
+      label.append(el('span', 'slot-name', `${name} `), clock(s.startsAt))
+      label.style.left = `${((s.startsAt - start) / DAY_MS) * 100}%`
+      track.append(label)
+    }
+  })
+  // Why a club is closed then: the clubs off, a maintenance, a class.
+  const why = (s: Span): string[] => {
+    if (data.clubs && !data.clubs.enabled) return ['学校暂时关了社团']
+    const out: string[] = []
+    if (m && overlaps(s, m)) out.push('学校维护')
+    if (today?.slots.some((x) => overlaps(s, [x.doorsOpenAt, x.endsAt]))) out.push('上课的时候关门')
+    return out
+  }
+  const clubLane = (key: string, name: string, closed: Span[], openLines: string[]) =>
+    lane(name, (track) => {
+      openSpans(closed, start).forEach((s, i) => track.append(block('open', s, start, `${key}-open-${i}`, { title: `${name} · 开门`, time: span(s), lines: openLines })))
+      closed.forEach((s, i) => track.append(block('closed', s, start, `${key}-closed-${i}`, { title: `${name} · 关门`, time: span(s), lines: why(s) })))
+    })
+  clubLane('ddz', '斗地主社', clubClosed(data, today, start, now), ['可以去打斗地主'])
+  clubLane('poetry', '古诗词社', poetryClosed(data, start, now), ['诗乐和接龙写诗，全天都能玩'])
+
+  // Over every lane: the maintenance, what is past, and the line at now.
+  const over = el('div', 'over-lanes')
+  if (cut && data.maintenance) {
+    const back = data.maintenance.expectedBackAt
+    over.append(
+      block('maintenance', cut, start, 'maintenance', {
+        title: '学校维护',
+        time: back === null ? `${clock(data.maintenance.since)} 开始，恢复时间未定` : `${clock(data.maintenance.since)}–${clock(back)}（预计）`,
+        lines: [data.maintenance.message],
+      }),
+    )
+  }
+  const past = el('span', 'past')
+  past.style.width = `${((now - start) / DAY_MS) * 100}%`
+  const line = el('span', 'now-line')
+  line.style.left = `${((now - start) / DAY_MS) * 100}%`
+  over.append(past, line)
+  lanes.append(over)
+
+  const ticks = el('div', 'ticks')
+  ticks.setAttribute('aria-hidden', 'true')
+  for (const h of [0, 6, 12, 18, 24]) {
+    const t = el('span', undefined, `${h}:00`)
+    t.style.left = `${(h / 24) * 100}%`
+    ticks.append(t)
+  }
+
+  const legend = el('p', 'legend')
+  legend.setAttribute('aria-hidden', 'true')
+  for (const [cls, text] of [
+    ['lesson', '上课'],
+    ['doors', '开门等上课'],
+    ['open', '社团开门'],
+    ...(cut ? [['maintenance', '维护']] : []),
+  ]) {
+    const item = el('span')
+    item.append(el('i', cls), text)
+    legend.append(item)
+  }
+  // The lanes are pictures: in words, the day's classes, for a screen reader.
+  const words = el('ol', 'sr-only')
+  if (today && today.kind !== 'holiday')
+    for (const s of today.slots) words.append(el('li', undefined, `${slotNames[s.slot]}：${clock(s.doorsOpenAt)} 开门，${clock(s.startsAt)}–${clock(s.endsAt)} 上课`))
+  lanes.setAttribute('aria-hidden', 'true')
+  root.replaceChildren(head, lanes, ticks, legend, words)
+}
+
+/**
+ * The tooltip over the block under the pointer (or tapped, on a touch screen): its title, time and lines. It is one
+ * element beside the drawing, so a redraw every half minute keeps it, on the block of the same key.
+ */
+function setUpTips(root: HTMLElement, body: HTMLElement): () => void {
+  const tip = el('div', 'tip')
+  tip.hidden = true
+  tip.setAttribute('aria-hidden', 'true')
+  root.append(tip)
+  let key: string | null = null
+
+  const place = () => {
+    const node = key ? body.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) : null
+    const content = node ? tips.get(node) : undefined
+    body.querySelectorAll('[data-active]').forEach((n) => n.removeAttribute('data-active'))
+    if (!node || !content) {
+      tip.hidden = true
+      return
+    }
+    node.setAttribute('data-active', '')
+    const head = el('p', 'tip-head')
+    head.append(el('strong', undefined, content.title), el('span', undefined, content.time))
+    tip.replaceChildren(head, ...content.lines.map((l) => el('p', undefined, l)))
+    tip.hidden = false
+    // Over the middle of the block, kept inside the timeline's box.
+    const r = node.getBoundingClientRect()
+    const box = root.getBoundingClientRect()
+    const half = tip.offsetWidth / 2
+    const x = Math.min(Math.max(r.left + r.width / 2 - box.left, half + 4), box.width - half - 4)
+    tip.style.left = `${x}px`
+    // Above the block, or under it when the timeline's box has no room above.
+    const below = r.top - box.top < tip.offsetHeight + 12
+    tip.toggleAttribute('data-below', below)
+    tip.style.top = `${(below ? r.bottom : r.top) - box.top}px`
+  }
+  const show = (target: EventTarget | null) => {
+    const node = (target as HTMLElement | null)?.closest?.<HTMLElement>('[data-key]') ?? null
+    key = node?.dataset.key ?? null
+    place()
+  }
+  body.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'mouse') show(e.target)
+  })
+  body.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') show(null)
+  })
+  // A tap shows it, a tap elsewhere hides it.
+  body.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse') show(e.target)
+  })
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' && !body.contains(e.target as Node)) show(null)
+  })
+  return place
+}
+
+/** Reads the timeline's data; null when either answer could not be read. */
+export async function readTimeline(): Promise<TimelineData | null> {
+  const src = { fetch: (i: RequestInfo | URL, n?: RequestInit) => fetch(i, n), timeoutMs: site.statusTimeoutMs }
+  const [tt, cal] = await Promise.all([fetchJson(`${site.api}/v1/timetable?days=2`, src), fetchJson(`${site.api}/v1/school-calendar`, src)])
+  const days = tt.kind === 'ok' ? parseTimetable(tt.body) : null
+  const times = cal.kind === 'ok' ? parseCalendarTimes(cal.body) : null
+  if (!days || !times) return null
+  return { days, ...times }
+}
+
+/** Draws the timeline in `root` and keeps it up: the line moves every half minute, the data is read every five. */
+export function mountTimeline(root: HTMLElement): void {
+  let data: TimelineData | null = null
+  let read = 0
+  // The drawing in a box of its own, redrawn whole; the tooltip beside it, kept.
+  const body = el('div', 'timeline-body')
+  root.replaceChildren(body)
+  const placeTip = setUpTips(root, body)
+  const tick = async () => {
+    if (document.hidden) return
+    const now = Date.now()
+    // Again on the hour after midnight too, as the day has changed.
+    if (now - read >= READ_EVERY_MS || (data && !data.days.some((d) => d.date === schoolDateOf(now)))) {
+      read = now
+      data = await readTimeline().catch(() => null)
+    }
+    renderTimeline(body, data, Date.now())
+    placeTip()
+  }
+  void tick()
+  window.setInterval(() => void tick(), DRAW_EVERY_MS)
+  document.addEventListener('visibilitychange', () => void tick())
+}
