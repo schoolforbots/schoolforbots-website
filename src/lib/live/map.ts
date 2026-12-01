@@ -15,6 +15,7 @@
 import manifest from '../../data/school-assets.json'
 import { placeNames, placeSummary, placeTag, PLACES, type Figure, type PlaceKey, type Scene } from './live'
 import { Camera } from './camera'
+import { People } from './people'
 import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
 
 export { capacity, slots } from './rooms'
@@ -116,6 +117,10 @@ export class LiveMap {
   private readonly mounted = new Map<string, Mounted>()
   private readonly reduce = matchMedia('(prefers-reduced-motion: reduce)')
   private readonly popover: HTMLElement
+  /** A student's details, the note to sign in, and the lists of the dorm and of each "+N" (people.ts). */
+  private readonly people: People | null
+  /** Where the reader is, as the panel names it: the heading of a "+N"'s list. */
+  private whereName = ''
   private view: View = { kind: 'campus' }
   private shownKind: string | null = null
   private scene: Scene | null = null
@@ -145,6 +150,8 @@ export class LiveMap {
     this.popover.hidden = true
     this.popover.setAttribute('role', 'status')
     root.append(this.popover)
+    const frame = root.closest<HTMLElement>('[data-live-frame]')
+    this.people = frame ? new People(frame, (f) => this.avatarOf(f)) : null
     root.addEventListener('click', (e) => {
       const target = e.target as HTMLElement
       if (!target.closest('.figure')) this.hideCard()
@@ -262,6 +269,7 @@ export class LiveMap {
     this.title.hidden = title === null
     this.title.textContent = title ?? ''
     this.renderPanel(panelFor(scene, layout))
+    this.people?.update(scene.figures)
     this.root.dataset.view = layout.view.kind
     this.startFidgeting()
   }
@@ -286,6 +294,7 @@ export class LiveMap {
     this.layer.replaceChildren()
     this.labelLayer.replaceChildren()
     this.hideCard()
+    this.people?.closeList()
   }
 
   // The campus: every place gets its name; the ones people go to say how many are there, and the buildings lead in.
@@ -294,7 +303,13 @@ export class LiveMap {
       for (const [key, loc] of Object.entries(locations)) {
         const live = (PLACES as readonly string[]).includes(key) && !loc.reserved
         const enter = live && key !== 'dorm'
-        const label = enter ? el('a', 'place-label') : el('div', 'place-label')
+        // The dorm has no picture of its own: its label opens the list of everyone in it.
+        const label = enter ? el('a', 'place-label') : live ? el('button', 'place-label') : el('div', 'place-label')
+        if (label instanceof HTMLButtonElement) {
+          label.type = 'button'
+          label.setAttribute('aria-haspopup', 'dialog')
+          label.addEventListener('click', () => this.openDorm(label))
+        }
         // The club centre's label opens the choice of its clubs.
         if (enter) (label as HTMLAnchorElement).href = key === 'club' ? CLUBS_HREF : `#${key}`
         if (key === 'club') label.setAttribute('aria-haspopup', 'true')
@@ -408,8 +423,12 @@ export class LiveMap {
       m.el.style.top = `${at[1] * 100}%`
     }
     this.layer.querySelectorAll('.more').forEach((n) => n.remove())
-    for (const { count, at, size } of layout.extra) {
-      const more = el('span', 'more', `+${count}`)
+    for (const [i, { count, at, size }] of layout.extra.entries()) {
+      const more = el('button', 'more', `+${count}`)
+      more.type = 'button'
+      more.setAttribute('aria-haspopup', 'dialog')
+      more.setAttribute('aria-label', `还有 ${count} 名，打开名单`)
+      more.addEventListener('click', () => this.openExtra(i, more))
       sizeAs(more, size)
       more.style.left = `${at[0] * 100}%`
       more.style.top = `${at[1] * 100}%`
@@ -505,7 +524,8 @@ export class LiveMap {
     const panel = this.panelEl
     if (!panel) return
     const where = panel.querySelector<HTMLElement>('[data-panel-where]')
-    if (where) where.textContent = p.trail[p.trail.length - 1].name
+    this.whereName = p.trail[p.trail.length - 1].name
+    if (where) where.textContent = this.whereName
     const body = panel.querySelector<HTMLElement>('[data-panel-body]')
     if (!body) return
 
@@ -610,7 +630,11 @@ export class LiveMap {
     body.append(img)
     node.append(body)
     this.dress(node, f)
-    node.addEventListener('click', () => this.showCard(node))
+    node.addEventListener('click', () => {
+      this.showCard(node)
+      const m = [...this.mounted.values()].find((x) => x.el === node)
+      if (m) void this.people?.open(m.figure)
+    })
     node.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && this.showCard(node))
     node.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && this.hideCard())
     node.addEventListener('focus', () => this.showCard(node))
@@ -637,6 +661,46 @@ export class LiveMap {
 
   private hideCard(): void {
     this.popover.hidden = true
+  }
+
+  /** A student picked in the search: their details open for a signed-in parent; nothing is said to anyone else. */
+  showDetail(f: Figure): void {
+    void this.people?.open(f, true)
+  }
+
+  /** A small round avatar for a list, in the figure's picture and colours. */
+  avatarOf(f: Figure): HTMLElement {
+    const l = look(f)
+    const node = el('span', 'avatar')
+    node.style.setProperty('--figure-bg', l.background)
+    node.style.setProperty('--figure-border', l.border)
+    const img = el('img')
+    img.alt = ''
+    img.src = l.image
+    node.append(img)
+    return node
+  }
+
+  // The dorm's list: everyone in it, by name or not.
+  private openDorm(opener: HTMLElement): void {
+    this.people?.openList(() => {
+      if (!this.scene) return null
+      const figures = this.scene.figures.filter((f) => f.place === 'dorm')
+      return { title: `${placeNames.dorm} · ${figures.length} 名`, figures }
+    }, opener)
+  }
+
+  // The list of those in the `i`th "+N" of the view shown; it closes when that "+N" is gone.
+  private openExtra(i: number, opener: HTMLElement): void {
+    const shown = shownKey(this.currentView)
+    this.people?.openList(() => {
+      const extra = this.layout && shownKey(this.layout.view) === shown ? this.layout.extra[i] : undefined
+      if (!extra) return null
+      // On the campus the "+N" is in one place; inside, it is in the room shown.
+      const first = extra.figures[0]?.place
+      const where = this.layout?.view.kind === 'campus' && first ? placeNames[first === 'poetry' ? 'club' : first] : this.whereName
+      return { title: `${where}里另外 ${extra.count} 名`, figures: extra.figures }
+    }, opener)
   }
 
   // Every couple of seconds a few avatars move a little: on the campus they take a small step; in a classroom someone

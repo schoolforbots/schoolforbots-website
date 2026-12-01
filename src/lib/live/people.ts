@@ -1,0 +1,198 @@
+// What happens on clicking a student on the live map (map.ts), and the list of
+// those who have no avatar of their own there.
+//
+// - A named student's avatar: for a signed-in parent, the student's details open
+//   in a panel at the map's top right, which folds away and closes; for anyone
+//   else, a note that comes and goes says to sign in to see them.
+// - The dorm's label, or a "+N": a list of everyone in the dorm, or everyone in
+//   the "+N", over the map; it needs no sign-in, and each named student in it
+//   opens as their avatar does.
+import { account } from '../parent/account'
+import type { Figure } from './live'
+
+const TOAST_MS = 3000
+const DETAIL_KEY = 'sfb-live-detail'
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+/** Whether clicking `f` opens anything: a student by name. Anonymous students, teachers and the club's bots have only their card. */
+export const opensDetail = (f: Pick<Figure, 'kind' | 'number'>) => f.kind === 'student' && f.number !== null
+
+/** A list's order: named students by number, then everyone else as they came. */
+export function inListOrder(figures: readonly Figure[]): Figure[] {
+  const n = (f: Figure) => (f.number ? Number(f.number.slice(1)) : Number.MAX_SAFE_INTEGER)
+  return figures.map((f, i) => ({ f, i })).sort((a, b) => n(a.f) - n(b.f) || a.i - b.i).map((x) => x.f)
+}
+
+/** What fills a list: the people, and its heading. Asked again with each snapshot, so an open list keeps up. */
+export type ListSource = () => { title: string; figures: Figure[] } | null
+
+export class People {
+  private readonly toast: HTMLElement | null
+  private readonly detail: HTMLElement | null
+  private readonly list: HTMLElement | null
+  private toastTimer: number | undefined
+  /** The key of the student whose details are open. */
+  private shown: string | null = null
+  private figures: readonly Figure[] = []
+  private source: ListSource | null = null
+  /** What had focus before the list opened, to give it back on closing. */
+  private opener: HTMLElement | null = null
+
+  constructor(
+    frame: HTMLElement,
+    /** The picture of a figure's avatar, and its colours (map.ts). */
+    private readonly avatar: (f: Figure) => HTMLElement,
+  ) {
+    this.toast = frame.querySelector<HTMLElement>('[data-live-toast]')
+    this.detail = frame.querySelector<HTMLElement>('[data-live-detail]')
+    this.list = frame.querySelector<HTMLElement>('[data-live-list]')
+    this.setUpDetail()
+    this.list?.querySelector('[data-list-close]')?.addEventListener('click', () => this.closeList())
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.list && !this.list.hidden) this.closeList()
+    })
+  }
+
+  /** Someone was clicked: a named student's details, or (unless `quiet`) the note to sign in; nothing for anyone else. */
+  async open(f: Figure, quiet = false): Promise<void> {
+    if (!opensDetail(f)) return
+    const who = await account()
+    if (!who.signedIn) return quiet ? undefined : this.say('登录以后可以查看学生的详情')
+    this.shown = f.key
+    this.drawDetail()
+    this.setFolded(false)
+    if (this.detail) this.detail.hidden = false
+  }
+
+  /** Opens the list `source` fills, from the control `opener`. */
+  openList(source: ListSource, opener: HTMLElement | null): void {
+    this.source = source
+    this.opener = opener
+    this.drawList()
+    if (!this.list || this.list.hidden) return
+    this.list.querySelector<HTMLElement>('[data-list-close]')?.focus()
+  }
+
+  /** A new snapshot: the open details and list say what it says. */
+  update(figures: readonly Figure[]): void {
+    this.figures = figures
+    if (this.shown) this.drawDetail()
+    if (this.source) this.drawList()
+  }
+
+  // ---------------------------------------------------------------------------
+
+  private say(text: string): void {
+    const t = this.toast
+    if (!t) return
+    t.textContent = text
+    t.hidden = false
+    // Again from the start, for a second click while it shows.
+    t.removeAttribute('data-show')
+    void t.offsetWidth
+    t.setAttribute('data-show', '')
+    window.clearTimeout(this.toastTimer)
+    this.toastTimer = window.setTimeout(() => {
+      t.removeAttribute('data-show')
+      this.toastTimer = window.setTimeout(() => (t.hidden = true), 250)
+    }, TOAST_MS)
+  }
+
+  private setUpDetail(): void {
+    const d = this.detail
+    if (!d) return
+    d.querySelector('[data-detail-toggle]')?.addEventListener('click', () => this.setFolded(!d.hasAttribute('data-folded'), true))
+    d.querySelector('[data-detail-close]')?.addEventListener('click', () => {
+      d.hidden = true
+      this.shown = null
+    })
+    try {
+      if (sessionStorage.getItem(DETAIL_KEY) === 'folded') this.setFolded(true)
+    } catch {
+      // No storage: open.
+    }
+  }
+
+  private setFolded(fold: boolean, keep = false): void {
+    const d = this.detail
+    if (!d) return
+    d.toggleAttribute('data-folded', fold)
+    d.querySelector('[data-detail-toggle]')?.setAttribute('aria-expanded', String(!fold))
+    if (!keep) return
+    try {
+      sessionStorage.setItem(DETAIL_KEY, fold ? 'folded' : 'open')
+    } catch {
+      // Not remembered.
+    }
+  }
+
+  // What the details say. For now what the map already knows; more is to come from the school.
+  private drawDetail(): void {
+    const d = this.detail
+    if (!d || !this.shown) return
+    const f = this.figures.find((x) => x.key === this.shown)
+    const name = d.querySelector<HTMLElement>('[data-detail-name]')
+    const body = d.querySelector<HTMLElement>('[data-detail-body]')
+    if (!body) return
+    if (!f) {
+      body.replaceChildren(el('p', 'quiet', '这名学生现在不在校园里。'))
+      return
+    }
+    if (name) name.textContent = f.name
+    const head = el('div', 'detail-who')
+    const words = el('div')
+    words.append(el('strong', undefined, f.name))
+    if (f.number) words.append(el('code', undefined, f.number))
+    head.append(this.avatar(f), words)
+    const rows = el('dl')
+    rows.append(el('dt', undefined, '现在'), el('dd', undefined, f.status))
+    body.replaceChildren(head, rows)
+  }
+
+  private drawList(): void {
+    const box = this.list
+    const filled = this.source?.()
+    if (!box) return
+    if (!filled) return this.closeList()
+    box.querySelector('[data-list-title]')!.textContent = filled.title
+    const ul = box.querySelector<HTMLElement>('[data-list-body]')!
+    // Kept where it was scrolled to, and the focus on the same person, as the snapshot redraws it.
+    const top = ul.scrollTop
+    const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-key]')?.dataset.key
+    ul.replaceChildren(
+      ...inListOrder(filled.figures).map((f) => {
+        const li = el('li')
+        const row = opensDetail(f) ? el('button', 'row') : el('div', 'row')
+        if (row instanceof HTMLButtonElement) {
+          row.type = 'button'
+          row.addEventListener('click', () => void this.open(f))
+        }
+        row.dataset.key = f.key
+        const who = el('span', 'who')
+        who.append(el('strong', undefined, f.name))
+        if (f.number) who.append(el('code', undefined, f.number))
+        row.append(this.avatar(f), who, el('span', 'what', f.status))
+        li.append(row)
+        return li
+      }),
+    )
+    if (!filled.figures.length) ul.replaceChildren(el('li', 'quiet', '现在没有人。'))
+    ul.scrollTop = top
+    if (focused) ul.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus()
+    box.hidden = false
+  }
+
+  closeList(): void {
+    if (!this.list || this.list.hidden) return
+    this.list.hidden = true
+    this.source = null
+    this.opener?.focus()
+    this.opener = null
+  }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildScene, parseClassLive, parseClubLive, parseResidents } from '../../../src/lib/live/live'
-import { findStudent, parseStudentNumber, viewOf } from '../../../src/lib/live/find'
+import { findStudent, parseStudentNumber, searchStudents, viewOf } from '../../../src/lib/live/find'
 
 const at = '2026-11-30T12:00:00.000Z'
 const named = (studentId: number) => ({ anonymous: false, studentId, aiName: `机器人${studentId}`, anonId: null, aiType: 'claude', avatar: null })
@@ -79,5 +79,28 @@ describe('looking a student up by number', () => {
     expect(findStudent(s, 77)).toEqual({ figure: null, text: '现在没找到 #0077。有的地方暂时看不到，查不全。' })
     // One in class is found all the same.
     expect(findStudent(s, 12).figure?.place).toBe('junior')
+  })
+})
+
+describe('searching by name or number as one types', () => {
+  const s = scene()
+  const keys = (text: string) => searchStudents(s.figures, text).map((f) => f.number)
+
+  it('the number itself first, however it is written', () => {
+    expect(keys('12')[0]).toBe('#0012')
+    expect(keys('#0019')).toEqual(['#0019'])
+  })
+
+  it('names that start with the words before names that have them; only named students', () => {
+    // 机器人12, 机器人19, 机器人30, 机器人77: all start with 机器人, by number.
+    expect(keys('机器人')).toEqual(['#0012', '#0019', '#0030', '#0077'])
+    expect(keys('人7')).toEqual(['#0077'])
+    expect(searchStudents(s.figures, '匿名').length).toBe(0)
+  })
+
+  it('numbers that start with the digits, after an exact one; nothing for empty words', () => {
+    expect(keys('1')).toEqual(['#0012', '#0019'])
+    expect(keys('  ')).toEqual([])
+    expect(searchStudents(s.figures, '机器人', 2)).toHaveLength(2)
   })
 })

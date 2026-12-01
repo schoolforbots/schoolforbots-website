@@ -129,7 +129,8 @@ export interface Layout {
   picture: Picture
   /** `size` is an avatar's diameter where it is not the picture's `avatarSize` (the dorm). */
   placed: { figure: Figure; at: Point; size?: number }[]
-  extra: { count: number; at: Point; size?: number }[]
+  /** The "+N" for those with no spot of their own, and who they are (opened as a list, map.ts). */
+  extra: { count: number; at: Point; size?: number; figures: Figure[] }[]
   /** Places or tables to go into, drawn as labels over the picture. */
   marks: Mark[]
   /** For a table up close: where the cards are played, and from which seats. */
@@ -183,7 +184,7 @@ function fill(layout: Layout, people: Figure[], area: Box): void {
   const shown = people.length > max ? people.slice(0, max - 1) : people
   const at = slots(area, shown.length + (shown.length < people.length ? 1 : 0), aspect)
   shown.forEach((figure, i) => layout.placed.push({ figure, at: at[i] }))
-  if (shown.length < people.length) layout.extra.push({ count: people.length - shown.length, at: at[shown.length] })
+  if (shown.length < people.length) layout.extra.push({ count: people.length - shown.length, at: at[shown.length], figures: people.slice(shown.length) })
 }
 
 /** The dorm's smallest avatar, a share of the width: 17px on the map at its widest. */
@@ -320,7 +321,7 @@ function fillCrowd(layout: Layout, people: Figure[], polygons: Point[][]): void 
   const { size, at } = spots
   const shown = at.length < people.length ? at.length - 1 : at.length
   people.slice(0, shown).forEach((figure, i) => layout.placed.push({ figure, at: at[i], size }))
-  if (shown < people.length && at[shown]) layout.extra.push({ count: people.length - shown, at: at[shown], size })
+  if (shown < people.length && at[shown]) layout.extra.push({ count: people.length - shown, at: at[shown], size, figures: people.slice(shown) })
 }
 
 export function layoutCampus(scene: Scene, now: Date): Layout {
@@ -362,7 +363,7 @@ export function layoutClassroom(scene: Scene, view: Extract<View, { kind: 'build
   const pupils = here.filter((f) => f.role === 'pupil').sort(byNumber)
   const shown = pupils.length > seats.length ? pupils.slice(0, seats.length - 1) : pupils
   shown.forEach((figure, i) => layout.placed.push({ figure, at: seats[i] }))
-  if (shown.length < pupils.length) layout.extra.push({ count: pupils.length - shown.length, at: seats[seats.length - 1] })
+  if (shown.length < pupils.length) layout.extra.push({ count: pupils.length - shown.length, at: seats[seats.length - 1], figures: pupils.slice(shown.length) })
   return layout
 }
 
