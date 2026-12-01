@@ -131,13 +131,15 @@ const { width, height } = manifest.campus
     font-weight: 600;
     cursor: pointer;
   }
+  /* White words on the orange: by day a shade darker than the orange (4.2:1 → 5:1). */
   [role='tab'][aria-selected='true'] {
-    background: var(--sfb-highlight);
+    background: color-mix(in srgb, var(--sfb-highlight) 90%, #000);
     color: #fff;
   }
   /* At night the orange is lighter, too light for white words: dark ones on it. */
   :global([data-theme='dark']) [role='tab'][aria-selected='true'] {
     color: #1f1410;
+    background: var(--sfb-highlight);
   }
   .title {
     margin: 0;
@@ -1220,6 +1222,9 @@ const { width, height } = manifest.campus
     font-size: 0.8125rem;
   }
   .day :global(.timeline .on) {
+    background: color-mix(in srgb, var(--sfb-highlight) 90%, #000);
+  }
+  :global([data-theme='dark']) .day :global(.timeline .on) {
     background: var(--sfb-highlight);
   }
   .day :global(.timeline .on *) {
