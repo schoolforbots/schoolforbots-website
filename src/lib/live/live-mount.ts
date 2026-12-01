@@ -6,10 +6,10 @@
 import { site } from '../../config/site'
 import { resolveSchoolDay, slotNames as daySlotNames, type SchoolDay } from '../school/next-school-day'
 import { schoolDateWeekday, schoolNearDay, schoolParts } from '../school/time'
-import { readLive, type Scene, type Seat } from './live'
+import { readLive, type Figure, type Scene, type Seat } from './live'
 import { LiveMap } from './map'
 import { CampusReader } from './residents'
-import { findStudent, parseStudentNumber, viewOf } from './find'
+import { findStudent, parseStudentNumber, searchStudents, viewOf } from './find'
 import { hashOf, parseHash } from './rooms'
 
 const PAGE_EVERY_MS = 5000
@@ -123,16 +123,19 @@ function renderTimeline(root: HTMLElement, day: SchoolDay | null | 'unreachable'
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Looking a student up by their number.
+// Looking a student up by name or number, in the search over the map's top right.
 
 /**
- * Sets up the search in the bar and returns what to do with each snapshot: say again where the student is, and go after
- * them when they move, as long as the reader is still on the view the search took them to. The number is kept in the
- * address (?student=12), so a search can be shared and survives a reload.
+ * Sets up the search and returns what to do with each snapshot: say again where the student is, and go after them when
+ * they move, as long as the reader is still on the view the search took them to. As one types, the named students whose
+ * name or number matches drop down under the box. The number of the one picked is kept in the address (?student=12),
+ * so a search can be shared and survives a reload.
  */
 function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) => Promise<void> | undefined, showMap: () => void): (scene: Scene) => Promise<void> {
-  const form = root.querySelector<HTMLFormElement>('[data-live-find]')
-  const input = form?.querySelector('input')
+  const box = root.querySelector<HTMLElement>('[data-live-find]')
+  const input = box?.querySelector('input')
+  const list = box?.querySelector<HTMLElement>('[data-find-list]') ?? null
+  const clear = box?.querySelector<HTMLButtonElement>('[data-find-clear]') ?? null
   const out = root.querySelector<HTMLElement>('[data-live-find-result]')
   let id: number | null = null
   let scene: Scene | null = null
@@ -172,43 +175,144 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     }
     map?.mark(found.figure?.key ?? null)
     const folded = found.figure?.place === 'dorm' && map !== null && !map.shows(found.figure.key)
-    out.textContent = found.text + (folded ? '（宿舍楼人多，地图上收在"+N"里）' : '')
+    out.textContent = found.text + (folded ? '（宿舍楼人多，地图上收在"+N"里，点开能看到）' : '')
     out.hidden = false
   }
 
-  const search = (text: string) => {
-    id = text.trim() ? parseStudentNumber(text) : null
-    keep(id)
-    if (text.trim() && id === null && out) {
-      map?.mark(null)
-      out.textContent = '学号是数字，比如 12 或 #0012。'
-      out.hidden = false
-      return
-    }
-    void update(true)
+  // ---- The box and its matches.
+  let matches: Figure[] = []
+  let active = -1
+  const label = (f: Figure) => `${f.name} ${f.number ?? ''}`.trim()
+
+  const setActive = (i: number) => {
+    active = i
+    list?.querySelectorAll<HTMLElement>('[role="option"]').forEach((li, k) => li.setAttribute('aria-selected', String(k === i)))
+    const on = i >= 0 ? list?.querySelectorAll<HTMLElement>('[role="option"]')[i] : undefined
+    if (on && input) {
+      input.setAttribute('aria-activedescendant', on.id)
+      on.scrollIntoView({ block: 'nearest' })
+    } else input?.removeAttribute('aria-activedescendant')
   }
 
-  form?.addEventListener('submit', (e) => {
-    e.preventDefault()
-    search(input?.value ?? '')
+  const closeList = () => {
+    if (!list || !input) return
+    list.hidden = true
+    input.setAttribute('aria-expanded', 'false')
+    setActive(-1)
+  }
+
+  // The matches for what is in the box, from everyone the map knows by name now.
+  const showMatches = () => {
+    if (!list || !input) return
+    const text = input.value
+    matches = scene ? searchStudents(scene.figures, text) : []
+    if (!text.trim()) return closeList()
+    list.replaceChildren(
+      ...matches.map((f, i) => {
+        const li = el('li')
+        li.id = `live-find-${i}`
+        li.setAttribute('role', 'option')
+        const who = el('span', 'who')
+        who.append(el('strong', undefined, f.name), el('code', undefined, f.number ?? ''))
+        li.append(map?.avatarOf(f) ?? el('span'), who, el('span', 'what', f.place === 'dorm' ? '在宿舍楼' : f.status))
+        // Picked on pressing, before the box loses the focus and closes the list.
+        li.addEventListener('pointerdown', (e) => {
+          e.preventDefault()
+          pick(f)
+        })
+        return li
+      }),
+    )
+    if (!matches.length) list.replaceChildren(el('li', 'none', scene ? '没有找到。匿名的同学找不到。' : '正在读校园里的情况…'))
+    list.hidden = false
+    input.setAttribute('aria-expanded', 'true')
+    setActive(matches.length ? 0 : -1)
+  }
+
+  // A student picked: the map goes where they are and marks them; a signed-in parent sees their details.
+  const pick = (f: Figure) => {
+    if (!input || !f.number) return
+    input.value = label(f)
+    clear?.toggleAttribute('hidden', false)
+    closeList()
+    id = Number(f.number.slice(1))
+    keep(id)
+    void update(true)
+    map?.showDetail(f)
+  }
+
+  const reset = () => {
+    id = null
+    keep(null)
+    void update(false)
+  }
+
+  input?.addEventListener('input', () => {
+    clear?.toggleAttribute('hidden', !input.value)
+    // Typing again lets go of the one picked.
+    if (id !== null) reset()
+    showMatches()
   })
-  // Clearing the box clears the search.
-  input?.addEventListener('search', () => {
-    if (!input.value) search('')
+  input?.addEventListener('focus', () => {
+    if (input.value && id === null) showMatches()
   })
+  input?.addEventListener('blur', closeList)
+  input?.addEventListener('keydown', (e) => {
+    const open = list !== null && !list.hidden
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (!open) return showMatches()
+      if (!matches.length) return
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      setActive((active + step + matches.length) % matches.length)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      // The one highlighted; or, with none, a number as typed, to say where it is or that it cannot be found.
+      if (open && active >= 0 && matches[active]) return pick(matches[active])
+      const n = parseStudentNumber(input.value)
+      if (n === null) return showMatches()
+      closeList()
+      id = n
+      keep(id)
+      void update(true)
+    } else if (e.key === 'Escape' && open) {
+      e.preventDefault()
+      closeList()
+    }
+  })
+  clear?.addEventListener('click', () => {
+    if (!input) return
+    input.value = ''
+    clear.hidden = true
+    closeList()
+    reset()
+    input.focus()
+  })
+
   const asked = new URL(location.href).searchParams.get('student')
   if (asked && input) {
-    input.value = asked
     id = parseStudentNumber(asked)
+    input.value = asked
+    clear?.toggleAttribute('hidden', false)
   }
 
   let first = true
   return async (next: Scene) => {
     scene = next
-    // A search from the address goes to the student on the first snapshot.
+    // A search from the address goes to the student on the first snapshot, and the box shows who they are.
     const move = first && id !== null
+    if (move && input) {
+      const f = next.figures.find((x) => x.key === `s:${id}`)
+      if (f) input.value = label(f)
+    }
     first = false
     await update(move)
+    // The matches open keep up with the snapshots.
+    if (list && !list.hidden && document.activeElement === input) {
+      const keepActive = active
+      showMatches()
+      if (keepActive < matches.length) setActive(keepActive)
+    }
   }
 }
 

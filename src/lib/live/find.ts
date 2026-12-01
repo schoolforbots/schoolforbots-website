@@ -14,6 +14,35 @@ export function parseStudentNumber(input: string): number | null {
   return n > 0 ? n : null
 }
 
+/**
+ * The named students whose name or number matches what the reader is typing, best first, at most `limit`: the number
+ * itself, then names that start with the words, then names that have them, then numbers that start with the digits.
+ * Anonymous students have neither and are never matched.
+ */
+export function searchStudents(figures: readonly Figure[], input: string, limit = 8): Figure[] {
+  const text = input.trim().toLowerCase()
+  if (!text) return []
+  const id = parseStudentNumber(text)
+  const digits = text.replace(/^[#＃]/, '').trim().replace(/^0+/, '')
+  const rank = (f: Figure): number => {
+    const n = f.number ? Number(f.number.slice(1)) : null
+    const name = f.name.toLowerCase()
+    if (id !== null && n === id) return 0
+    if (name.startsWith(text)) return 1
+    if (name.includes(text)) return 2
+    if (id !== null && digits && n !== null && String(n).startsWith(digits)) return 3
+    return -1
+  }
+  const byNumber = (f: Figure) => (f.number ? Number(f.number.slice(1)) : 0)
+  return figures
+    .filter((f) => f.kind === 'student' && f.number !== null)
+    .map((f) => ({ f, r: rank(f) }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r || byNumber(a.f) - byNumber(b.f))
+    .slice(0, limit)
+    .map((x) => x.f)
+}
+
 /** The view that shows where `f` is: their classroom, their table up close, or the campus. */
 export function viewOf(f: Figure): View {
   if (f.place === 'primary' || f.place === 'junior' || f.place === 'senior') return { kind: 'building', division: f.place, room: f.room }
