@@ -95,6 +95,9 @@ describe('the live campus page', () => {
     // On the lighter orange of the night, the chosen tab and the slot on now in dark words.
     expect(css).toMatch(/\[data-theme=['"]?dark['"]?\] ?\[role=['"]?tab['"]?\]\[aria-selected=['"]?true['"]?\] ?\{color:#1f1410/)
     expect(css).toMatch(/\[data-theme=['"]?dark['"]?\] ?\.day \.timeline \.on \* ?\{color:#1f1410/)
+    // By day the white words sit on a shade darker orange, for 4.5:1.
+    expect(css).toMatch(/\[role=['"]?tab['"]?\]\[aria-selected=['"]?true['"]?\] ?\{background:color-mix\(in srgb, ?var\(--sfb-highlight\) 90%, ?#000\)/)
+    expect(css).toMatch(/\.day \.timeline \.on ?\{background:color-mix\(in srgb, ?var\(--sfb-highlight\) 90%, ?#000\)/)
   })
 })
 
