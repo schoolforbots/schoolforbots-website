@@ -1,0 +1,62 @@
+---
+// A band at the top of every page while the school is under maintenance, with what
+// the school says about it and a link to the notices (lib/status/mount.ts). Hidden
+// otherwise, and on the pages that show the school's status already (the homepage,
+// the page on not reaching the school).
+import Wrench from '@lucide/astro/icons/wrench'
+---
+
+<div class="maintenance-banner not-content" data-maintenance-banner role="status" hidden>
+  <Wrench class="icon" size={16} aria-hidden="true" />
+  <p><span data-banner-text>学校在维护</span> <a href="/docs/notices/">看公告</a></p>
+</div>
+
+<script>
+  import { mountMaintenanceBanner } from '../lib/status/mount'
+  mountMaintenanceBanner()
+</script>
+
+<style>
+  .maintenance-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.625rem 1rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--sfb-highlight) 40%, var(--sfb-line));
+    background: color-mix(in srgb, var(--sfb-num-bg) 55%, var(--sfb-surface));
+    color: var(--sfb-ink);
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
+  .maintenance-banner[hidden] {
+    display: none;
+  }
+  .icon {
+    flex: none;
+    color: var(--sfb-highlight);
+  }
+  p {
+    margin: 0;
+  }
+  a {
+    color: var(--sfb-link);
+    font-weight: 600;
+    white-space: nowrap;
+    text-underline-offset: 0.2em;
+  }
+  a:focus-visible {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  @media (max-width: 30rem) {
+    .maintenance-banner {
+      justify-content: flex-start;
+      align-items: flex-start;
+    }
+    .icon {
+      margin-top: 0.2rem;
+    }
+  }
+</style>

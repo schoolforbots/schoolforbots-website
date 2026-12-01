@@ -10,6 +10,7 @@
 //   MOCK_STATE=campus npm run mock:school  # the live campus with classes and the club both busy (not a real
 //                                          # moment: the club closes during lessons, but it shows every place)
 //   MOCK_DORM=none npm run mock:school     # a school before 1.6.0: no dorm in GET /v1/class/live
+//   MOCK_MAINTENANCE=on npm run mock:school # the school calendar says the school is under maintenance
 //   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
 //   kept in memory, so restarting the mock signs everyone out.
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
@@ -107,7 +108,11 @@ const calendar = () => ({
   reopensOn: null,
   // MOCK_OPENING_DAY=2026-12-01 shows the days left before the opening; MOCK_OPENING_DAY=none, an opening day not set.
   openingDay: process.env.MOCK_OPENING_DAY === 'none' ? null : (process.env.MOCK_OPENING_DAY ?? '2026-11-01'),
-  maintenance: null,
+  // MOCK_MAINTENANCE=on: the school under maintenance since a quarter of an hour ago, back in two hours.
+  maintenance:
+    process.env.MOCK_MAINTENANCE === 'on'
+      ? { message: '学校在升级服务器，课和社团暂停。', since: iso(Date.now() - 15 * 60_000), expectedBackAt: iso(Date.now() + 2 * 3600_000) }
+      : null,
 })
 
 

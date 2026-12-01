@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mountStatusStrip, safeSessionStorage, type MountDeps } from '../../../src/lib/status/mount'
+import { mountStatusStrip, safeSessionStorage, underMaintenance, type MountDeps } from '../../../src/lib/status/mount'
 
 const CAL = 'https://api.test/v1/school-calendar'
 const SF = 'https://status.test/status.json'
@@ -182,5 +182,18 @@ describe('safeSessionStorage', () => {
       throw new DOMException('blocked', 'SecurityError')
     })
     expect(safeSessionStorage()).toBeNull()
+  })
+})
+
+describe('underMaintenance', () => {
+  const cal = { today: '2026-12-01', state: 'in_term', breakName: null, reopensOn: null, openingDay: null } as const
+  it('the calendar or the status file saying maintenance; nothing else', () => {
+    const m = { message: '升级', since: '2026-12-01T15:00:00Z', expectedBackAt: null }
+    expect(underMaintenance({ kind: 'calendar', calendar: { ...cal, maintenance: m } })).toBe(true)
+    expect(underMaintenance({ kind: 'calendar', calendar: { ...cal, maintenance: null } })).toBe(false)
+    expect(underMaintenance({ kind: 'sentinel', status: 'maintenance', message: null })).toBe(true)
+    expect(underMaintenance({ kind: 'sentinel', status: 'down', message: null })).toBe(false)
+    expect(underMaintenance({ kind: 'unreachable-here' })).toBe(false)
+    expect(underMaintenance({ kind: 'unknown' })).toBe(false)
   })
 })
