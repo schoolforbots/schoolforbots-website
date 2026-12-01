@@ -65,6 +65,31 @@ function nextSchoolDay() {
   }
 }
 
+// Today's and tomorrow's classes as the timetable has them (GET /v1/timetable): 10:00, 15:00 and 20:00 Beijing time;
+// in the none state a break, in the study state study halls.
+const midnightOf = (ms) => Math.floor((ms + 8 * HOUR) / (24 * HOUR)) * 24 * HOUR - 8 * HOUR
+const daySlots = (midnight) => [slot('morning', midnight + 10 * HOUR), slot('afternoon', midnight + 15 * HOUR), slot('evening', midnight + 20 * HOUR)]
+function timetable() {
+  const today = midnightOf(Date.now())
+  const days = [today, today + 24 * HOUR].map((m) =>
+    state === 'none'
+      ? { date: day(m), kind: 'holiday', holiday: { reason: 'break', name: '寒假' }, slots: [], divisions: [] }
+      : { date: day(m), kind: state === 'study' ? 'study' : 'lesson', holiday: null, slots: daySlots(m), divisions: nextSchoolDay().day?.divisions ?? [] },
+  )
+  return { today: day(today), lessonsPlannedThrough: day(today + 3 * 24 * HOUR), days }
+}
+
+// When the clubs are closed in the next 24 hours (the calendar's clubs): each class from its doors to a minute after.
+function clubHours() {
+  const now = Date.now()
+  const today = midnightOf(now)
+  if (state === 'none') return { enabled: true, closures: [] }
+  const closures = [...daySlots(today), ...daySlots(today + 24 * HOUR)]
+    .map((s) => ({ startsAt: s.doorsOpenAt, endsAt: iso(Date.parse(s.endsAt) + MIN) }))
+    .filter((c) => Date.parse(c.endsAt) > now && Date.parse(c.startsAt) < now + 24 * HOUR)
+  return { enabled: true, closures }
+}
+
 function notices() {
   const now = Date.now()
   return {
@@ -113,6 +138,7 @@ const calendar = () => ({
     process.env.MOCK_MAINTENANCE === 'on'
       ? { message: '学校在升级服务器，课和社团暂停。', since: iso(Date.now() - 15 * 60_000), expectedBackAt: iso(Date.now() + 2 * 3600_000) }
       : null,
+  clubs: clubHours(),
 })
 
 
@@ -238,6 +264,7 @@ function residents() {
 const routes = {
   '/v1/notices': notices,
   '/v1/next-school-day': nextSchoolDay,
+  '/v1/timetable': timetable,
   '/v1/school-calendar': calendar,
   '/v1/school/stats': stats,
   '/v1/class/live': classLive,

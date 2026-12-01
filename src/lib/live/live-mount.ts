@@ -4,8 +4,7 @@
 // (map.ts), in the club's list, and as the head count; the preview reads class and
 // club every half minute for the head count only.
 import { site } from '../../config/site'
-import { resolveSchoolDay, slotNames as daySlotNames, type SchoolDay } from '../school/next-school-day'
-import { schoolDateWeekday, schoolNearDay, schoolParts } from '../school/time'
+import { mountTimeline } from './timeline'
 import { readLive, type Figure, type Scene, type Seat } from './live'
 import { LiveMap } from './map'
 import { CampusReader } from './residents'
@@ -90,34 +89,6 @@ function renderClub(root: HTMLElement, scene: Scene): void {
     list.append(li)
   }
   box.replaceChildren(head, list)
-}
-
-// ---------------------------------------------------------------------------
-// The timeline under the map: today's three slots, the one on now marked.
-
-function renderTimeline(root: HTMLElement, day: SchoolDay | null | 'unreachable', now: Date): void {
-  const box = root.querySelector<HTMLElement>('[data-live-timeline]')
-  if (!box) return
-  if (day === 'unreachable') return void box.replaceChildren(el('p', 'quiet', '暂时读不到今天的课表。'))
-  if (day === null) return void box.replaceChildren(el('p', 'quiet', '学校在放假。社团照常开门。'))
-  const t = now.getTime()
-  const noon = new Date(`${day.date}T12:00:00+08:00`)
-  const isToday = schoolNearDay(noon, now) === '今天'
-  const list = el('ol', 'timeline')
-  const clock = (iso: string) => schoolParts(new Date(iso)).clock
-  for (const s of day.slots) {
-    const on = isToday && Date.parse(s.doorsOpenAt) <= t && t < Date.parse(s.endsAt)
-    const over = isToday && Date.parse(s.endsAt) <= t
-    const li = el('li', on ? 'on' : over ? 'over' : undefined)
-    li.append(el('span', 'name', daySlotNames[s.slot]), el('span', 'time', `${clock(s.startsAt)}–${clock(s.endsAt)}`))
-    if (on) li.append(el('span', 'note', '上课中 · 斗地主社关门'))
-    list.append(li)
-  }
-  const rest = el('li', 'club')
-  rest.append(el('span', 'name', '斗地主社'), el('span', 'time', '其余时间开门'))
-  list.append(rest)
-  const when = isToday ? '今天' : `下一个上课日 · ${schoolDateWeekday(noon, now)}`
-  box.replaceChildren(el('p', 'when', when), list)
 }
 
 // ---------------------------------------------------------------------------
@@ -375,13 +346,9 @@ export function mountLivePage(): void {
     if (empty) empty.hidden = map?.currentView.kind !== 'campus' || scene.students > 0 || (scene.dorm ?? 0) > 0 || !(scene.classReached || scene.clubReached)
   })
 
-  // The timeline changes slowly: read it once a minute.
-  const readDay = async () => {
-    const view = await resolveSchoolDay({ url: `${site.api}/v1/next-school-day`, timeoutMs: site.statusTimeoutMs, fetch: (i, n) => fetch(i, n) }).catch(() => ({ kind: 'unreachable' as const }))
-    renderTimeline(root, view.kind === 'day' ? view.day : view.kind === 'none' ? null : 'unreachable', new Date())
-  }
-  void readDay()
-  window.setInterval(() => void readDay(), 60_000)
+  // The timeline under the map: today, where the day is now (timeline.ts).
+  const timeline = root.querySelector<HTMLElement>('[data-live-timeline]')
+  if (timeline) mountTimeline(timeline)
 }
 
 export function mountLivePreview(): void {
