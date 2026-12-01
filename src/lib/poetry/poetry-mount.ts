@@ -148,7 +148,8 @@ function writingCard(t: ChainToday, ctx: LikeContext): HTMLElement {
   const card = el('div', 'poem writing')
   const head = el('p', 'poem-head')
   const written = t.poem?.lines.length ?? 0
-  head.append(...poemTitle(t.topic, ['正在写', `写到第 ${written} 句，共 ${t.lineCount} 句`]))
+  // No poem yet (the day's first, or the one after a finished poem): nothing is being written, so do not say 第 0 句.
+  head.append(...poemTitle(t.topic, written ? ['正在写', `写到第 ${written} 句，共 ${t.lineCount} 句`] : ['还没开头', `共 ${t.lineCount} 句`]))
   const lines = el('ol', 'lines')
   for (let index = 1; index <= t.lineCount; index++) {
     const line = t.poem?.lines.find((l) => l.index === index)
