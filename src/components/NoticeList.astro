@@ -93,17 +93,47 @@ const { mode = 'brief', limit } = Astro.props
   .notices :global(ul.rows a:hover .title) {
     color: var(--sfb-link);
   }
+  /* A colour per tag: 维护 the site's orange, 更新 blue, 修复 green, 优化 purple. Each is the words' colour and tints the edge and fill. */
+  .notices {
+    --tag-maintenance: var(--sfb-link);
+    --tag-update: #1d5fa6;
+    --tag-fix: #2c6a1f;
+    --tag-improve: #6b3fa0;
+  }
+  :global([data-theme='dark']) .notices {
+    --tag-update: #9cc6f5;
+    --tag-fix: #bfe8a0;
+    --tag-improve: #d2b8f2;
+  }
   .notices :global(.tag) {
+    --tag: var(--tag-maintenance);
     display: inline-block;
     margin-inline-start: 0.5rem;
     padding: 0 0.5rem;
-    border: 1px solid color-mix(in srgb, var(--sfb-highlight) 45%, var(--sfb-line));
+    border: 1px solid color-mix(in srgb, var(--tag) 45%, var(--sfb-line));
     border-radius: 999px;
-    color: var(--sfb-link);
+    background: color-mix(in srgb, var(--tag) 8%, transparent);
+    color: var(--tag);
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.6;
     vertical-align: 0.15em;
+  }
+  /* The notices page's titles wear their tag's colour too (data-tag on the title as well as the tag). */
+  .notices :global([data-tag='维护']) {
+    --tag: var(--tag-maintenance);
+  }
+  .notices :global([data-tag='更新']) {
+    --tag: var(--tag-update);
+  }
+  .notices :global([data-tag='修复']) {
+    --tag: var(--tag-fix);
+  }
+  .notices :global([data-tag='优化']) {
+    --tag: var(--tag-improve);
+  }
+  .notices :global(.notice-title[data-tag]) {
+    color: var(--tag);
   }
 
   /* Full: one card per notice, a clear gap between them. The one a link landed on has a 柿子橙 edge. */

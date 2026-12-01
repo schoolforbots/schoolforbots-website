@@ -43,6 +43,10 @@ describe('drawing the notices', () => {
     ]
     renderNotices(el, { kind: 'school', notices, more: false }, now)
     expect([...el.querySelectorAll('article')].map((a) => a.querySelector('.tag')?.textContent ?? null)).toEqual(['修复', '更新', '维护', null])
+    // The word is also on the tag as data-tag, which picks its colour.
+    expect([...el.querySelectorAll<HTMLElement>('.tag')].map((t) => t.dataset.tag)).toEqual(['修复', '更新', '维护'])
+    // So is each title on the notices page, which takes the same colour; an untagged title has none.
+    expect([...el.querySelectorAll<HTMLElement>('.notice-title')].map((h) => h.dataset.tag ?? null)).toEqual(['修复', '更新', '维护', null])
   })
 
   it('brief: no more than one maintenance notice, the newest; the rest fill up to the limit', () => {

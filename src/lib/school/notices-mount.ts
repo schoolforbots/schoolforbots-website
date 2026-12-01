@@ -27,7 +27,11 @@ function stamp(n: Notice, now: Date): HTMLTimeElement {
 // The tag after a title (维护, 更新, 修复 or 优化), read from the title itself.
 function appendTag(to: HTMLElement, n: Notice): void {
   const tag = noticeTag(n.title)
-  if (tag) to.append(el('span', 'tag', tag))
+  if (!tag) return
+  const span = el('span', 'tag', tag)
+  // Each word has its own colour (NoticeList.astro).
+  span.dataset.tag = tag
+  to.append(span)
 }
 
 function brief(list: Notice[], now: Date): HTMLElement {
@@ -52,6 +56,9 @@ function full(list: Notice[], now: Date): HTMLElement {
     article.id = noticeAnchor(n.id)
     const h = el('h2', 'notice-title', n.title)
     appendTag(h, n)
+    // On the notices page the title takes its tag's colour too.
+    const tag = noticeTag(n.title)
+    if (tag) h.dataset.tag = tag
     const meta = el('p', 'meta')
     meta.append('发布于 ', stamp(n, now))
     if (n.updatedAt) meta.append(`，${schoolDateTime(new Date(n.updatedAt), now)} 更新`)
