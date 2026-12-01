@@ -90,6 +90,35 @@ export async function resolveNotices(src: NoticeSources): Promise<NoticesView> {
   return { kind: 'unreachable' }
 }
 
+// A notice's tag comes from its title: whichever of these words the title has first. None of them, no tag.
+const TAG_WORDS = ['维护', '更新', '修复', '优化'] as const
+export type NoticeTag = (typeof TAG_WORDS)[number]
+
+export function noticeTag(title: string): NoticeTag | null {
+  let best: { word: NoticeTag; at: number } | null = null
+  for (const word of TAG_WORDS) {
+    const at = title.indexOf(word)
+    if (at !== -1 && (best === null || at < best.at)) best = { word, at }
+  }
+  return best?.word ?? null
+}
+
+// The homepage's few: the newest first as sent, but no more than one maintenance notice (tagged 维护 by its title),
+// so a run of maintenance notices does not crowd out the rest.
+export function pickForHome(notices: Notice[], limit: number): Notice[] {
+  const out: Notice[] = []
+  let maintenance = false
+  for (const n of notices) {
+    if (out.length >= limit) break
+    if (noticeTag(n.title) === '维护') {
+      if (maintenance) continue
+      maintenance = true
+    }
+    out.push(n)
+  }
+  return out
+}
+
 const KEY = 'sfb-notices'
 
 export function readCachedNotices(storage: Storage | null, opts: { now: number; maxAgeMs: number; url: string }): NoticesView | null {

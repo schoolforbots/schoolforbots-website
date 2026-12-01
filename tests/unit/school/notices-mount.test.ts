@@ -32,6 +32,36 @@ describe('drawing the notices', () => {
     expect(el.querySelector('[data-notices-loading]')).toBeNull()
   })
 
+  it('tags a title by the first of 维护, 更新, 修复, 优化 in it, whatever the kind', () => {
+    const el = root('full')
+    const titled = (id: number, title: string, kind = 'general') => parseNotice(notice({ id, title, kind, window: null }))!
+    const notices = [
+      titled(1, '修复登录，顺便维护数据库'),
+      titled(2, '插件更新：优化连接'),
+      titled(3, '服务器维护', 'general'),
+      titled(4, '放假安排', 'maintenance'),
+    ]
+    renderNotices(el, { kind: 'school', notices, more: false }, now)
+    expect([...el.querySelectorAll('article')].map((a) => a.querySelector('.tag')?.textContent ?? null)).toEqual(['修复', '更新', '维护', null])
+  })
+
+  it('brief: no more than one maintenance notice, the newest; the rest fill up to the limit', () => {
+    const el = root('brief', 3)
+    const notices = [
+      parseNotice(notice({ id: 9, title: '今晚维护', publishedAt: '2026-11-21T10:00:00.000Z' }))!,
+      ...list,
+    ]
+    renderNotices(el, { kind: 'school', notices, more: false }, now)
+    expect([...el.querySelectorAll('ul.rows a')].map((a) => a.getAttribute('href'))).toEqual([
+      '/docs/notices/#notice-9',
+      '/docs/notices/#notice-1',
+      '/docs/notices/#notice-3',
+    ])
+    const full = root('full')
+    renderNotices(full, { kind: 'school', notices, more: false }, now)
+    expect(full.querySelectorAll('article')).toHaveLength(5)
+  })
+
   it('full: each notice with its anchor, time, maintenance window and text', () => {
     const el = root('full')
     const updated = parseNotice(notice({ updatedAt: '2026-11-21T09:00:00+08:00' }))!
