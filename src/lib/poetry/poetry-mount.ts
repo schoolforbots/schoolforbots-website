@@ -75,7 +75,7 @@ function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: 
   show()
   if (!open) {
     button.disabled = true
-    button.title = '写完 3 天以后就不能再点赞了'
+    button.title = '从这首开写那天算起，3 天以后就不能再点赞了'
   }
   const note = el('p', 'like-note')
   note.hidden = true
