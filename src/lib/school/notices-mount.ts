@@ -4,7 +4,7 @@
 import { site } from '../../config/site'
 import { safeSessionStorage } from '../status/mount'
 import { renderBody } from './notice-body'
-import { readCachedNotices, resolveNotices, writeCachedNotices, type Notice, type NoticesView } from './notices'
+import { noticeTag, pickForHome, readCachedNotices, resolveNotices, writeCachedNotices, type Notice, type NoticesView } from './notices'
 import { schoolDateTime, schoolSpan } from './time'
 
 const CACHE_MS = 60_000
@@ -24,8 +24,10 @@ function stamp(n: Notice, now: Date): HTMLTimeElement {
   return t
 }
 
-function maintenanceTag(): HTMLElement {
-  return el('span', 'tag', '维护')
+// The tag after a title (维护, 更新, 修复 or 优化), read from the title itself.
+function appendTag(to: HTMLElement, n: Notice): void {
+  const tag = noticeTag(n.title)
+  if (tag) to.append(el('span', 'tag', tag))
 }
 
 function brief(list: Notice[], now: Date): HTMLElement {
@@ -35,7 +37,7 @@ function brief(list: Notice[], now: Date): HTMLElement {
     a.href = `${noticesPage}#${noticeAnchor(n.id)}`
     const title = el('span', 'title', n.title)
     a.append(stamp(n, now), title)
-    if (n.kind === 'maintenance') title.append(maintenanceTag())
+    appendTag(title, n)
     const li = el('li')
     li.append(a)
     ul.append(li)
@@ -49,7 +51,7 @@ function full(list: Notice[], now: Date): HTMLElement {
     const article = el('article', 'notice sfb-card')
     article.id = noticeAnchor(n.id)
     const h = el('h2', 'notice-title', n.title)
-    if (n.kind === 'maintenance') h.append(maintenanceTag())
+    appendTag(h, n)
     const meta = el('p', 'meta')
     meta.append('发布于 ', stamp(n, now))
     if (n.updatedAt) meta.append(`，${schoolDateTime(new Date(n.updatedAt), now)} 更新`)
@@ -89,7 +91,7 @@ export function renderNotices(root: HTMLElement, view: NoticesView, now: Date): 
   if (view.kind === 'sentinel') {
     root.append(stateLine(`暂时连不上学校。下面是 ${schoolDateTime(new Date(view.fetchedAt), now)} 留下的最近几条公告。`))
   }
-  const list = view.notices.slice(0, limit)
+  const list = mode === 'brief' ? pickForHome(view.notices, limit) : view.notices.slice(0, limit)
   if (list.length === 0) {
     root.append(stateLine('还没有公告。'))
     return
