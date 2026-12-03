@@ -1786,10 +1786,19 @@ const { width, height } = manifest.campus
   .day :global(.over-lanes .maintenance) {
     pointer-events: auto;
   }
+  /*
+   * As wide as its longest line, up to 26rem and never past the timeline's box: placed by its left edge, it would
+   * otherwise shrink to the room left of it on the right and run a lesson's topics into a tall column. Its top is set
+   * where it fits in the box (lib/live/timeline.ts).
+   */
   .day :global(.tip) {
     position: absolute;
+    top: 0;
+    left: 0;
     z-index: 5;
-    max-width: min(20rem, calc(100% - 1rem));
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(26rem, calc(100% - 0.5rem));
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--sfb-line);
     border-radius: 0.625rem;
@@ -1798,11 +1807,7 @@ const { width, height } = manifest.campus
     color: var(--sfb-ink);
     font-size: 0.8125rem;
     line-height: 1.5;
-    transform: translate(-50%, calc(-100% - 0.625rem));
     pointer-events: none;
-  }
-  .day :global(.tip[data-below]) {
-    transform: translate(-50%, 0.625rem);
   }
   .day :global(.tip[hidden]) {
     display: none;
