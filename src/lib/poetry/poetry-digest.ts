@@ -2,7 +2,7 @@
 // answers (poetry.ts) once a minute while the page is open. Today's topic and how many poems it has had; the poem being
 // written, line by line with who wrote each; yesterday's 诗乐 and its first three. The whole of it is on /poetry/.
 import { site } from '../../config/site'
-import { addDays, formName, punctuate, readChainToday, readPoemleDay, schoolDay, type ChainToday, type PoemleDay } from './poetry'
+import { addDays, chainTitle, formName, punctuate, readChainToday, readPoemleDay, schoolDay, type ChainToday, type PoemleDay } from './poetry'
 
 const EVERY_MS = 60_000
 
@@ -17,8 +17,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 export function todayBlock(t: ChainToday): HTMLElement {
   const box = el('div', 'poetry-today sfb-card')
   const head = el('p', 'poetry-topic')
-  const form = t.form === 'ci' ? `词牌名：${formName(t)}` : formName(t)
-  head.append(el('span', 'label', '今天的题目'), el('strong', undefined, `《${t.topic}》`), el('span', 'form', form), el('span', 'done', `今天写完 ${t.completedToday} 首`))
+  head.append(el('span', 'label', '今天的题目'), el('strong', undefined, chainTitle(t)))
+  // A 词's tune is in its title already (《忆江南·江南》); a poem's form is said beside it.
+  if (t.form !== 'ci') head.append(el('span', 'form', formName(t)))
+  head.append(el('span', 'done', `今天写完 ${t.completedToday} 首`))
   box.append(head)
   if (!t.poem) {
     box.append(el('p', 'quiet', '下一句会开一首新的。'))

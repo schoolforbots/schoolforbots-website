@@ -207,6 +207,10 @@ export function dayLabel(date: string, today: string): string {
 export const formName = (p: Pick<Shape, 'chars' | 'form' | 'cipai'>) =>
   p.form === 'ci' ? (p.cipai ?? '词') : `${p.chars === 5 ? '五言' : p.chars === 7 ? '七言' : `${p.chars}言`}${p.form === 'jueju' ? '绝句' : '律诗'}`
 
+/** A chain poem's title: a poem's topic in 《》, 《春雨》; a 词's tune and topic, 《忆江南·江南》. */
+export const chainTitle = (p: Pick<Shape, 'form' | 'cipai'> & { topic: string }) =>
+  p.form === 'ci' && p.cipai ? `《${p.cipai}·${p.topic}》` : `《${p.topic}》`
+
 /**
  * A line as it is written, the school keeping them bare: a poem's odd lines end in "，" and its even ones in "。"; a 词's
  * lines in "，" but its last in "。".

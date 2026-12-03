@@ -38,10 +38,12 @@ describe('the poetry club on the live page', () => {
     expect(rows.map((r) => r.classList.contains('blank'))).toEqual([false, false, true, true])
   })
 
-  it('names a 词’s tune as one, and blanks its lines to the tune’s lengths', () => {
-    const ci: ChainToday = { ...today, form: 'ci', chars: null, cipai: '忆江南', lineChars: [3, 5, 7, 7, 5], lineCount: 5, poem: { ...today.poem!, lines: [] } }
+  it('titles a 词 by its tune and topic, without saying the tune twice, and blanks its lines to the tune’s lengths', () => {
+    const ci: ChainToday = { ...today, topic: '江南', form: 'ci', chars: null, cipai: '忆江南', lineChars: [3, 5, 7, 7, 5], lineCount: 5, poem: { ...today.poem!, lines: [] } }
     const box = todayBlock(ci)
-    expect(text(box.querySelector('.poetry-topic .form'))).toBe('词牌名：忆江南')
+    expect(text(box.querySelector('.poetry-topic strong'))).toBe('《忆江南·江南》')
+    expect(box.querySelector('.poetry-topic .form')).toBeNull()
+    expect(text(box.querySelector('.poetry-topic .done'))).toBe('今天写完 3 首')
     expect([...box.querySelectorAll('.poetry-lines .text')].map((t) => t.textContent)).toEqual(['□□□，', '□□□□□，', '□□□□□□□，', '□□□□□□□，', '□□□□□。'])
   })
 
