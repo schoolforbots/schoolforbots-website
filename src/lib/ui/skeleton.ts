@@ -1,0 +1,188 @@
+/*
+ * Loading placeholders (`ui-skeleton`): grey shapes where the content will be, while it is read from the school, with
+ * a slow paler band sweeping over them (none under reduced motion). Styles: components/ui/skeleton.css.
+ *
+ * The container says it is busy (`aria-busy="true"`) and carries one line for screen readers ("正在读取"); the shapes
+ * themselves are hidden from them. The shapes are described as a small tree, made into elements in the browser
+ * (`skeleton()` and friends) or into HTML when the site is built (`skeletonHtml()`, used by Skeleton.astro), so both
+ * are the same.
+ */
+
+/** The words screen readers hear while the placeholder is shown. */
+export const SKELETON_LABEL = '正在读取'
+
+export interface SkeletonNode {
+  tag: 'div' | 'span'
+  attrs: Record<string, string>
+  children: (SkeletonNode | string)[]
+}
+
+const node = (tag: SkeletonNode['tag'], attrs: Record<string, string>, children: SkeletonNode['children'] = []): SkeletonNode => ({ tag, attrs, children })
+const hidden = (cls: string, style?: string): SkeletonNode => node('span', { class: cls, 'aria-hidden': 'true', ...(style ? { style } : {}) })
+
+/* --- The shapes. --- */
+
+export interface LinesOptions {
+  /** Width of each line, in % of the container; the last of the list repeats. Default: full lines, the last 60%. */
+  widths?: number[]
+}
+
+/** Lines of text: `n` lines, the last shorter, as a paragraph ends. */
+export function linesNode(n: number, o: LinesOptions = {}): SkeletonNode {
+  const count = Math.max(1, Math.floor(n))
+  const widths = o.widths?.length ? o.widths : null
+  const width = (i: number) => (widths ? widths[Math.min(i, widths.length - 1)] : count > 1 && i === count - 1 ? 60 : 100)
+  return node(
+    'span',
+    { class: 'ui-skeleton__lines', 'aria-hidden': 'true' },
+    Array.from({ length: count }, (_, i) => hidden('ui-skeleton__line', `--ui-skeleton-w: ${clampPercent(width(i))}%`)),
+  )
+}
+
+/** A block, `height` high (a CSS length, or a number of rem), as wide as its container. */
+export function blockNode(height: string | number): SkeletonNode {
+  return hidden('ui-skeleton__block', `--ui-skeleton-h: ${length(height)}`)
+}
+
+/** A circle, `size` across (a CSS length, or a number of rem): an avatar. */
+export function circleNode(size: string | number = 2.5): SkeletonNode {
+  return hidden('ui-skeleton__circle', `--ui-skeleton-size: ${length(size)}`)
+}
+
+/** Shapes side by side: a circle and lines beside it, say. */
+export function rowNode(...children: SkeletonNode[]): SkeletonNode {
+  return node('span', { class: 'ui-skeleton__row', 'aria-hidden': 'true' }, children)
+}
+
+/* --- Shapes like some kinds of content. --- */
+
+/** A list of `n` items (notices, lessons, notes), each a line or two; with `avatar`, a circle before each. */
+export function listNode(n: number, o: { avatar?: boolean; lines?: number } = {}): SkeletonNode[] {
+  const lines = o.lines ?? 2
+  return Array.from({ length: Math.max(1, n) }, (_, i) => {
+    // A little variety, so the list does not look like one shape printed again.
+    const text = linesNode(lines, { widths: lines > 1 ? [i % 2 ? 45 : 35, i % 3 ? 90 : 75] : [i % 2 ? 80 : 65] })
+    return o.avatar ? rowNode(circleNode(2.25), text) : rowNode(text)
+  })
+}
+
+/** A card: a title line, then `lines` of text. */
+export function cardNode(lines = 3): SkeletonNode {
+  return node('span', { class: 'ui-skeleton__card', 'aria-hidden': 'true' }, [linesNode(1, { widths: [40] }), linesNode(lines)])
+}
+
+/* --- The container. --- */
+
+export interface SkeletonOptions {
+  /** What is being read, for screen readers; default "正在读取". */
+  label?: string
+  /** More classes on the container, for its place in the page. */
+  className?: string
+}
+
+/** The busy container round some shapes, with its line for screen readers. */
+export function skeletonNode(shapes: SkeletonNode[], o: SkeletonOptions = {}): SkeletonNode {
+  return node('div', { class: o.className ? `ui-skeleton ${o.className}` : 'ui-skeleton', 'aria-busy': 'true' }, [node('span', { class: 'sr-only' }, [o.label ?? SKELETON_LABEL]), ...shapes])
+}
+
+/* --- Into elements, or into HTML. --- */
+
+export function toElement(n: SkeletonNode, doc: Document = document): HTMLElement {
+  const el = doc.createElement(n.tag)
+  for (const [k, v] of Object.entries(n.attrs)) el.setAttribute(k, v)
+  for (const c of n.children) el.append(typeof c === 'string' ? doc.createTextNode(c) : toElement(c, doc))
+  return el
+}
+
+const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+export function toHtml(n: SkeletonNode): string {
+  const attrs = Object.entries(n.attrs)
+    .map(([k, v]) => ` ${k}="${escape(v)}"`)
+    .join('')
+  const inner = n.children.map((c) => (typeof c === 'string' ? escape(c) : toHtml(c))).join('')
+  return `<${n.tag}${attrs}>${inner}</${n.tag}>`
+}
+
+/** The container and its shapes, as elements. */
+export function skeleton(shapes: SkeletonNode[], o: SkeletonOptions = {}, doc: Document = document): HTMLElement {
+  return toElement(skeletonNode(shapes, o), doc)
+}
+
+/** `n` lines of text, in their container. */
+export function skeletonLines(n: number, o: LinesOptions & SkeletonOptions = {}, doc: Document = document): HTMLElement {
+  return skeleton([linesNode(n, o)], o, doc)
+}
+
+/** A block `height` high, in its container. */
+export function skeletonBlock(height: string | number, o: SkeletonOptions = {}, doc: Document = document): HTMLElement {
+  return skeleton([blockNode(height)], o, doc)
+}
+
+/** A list of `n` items, in its container. */
+export function skeletonList(n: number, o: { avatar?: boolean; lines?: number } & SkeletonOptions = {}, doc: Document = document): HTMLElement {
+  return skeleton(listNode(n, o), o, doc)
+}
+
+/** `n` cards, in their container. */
+export function skeletonCards(n: number, o: { lines?: number } & SkeletonOptions = {}, doc: Document = document): HTMLElement {
+  return skeleton(
+    Array.from({ length: Math.max(1, n) }, () => cardNode(o.lines)),
+    o,
+    doc,
+  )
+}
+
+/** The same, as HTML (for Skeleton.astro). */
+export function skeletonHtml(shapes: SkeletonNode[], o: SkeletonOptions = {}): string {
+  return toHtml(skeletonNode(shapes, o))
+}
+
+function clampPercent(n: number): number {
+  return Math.max(5, Math.min(100, Math.round(n)))
+}
+
+function length(v: string | number): string {
+  return typeof v === 'number' ? `${v}rem` : v
+}
+
+/* --- Not flashing for a quick answer. --- */
+
+/** A read that answers within this long shows no placeholder at all. */
+export const SKELETON_DELAY_MS = 150
+/** A placeholder once shown stays at least this long, so it does not blink. */
+export const SKELETON_MIN_MS = 300
+
+export interface WhileLoadingOptions {
+  /** Puts the placeholder up; called only if the read has not answered by `delay`. */
+  show: () => void
+  delay?: number
+  minVisible?: number
+  /** A newer read made this one moot: the placeholder is not put up (the promise still settles as it does). */
+  signal?: AbortSignal
+}
+
+/**
+ * Waits for `work`, putting up a placeholder only if it takes longer than `delay`, and then keeping it up at least
+ * `minVisible`. Resolves (or rejects) as `work` does, when the content may replace the placeholder.
+ */
+export function whileLoading<T>(work: Promise<T>, o: WhileLoadingOptions): Promise<T> {
+  const delay = o.delay ?? SKELETON_DELAY_MS
+  const minVisible = o.minVisible ?? SKELETON_MIN_MS
+  let shownAt: number | null = null
+  const timer = setTimeout(() => {
+    if (o.signal?.aborted) return
+    shownAt = Date.now()
+    o.show()
+  }, delay)
+  const hold = () => {
+    clearTimeout(timer)
+    if (shownAt === null) return Promise.resolve()
+    const left = shownAt + minVisible - Date.now()
+    return left > 0 ? new Promise<void>((r) => setTimeout(r, left)) : Promise.resolve()
+  }
+  return work.then(
+    (v) => hold().then(() => v),
+    (e: unknown) => hold().then(() => Promise.reject(e)),
+  )
+}

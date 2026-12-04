@@ -60,7 +60,14 @@ export default defineConfig({
       ],
       // No link icon beside each docs heading: the table of contents already links every section.
       markdown: { headingLinks: false },
-      customCss: ['./src/styles/tokens.css', './src/styles/starlight.css'],
+      // The shared components' styles (components/ui/) are global, so parts made in the browser can use them too.
+      customCss: [
+        './src/styles/tokens.css',
+        './src/styles/ui.css',
+        './src/styles/starlight.css',
+        './src/components/ui/segmented.css',
+        './src/components/ui/skeleton.css',
+      ],
       components: {
         Head: './src/components/starlight/Head.astro',
         Header: './src/components/starlight/Header.astro',
