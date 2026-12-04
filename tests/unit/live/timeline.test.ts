@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clubClosed, dayStart, lessonLines, merge, parseCalendarTimes, parseTimetable, phaseText, poetryClosed, type TimelineData } from '../../../src/lib/live/timeline'
+import { clubClosed, dayStart, lessonLines, merge, parseCalendarTimes, parseTimetable, phaseText, poetryClosed, tipPlace, type TimelineData } from '../../../src/lib/live/timeline'
 
 // Times in Beijing, as the school's day is.
 const at = (date: string, hm: string) => Date.parse(`${date}T${hm}:00+08:00`)
@@ -102,5 +102,23 @@ describe("a lesson block's tooltip", () => {
       ],
     })!
     expect(lessonLines(day)).toEqual(['小学部 · 英语：Rainbow', '初中部 · 课还在准备', '高中部 · 自习'])
+  })
+})
+
+describe('where a tooltip goes', () => {
+  const box = { width: 800, height: 240 }
+  it('sits over the middle of its block, above it when there is room', () => {
+    expect(tipPlace({ top: 150, bottom: 170, middle: 400 }, { width: 200, height: 100 }, box)).toEqual({ left: 300, top: 40 })
+  })
+  it('goes under its block when there is no room above', () => {
+    expect(tipPlace({ top: 70, bottom: 90, middle: 400 }, { width: 200, height: 100 }, box)).toEqual({ left: 300, top: 100 })
+  })
+  it('stays in the box when it is tall: as low as it fits, never past the bottom', () => {
+    expect(tipPlace({ top: 70, bottom: 90, middle: 400 }, { width: 200, height: 180 }, box)).toEqual({ left: 300, top: 56 })
+    expect(tipPlace({ top: 70, bottom: 90, middle: 400 }, { width: 200, height: 300 }, box).top).toBe(4)
+  })
+  it('stays in the box at its left and right edges', () => {
+    expect(tipPlace({ top: 150, bottom: 170, middle: 20 }, { width: 200, height: 100 }, box).left).toBe(4)
+    expect(tipPlace({ top: 150, bottom: 170, middle: 790 }, { width: 200, height: 100 }, box).left).toBe(596)
   })
 })

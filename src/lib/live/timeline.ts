@@ -362,6 +362,28 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
   root.replaceChildren(head, lanes, ticks, legend, words)
 }
 
+/** How far a tooltip keeps from its block, and from the edges of the timeline's box. */
+const TIP_GAP = 10
+const TIP_EDGE = 4
+
+/**
+ * Where a tooltip goes in the timeline's box, from the box's top left: over the middle of its block, kept inside the
+ * box; above the block, or under it when there is no room above, or (a tall one, with room on neither side) as low in
+ * the box as it fits, over the block, so that it never runs out of the box onto what is below.
+ */
+export function tipPlace(
+  block: { top: number; bottom: number; middle: number },
+  tip: { width: number; height: number },
+  box: { width: number; height: number },
+): { left: number; top: number } {
+  const left = Math.max(TIP_EDGE, Math.min(block.middle - tip.width / 2, box.width - tip.width - TIP_EDGE))
+  const above = block.top - TIP_GAP - tip.height
+  const below = block.bottom + TIP_GAP
+  const lowest = box.height - tip.height - TIP_EDGE
+  const top = above >= TIP_EDGE ? above : below <= lowest ? below : Math.max(TIP_EDGE, lowest)
+  return { left, top }
+}
+
 /**
  * The tooltip over the block under the pointer (or tapped, on a touch screen): its title, time and lines. It is one
  * element beside the drawing, so a redraw every half minute keeps it, on the block of the same key.
@@ -386,16 +408,15 @@ function setUpTips(root: HTMLElement, body: HTMLElement): () => void {
     head.append(el('strong', undefined, content.title), el('span', undefined, content.time))
     tip.replaceChildren(head, ...content.lines.map((l) => el('p', undefined, l)))
     tip.hidden = false
-    // Over the middle of the block, kept inside the timeline's box.
     const r = node.getBoundingClientRect()
     const box = root.getBoundingClientRect()
-    const half = tip.offsetWidth / 2
-    const x = Math.min(Math.max(r.left + r.width / 2 - box.left, half + 4), box.width - half - 4)
-    tip.style.left = `${x}px`
-    // Above the block, or under it when the timeline's box has no room above.
-    const below = r.top - box.top < tip.offsetHeight + 12
-    tip.toggleAttribute('data-below', below)
-    tip.style.top = `${(below ? r.bottom : r.top) - box.top}px`
+    const { left, top } = tipPlace(
+      { top: r.top - box.top, bottom: r.bottom - box.top, middle: r.left + r.width / 2 - box.left },
+      { width: tip.offsetWidth, height: tip.offsetHeight },
+      { width: box.width, height: box.height },
+    )
+    tip.style.left = `${left}px`
+    tip.style.top = `${top}px`
   }
   const show = (target: EventTarget | null) => {
     const node = (target as HTMLElement | null)?.closest?.<HTMLElement>('[data-key]') ?? null
