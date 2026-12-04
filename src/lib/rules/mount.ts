@@ -199,7 +199,7 @@ export async function mountRules(el: HTMLElement, deps: Deps): Promise<void> {
     el.ownerDocument.defaultView?.addEventListener('hashchange', () => markTarget(el))
     return
   }
-  // Change the text of the loading line in place, so screen readers announce it.
+  // Put the sentence in the live region the placeholder stands in, so screen readers announce it.
   const failed = '校规暂时读不到，可以在 GitHub 上看。'
   const status = el.querySelector<HTMLElement>('[data-rules-status]')
   if (status) {

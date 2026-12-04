@@ -5,6 +5,8 @@ import {
   circleNode,
   linesNode,
   listNode,
+  markBusy,
+  rowNode,
   SKELETON_DELAY_MS,
   SKELETON_LABEL,
   SKELETON_MIN_MS,
@@ -14,7 +16,10 @@ import {
   skeletonHtml,
   skeletonLines,
   skeletonList,
+  skeletonWord,
+  stackNode,
   whileLoading,
+  wordNode,
 } from '../../../src/lib/ui/skeleton'
 
 const widths = (el: Element) => [...el.querySelectorAll<HTMLElement>('.ui-skeleton__line')].map((l) => l.style.getPropertyValue('--ui-skeleton-w'))
@@ -71,11 +76,41 @@ describe('skeleton: the HTML', () => {
     expect(el.querySelector('.sr-only')?.textContent).toBe('正在读公告')
   })
 
+  it('a word in a line of text: a span, as long as asked', () => {
+    const el = skeletonWord(12)
+    expect(el.tagName).toBe('SPAN')
+    expect(el.className).toBe('ui-skeleton ui-skeleton--inline')
+    expect(el.getAttribute('aria-busy')).toBe('true')
+    expect(el.querySelector('.sr-only')?.textContent).toBe(SKELETON_LABEL)
+    expect(widths(el)).toEqual(['12em'])
+    expect(widths(skeleton([wordNode('40%')]))).toEqual(['40%'])
+    // Nothing but spans inside, so it may stand in a <p>.
+    expect([...el.querySelectorAll('*')].every((n) => n.tagName === 'SPAN')).toBe(true)
+    expect(skeleton([wordNode(3)], { inline: true, className: 'x' }).className).toBe('ui-skeleton ui-skeleton--inline x')
+  })
+
+  it('shapes one under another, in a group', () => {
+    const el = skeleton([stackNode(linesNode(1), rowNode(wordNode(4), linesNode(1)))])
+    const stack = el.querySelector('.ui-skeleton__stack')!
+    expect(stack.getAttribute('aria-hidden')).toBe('true')
+    expect([...stack.children].map((c) => c.className)).toEqual(['ui-skeleton__lines', 'ui-skeleton__row'])
+  })
+
+  it('says an element is busy, and no longer', () => {
+    const box = document.createElement('div')
+    markBusy(box, true)
+    expect(box.getAttribute('aria-busy')).toBe('true')
+    markBusy(box, false)
+    expect(box.hasAttribute('aria-busy')).toBe(false)
+  })
+
   it('the HTML for the .astro component is the same as the elements', () => {
-    const shapes = [linesNode(2, { widths: [70] }), blockNode(4), ...listNode(2, { avatar: true })]
+    const shapes = [linesNode(2, { widths: [70] }), blockNode(4), ...listNode(2, { avatar: true }), stackNode(wordNode(5))]
     const host = document.createElement('div')
     host.innerHTML = skeletonHtml(shapes, { label: 'a "quoted" <label>' })
     expect(host.innerHTML).toBe(skeleton(shapes, { label: 'a "quoted" <label>' }).outerHTML)
+    host.innerHTML = skeletonHtml([wordNode(2)], { inline: true })
+    expect(host.innerHTML).toBe(skeletonWord(2).outerHTML)
   })
 })
 

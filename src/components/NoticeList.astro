@@ -2,9 +2,11 @@
 // The school's notices, read in the browser (lib/school/notices-mount.ts):
 // brief on the homepage (a line each, newest first, linking to the notice on
 // the notices page), full on the notices page (each with its text). Until the
-// script has read them a line says so; without script, a line points to the
-// school's status file.
+// script has read them, grey shapes stand where they will be; without script, a
+// line points to the school's status file.
 import { site } from '../config/site'
+import Skeleton from './ui/Skeleton.astro'
+import { rowNode, wordNode, linesNode } from '../lib/ui/skeleton'
 
 interface Props {
   mode?: 'brief' | 'full'
@@ -12,10 +14,12 @@ interface Props {
 }
 
 const { mode = 'brief', limit } = Astro.props
+// Brief: a few rows, each a date and a title.
+const rows = Array.from({ length: Math.min(limit ?? 3, 3) }, (_, i) => rowNode(wordNode('8em'), linesNode(1, { widths: [[55, 70, 45][i]] })))
 ---
 
 <div class:list={['notices', 'not-content', mode, mode === 'brief' && 'sfb-card']} data-notice-list data-mode={mode} data-limit={limit} aria-live="polite">
-  <p class="state" data-notices-loading>正在读公告…</p>
+  {mode === 'brief' ? <Skeleton class="wait" shapes={rows} label="正在读公告" /> : <Skeleton class="wait" shape="cards" count={2} lines={3} label="正在读公告" />}
   <noscript><p class="state">公告要在浏览器里打开脚本才能看到。学校现在的状态见 <a href={site.statusFile}>状态文件</a>。</p></noscript>
 </div>
 
@@ -41,6 +45,19 @@ const { mode = 'brief', limit } = Astro.props
   .full :global(.state) {
     padding-inline: 0;
     text-align: start;
+  }
+  /* The placeholder: rows as tall as the notices' rows, a line between them, as the list has. */
+  .brief :global(.wait) {
+    gap: 0;
+  }
+  .brief :global(.wait > .ui-skeleton__row) {
+    padding: 1.25rem 1.25rem;
+  }
+  .brief :global(.wait > .ui-skeleton__row + .ui-skeleton__row) {
+    border-top: 1px solid var(--sfb-line);
+  }
+  .brief :global(.wait .ui-skeleton__row > .ui-skeleton__line) {
+    flex: none;
   }
   .brief :global(.state + ul.rows) {
     border-top: 1px solid var(--sfb-line);

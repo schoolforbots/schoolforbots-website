@@ -6,10 +6,24 @@
   display: grid;
   gap: 1rem;
 }
+/* In a line of text: as wide as its shapes, in the middle of the line, which keeps its own height. */
+.ui-skeleton--inline {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.ui-skeleton--inline .ui-skeleton__line {
+  margin-block: 0;
+}
 .ui-skeleton__lines,
 .ui-skeleton__card {
   display: grid;
   gap: 0.625em;
+  min-width: 0;
+}
+.ui-skeleton__stack {
+  display: grid;
+  gap: 0.5rem;
   min-width: 0;
 }
 .ui-skeleton__row {

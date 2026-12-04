@@ -114,8 +114,20 @@ describe('the message wall on the live page', () => {
     expect(text(box)).toBe('暂时读不到留言墙，过一会儿再来看看。')
     feed.show({ ...pageOf([]), notes: [] })
     expect(text(box)).toBe('全校的留言墙上还没有留言。')
+    // Another wall chosen and slow to come: the placeholder bubbles, nothing known of the wall before.
+    feed.show(pageOf(upTo(3)))
+    feed.wait()
+    expect(box.querySelector('.ui-skeleton')).not.toBeNull()
+    expect(feed.shown).toEqual([])
+  })
+
+  it('keeps what it shows on reset, until the next page', () => {
+    const feed = new WallFeed(box, { still: true, now: () => NOW })
+    feed.show(pageOf(upTo(3)))
     feed.reset()
-    expect(text(box)).toBe('正在读…')
+    expect(box.querySelectorAll('.note')).toHaveLength(3)
+    feed.show(pageOf([7]))
+    expect([...box.querySelectorAll('.note')].map((li) => (li as HTMLElement).dataset.note)).toEqual(['7'])
   })
 
   it('keeps the notes it shows when a re-read fails', () => {

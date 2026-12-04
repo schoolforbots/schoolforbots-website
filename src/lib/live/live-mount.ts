@@ -11,6 +11,7 @@ import { CampusReader } from './residents'
 import { findStudent, parseStudentNumber, searchStudents, viewOf } from './find'
 import { hashOf, parseHash } from './rooms'
 import { enhanceSegmented } from '../ui/segmented'
+import { skeletonWord } from '../ui/skeleton'
 
 const PAGE_EVERY_MS = 5000
 const PREVIEW_EVERY_MS = 30_000
@@ -129,7 +130,8 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
       return
     }
     if (!scene) {
-      out.textContent = '正在读校园里的情况…'
+      // The campus not read yet: a placeholder where where they are will be said.
+      out.replaceChildren(skeletonWord(12))
       out.hidden = false
       return
     }
@@ -195,7 +197,11 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
         return li
       }),
     )
-    if (!matches.length) list.replaceChildren(el('li', 'none', scene ? '没有找到。匿名的同学找不到。' : '正在读校园里的情况…'))
+    if (!matches.length) {
+      const none = el('li', 'none', scene ? '没有找到。匿名的同学找不到。' : undefined)
+      if (!scene) none.append(skeletonWord(10))
+      list.replaceChildren(none)
+    }
     list.hidden = false
     input.setAttribute('aria-expanded', 'true')
     setActive(matches.length ? 0 : -1)

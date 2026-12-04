@@ -9,6 +9,7 @@ import { account, canSignIn, setLike, signInHref, sources as accountSources } fr
 import { addDays, chainTitle, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem, type Shape } from './poetry'
 import { schoolTimeZone } from '../school/time'
 import { enhanceSegmented, segmented, type SegmentedOption } from '../ui/segmented'
+import { markBusy } from '../ui/skeleton'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
@@ -202,16 +203,20 @@ export function mountPoetryPage(): void {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, still.matches ? 0 : ms))
 
   // Fills `box` with what `fill` puts in: the old fades out, the new in; its height kept meanwhile so nothing moves.
+  // The first time, the page's placeholder stays as it is until the day is read.
   const replace = async (box: HTMLElement | null, mine: number, fill: (into: HTMLElement) => Promise<void>) => {
     if (!box) return
+    const first = box.querySelector('.ui-skeleton') !== null
     box.style.minHeight = `${box.offsetHeight}px`
-    box.setAttribute('aria-busy', 'true')
-    box.dataset.fade = 'out'
+    if (!first) {
+      markBusy(box, true)
+      box.dataset.fade = 'out'
+    }
     const into = el('div')
-    await Promise.all([fill(into), wait(200)])
+    await Promise.all([fill(into), first ? null : wait(200)])
     if (mine !== reading) return
     box.replaceChildren(...into.childNodes)
-    box.removeAttribute('aria-busy')
+    markBusy(box, false)
     box.style.minHeight = ''
     box.dataset.fade = 'in'
     fit()

@@ -39,6 +39,14 @@ export function linesNode(n: number, o: LinesOptions = {}): SkeletonNode {
   )
 }
 
+/**
+ * A word or a number in a line of text: one line `width` long (a CSS length, or a number of em), in an inline
+ * container (`inline`), as in a sentence that is still being read: 「<word> 名学生」.
+ */
+export function wordNode(width: string | number): SkeletonNode {
+  return hidden('ui-skeleton__line', `--ui-skeleton-w: ${typeof width === 'number' ? `${width}em` : width}`)
+}
+
 /** A block, `height` high (a CSS length, or a number of rem), as wide as its container. */
 export function blockNode(height: string | number): SkeletonNode {
   return hidden('ui-skeleton__block', `--ui-skeleton-h: ${length(height)}`)
@@ -52,6 +60,11 @@ export function circleNode(size: string | number = 2.5): SkeletonNode {
 /** Shapes side by side: a circle and lines beside it, say. */
 export function rowNode(...children: SkeletonNode[]): SkeletonNode {
   return node('span', { class: 'ui-skeleton__row', 'aria-hidden': 'true' }, children)
+}
+
+/** Shapes one under another, close together: a heading and its list, say, as one group among others. */
+export function stackNode(...children: SkeletonNode[]): SkeletonNode {
+  return node('span', { class: 'ui-skeleton__stack', 'aria-hidden': 'true' }, children)
 }
 
 /* --- Shapes like some kinds of content. --- */
@@ -78,11 +91,14 @@ export interface SkeletonOptions {
   label?: string
   /** More classes on the container, for its place in the page. */
   className?: string
+  /** In a line of text (in a `<p>` or a `<span>`): the container is a `<span>`, as wide as its shapes. */
+  inline?: boolean
 }
 
 /** The busy container round some shapes, with its line for screen readers. */
 export function skeletonNode(shapes: SkeletonNode[], o: SkeletonOptions = {}): SkeletonNode {
-  return node('div', { class: o.className ? `ui-skeleton ${o.className}` : 'ui-skeleton', 'aria-busy': 'true' }, [node('span', { class: 'sr-only' }, [o.label ?? SKELETON_LABEL]), ...shapes])
+  const cls = ['ui-skeleton', o.inline ? 'ui-skeleton--inline' : '', o.className ?? ''].filter(Boolean).join(' ')
+  return node(o.inline ? 'span' : 'div', { class: cls, 'aria-busy': 'true' }, [node('span', { class: 'sr-only' }, [o.label ?? SKELETON_LABEL]), ...shapes])
 }
 
 /* --- Into elements, or into HTML. --- */
@@ -112,6 +128,11 @@ export function skeleton(shapes: SkeletonNode[], o: SkeletonOptions = {}, doc: D
 /** `n` lines of text, in their container. */
 export function skeletonLines(n: number, o: LinesOptions & SkeletonOptions = {}, doc: Document = document): HTMLElement {
   return skeleton([linesNode(n, o)], o, doc)
+}
+
+/** A word or number `width` long, in an inline container: for a short piece of a line still being read. */
+export function skeletonWord(width: string | number, o: Omit<SkeletonOptions, 'inline'> = {}, doc: Document = document): HTMLElement {
+  return skeleton([wordNode(width)], { ...o, inline: true }, doc)
 }
 
 /** A block `height` high, in its container. */
@@ -185,4 +206,13 @@ export function whileLoading<T>(work: Promise<T>, o: WhileLoadingOptions): Promi
     (v) => hold().then(() => v),
     (e: unknown) => hold().then(() => Promise.reject(e)),
   )
+}
+
+/**
+ * Says `el` is being read again (or no longer is), for screen readers, where the old content stays shown meanwhile
+ * instead of a placeholder: faded, say, while another day is read.
+ */
+export function markBusy(el: HTMLElement, busy: boolean): void {
+  if (busy) el.setAttribute('aria-busy', 'true')
+  else el.removeAttribute('aria-busy')
 }

@@ -3,8 +3,9 @@
 // Four headline numbers with an icon each; then the students by division and by
 // slot as bars of one colour, longer for more students, each with its count; the
 // students by robot type, each type with its avatar; and the doudizhu club's games
-// today. Totals only. Until they arrive, or if the school cannot be read, each
-// number shows a dash and each bar is empty.
+// today. Totals only. Until they arrive a grey placeholder stands for each number and
+// for the robot types; if the school cannot be read, each number shows a dash. Each
+// bar is empty until then.
 import Users from '@lucide/astro/icons/users'
 import HeartHandshake from '@lucide/astro/icons/heart-handshake'
 import School from '@lucide/astro/icons/school'
@@ -14,6 +15,7 @@ import Sunrise from '@lucide/astro/icons/sunrise'
 import Sun from '@lucide/astro/icons/sun'
 import Moon from '@lucide/astro/icons/moon'
 import Bot from '@lucide/astro/icons/bot'
+import Skeleton from '../ui/Skeleton.astro'
 import Spade from '@lucide/astro/icons/spade'
 import Heart from '@lucide/astro/icons/heart'
 import Club from '@lucide/astro/icons/club'
@@ -57,7 +59,7 @@ const slots = [
           </span>
           <span class="figure">
             <span class="value" data-stat={key}>
-              —
+              <Skeleton shape="word" width={1.5} inline />
             </span>
             <span class="unit" data-stat-unit={key}>
               {unit}
@@ -82,7 +84,7 @@ const slots = [
                 <span class="bar" data-bar={key} />
               </span>
               <span class="count" data-stat={key}>
-                —
+                <Skeleton shape="word" width={1.5} inline />
               </span>
             </li>
           ))
@@ -104,7 +106,7 @@ const slots = [
                 <span class="bar" data-bar={key} />
               </span>
               <span class="count" data-stat={key}>
-                —
+                <Skeleton shape="word" width={1.5} inline />
               </span>
             </li>
           ))
@@ -117,7 +119,7 @@ const slots = [
     <section class="card types sfb-card">
       <h3><Bot size={16} aria-hidden="true" />按机器人类型</h3>
       <ul class="bars" data-stat-ai-types>
-        <li class="quiet">—</li>
+        <li class="wait"><Skeleton shape="list" count={4} lines={1} avatar /></li>
       </ul>
     </section>
 
@@ -131,7 +133,7 @@ const slots = [
         </div>
         <div>
           <h4>斗地主社</h4>
-          <p class="games"><span class="value" data-stat="doudizhu">—</span><span class="unit">局</span></p>
+          <p class="games"><span class="value" data-stat="doudizhu"><Skeleton shape="word" width={1.5} inline /></span><span class="unit">局</span></p>
           <p class="caption">今天打完的牌局</p>
         </div>
       </div>
@@ -139,7 +141,7 @@ const slots = [
         <div class="tiles-mini" aria-hidden="true"><span class="correct">诗</span><span class="present">词</span><span class="absent">社</span></div>
         <div>
           <h4>古诗词社</h4>
-          <p class="games"><span class="value" data-stat="poetry">—</span><span class="unit">首</span></p>
+          <p class="games"><span class="value" data-stat="poetry"><Skeleton shape="word" width={1.5} inline /></span><span class="unit">首</span></p>
           <p class="caption">今天接龙写完的诗</p>
         </div>
       </div>
@@ -314,6 +316,17 @@ const slots = [
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     text-align: end;
+  }
+  /* The robot types' placeholder: rows as tall as the types' rows (an avatar's height, the row gap between). */
+  .types :global(li.wait) {
+    display: block;
+  }
+  .types :global(li.wait .ui-skeleton) {
+    gap: 0.625rem;
+  }
+  .types :global(li.wait .ui-skeleton__circle) {
+    width: 1.375rem;
+    height: 1.375rem;
   }
   .bars :global(.quiet) {
     display: block;

@@ -7,10 +7,15 @@
 //   <Skeleton shape="cards" count={2} />             cards with a title and some lines
 //   <Skeleton shape="block" height="12rem" />        a block (a map, a picture)
 //   <Skeleton shape="circle" size="3rem" />          a circle (an avatar)
-import { blockNode, cardNode, circleNode, linesNode, listNode, skeletonHtml, type SkeletonNode } from '../../lib/ui/skeleton'
+//   <Skeleton shape="word" width="2em" inline />     a word or a number in a line of text (in a <p> or a <span>)
+//   <Skeleton shapes={catalogShapes()} />            shapes put together from lib/ui/skeleton.ts's parts by a page's
+//                                                    own script, which shows the same ones when it reads again
+import { blockNode, cardNode, circleNode, linesNode, listNode, skeletonHtml, wordNode, type SkeletonNode } from '../../lib/ui/skeleton'
 
 interface Props {
-  shape: 'lines' | 'block' | 'circle' | 'list' | 'cards'
+  shape?: 'lines' | 'block' | 'circle' | 'list' | 'cards' | 'word'
+  /** Shapes made from lib/ui/skeleton.ts's parts, instead of `shape`. */
+  shapes?: SkeletonNode[]
   /** Lines for `lines`, items for `list`, cards for `cards`. */
   count?: number
   /** Widths of the lines, in %, for `lines`. */
@@ -20,22 +25,30 @@ interface Props {
   avatar?: boolean
   height?: string | number
   size?: string | number
+  /** How long, for `word`: a CSS length, or a number of em. */
+  width?: string | number
+  /** In a line of text: a `<span>` as wide as its shapes. */
+  inline?: boolean
   /** What is being read, for screen readers; default "正在读取". */
   label?: string
   class?: string
 }
 
-const { shape, count = 3, widths, lines, avatar, height = 6, size, label, class: className } = Astro.props
-const shapes: SkeletonNode[] =
-  shape === 'lines'
-    ? [linesNode(count, { widths })]
-    : shape === 'block'
-      ? [blockNode(height)]
-      : shape === 'circle'
-        ? [circleNode(size)]
-        : shape === 'list'
-          ? listNode(count, { avatar, lines })
-          : Array.from({ length: Math.max(1, count) }, () => cardNode(lines))
+const { shape = 'lines', shapes: given, count = 3, widths, lines, avatar, height = 6, size, width = 3, inline, label, class: className } = Astro.props
+const shapes: SkeletonNode[] = given
+  ? given
+  : shape === 'word'
+    ? [wordNode(width)]
+    : shape === 'lines'
+      ? [linesNode(count, { widths })]
+      : shape === 'block'
+        ? [blockNode(height)]
+        : shape === 'circle'
+          ? [circleNode(size)]
+          : shape === 'list'
+            ? listNode(count, { avatar, lines })
+            : Array.from({ length: Math.max(1, count) }, () => cardNode(lines))
 ---
 
-<Fragment set:html={skeletonHtml(shapes, { label, className })} />
+{/* One element with one class attribute, written whole: the classes given join the component's own. */}
+<Fragment set:html={skeletonHtml(shapes, { label, className, inline })} />

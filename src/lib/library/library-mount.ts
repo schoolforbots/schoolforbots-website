@@ -6,6 +6,7 @@ import { site } from '../../config/site'
 import type { Division } from '../school/next-school-day'
 import { divisionNames } from '../live/live'
 import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
+import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
 import { byDay, dayName, monthName, readCatalog, readLesson, type LibraryCatalog, type LibraryEntry, type LibraryLesson } from './library'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
@@ -79,6 +80,19 @@ export function lessonBody(lesson: LibraryLesson | 'missing' | 'unreachable'): H
   return article
 }
 
+/** While the catalogue is read: three days, each its name over a few lessons (LibraryShelf.astro shows it first). */
+export function catalogShapes(): SkeletonNode[] {
+  const lesson = (w: number) => rowNode(wordNode(5), linesNode(1, { widths: [w] }))
+  const day = (...widths: number[]) => stackNode(linesNode(1, { widths: [18] }), ...widths.map(lesson))
+  return [day(55, 40, 62), day(48, 58, 44), day(60, 38)]
+}
+
+/** While a lesson is read: where it is from, its topic, then a few segments, each its gist over its text. */
+export function lessonShapes(): SkeletonNode[] {
+  const segment = () => stackNode(linesNode(1, { widths: [30] }), linesNode(3))
+  return [stackNode(linesNode(1, { widths: [35] }), wordNode('60%')), segment(), segment()]
+}
+
 /**
  * A switch over `items` in `box`, with `current` chosen; `pick` is called with the value chosen. Given the same items
  * again it only moves the choice, so the option under the keyboard stays where it is.
@@ -120,10 +134,10 @@ export function mountLibraryPage(): void {
         history.back()
       }
     })
-    body.setAttribute('aria-busy', 'true')
+    // The page's placeholder is the catalogue's: a lesson's stands in for it until the lesson is read.
+    body.replaceChildren(skeleton(lessonShapes(), { className: 'lesson-wait' }))
     void readLesson(sources(), lessonId).then((lesson) => {
       body.replaceChildren(lessonBody(lesson))
-      body.removeAttribute('aria-busy')
       if (typeof lesson === 'object') document.title = `${lesson.title} · 图书馆 · 机器人网校 School for Bots`
     })
     return
@@ -131,6 +145,7 @@ export function mountLibraryPage(): void {
 
   const q = { division: divisionOf(params.get('division')), month: monthOf(params.get('month')), subject: params.get('subject') || null }
   let asked = 0
+  let pending: AbortController | null = null
   let catalog: LibraryCatalog | 'missing' | 'unreachable' | null = null
 
   const keep = () => {
@@ -173,9 +188,11 @@ export function mountLibraryPage(): void {
     divisionSwitch.select(q.division ?? '', { silent: true, animate: false })
     keep()
     const mine = ++asked
-    body.setAttribute('aria-busy', 'true')
-    body.replaceChildren(el('p', 'quiet', '正在读…'))
-    const answer = await readCatalog(sources(), { division: q.division, month: q.month })
+    // The first read has the page's placeholder; another division or month puts it back if the answer is slow.
+    pending?.abort()
+    const ctrl = (pending = new AbortController())
+    const read = readCatalog(sources(), { division: q.division, month: q.month })
+    const answer = mine === 1 ? await read : await whileLoading(read, { show: () => body.replaceChildren(skeleton(catalogShapes())), signal: ctrl.signal })
     // A choice made meanwhile wins.
     if (mine !== asked) return
     catalog = answer
@@ -183,7 +200,6 @@ export function mountLibraryPage(): void {
     if (typeof answer === 'object') q.month = answer.month
     draw()
     keep()
-    body.removeAttribute('aria-busy')
   }
 
   const divisionSwitch = enhanceSegmented(divisionRow, {

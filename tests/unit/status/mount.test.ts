@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountStatusStrip, safeSessionStorage, underMaintenance, type MountDeps } from '../../../src/lib/status/mount'
+import { skeletonHtml, wordNode } from '../../../src/lib/ui/skeleton'
 
 const CAL = 'https://api.test/v1/school-calendar'
 const SF = 'https://status.test/status.json'
-const LOADING = '正在查学校状态…'
+// As StatusStrip.astro renders it: a placeholder as long as a sentence, its words for screen readers.
+const LOADING = '正在查学校状态'
 const calendar = {
   today: '2026-11-12',
   state: 'in_term',
@@ -38,7 +40,7 @@ class FakeStorage {
 }
 
 function strip(): HTMLElement {
-  document.body.innerHTML = `<section data-status-strip><p data-status-text>${LOADING}</p></section>`
+  document.body.innerHTML = `<section data-status-strip><p data-status-text>${skeletonHtml([wordNode(14)], { label: LOADING, inline: true })}</p></section>`
   return document.querySelector('[data-status-strip]') as HTMLElement
 }
 
@@ -123,12 +125,13 @@ describe('mountStatusStrip', () => {
     expect(el.querySelectorAll('a')).toHaveLength(1)
   })
 
-  it('keeps the loading text while the requests are pending', async () => {
+  it('keeps the placeholder while the requests are pending', async () => {
     const el = strip()
     const f = vi.fn(() => new Promise<Response>(() => {}))
     void mountStatusStrip(el, deps(f, null))
     await Promise.resolve()
     expect(text(el)).toBe(LOADING)
+    expect(el.querySelector('[data-status-text] .ui-skeleton')).not.toBeNull()
     expect(el.dataset.tone).toBeUndefined()
   })
 

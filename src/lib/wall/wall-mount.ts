@@ -3,6 +3,7 @@
 import { site } from '../../config/site'
 import { schoolDateTime } from '../school/time'
 import { enhanceSegmented } from '../ui/segmented'
+import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
 import { readWall, WALLS, type WallId, type WallNote, type WallPage } from './wall'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
@@ -12,6 +13,11 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   if (className) node.className = className
   if (text !== undefined) node.textContent = text
   return node
+}
+
+/** While a wall is read: a few notes, each who and when over what it says (WallBoard.astro shows it first). */
+export function wallShapes(): SkeletonNode[] {
+  return [70, 45, 85, 55].map((w) => stackNode(rowNode(wordNode(6), wordNode(5)), linesNode(1, { widths: [w] })))
 }
 
 const wallOf = (s: string | null): WallId => WALLS.find((w) => w.id === s)?.id ?? 'school'
@@ -56,6 +62,7 @@ export function mountWallPage(): void {
   const body = root.querySelector<HTMLElement>('[data-body]')!
   const walls = enhanceSegmented(root.querySelector<HTMLElement>('[data-walls]')!, { onChange: (id) => void show(wallOf(id), true) })
   let asked = 0
+  let pending: AbortController | null = null
 
   async function show(id: WallId, push: boolean) {
     walls.select(id, { silent: true, animate: false })
@@ -66,13 +73,14 @@ export function mountWallPage(): void {
       history.replaceState(null, '', url)
     }
     const mine = ++asked
-    body.setAttribute('aria-busy', 'true')
-    body.replaceChildren(el('p', 'quiet', '正在读…'))
-    const page = await readWall(sources(), id)
+    // The first read has the page's placeholder; another wall puts it back if the answer is slow.
+    pending?.abort()
+    const ctrl = (pending = new AbortController())
+    const read = readWall(sources(), id)
+    const page = mine === 1 ? await read : await whileLoading(read, { show: () => body.replaceChildren(skeleton(wallShapes())), signal: ctrl.signal })
     // A wall chosen meanwhile wins.
     if (mine !== asked) return
     body.replaceChildren(wallBody(page, new Date()))
-    body.removeAttribute('aria-busy')
   }
 
   void show(wallOf(new URL(location.href).searchParams.get('wall')), false)

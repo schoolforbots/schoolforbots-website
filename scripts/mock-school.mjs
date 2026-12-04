@@ -20,6 +20,8 @@
 //   MOCK_READERS=30 npm run mock:school    # how many read in the library (5), to see more than its chairs hold
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
 //                                          # none: a school without that list (404)
+//   MOCK_DELAY_MS=2000 npm run mock:school # every answer that long late, to see the pages while they read (under
+//                                          # the site's 5-second wait, or they give up)
 //
 // Anything else the site reads (the school rules and their diffs) is passed on to the
 // real school (MOCK_UPSTREAM, https://api.schoolforbots.org by default), so the rest of
@@ -493,7 +495,10 @@ async function parentRoute(req, res, path) {
   return false
 }
 
+const delayMs = Number(process.env.MOCK_DELAY_MS ?? 0)
+
 createServer(async (req, res) => {
+  if (delayMs > 0 && req.method !== 'OPTIONS') await new Promise((r) => setTimeout(r, delayMs))
   const url = req.url ?? '/'
   const route = routes[new URL(url, 'http://localhost').pathname]
   // As the school: a page of the site (here, any local one) gets its own origin back and may send its cookie.

@@ -5,6 +5,8 @@
 import LibraryBig from '@lucide/astro/icons/library-big'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import Segmented from '../ui/Segmented.astro'
+import Skeleton from '../ui/Skeleton.astro'
+import { catalogShapes } from '../../lib/library/library-mount'
 
 const DIVISIONS = [
   { value: '', label: '全部' },
@@ -24,7 +26,7 @@ const DIVISIONS = [
       <div data-months hidden></div>
       <div data-subjects hidden></div>
     </header>
-    <div class="body" data-body aria-live="polite"><p class="quiet">正在读…</p></div>
+    <div class="body" data-body aria-live="polite"><Skeleton shapes={catalogShapes()} /></div>
   </section>
 
   <p class="note">只有审过、真的讲过的课，不含老师的点名提问和课上的问答。周末、放假和自习的日子没有课件。</p>
@@ -89,6 +91,35 @@ const DIVISIONS = [
   }
   .back:hover {
     text-decoration: underline;
+  }
+
+  /* The placeholders, spaced as what they stand for: the catalogue's days and lessons, a lesson's topic and segments. */
+  .body :global(.ui-skeleton) {
+    gap: 1.25rem;
+  }
+  .body :global(.ui-skeleton .ui-skeleton__stack) {
+    gap: 0.25rem;
+  }
+  .body :global(.ui-skeleton .ui-skeleton__stack > .ui-skeleton__lines:first-child) {
+    margin-bottom: 0.125rem;
+    font-size: 0.8125rem;
+  }
+  .body :global(.ui-skeleton .ui-skeleton__stack > .ui-skeleton__row) {
+    padding: 0.625rem 0.75rem;
+  }
+  .body :global(.ui-skeleton .ui-skeleton__row > .ui-skeleton__line:first-child) {
+    flex: none;
+    font-size: 0.8125rem;
+  }
+  .body :global(.lesson-wait > .sr-only + .ui-skeleton__stack) {
+    margin-bottom: 0.25rem;
+  }
+  .body :global(.lesson-wait > .sr-only + .ui-skeleton__stack > .ui-skeleton__line) {
+    font-size: 1.375rem;
+  }
+  .body :global(.lesson-wait > .ui-skeleton__stack + .ui-skeleton__stack) {
+    padding-left: 0.875rem;
+    border-left: 3px solid var(--sfb-line);
   }
 
   .body :global(.quiet) {
