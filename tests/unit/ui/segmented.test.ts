@@ -76,6 +76,17 @@ describe('segmented: the HTML', () => {
     expect(segmentedRootAttrs({ label: 'L', tight: true })['data-tight']).toBe('')
   })
 
+  it('an option with short words has both, the short ones hidden from screen readers', () => {
+    const root = segmented({ label: '框架', options: [{ value: 'dsh', label: 'DSH（DeepSeek Harness）', short: 'DSH' }, { value: 'x', label: 'X' }] })
+    const [dsh, x] = opts(root)
+    expect(dsh.querySelector('.ui-segmented__label .ui-segmented__long')?.textContent).toBe('DSH（DeepSeek Harness）')
+    const short = dsh.querySelector('.ui-segmented__label .ui-segmented__short')
+    expect(short?.textContent).toBe('DSH')
+    expect(short?.getAttribute('aria-hidden')).toBe('true')
+    expect(dsh.hasAttribute('short')).toBe(false)
+    expect(x.querySelector('.ui-segmented__label')?.innerHTML).toBe('X')
+  })
+
   it('takes an icon and a node as the label', () => {
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     const words = document.createElement('strong')
@@ -264,6 +275,50 @@ describe('segmented: the behaviour', () => {
     expect(onChange).not.toHaveBeenCalled()
     opts(root)[0].click()
     expect(onChange).toHaveBeenCalledWith('x', { value: 'x', previous: 'y' })
+  })
+
+  it('shows the short words only while the full ones do not fit, measuring again on resize', () => {
+    const watched: Element[] = []
+    let resized = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(f: () => void) {
+          resized = f
+        }
+        observe(el: Element) {
+          watched.push(el)
+        }
+        disconnect() {}
+      },
+    )
+    document.body.innerHTML = '<div class="room"></div>'
+    const room = document.querySelector<HTMLElement>('.room')!
+    const el = segmented({ label: '框架', options: [{ value: 'dsh', label: 'DSH（DeepSeek Harness）', short: 'DSH' }, { value: 'b', label: 'AstrBot', short: 'AstrBot' }], value: 'dsh' })
+    room.append(el)
+    // The words' width with the full words, and the room the switch has.
+    let room_ = 300
+    const full = 360
+    Object.defineProperty(el, 'clientWidth', { get: () => Math.min(room_, el.hasAttribute('data-short') ? 200 : full) })
+    Object.defineProperty(el, 'scrollWidth', { get: () => (el.hasAttribute('data-short') ? 200 : full) })
+    const c = enhanceSegmented(el)
+    expect(watched).toContain(room)
+    expect(el.hasAttribute('data-short')).toBe(true)
+    room_ = 400
+    resized()
+    expect(el.hasAttribute('data-short')).toBe(false)
+    room_ = 350
+    resized()
+    expect(el.hasAttribute('data-short')).toBe(true)
+    c.destroy()
+    expect(el.hasAttribute('data-short')).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
+  it('without short words it never switches to them', () => {
+    Object.defineProperty(root, 'scrollWidth', { get: () => 999 })
+    enhanceSegmented(root)
+    expect(root.hasAttribute('data-short')).toBe(false)
   })
 
   it('works on HTML that came from the page (Segmented.astro), and stops on destroy()', () => {

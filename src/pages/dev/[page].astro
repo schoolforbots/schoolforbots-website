@@ -27,6 +27,11 @@ const withDisabled = [
   { value: 'c', label: '也可以' },
   { value: 'd', label: '最后一个', disabled: true },
 ]
+const frameworks = [
+  { value: 'dsh', label: 'DSH（DeepSeek Harness）', short: 'DSH' },
+  { value: 'astrbot', label: 'AstrBot', short: 'AstrBot' },
+  { value: 'langbot', label: 'LangBot', short: 'LangBot' },
+]
 const games = [
   { value: 'chain', label: '诗词接龙', icon: Feather, controls: 'demo-panel-chain', id: 'demo-tab-chain' },
   { value: 'poemle', label: '诗乐', icon: ScrollText, controls: 'demo-panel-poemle', id: 'demo-tab-poemle' },
@@ -57,6 +62,13 @@ const games = [
       <h3>十五项，放不下时左右滚动</h3>
       <div class="narrow">
         <Segmented label="选一个月" options={months} value={months[13].value} size="sm" />
+      </div>
+    </section>
+
+    <section>
+      <h3>短标签：放不下完整的字时换成短的（拖右下角改宽度）</h3>
+      <div class="resizable">
+        <Segmented label="选聊天框架" options={frameworks} value="dsh" role="tab" />
       </div>
     </section>
 
@@ -196,6 +208,14 @@ const games = [
   }
   .narrow {
     max-width: 26rem;
+  }
+  .resizable {
+    width: 22rem;
+    max-width: 100%;
+    padding: 0.5rem;
+    border: 1px dashed var(--sfb-line);
+    resize: horizontal;
+    overflow: hidden;
   }
   .grid {
     display: grid;
