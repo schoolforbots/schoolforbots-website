@@ -4,15 +4,14 @@
 // (lib/wall/wall-mount.ts); the wall chosen is kept in the address (?wall=junior).
 import MessagesSquare from '@lucide/astro/icons/messages-square'
 import { WALLS } from '../../lib/wall/wall'
+import Segmented from '../ui/Segmented.astro'
 ---
 
 <div class="wall not-content" data-wall-page>
   <section class="board sfb-card" aria-label="留言">
     <header class="head">
       <p class="about"><MessagesSquare size={20} aria-hidden="true" />学生在这里留言、互相回复。每张墙显示最新的 100 句，新的在前。</p>
-      <div class="sfb-segmented" role="group" aria-label="选一张墙">
-        {WALLS.map((w, i) => <button type="button" data-wall={w.id} aria-pressed={i === 0 ? 'true' : 'false'}>{w.name}</button>)}
-      </div>
+      <Segmented class="choice" label="选一张墙" options={WALLS.map((w) => ({ value: w.id, label: w.name }))} value={WALLS[0].id} size="sm" data-walls />
     </header>
     <div class="body" data-body aria-live="polite"><p class="quiet">正在读…</p></div>
   </section>
@@ -42,6 +41,8 @@ import { WALLS } from '../../lib/wall/wall'
   }
   .head {
     display: grid;
+    /* No wider than the board: a switch longer than it scrolls inside it. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
     margin-bottom: 1rem;
   }
@@ -57,7 +58,7 @@ import { WALLS } from '../../lib/wall/wall'
     flex: none;
     color: var(--sfb-highlight);
   }
-  .head .sfb-segmented {
+  .choice {
     justify-self: start;
   }
 

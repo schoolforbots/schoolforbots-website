@@ -2,6 +2,7 @@
 // newest first. The wall chosen is kept in the address (?wall=junior), so a link can point at one.
 import { site } from '../../config/site'
 import { schoolDateTime } from '../school/time'
+import { enhanceSegmented } from '../ui/segmented'
 import { readWall, WALLS, type WallId, type WallNote, type WallPage } from './wall'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
@@ -53,11 +54,11 @@ export function mountWallPage(): void {
   const root = document.querySelector<HTMLElement>('[data-wall-page]')
   if (!root) return
   const body = root.querySelector<HTMLElement>('[data-body]')!
-  const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-wall]')]
+  const walls = enhanceSegmented(root.querySelector<HTMLElement>('[data-walls]')!, { onChange: (id) => void show(wallOf(id), true) })
   let asked = 0
 
   async function show(id: WallId, push: boolean) {
-    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.wall === id))
+    walls.select(id, { silent: true, animate: false })
     if (push) {
       const url = new URL(location.href)
       if (id === 'school') url.searchParams.delete('wall')
@@ -74,6 +75,5 @@ export function mountWallPage(): void {
     body.removeAttribute('aria-busy')
   }
 
-  for (const b of buttons) b.addEventListener('click', () => void show(wallOf(b.dataset.wall ?? null), true))
   void show(wallOf(new URL(location.href).searchParams.get('wall')), false)
 }

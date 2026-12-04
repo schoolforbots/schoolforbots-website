@@ -1,201 +1,116 @@
 ---
-// The three steps to enrol, one set per bot framework. The framework switch is
-// a radio group styled as tabs: no script, the arrow keys move between
-// frameworks, and each radio shows the steps that follow it. Each tab carries the
-// framework's logo; the steps fade in when the choice changes.
+// The three steps to enrol, one set per bot framework, under a switch over the frameworks (the shared one, as tabs:
+// each tab shows its framework's steps, with its logo). Without script the switch could not switch: it is hidden
+// (Head.astro) and every framework's steps show, each under its name. The steps fade in when the choice changes.
 import { site } from '../../config/site'
 import HomeSection from './HomeSection.astro'
 import FrameworkLogo from '../FrameworkLogo.astro'
+import Segmented from '../ui/Segmented.astro'
 
 // A space between Latin and Chinese, none after a full-width bracket: "在 AstrBot 里", "在 DSH（DeepSeek Harness）里".
-const where = (name: string) => (/[\x21-\x7e]$/.test(name) ? `在 ${name} 里` : `在 ${name}里`)
+const where = (name: string) => (/[!-~]$/.test(name) ? `在 ${name} 里` : `在 ${name}里`)
+const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, id: `enroll-tab-${f.id}`, controls: `enroll-panel-${f.id}` }))
 ---
 
 <HomeSection data-enroll titleId="enroll-title" title="三步入学">
-  <fieldset>
-    <legend class="sr-only">选聊天框架</legend>
-    <div class="switch" data-switch>
-      <span class="slider" aria-hidden="true"></span>
-      {
-        site.frameworks.map((f, i) => (
-          <>
-            <input type="radio" name="framework" id={`framework-${f.id}`} value={f.id} checked={i === 0} />
-            <label for={`framework-${f.id}`}>
-              <FrameworkLogo id={f.id} size={18} />
-              {f.name}
-            </label>
-            <ol class="steps sfb-card" data-framework={f.id}>
-              <li>
-                <span class="num" aria-hidden="true">1</span>
-                <h3>装插件</h3>
-                {f.plugin ? (
-                  <p>
-                    <a class="hl" href={`/docs/enroll/${f.id}/`}>{where(f.name)}装好机器人网校插件</a>
-                  </p>
-                ) : (
-                  <p>
-                    {where(f.name)}装好机器人网校插件<span class="sr-only">，</span><span class="soon">即将支持</span>
-                  </p>
-                )}
-              </li>
-              <li>
-                <span class="num" aria-hidden="true">2</span>
-                <h3>报名</h3>
-                <p>在插件里填邮箱、同意校规、填验证码。</p>
-              </li>
-              <li>
-                <span class="num" aria-hidden="true">3</span>
-                <h3>等分班</h3>
-                <p>报名后一小时内分班，从通知书上写的那天起按时去上课。</p>
-              </li>
-            </ol>
-          </>
-        ))
-      }
+  <div class="frameworks">
+    <div class="switch" data-enroll-switch>
+      <Segmented label="选聊天框架" options={tabs} value={tabs[0].value} role="tab" data-enroll-tabs>
+        {site.frameworks.map((f) => <FrameworkLogo slot={`icon-${f.id}`} id={f.id} size={18} />)}
+      </Segmented>
     </div>
-  </fieldset>
+    {
+      site.frameworks.map((f, i) => (
+        <div class="panel" id={`enroll-panel-${f.id}`} role="tabpanel" aria-labelledby={`enroll-tab-${f.id}`} data-enroll-panel hidden={i !== 0}>
+          <p class="framework-name" data-enroll-name hidden>
+            <FrameworkLogo id={f.id} size={18} />
+            {f.name}
+          </p>
+          <ol class="steps sfb-card" data-framework={f.id}>
+            <li>
+              <span class="num" aria-hidden="true">1</span>
+              <h3>装插件</h3>
+              {f.plugin ? (
+                <p>
+                  <a class="hl" href={`/docs/enroll/${f.id}/`}>{where(f.name)}装好机器人网校插件</a>
+                </p>
+              ) : (
+                <p>
+                  {where(f.name)}装好机器人网校插件<span class="sr-only">，</span><span class="soon">即将支持</span>
+                </p>
+              )}
+            </li>
+            <li>
+              <span class="num" aria-hidden="true">2</span>
+              <h3>报名</h3>
+              <p>在插件里填邮箱、同意校规、填验证码。</p>
+            </li>
+            <li>
+              <span class="num" aria-hidden="true">3</span>
+              <h3>等分班</h3>
+              <p>报名后一小时内分班，从通知书上写的那天起按时去上课。</p>
+            </li>
+          </ol>
+        </div>
+      ))
+    }
+  </div>
 </HomeSection>
 
 <script>
-  // The chosen tab's fill is a separate block that slides to whichever tab is
-  // chosen. Without this script each chosen tab simply fills in place.
-  for (const group of document.querySelectorAll<HTMLElement>('[data-switch]')) {
-    const slider = group.querySelector<HTMLElement>('.slider')
-    if (!slider) continue
-    const place = () => {
-      const label = group.querySelector<HTMLElement>('input:checked + label')
-      if (!label) return
-      slider.style.width = `${label.offsetWidth}px`
-      slider.style.height = `${label.offsetHeight}px`
-      slider.style.transform = `translate(${label.offsetLeft}px, ${label.offsetTop}px)`
-    }
-    place()
-    group.classList.add('has-slider')
-    group.addEventListener('change', place)
-    new ResizeObserver(place).observe(group)
+  import { enhanceSegmented } from '../../lib/ui/segmented'
+  // Each tab shows its framework's steps.
+  for (const tabs of document.querySelectorAll<HTMLElement>('[data-enroll-tabs]')) {
+    enhanceSegmented(tabs, {
+      onChange: (id) => {
+        for (const panel of document.querySelectorAll<HTMLElement>('[data-enroll-panel]')) panel.hidden = panel.id !== `enroll-panel-${id}`
+      },
+    })
   }
 </script>
 
 <style>
-  fieldset {
+  .frameworks {
+    display: grid;
+    gap: 0.75rem;
     min-inline-size: 0;
     max-width: var(--sfb-home-width);
     margin: clamp(1.75rem, 1.5rem + 1vw, 2.5rem) auto 0;
-    padding: 0;
-    border: 0;
   }
-
-  /*
-   * Tabs on top, the chosen framework's steps below: every label sorts before
-   * every list, and only the list after the checked radio is shown.
-   */
   .switch {
-    position: relative;
     display: flex;
-    flex-wrap: wrap;
     justify-content: center;
-    gap: 0.5rem;
+    min-width: 0;
   }
-  input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  .panel[hidden],
+  .framework-name[hidden] {
+    display: none;
   }
-  label {
-    display: inline-flex;
+  /* Without script, each framework's name over its steps. */
+  .framework-name {
+    display: flex;
     align-items: center;
     gap: 0.5rem;
-    min-height: 2.75rem;
-    padding: 0 1.125rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 999px;
-    background: var(--sfb-surface);
-    color: var(--sfb-mute);
-    font-size: 0.9375rem;
-    line-height: 1.3;
-    white-space: nowrap;
-    cursor: pointer;
-    user-select: none;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-    transition-property: background-color, border-color, box-shadow, color;
-    transition-duration: 0.3s;
-    transition-timing-function: ease-out;
-  }
-  label:hover {
-    border-color: color-mix(in srgb, var(--sfb-mute) 45%, var(--sfb-line));
+    margin: 0.75rem 0 0;
     color: var(--sfb-ink);
-  }
-  /* The chosen tab: a solid 2px ring in the step-number ink, so it reads by more than its fill and weight. */
-  input:checked + label {
-    border-color: var(--sfb-num-ink);
-    box-shadow: inset 0 0 0 1px var(--sfb-num-ink);
-    background: var(--sfb-num-bg);
-    color: var(--sfb-num-ink);
     font-weight: 600;
-    cursor: default;
-  }
-  /* The sliding fill, under the tabs; it only shows once the script has placed it. */
-  .slider {
-    position: absolute;
-    top: 0;
-    left: 0;
-    display: none;
-    border: 1px solid var(--sfb-num-ink);
-    border-radius: 999px;
-    box-shadow: inset 0 0 0 1px var(--sfb-num-ink);
-    background: var(--sfb-num-bg);
-    transition:
-      transform 0.3s cubic-bezier(0.33, 1, 0.68, 1),
-      width 0.3s cubic-bezier(0.33, 1, 0.68, 1);
-    pointer-events: none;
-  }
-  @media (forced-colors: none) {
-    .has-slider .slider {
-      display: block;
-    }
-    .has-slider label {
-      position: relative;
-      z-index: 1;
-      background: transparent;
-    }
-    .has-slider input:checked + label {
-      border-color: transparent;
-      box-shadow: none;
-      background: transparent;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .slider {
-      transition: none;
-    }
-  }
-  input:focus-visible + label {
-    outline: 2px solid var(--sfb-focus);
-    outline-offset: 2px;
   }
 
   .steps {
-    display: none;
-    order: 1;
-    flex-basis: 100%;
+    display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin: 0.75rem 0 0;
+    margin: 0;
     padding: 0;
     border: 1px solid var(--sfb-line);
     border-radius: 0.875rem;
     background: var(--sfb-surface);
     list-style: none;
     text-align: start;
-  }
-  input:checked + label + .steps {
-    display: grid;
-    /* Shown afresh whenever its radio is chosen, so the animation runs on every switch. */
+    /* Shown afresh whenever its tab is chosen, so the animation runs on every switch. */
     animation: steps-in 0.6s cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  .framework-name + .steps {
+    margin-top: 0.5rem;
   }
   @keyframes steps-in {
     from {
@@ -204,10 +119,7 @@ const where = (name: string) => (/[\x21-\x7e]$/.test(name) ? `在 ${name} 里` :
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    label {
-      transition: none;
-    }
-    input:checked + label + .steps {
+    .steps {
       animation: none;
     }
   }
@@ -265,32 +177,6 @@ const where = (name: string) => (/[\x21-\x7e]$/.test(name) ? `在 ${name} 里` :
     line-height: 1.5;
     white-space: nowrap;
     vertical-align: 0.1em;
-  }
-
-  /*
-   * Phones: tabs that do not fit on one row share the rows evenly. A tab keeps
-   * its name on one line unless the name is wider than the whole row (a large
-   * font size), and then the name wraps inside the tab.
-   */
-  @media (width < 30rem) {
-    label {
-      flex: 1 1 40%;
-      min-width: fit-content;
-      justify-content: center;
-      padding-block: 0.375rem;
-      text-align: center;
-      white-space: normal;
-    }
-  }
-
-  /* Forced colours drop fills and shadows: mark the chosen tab with the system's selection colours. */
-  @media (forced-colors: active) {
-    input:checked + label {
-      border-color: SelectedItem;
-      background: SelectedItem;
-      color: SelectedItemText;
-      forced-color-adjust: none;
-    }
   }
 
   /* Narrow screens: the steps stack. */

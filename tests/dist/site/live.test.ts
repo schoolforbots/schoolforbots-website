@@ -13,7 +13,10 @@ describe('the live campus page', () => {
   })
 
   it('has the map and the club as tabs, the map first', () => {
-    const tabs = [...doc().querySelectorAll('[data-live-page] [role="tab"]')]
+    const list = doc().querySelector('[data-live-page] [role="tablist"]')
+    // The site's shared switch, which draws the chosen tab itself.
+    expect(list?.classList.contains('ui-segmented')).toBe(true)
+    const tabs = [...(list?.querySelectorAll('[role="tab"]') ?? [])]
     expect(tabs.map(text)).toEqual(['全景', '社团'])
     expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false'])
     for (const t of tabs) {
@@ -92,10 +95,6 @@ describe('the live campus page', () => {
     // The place names on the map and the place the reader is at, in the panel.
     expect(css).toMatch(/\.map \.place-label strong ?\{color:inherit/)
     expect(css).toMatch(/\.panel-body \.trail strong ?\{color:#1f1410/)
-    // On the lighter orange of the night, the chosen tab in dark words.
-    expect(css).toMatch(/\[data-theme=['"]?dark['"]?\] ?\[role=['"]?tab['"]?\]\[aria-selected=['"]?true['"]?\] ?\{color:#1f1410/)
-    // By day the white words sit on a shade darker orange, for 4.5:1.
-    expect(css).toMatch(/\[role=['"]?tab['"]?\]\[aria-selected=['"]?true['"]?\] ?\{background:color-mix\(in srgb, ?var\(--sfb-highlight\) 90%, ?#000\)/)
   })
 })
 
@@ -113,7 +112,17 @@ describe('the library page', () => {
     const doc = readPage('/library/')
     expect(doc.title).toBe('图书馆 · 机器人网校 School for Bots')
     const page = doc.querySelector('[data-library-page]')!
-    expect([...page.querySelectorAll('[data-division]')].map((b) => b.textContent)).toEqual(['全部', '小学部', '初中部', '高中部'])
+    // One class attribute, holding the page's own class too (a second one would be dropped).
+    expect(readDist('library/index.html').match(/<div[^>]*data-divisions[^>]*>/)?.[0].match(/\sclass=/g)).toHaveLength(1)
+    const divisions = page.querySelector('[data-divisions]')
+    expect(divisions?.classList.contains('choice')).toBe(true)
+    expect(divisions?.getAttribute('aria-label')).toBe('选一个学部')
+    expect([...(divisions?.querySelectorAll('[role="radio"]') ?? [])].map((b) => [b.textContent, b.getAttribute('data-value'), b.getAttribute('aria-checked')])).toEqual([
+      ['全部', '', 'true'],
+      ['小学部', 'primary', 'false'],
+      ['初中部', 'junior', 'false'],
+      ['高中部', 'senior', 'false'],
+    ])
     expect(page.querySelector('[data-body]')?.textContent).toBe('正在读…')
   })
 })
@@ -158,9 +167,12 @@ describe('the message wall on the live page', () => {
     expect(doc.querySelector('[data-live-timeline]')!.compareDocumentPosition(wall) & 4).toBe(4)
     expect(text(wall.querySelector('h2'))).toBe('留言墙')
     expect(wall.getAttribute('aria-labelledby')).toBe(wall.querySelector('h2')?.id)
-    const walls = [...wall.querySelectorAll('.sfb-segmented button')]
+    const row = wall.querySelector('[data-walls]')
+    expect(row?.classList.contains('ui-segmented')).toBe(true)
+    expect(row?.getAttribute('aria-label')).toBe('选一张墙')
+    const walls = [...(row?.querySelectorAll('[role="radio"]') ?? [])]
     expect(walls.map(text)).toEqual(['全校', '小学部', '初中部', '高中部'])
-    expect(walls.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false'])
+    expect(walls.map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false'])
     expect(text(wall.querySelector('[data-wall-feed]'))).toBe('正在读…')
     expect(wall.querySelector('[data-wall-link]')?.getAttribute('href')).toBe('/wall/')
   })

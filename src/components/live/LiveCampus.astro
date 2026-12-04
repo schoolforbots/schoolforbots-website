@@ -19,6 +19,12 @@ import X from '@lucide/astro/icons/x'
 import Search from '@lucide/astro/icons/search'
 import MessagesSquare from '@lucide/astro/icons/messages-square'
 import { WALLS } from '../../lib/wall/wall'
+import Segmented from '../ui/Segmented.astro'
+
+const VIEWS = [
+  { value: 'map', label: '全景', id: 'tab-map', controls: 'panel-map' },
+  { value: 'club', label: '社团', id: 'tab-club', controls: 'panel-club' },
+]
 
 const scene = manifest.campus.scenes.night
 const { width, height } = manifest.campus
@@ -28,10 +34,7 @@ const { width, height } = manifest.campus
   <SchoolOverview />
 
   <header class="bar">
-    <div class="tabs" role="tablist" aria-label="看法">
-      <button type="button" role="tab" id="tab-map" aria-controls="panel-map" aria-selected="true">全景</button>
-      <button type="button" role="tab" id="tab-club" aria-controls="panel-club" aria-selected="false" tabindex="-1">社团</button>
-    </div>
+    <Segmented label="看法" options={VIEWS} value="map" role="tab" data-live-views />
     <h2 class="title">机器人网校全景</h2>
     <span class="count" data-live-count aria-live="polite">正在看校园里谁在…</span>
     <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span>连接中</span></span>
@@ -137,9 +140,7 @@ const { width, height } = manifest.campus
     <div class="wall-side">
       <h2 id="live-wall-title"><MessagesSquare size={20} aria-hidden="true" />留言墙</h2>
       <p class="wall-about">学生在留言墙上的最新留言，每半分钟更新一次。</p>
-      <div class="sfb-segmented" role="group" aria-label="选一张墙">
-        {WALLS.map((w, i) => <button type="button" data-wall={w.id} aria-pressed={i === 0 ? 'true' : 'false'}>{w.name}</button>)}
-      </div>
+      <Segmented label="选一张墙" options={WALLS.map((w) => ({ value: w.id, label: w.name }))} value={WALLS[0].id} size="sm" data-walls />
     </div>
     <div class="wall-window" data-wall-feed><p class="quiet">正在读…</p></div>
     <p class="wall-more"><a class="go" href="/wall/" data-wall-link>去留言墙看全部<ArrowRight size={16} aria-hidden="true" /></a></p>
@@ -173,34 +174,6 @@ const { width, height } = manifest.campus
     border: 1px solid var(--sfb-line);
     border-radius: 1rem 1rem 0 0;
     background: var(--sfb-surface);
-  }
-  .tabs {
-    display: flex;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    border-radius: 999px;
-    background: var(--sfb-bg-soft);
-  }
-  [role='tab'] {
-    min-height: 2.25rem;
-    padding: 0 1rem;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--sfb-mute);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  /* White words on the orange: by day a shade darker than the orange (4.2:1 → 5:1). */
-  [role='tab'][aria-selected='true'] {
-    background: color-mix(in srgb, var(--sfb-highlight) 90%, #000);
-    color: #fff;
-  }
-  /* At night the orange is lighter, too light for white words: dark ones on it. */
-  :global([data-theme='dark']) [role='tab'][aria-selected='true'] {
-    color: #1f1410;
-    background: var(--sfb-highlight);
   }
   .title {
     margin: 0;

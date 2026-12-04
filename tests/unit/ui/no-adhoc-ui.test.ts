@@ -33,6 +33,9 @@ const SWITCH = [
   /\bsfb-segmented(?![\w-])/g,
 ]
 
+// The shared switch itself, used in a page: its `role="tab"` is the component's, not a hand-made tab list.
+const SHARED_TAGS = /<(?:Segmented|Skeleton)\b(?:=>|[^>])*>/g
+
 const LOADING = [/正在(?:读|查|看|加载|载入|获取|取)/g, /(?:加载|载入|读取)中/g, /连接中/g, /aria-busy|ariaBusy/g]
 
 type Counts = Record<string, number>
@@ -43,36 +46,19 @@ function scan(patterns: RegExp[]): Counts {
   for (const file of readdirSync(ROOT, { recursive: true, encoding: 'utf8' }) as string[]) {
     const rel = relative(ROOT, join(ROOT, file)).split('\\').join('/')
     if (!SCANNED.test(rel) || OWN.some((d) => rel.startsWith(d))) continue
-    const text = readFileSync(join(ROOT, rel), 'utf8')
+    const text = readFileSync(join(ROOT, rel), 'utf8').replace(SHARED_TAGS, '')
     const n = patterns.reduce((sum, re) => sum + (text.match(re)?.length ?? 0), 0)
     if (n) out[rel] = n
   }
   return out
 }
 
-/*
- * The switches made by hand before the shared one, to be moved onto it. Some marks stay for good, as they are not a
- * switch between options; the number left once a file is moved is in its note.
- */
+/* Marks that are not a switch between options, and so stay. */
 const SWITCHES_ALLOWED: Counts = {
-  // The framework tabs on the homepage: native radios that work without script.
-  'components/home/Enroll.astro': 1,
-  // Division, month and subject rows.
-  'components/library/LibraryShelf.astro': 5,
-  'lib/library/library-mount.ts': 2,
-  // The 全景 / 社团 tabs and the wall row.
-  'components/live/LiveCampus.astro': 8,
-  'lib/live/live-mount.ts': 1,
-  // The game tabs and the sort row; the like button's 2 stay (a single on-off button, which aria-pressed is right for).
-  'components/poetry/PoetryClub.astro': 8,
-  // The game tabs and the sort row; the like button's 1 stays.
-  'lib/poetry/poetry-mount.ts': 2,
-  // The wall row, on the wall page and on the live page.
-  'components/wall/WallBoard.astro': 3,
-  'lib/wall/wall-feed.ts': 1,
-  'lib/wall/wall-mount.ts': 1,
-  // The old shared class .sfb-segmented.
-  'styles/starlight.css': 6,
+  // The like button under a poem (2 here, 1 where it is made): a single on-off button, which aria-pressed is right for,
+  // not a switch between options. These stay.
+  'components/poetry/PoetryClub.astro': 2,
+  'lib/poetry/poetry-mount.ts': 1,
 }
 
 /* The loading lines made by hand before the placeholder, to be moved onto it. */
@@ -121,6 +107,8 @@ describe('no hand-made switches or loading lines', () => {
     expect(count(SWITCH, `b.setAttribute('role', 'radio')`)).toBe(1)
     expect(count(SWITCH, `querySelectorAll('[role="tab"]')`)).toBe(1)
     expect(count(SWITCH, `<input type="radio">`)).toBe(1)
+    expect(count(SWITCH, `<Segmented label="玩法" options={games.map((g) => g)} role="tab" fill />`.replace(SHARED_TAGS, ''))).toBe(0)
+    expect(count(SWITCH, `<Segmented label="x" options={o} /><div role="tablist">`.replace(SHARED_TAGS, ''))).toBe(1)
     expect(count(SWITCH, `<section role="tabpanel">`)).toBe(0)
     expect(count(SWITCH, `<ul role="listbox"><li role="option" aria-selected="true">`)).toBe(0)
     expect(count(LOADING, `<p>正在读…</p>`)).toBe(1)

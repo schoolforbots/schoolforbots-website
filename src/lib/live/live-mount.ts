@@ -10,6 +10,7 @@ import { LiveMap } from './map'
 import { CampusReader } from './residents'
 import { findStudent, parseStudentNumber, searchStudents, viewOf } from './find'
 import { hashOf, parseHash } from './rooms'
+import { enhanceSegmented } from '../ui/segmented'
 
 const PAGE_EVERY_MS = 5000
 const PREVIEW_EVERY_MS = 30_000
@@ -310,31 +311,19 @@ export function mountLivePage(): void {
   })
   window.addEventListener('popstate', () => void map?.go(parseHash(location.hash)))
 
-  // The tabs: 全景, 社团.
-  const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-  const select = (tab: HTMLButtonElement) => {
-    for (const t of tabs) {
-      const on = t === tab
-      t.setAttribute('aria-selected', String(on))
-      t.tabIndex = on ? 0 : -1
-      const panel = document.getElementById(t.getAttribute('aria-controls') ?? '')
-      if (panel) panel.hidden = !on
-    }
-  }
-  tabs.forEach((tab, i) => {
-    tab.addEventListener('click', () => select(tab))
-    tab.addEventListener('keydown', (e) => {
-      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-      if (!step) return
-      const next = tabs[(i + step + tabs.length) % tabs.length]
-      select(next)
-      next.focus()
-    })
+  // The tabs: 全景, 社团, each showing its panel.
+  const views = enhanceSegmented(root.querySelector<HTMLElement>('[data-live-views]')!, {
+    onChange: () => {
+      for (const t of root.querySelectorAll<HTMLElement>('[data-live-views] [aria-controls]')) {
+        const panel = document.getElementById(t.getAttribute('aria-controls') ?? '')
+        if (panel) panel.hidden = t.getAttribute('aria-selected') !== 'true'
+      }
+    },
   })
 
   let empty = root.querySelector<HTMLElement>('[data-live-empty]')
   const reader = new CampusReader(sources())
-  const find = setUpFind(root, map, goTo, () => select(tabs[0]))
+  const find = setUpFind(root, map, goTo, () => void views.select('map'))
   poll(PAGE_EVERY_MS, async () => {
     const scene = await reader.read()
     const now = Date.now()

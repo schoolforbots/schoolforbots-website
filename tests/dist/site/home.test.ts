@@ -161,17 +161,34 @@ describe('homepage', () => {
     for (const li of steps) expect(li.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1)
   })
 
-  it('enrolment has one tab per framework in config order', () => {
+  it('enrolment has one tab per framework in config order, each showing its steps', () => {
     const enroll = part('[data-enroll]')
     expect(text(enroll.querySelector('h2'))).toBe('三步入学')
-    const fieldset = enroll.querySelector('fieldset')
-    expect(text(fieldset?.querySelector('legend'))).toBe('选聊天框架')
-    const radios = [...(fieldset?.querySelectorAll('input[type="radio"]') ?? [])]
-    expect(radios.map((r) => r.getAttribute('value'))).toEqual(site.frameworks.map((f) => f.id))
-    expect(new Set(radios.map((r) => r.getAttribute('name'))).size).toBe(1)
-    expect(radios.map((r) => r.hasAttribute('checked'))).toEqual(site.frameworks.map((_, i) => i === 0))
-    const tabs = radios.map((r) => text(enroll.querySelector(`label[for="${r.getAttribute('id')}"]`)))
-    expect(tabs).toEqual(site.frameworks.map((f) => f.name))
+    const list = enroll.querySelector('[data-enroll-tabs]')
+    expect(list?.classList.contains('ui-segmented')).toBe(true)
+    expect(list?.getAttribute('role')).toBe('tablist')
+    expect(list?.getAttribute('aria-label')).toBe('选聊天框架')
+    const tabs = [...(list?.querySelectorAll('[role="tab"]') ?? [])]
+    expect(tabs.map((t) => t.getAttribute('data-value'))).toEqual(site.frameworks.map((f) => f.id))
+    expect(tabs.map(text)).toEqual(site.frameworks.map((f) => f.name))
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(site.frameworks.map((_, i) => String(i === 0)))
+    for (const t of tabs) {
+      const panel = enroll.querySelector(`#${t.getAttribute('aria-controls')}`)
+      expect(panel?.getAttribute('role')).toBe('tabpanel')
+      expect(panel?.getAttribute('aria-labelledby')).toBe(t.id)
+      expect(panel?.hasAttribute('hidden')).toBe(t.getAttribute('aria-selected') !== 'true')
+    }
+  })
+
+  it('without script, enrolment hides the framework switch and shows every framework’s steps under its name', () => {
+    const enroll = part('[data-enroll]')
+    const css = [...readDist('index.html').matchAll(/<noscript>([\s\S]*?)<\/noscript>/g)].map((m) => m[1]).join('\n')
+    const shown = (selector: string, display: string) => rules(css).some((r) => r.selector.split(',').some((s) => s.includes(selector)) && r.body.includes(`display: ${display}`))
+    expect(shown('[data-enroll-switch]', 'none')).toBe(true)
+    expect(shown('[data-enroll-panel][hidden]', 'block')).toBe(true)
+    expect(shown('[data-enroll-name][hidden]', 'flex')).toBe(true)
+    const names = [...enroll.querySelectorAll('[data-enroll-panel] [data-enroll-name]')]
+    expect(names.map(text)).toEqual(site.frameworks.map((f) => f.name))
   })
 
   it('every framework has the three steps', () => {
@@ -196,7 +213,7 @@ describe('homepage', () => {
     const open = part('[data-open-source]')
     for (const f of site.frameworks) {
       const places = {
-        tab: enroll.querySelector(`label[for="framework-${f.id}"]`),
+        tab: enroll.querySelector(`#enroll-tab-${f.id}`),
         card: open.querySelector(`[data-repo="${f.id}"]`),
       }
       for (const [where, el] of Object.entries(places)) {
@@ -231,15 +248,12 @@ describe('homepage', () => {
     expect(hides('light').some((selector) => /:not\(\[data-theme=["']?light/.test(selector))).toBe(true)
   })
 
-  it('switching frameworks fades the steps in and eases the tab, except for reduced motion', () => {
+  it('switching frameworks fades the steps in, except for reduced motion', () => {
     const css = homepageCss()
     const steps = (selector: string) => /\.steps(?![\w-])/.test(selector)
-    const tab = (selector: string) => /(^|[\s,>+~])label/.test(selector)
     expect(rules(css).some((r) => steps(r.selector) && /animation(-name)?\s*:\s*(?!none)/.test(r.body))).toBe(true)
-    expect(rules(css).some((r) => tab(r.selector) && /transition(-property)?\s*:\s*(?!none)/.test(r.body))).toBe(true)
     const still = reducedMotionBlocks(css).flatMap(rules)
     expect(still.some((r) => steps(r.selector) && /animation\s*:\s*none/.test(r.body))).toBe(true)
-    expect(still.some((r) => tab(r.selector) && /transition\s*:\s*none/.test(r.body))).toBe(true)
   })
 
   it('frameworks without a plugin say 即将支持', () => {

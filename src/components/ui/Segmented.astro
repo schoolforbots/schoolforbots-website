@@ -4,6 +4,9 @@
 // `enhanceSegmented(el, { onChange })`, which returns the switch's controller.
 //
 //   <Segmented label="选一张墙" options={[{ value: 'school', label: '全校' }, …]} value="school" size="sm" />
+//
+// An option's icon is either a component (`icon`, from @lucide/astro, say) or anything put in the slot named
+// `icon-<value>` (a picture, say): <FrameworkLogo slot="icon-dsh" … />.
 import { focusableIndex, segmentedOptionAttrs, segmentedRootAttrs, type SegmentedRole, type SegmentedSize } from '../../lib/ui/segmented'
 
 interface Option {
@@ -25,17 +28,25 @@ interface Props {
   size?: SegmentedSize
   role?: SegmentedRole
   fill?: boolean
+  tight?: boolean
   /** More classes on the switch, for its place in the page. */
   class?: string
   [data: `data-${string}`]: string | undefined
 }
 
-const { label, options, value = null, size, role = 'radio', fill, class: extra, ...rest } = Astro.props
-const root = segmentedRootAttrs({ label, size, role, fill })
+const { label, options, value = null, size, role = 'radio', fill, tight, class: extra, ...rest } = Astro.props
+// The class goes in once, with any given: a second class attribute would be dropped by the browser.
+const { class: rootClass, ...root } = segmentedRootAttrs({ label, size, role, fill, tight })
 const stop = focusableIndex(options, value)
+// The icons given in slots, by option.
+const slotted = new Map<string, string>()
+for (const o of options) {
+  const name = `icon-${o.value}`
+  if (Astro.slots.has(name)) slotted.set(o.value, await Astro.slots.render(name))
+}
 ---
 
-<div {...rest} {...root} class:list={[root.class, extra]}>
+<div {...rest} {...root} class:list={[rootClass, extra]}>
   <div class="ui-segmented__track">
     <span class="ui-segmented__thumb" aria-hidden="true"></span>
     {
@@ -44,6 +55,7 @@ const stop = focusableIndex(options, value)
         return (
           <button {...segmentedOptionAttrs(attrs, o.value === value && !o.disabled, i === stop, role)}>
             {Icon && <Icon size={size === 'sm' ? 16 : 18} aria-hidden="true" />}
+            {slotted.has(o.value) && <Fragment set:html={slotted.get(o.value)} />}
             <span class="ui-segmented__label">{words}</span>
           </button>
         )

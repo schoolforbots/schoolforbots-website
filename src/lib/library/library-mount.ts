@@ -5,6 +5,7 @@
 import { site } from '../../config/site'
 import type { Division } from '../school/next-school-day'
 import { divisionNames } from '../live/live'
+import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
 import { byDay, dayName, monthName, readCatalog, readLesson, type LibraryCatalog, type LibraryEntry, type LibraryLesson } from './library'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
@@ -78,17 +79,23 @@ export function lessonBody(lesson: LibraryLesson | 'missing' | 'unreachable'): H
   return article
 }
 
-/** A row of buttons, one pressed; `pick` is called with the value of the one pressed. */
-function choices(row: HTMLElement, items: { value: string; label: string }[], current: string, pick: (value: string) => void): void {
-  row.replaceChildren(
-    ...items.map((it) => {
-      const b = el('button', undefined, it.label)
-      b.type = 'button'
-      b.setAttribute('aria-pressed', String(it.value === current))
-      b.addEventListener('click', () => pick(it.value))
-      return b
-    }),
-  )
+/**
+ * A switch over `items` in `box`, with `current` chosen; `pick` is called with the value chosen. Given the same items
+ * again it only moves the choice, so the option under the keyboard stays where it is.
+ */
+function choices(box: HTMLElement, label: string, pick: (value: string) => void): (items: SegmentedOption[], current: string) => void {
+  let control: SegmentedController | null = null
+  let shown = ''
+  return (items, current) => {
+    const key = JSON.stringify(items.map((it) => [it.value, it.label]))
+    if (!control) {
+      const row = segmented({ label, options: items, value: current, size: 'sm' })
+      box.replaceChildren(row)
+      control = enhanceSegmented(row, { onChange: pick })
+    } else if (key !== shown) control.setOptions(items, current)
+    else control.select(current, { silent: true })
+    shown = key
+  }
 }
 
 export function mountLibraryPage(): void {
@@ -97,7 +104,7 @@ export function mountLibraryPage(): void {
   const body = root.querySelector<HTMLElement>('[data-body]')!
   const controls = root.querySelector<HTMLElement>('[data-controls]')!
   const back = root.querySelector<HTMLAnchorElement>('[data-back]')!
-  const divisions = [...root.querySelectorAll<HTMLButtonElement>('[data-division]')]
+  const divisionRow = root.querySelector<HTMLElement>('[data-divisions]')!
   const months = root.querySelector<HTMLElement>('[data-months]')!
   const subjects = root.querySelector<HTMLElement>('[data-subjects]')!
   const params = new URL(location.href).searchParams
@@ -135,31 +142,35 @@ export function mountLibraryPage(): void {
     history.replaceState(null, '', url)
   }
 
+  // The month and subject rows: a long run of months scrolls sideways.
+  const showMonths = choices(months, '选一个月', (m) => {
+    q.month = m
+    q.subject = null
+    void load()
+  })
+  const showSubjects = choices(subjects, '选一个科目', (s) => {
+    q.subject = s || null
+    keep()
+    draw()
+  })
+
   // The month and subject rows from the catalogue read; the lessons under them.
   const draw = () => {
     if (!catalog) return
     const c = catalog
+    // Shown before they are filled, so the switches measure their options.
     months.hidden = typeof c !== 'object' || c.months.length < 2
-    if (typeof c === 'object' && c.month)
-      choices(months, c.months.map((m) => ({ value: m.month, label: `${monthName(m.month)} · ${m.count}` })), c.month, (m) => {
-        q.month = m
-        q.subject = null
-        void load()
-      })
+    if (typeof c === 'object' && c.month) showMonths(c.months.map((m) => ({ value: m.month, label: `${monthName(m.month)} · ${m.count}` })), c.month)
     const names = typeof c === 'object' ? [...new Set(c.lessons.map((l) => l.subject))] : []
     // A subject not in this month's lessons is no longer a choice.
     if (q.subject && !names.includes(q.subject)) q.subject = null
     subjects.hidden = names.length < 2
-    choices(subjects, [{ value: '', label: '全部科目' }, ...names.map((n) => ({ value: n, label: n }))], q.subject ?? '', (s) => {
-      q.subject = s || null
-      keep()
-      draw()
-    })
+    showSubjects([{ value: '', label: '全部科目' }, ...names.map((n) => ({ value: n, label: n }))], q.subject ?? '')
     body.replaceChildren(catalogBody(c, q))
   }
 
   async function load() {
-    for (const b of divisions) b.setAttribute('aria-pressed', String((b.dataset.division || null) === q.division))
+    divisionSwitch.select(q.division ?? '', { silent: true, animate: false })
     keep()
     const mine = ++asked
     body.setAttribute('aria-busy', 'true')
@@ -175,13 +186,14 @@ export function mountLibraryPage(): void {
     body.removeAttribute('aria-busy')
   }
 
-  for (const b of divisions)
-    b.addEventListener('click', () => {
-      q.division = divisionOf(b.dataset.division ?? null)
+  const divisionSwitch = enhanceSegmented(divisionRow, {
+    onChange: (d) => {
+      q.division = divisionOf(d)
       // Another division has other months and subjects: start again from its newest.
       q.month = null
       q.subject = null
       void load()
-    })
+    },
+  })
   void load()
 }

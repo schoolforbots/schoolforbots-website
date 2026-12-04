@@ -98,7 +98,15 @@
   flex: 1 1 0;
   min-width: max-content;
 }
-.ui-segmented__option svg {
+/* Tight: little room at the sides; filling, the options share the width equally even below their words' own width. */
+.ui-segmented[data-tight] {
+  --ui-segmented-inline: 0.25rem;
+}
+.ui-segmented[data-fill][data-tight] .ui-segmented__option {
+  min-width: 0;
+}
+.ui-segmented__option svg,
+.ui-segmented__option img {
   flex: none;
 }
 @media (hover: hover) {
