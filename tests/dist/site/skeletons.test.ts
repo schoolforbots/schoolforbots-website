@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readDist, readPage } from '../helpers'
+import { LIBRARY_WHAT } from '../../../src/lib/library/library-mount'
+import { WALL_WHAT } from '../../../src/lib/wall/wall-mount'
 
 /*
  * Every place the site reads from the school in the browser shows the shared placeholder (components/ui/Skeleton.astro)
@@ -53,6 +55,25 @@ describe('loading placeholders', () => {
     const containers = tags.filter((t) => /aria-busy/.test(t))
     expect(containers.length).toBeGreaterThan(0)
     for (const tag of containers) expect(tag.match(/\sclass=/g)?.length, tag).toBe(1)
+  })
+
+  // The words screen readers hear are the same as where the page's script puts the placeholder up again.
+  it('says what it reads, as the scripts do', () => {
+    const said = (route: string, selector: string) => readPage(route).querySelector(`${selector} > .ui-skeleton > .sr-only`)?.textContent
+    expect(said('/library/', '[data-library-page] [data-body]')).toBe(`正在读取${LIBRARY_WHAT.catalog}`)
+    expect(said('/library/', '[data-months]')).toBe(`正在读取${LIBRARY_WHAT.months}`)
+    expect(said('/library/', '[data-subjects]')).toBe(`正在读取${LIBRARY_WHAT.subjects}`)
+    expect(said('/wall/', '[data-wall-page] [data-body]')).toBe(`正在读取${WALL_WHAT}`)
+    expect(said('/live/', '[data-wall-feed]')).toBe(`正在读取${WALL_WHAT}`)
+  })
+
+  it('the library draws its month and subject rows as trays until the catalogue is read', () => {
+    const head = readPage('/library/').querySelector('[data-controls]')!
+    for (const row of ['[data-months]', '[data-subjects]']) {
+      const box = head.querySelector(row)!
+      expect(box.hasAttribute('hidden'), row).toBe(false)
+      expect(box.querySelector('.ui-skeleton .ui-skeleton__segmented[data-size="sm"]'), row).not.toBeNull()
+    }
   })
 
   it('a placeholder in a line of text is a span, so it may stand in a <p>', () => {

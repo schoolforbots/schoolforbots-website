@@ -10,7 +10,7 @@ describe('status strip', () => {
     const strips = page.querySelectorAll('[data-status-strip]')
     expect(strips).toHaveLength(1)
     const strip = strips[0]
-    expect(text(strip.querySelector('[data-status-text] > .ui-skeleton--inline .sr-only'))).toBe('正在查学校状态')
+    expect(text(strip.querySelector('[data-status-text] > .ui-skeleton--inline .sr-only'))).toBe('正在读取学校状态')
     expect(strip.querySelector('noscript')?.textContent).toContain('状态文件')
     expect(strip.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(4)
   })

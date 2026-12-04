@@ -14,6 +14,8 @@ import { enhanceSegmented } from '../ui/segmented'
 import { skeletonWord } from '../ui/skeleton'
 
 const PAGE_EVERY_MS = 5000
+/** What the search's placeholder says is read, before the first snapshot. */
+const FIND_WHAT = '校园里的情况'
 const PREVIEW_EVERY_MS = 30_000
 /** A snapshot older than this is shown as stale. */
 const STALE_MS = 30_000
@@ -131,7 +133,7 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     }
     if (!scene) {
       // The campus not read yet: a placeholder where where they are will be said.
-      out.replaceChildren(skeletonWord(12))
+      out.replaceChildren(skeletonWord(12, { what: FIND_WHAT }))
       out.hidden = false
       return
     }
@@ -199,7 +201,7 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     )
     if (!matches.length) {
       const none = el('li', 'none', scene ? '没有找到。匿名的同学找不到。' : undefined)
-      if (!scene) none.append(skeletonWord(10))
+      if (!scene) none.append(skeletonWord(10, { what: FIND_WHAT }))
       list.replaceChildren(none)
     }
     list.hidden = false

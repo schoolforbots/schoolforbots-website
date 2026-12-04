@@ -20,6 +20,9 @@ export function wallShapes(): SkeletonNode[] {
   return [70, 45, 85, 55].map((w) => stackNode(rowNode(wordNode(6), wordNode(5)), linesNode(1, { widths: [w] })))
 }
 
+/** What its placeholder says is read, here and in the live page's bubbles. */
+export const WALL_WHAT = '留言墙'
+
 const wallOf = (s: string | null): WallId => WALLS.find((w) => w.id === s)?.id ?? 'school'
 
 /** One note: who wrote it and when, what it answers, and what it says. */
@@ -77,7 +80,7 @@ export function mountWallPage(): void {
     pending?.abort()
     const ctrl = (pending = new AbortController())
     const read = readWall(sources(), id)
-    const page = mine === 1 ? await read : await whileLoading(read, { show: () => body.replaceChildren(skeleton(wallShapes())), signal: ctrl.signal })
+    const page = mine === 1 ? await read : await whileLoading(read, { show: () => body.replaceChildren(skeleton(wallShapes(), { what: WALL_WHAT })), signal: ctrl.signal })
     // A wall chosen meanwhile wins.
     if (mine !== asked) return
     body.replaceChildren(wallBody(page, new Date()))

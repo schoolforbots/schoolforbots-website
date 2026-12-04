@@ -21,7 +21,7 @@ const { pill = false } = Astro.props
     <CircleAlert class="icon icon-down" size={16} aria-hidden="true" />
     <CircleHelp class="icon icon-unknown" size={16} aria-hidden="true" />
   </span>
-  <p data-status-text role="status" aria-live="polite"><Skeleton shape="word" width={11} inline label="正在查学校状态" /></p>
+  <p data-status-text role="status" aria-live="polite"><Skeleton shape="word" width={11} inline what="学校状态" /></p>
   <noscript>学校状态见 <a href={site.statusFile}>状态文件</a></noscript>
 </section>
 

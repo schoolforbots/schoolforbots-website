@@ -6,7 +6,7 @@ import LibraryBig from '@lucide/astro/icons/library-big'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
-import { catalogShapes } from '../../lib/library/library-mount'
+import { catalogShapes, LIBRARY_WHAT, monthShapes, subjectShapes } from '../../lib/library/library-mount'
 
 const DIVISIONS = [
   { value: '', label: '全部' },
@@ -22,11 +22,11 @@ const DIVISIONS = [
     <header class="head" data-controls>
       <p class="about"><LibraryBig size={20} aria-hidden="true" />已经上完的课都在这里：每节课的课题，每一段的要点和正文。当天的课，等这个学部当天的课都下课以后放进来。</p>
       <Segmented class="choice" label="选一个学部" options={DIVISIONS} value="" size="sm" data-divisions />
-      {/* The months and the subjects of the division chosen, from what is read (lib/library/library-mount.ts). */}
-      <div data-months hidden></div>
-      <div data-subjects hidden></div>
+      {/* The months and the subjects of the division chosen, from what is read (lib/library/library-mount.ts); until then their trays. */}
+      <div data-months><Skeleton shapes={monthShapes()} what={LIBRARY_WHAT.months} /></div>
+      <div data-subjects><Skeleton shapes={subjectShapes()} what={LIBRARY_WHAT.subjects} /></div>
     </header>
-    <div class="body" data-body aria-live="polite"><Skeleton shapes={catalogShapes()} /></div>
+    <div class="body" data-body aria-live="polite"><Skeleton shapes={catalogShapes()} what={LIBRARY_WHAT.catalog} /></div>
   </section>
 
   <p class="note">只有审过、真的讲过的课，不含老师的点名提问和课上的问答。周末、放假和自习的日子没有课件。</p>

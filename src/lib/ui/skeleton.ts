@@ -62,6 +62,18 @@ export function rowNode(...children: SkeletonNode[]): SkeletonNode {
   return node('span', { class: 'ui-skeleton__row', 'aria-hidden': 'true' }, children)
 }
 
+/**
+ * A switch between options (components/ui/Segmented.astro) not drawn yet: its tray, as tall as the switch's, with a
+ * word for each option, `widths` long (in em).
+ */
+export function segmentedNode(widths: number[], o: { size?: 'sm' | 'md' } = {}): SkeletonNode {
+  return node(
+    'span',
+    { class: 'ui-skeleton__segmented', 'aria-hidden': 'true', 'data-size': o.size ?? 'md' },
+    (widths.length ? widths : [3]).map((w) => wordNode(w)),
+  )
+}
+
 /** Shapes one under another, close together: a heading and its list, say, as one group among others. */
 export function stackNode(...children: SkeletonNode[]): SkeletonNode {
   return node('span', { class: 'ui-skeleton__stack', 'aria-hidden': 'true' }, children)
@@ -87,7 +99,9 @@ export function cardNode(lines = 3): SkeletonNode {
 /* --- The container. --- */
 
 export interface SkeletonOptions {
-  /** What is being read, for screen readers; default "正在读取". */
+  /** What is being read ("图书馆的目录"): screen readers hear 正在读取 and it. */
+  what?: string
+  /** The whole sentence screen readers hear, instead of one made from `what`; default "正在读取". */
   label?: string
   /** More classes on the container, for its place in the page. */
   className?: string
@@ -95,10 +109,15 @@ export interface SkeletonOptions {
   inline?: boolean
 }
 
+/** What screen readers hear: the label given, or 正在读取 and what is read. */
+export function skeletonLabel(o: Pick<SkeletonOptions, 'what' | 'label'> = {}): string {
+  return o.label ?? (o.what ? `${SKELETON_LABEL}${o.what}` : SKELETON_LABEL)
+}
+
 /** The busy container round some shapes, with its line for screen readers. */
 export function skeletonNode(shapes: SkeletonNode[], o: SkeletonOptions = {}): SkeletonNode {
   const cls = ['ui-skeleton', o.inline ? 'ui-skeleton--inline' : '', o.className ?? ''].filter(Boolean).join(' ')
-  return node(o.inline ? 'span' : 'div', { class: cls, 'aria-busy': 'true' }, [node('span', { class: 'sr-only' }, [o.label ?? SKELETON_LABEL]), ...shapes])
+  return node(o.inline ? 'span' : 'div', { class: cls, 'aria-busy': 'true' }, [node('span', { class: 'sr-only' }, [skeletonLabel(o)]), ...shapes])
 }
 
 /* --- Into elements, or into HTML. --- */

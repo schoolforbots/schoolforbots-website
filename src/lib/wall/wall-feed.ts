@@ -6,7 +6,7 @@ import { site } from '../../config/site'
 import { enhanceSegmented } from '../ui/segmented'
 import { skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
 import { readWall, WALLS, type WallId, type WallNote, type WallPage } from './wall'
-import { noteItem, wallBody } from './wall-mount'
+import { noteItem, WALL_WHAT, wallBody } from './wall-mount'
 
 /** How many bubbles stay; older ones go out at the top. */
 export const FEED_SIZE = 8
@@ -76,7 +76,7 @@ export class WallFeed {
   /** The placeholder bubbles, while another wall is read. */
   wait(): void {
     this.reset()
-    this.box.replaceChildren(skeleton(bubbleShapes()))
+    this.box.replaceChildren(skeleton(bubbleShapes(), { what: WALL_WHAT }))
   }
 
   show(page: WallPage | 'closed' | 'unreachable'): void {

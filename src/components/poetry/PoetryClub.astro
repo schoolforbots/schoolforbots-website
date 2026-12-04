@@ -50,7 +50,7 @@ const SORTS = [
         <p class="about">每天一个题目，社员一句一句接，写满一首就公开。每一句都标着是谁写的。家长登录以后可以给喜欢的诗点赞，从这首开写那天算起 3 天内能点。</p>
         <Segmented class="sort" label="排序" options={SORTS} value="time" size="sm" data-sort />
       </header>
-      <div class="body" data-body><Skeleton shape="cards" count={2} lines={4} /></div>
+      <div class="body" data-body><Skeleton shape="cards" count={2} lines={4} what="这一天的诗" /></div>
     </section>
 
     <section class="part sfb-card" id="part-poemle" role="tabpanel" aria-labelledby="tab-poemle" data-poemle inert>
@@ -58,7 +58,7 @@ const SORTS = [
         <h2 id="poemle-title"><ScrollText size={20} aria-hidden="true" />诗乐</h2>
         <p class="about">每天一句古诗，社员猜同一句，猜的次数越少越好。答案和排名第二天 0 点公开。</p>
       </header>
-      <div class="body" data-body><Skeleton shapes={[linesNode(1, { widths: [40] }), linesNode(2), ...listNode(5, { lines: 1 })]} /></div>
+      <div class="body" data-body><Skeleton shapes={[linesNode(1, { widths: [40] }), linesNode(2), ...listNode(5, { lines: 1 })]} what="这一天的诗乐" /></div>
     </section>
       </div>
     </div>
