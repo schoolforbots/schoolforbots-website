@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, dayLabel, formName, parseChainToday, parsePoemleDay, parsePoemPage, punctuate, readDayPoems, readPoemleDay, schoolDay } from '../../../src/lib/poetry/poetry'
+import { addDays, chainTitle, dayLabel, formName, parseChainToday, parsePoemleDay, parsePoemPage, punctuate, readDayPoems, readPoemleDay, schoolDay } from '../../../src/lib/poetry/poetry'
 
 const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼 #0037' }
 const anon = { anonymous: true, studentId: null, displayName: '匿名同学' }
@@ -94,5 +94,13 @@ describe('days and lines', () => {
     expect(formName({ chars: null, form: 'ci', cipai: '忆江南' })).toBe('忆江南')
     const ci = { form: 'ci' as const, lineChars: [3, 5, 7, 7, 5] }
     expect([1, 2, 3, 4, 5].map((index) => punctuate({ index, text: '春' }, ci))).toEqual(['春，', '春，', '春，', '春，', '春。'])
+  })
+
+  it('titles a chain poem: a poem by its topic, a 词 by its tune and topic', () => {
+    expect(chainTitle({ topic: '春雨', form: 'jueju', cipai: null })).toBe('《春雨》')
+    expect(chainTitle({ topic: '春雨', form: 'lvshi', cipai: null })).toBe('《春雨》')
+    expect(chainTitle({ topic: '江南', form: 'ci', cipai: '忆江南' })).toBe('《忆江南·江南》')
+    // A 词 without its tune (not one the school sends): the topic alone.
+    expect(chainTitle({ topic: '江南', form: 'ci', cipai: null })).toBe('《江南》')
   })
 })

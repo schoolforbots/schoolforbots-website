@@ -6,7 +6,7 @@
 // height meanwhile so the page does not jump under the reader.
 import { site } from '../../config/site'
 import { account, canSignIn, setLike, signInHref, sources as accountSources } from '../parent/account'
-import { addDays, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem, type Shape } from './poetry'
+import { addDays, chainTitle, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem, type Shape } from './poetry'
 import { schoolTimeZone } from '../school/time'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
@@ -123,8 +123,8 @@ function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: 
  * finished has no place: it says so, and shows its lines still to write as blanks.
  */
 /** A poem's title in 《》 on top, and a small line under it: its place in the day, when it was finished… */
-function poemTitle(topic: string, about: (string | null)[]): HTMLElement[] {
-  return [el('strong', 'poem-title', `《${topic}》`), el('span', 'poem-meta', about.filter(Boolean).join(' · '))]
+function poemTitle(p: Parameters<typeof chainTitle>[0], about: (string | null)[]): HTMLElement[] {
+  return [el('strong', 'poem-title', chainTitle(p)), el('span', 'poem-meta', about.filter(Boolean).join(' · '))]
 }
 
 function poemCard(p: Poem, n: number | null, ctx: LikeContext = { signedIn: false, canSignIn: false }): HTMLElement {
@@ -133,7 +133,7 @@ function poemCard(p: Poem, n: number | null, ctx: LikeContext = { signedIn: fals
   const head = el('p', 'poem-head')
   const place = abandoned ? '没写完' : n ? `第 ${n} 首` : null
   const when = abandoned ? `停在第 ${p.lines.length} 句，共 ${lineCount(p)} 句` : p.completedAt ? `${clock(p.completedAt)} 写完` : null
-  head.append(...poemTitle(p.topic, [place, when]))
+  head.append(...poemTitle(p, [place, when]))
   const lines = el('ol', 'lines')
   for (const line of p.lines) lines.append(lineItem(p, line.index, line.text, line.student.displayName))
   if (abandoned) for (let index = p.lines.length + 1; index <= lineCount(p); index++) lines.append(blankLine(p, index))
@@ -149,7 +149,7 @@ function writingCard(t: ChainToday, ctx: LikeContext): HTMLElement {
   const head = el('p', 'poem-head')
   const written = t.poem?.lines.length ?? 0
   // No poem yet (the day's first, or the one after a finished poem): nothing is being written, so do not say 第 0 句.
-  head.append(...poemTitle(t.topic, written ? ['正在写', `写到第 ${written} 句，共 ${t.lineCount} 句`] : ['还没开头', `共 ${t.lineCount} 句`]))
+  head.append(...poemTitle(t, written ? ['正在写', `写到第 ${written} 句，共 ${t.lineCount} 句`] : ['还没开头', `共 ${t.lineCount} 句`]))
   const lines = el('ol', 'lines')
   for (let index = 1; index <= t.lineCount; index++) {
     const line = t.poem?.lines.find((l) => l.index === index)
