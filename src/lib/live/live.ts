@@ -7,7 +7,9 @@
 // - GET /v1/club/live: whether the doudizhu club is open, who is in its lobby, and
 //   each table: who sits at it, who waits, who watches. A school without the
 //   square has no one on the plaza but the club's lobby, so then the lobby stands
-//   on the plaza, as it did before the square;
+//   on the plaza, as it did before the square. From the library on, also who is in
+//   it: at the reading tables (with the past lesson they opened) or at the message
+//   wall in its cafe corner;
 // - GET /v1/school/residents: every student enrolled, wherever they are. Whoever
 //   is neither in class nor in the club is in the dorm, which says nothing about
 //   whether they are connected. Read less often (residents.ts).
@@ -84,8 +86,25 @@ export interface ClubLive {
    * Undefined from a school that does not say. (The field is the site's proposal; the school's own takes its place.)
    */
   poetry?: { jielong: LivePerson[]; poemle: LivePerson[] }
+  /**
+   * Who is in the library now: at the reading tables, each with the past lesson they last opened (null while they only
+   * look through the catalogue), and in the cafe corner at the message wall. Undefined from a school without it.
+   */
+  library?: { reading: Reader[]; wall: LivePerson[] }
   tables: Table[]
 }
+
+/** A past lesson in the library: the same entry as in its catalogue. */
+export interface LibraryEntry {
+  id: string
+  /** YYYY-MM-DD, in Beijing time. */
+  date: string
+  division: Division
+  subject: string
+  title: string
+}
+
+export type Reader = LivePerson & { lesson: LibraryEntry | null }
 
 export interface Residents {
   generatedAt: string
@@ -213,7 +232,31 @@ export function parseClubLive(body: unknown): ClubLive | undefined {
     if (!jielong || !poemle) return undefined
     poetry = { jielong, poemle }
   }
-  return { generatedAt: body.generatedAt, open: body.open, lobby, tables, ...(poetry ? { poetry } : {}) }
+  let library: ClubLive['library']
+  if (body.library !== undefined) {
+    const l = body.library
+    const wall = isObject(l) ? parsePeople(l.wall) : undefined
+    const reading = isObject(l) && Array.isArray(l.reading) ? l.reading.map(parseReader) : undefined
+    if (!wall || !reading || reading.some((r) => !r)) return undefined
+    library = { reading: reading as Reader[], wall }
+  }
+  return { generatedAt: body.generatedAt, open: body.open, lobby, tables, ...(poetry ? { poetry } : {}), ...(library ? { library } : {}) }
+}
+
+const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+
+/** A lesson from the library's catalogue; undefined when it cannot be read. */
+export function parseLibraryEntry(v: unknown): LibraryEntry | undefined {
+  if (!isObject(v) || (typeof v.id !== 'string' && typeof v.id !== 'number') || !isDate(v.date)) return undefined
+  if (!(DIVISIONS as readonly unknown[]).includes(v.division) || typeof v.subject !== 'string' || typeof v.title !== 'string') return undefined
+  return { id: String(v.id), date: v.date, division: v.division as Division, subject: v.subject, title: v.title }
+}
+
+function parseReader(v: unknown): Reader | undefined {
+  const person = parsePerson(v)
+  if (!person || !isObject(v)) return undefined
+  // The lesson is only for the words beside them: one the page cannot read is as if they were looking through the catalogue.
+  return { ...person, lesson: parseLibraryEntry(v.lesson) ?? null }
 }
 
 export function parseResidents(body: unknown): Residents | undefined {
@@ -232,8 +275,8 @@ export function parseResidents(body: unknown): Residents | undefined {
 // The scene: everyone on the map, and what each place says.
 
 /** `club` is the doudizhu club, `poetry` the poetry club: on the campus both are in the club centre. */
-export type PlaceKey = Division | 'club' | 'poetry' | 'plaza' | 'dorm'
-export const PLACES: readonly PlaceKey[] = ['primary', 'junior', 'senior', 'club', 'poetry', 'plaza', 'dorm']
+export type PlaceKey = Division | 'club' | 'poetry' | 'library' | 'plaza' | 'dorm'
+export const PLACES: readonly PlaceKey[] = ['primary', 'junior', 'senior', 'club', 'poetry', 'library', 'plaza', 'dorm']
 
 export type FigureKind = 'student' | 'anonymous' | 'teacher' | 'sparring'
 
@@ -260,7 +303,7 @@ export interface Figure {
   /** The class they are in (`classKey`), for the people of a classroom. */
   room: string | null
   /** What they do where they are: in class (a teacher or a student), at a table (seated, waiting or watching), in the club's lobby, on the square, in the dorm. */
-  role: 'teacher' | 'pupil' | 'seated' | 'waiting' | 'watching' | 'lobby' | 'square' | 'jielong' | 'poemle' | 'resident'
+  role: 'teacher' | 'pupil' | 'seated' | 'waiting' | 'watching' | 'lobby' | 'square' | 'jielong' | 'poemle' | 'reading' | 'wall' | 'resident'
   /** The seat they sit in at their table (0, 1, 2), for the seated; for a resident, where they are in the list of the enrolled, which orders the dorm. */
   seat: number | null
 }
@@ -291,7 +334,7 @@ export const studentNumber = (id: number) => `#${String(id).padStart(4, '0')}`
 
 export const slotNames: Record<Slot, string> = { morning: '上午班', afternoon: '下午班', evening: '晚班' }
 export const divisionNames: Record<Division, string> = { primary: '小学部', junior: '初中部', senior: '高中部' }
-export const placeNames: Record<PlaceKey, string> = { ...divisionNames, club: '社团活动中心', poetry: '古诗词社', plaza: '广场', dorm: '宿舍楼' }
+export const placeNames: Record<PlaceKey, string> = { ...divisionNames, club: '社团活动中心', poetry: '古诗词社', library: '图书馆', plaza: '广场', dorm: '宿舍楼' }
 
 export function stepText(step: Classroom['step'], kind: Classroom['kind']): string {
   switch (step.name) {
@@ -310,6 +353,13 @@ export function stepText(step: Classroom['step'], kind: Classroom['kind']): stri
     case 'dismissal':
       return '下课'
   }
+}
+
+/** A reader's words: the lesson they are reading (在看 12 月 3 日高中部《…》), or that they look through the catalogue. */
+export function readingText(lesson: LibraryEntry | null): string {
+  if (!lesson) return '在图书馆翻目录'
+  const [, m, d] = lesson.date.split('-').map(Number)
+  return `在看 ${m} 月 ${d} 日${divisionNames[lesson.division]}《${lesson.title}》`
 }
 
 export const className = (c: Pick<Classroom, 'division' | 'slot' | 'classNo'>) =>
@@ -347,6 +397,8 @@ export function present(cls: ClassLive, club: ClubLive): { named: Set<number>; a
   add('club', club.lobby)
   add('club', club.poetry?.jielong ?? [])
   add('club', club.poetry?.poemle ?? [])
+  add('club', club.library?.reading ?? [])
+  add('club', club.library?.wall ?? [])
   for (const t of club.tables) {
     add('club', t.seats.flatMap((s) => (s.kind === 'student' ? [s.person] : [])))
     add('club', t.waiting)
@@ -424,6 +476,11 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
     for (const p of club.poetry.jielong) inClub.push(studentFigure(p, 'club', { place: 'poetry', status: '在古诗词社写接龙', tableId: null, room: null, role: 'jielong', seat: null }))
     for (const p of club.poetry.poemle) inClub.push(studentFigure(p, 'club', { place: 'poetry', status: '在古诗词社猜诗乐', tableId: null, room: null, role: 'poemle', seat: null }))
   }
+  // The library after the poetry room: the school puts each student in one of them, by what they asked for last.
+  if (club?.library) {
+    for (const p of club.library.reading) inClub.push(studentFigure(p, 'club', { place: 'library', status: readingText(p.lesson), tableId: null, room: null, role: 'reading', seat: null }))
+    for (const p of club.library.wall) inClub.push(studentFigure(p, 'club', { place: 'library', status: '在留言墙上留言', tableId: null, room: null, role: 'wall', seat: null }))
+  }
   for (const p of square?.students ?? []) onSquare.push(studentFigure(p, 'class', { place: 'plaza', status: '在广场', tableId: null, room: null, role: 'square', seat: null }))
 
   // Each student once, in the first place that has them.
@@ -472,7 +529,7 @@ export function placeTag(scene: Scene, place: PlaceKey): string {
       ? scene.dorm !== null
       : place === 'plaza'
         ? scene.plaza === 'square' || (scene.plaza === 'lobby' && scene.clubReached)
-        : place === 'club' || place === 'poetry'
+        : place === 'club' || place === 'poetry' || place === 'library'
           ? scene.clubReached
           : scene.classReached
   if (!reached) return '—'
@@ -502,6 +559,13 @@ export function placeSummary(scene: Scene, place: PlaceKey): string {
     const poetry = poets ? `古诗词社 ${poets} 名` : '古诗词社现在没有人'
     // The club centre says both; the poetry room only itself.
     return place === 'club' ? `${doudizhu}；${poetry}` : poetry
+  }
+  if (place === 'library') {
+    if (!scene.clubReached) return '暂时看不到'
+    const reading = scene.figures.filter((f) => f.role === 'reading').length
+    const wall = scene.figures.filter((f) => f.role === 'wall').length
+    if (!reading && !wall) return '现在没有人'
+    return [reading ? `${reading} 名在看过去的课` : '', wall ? `${wall} 名在留言墙上留言` : ''].filter(Boolean).join(' · ')
   }
   if (!scene.classReached) return '暂时看不到'
   const rooms = scene.classrooms.filter((c) => c.division === place)

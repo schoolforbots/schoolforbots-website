@@ -1,5 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { clubClosed, dayStart, lessonLines, merge, parseCalendarTimes, parseTimetable, phaseText, poetryClosed, tipPlace, type TimelineData } from '../../../src/lib/live/timeline'
+import { clubClosed, dayStart, lessonLines, merge, parseCalendarTimes, parseTimetable, phaseText, othersClosed, renderTimeline, tipPlace, type TimelineData } from '../../../src/lib/live/timeline'
 
 // Times in Beijing, as the school's day is.
 const at = (date: string, hm: string) => Date.parse(`${date}T${hm}:00+08:00`)
@@ -60,7 +61,7 @@ describe('the lanes', () => {
     const off = data({ clubs: { enabled: false, closures: [] } })
     expect(clubClosed(off, off.days[0], dayStart(D), at(D, '12:00'))).toEqual([[dayStart(D), dayStart(T)]])
     const m = data({ maintenance: { message: '升级', since: iso(D, '23:00'), expectedBackAt: iso(T, '01:00') } })
-    expect(poetryClosed(m, dayStart(D), at(D, '23:30'))).toEqual([[at(D, '23:00'), dayStart(T)]])
+    expect(othersClosed(m, dayStart(D), at(D, '23:30'))).toEqual([[at(D, '23:00'), dayStart(T)]])
   })
 })
 
@@ -120,5 +121,18 @@ describe('where a tooltip goes', () => {
   it('stays in the box at its left and right edges', () => {
     expect(tipPlace({ top: 150, bottom: 170, middle: 20 }, { width: 200, height: 100 }, box).left).toBe(4)
     expect(tipPlace({ top: 150, bottom: 170, middle: 790 }, { width: 200, height: 100 }, box).left).toBe(596)
+  })
+})
+
+describe('the lanes', () => {
+  it('names the lane of the activities open all day, and says in its tooltip what it takes in', () => {
+    const root = document.createElement('div')
+    renderTimeline(root, data(), at(D, '12:00'))
+    const names = [...root.querySelectorAll<HTMLElement>('.lane-name')]
+    expect(names.map((n) => n.textContent)).toEqual(['上课', '斗地主社', '其他课外活动'])
+    // Only that name has a tooltip of its own.
+    expect(names.map((n) => n.dataset.key ?? null)).toEqual([null, null, 'lane-其他课外活动'])
+    // Open all day, as nothing is under maintenance.
+    expect(names[2].nextElementSibling?.querySelectorAll('.open')).toHaveLength(1)
   })
 })

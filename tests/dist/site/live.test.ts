@@ -108,6 +108,16 @@ describe('the poetry club page', () => {
   })
 })
 
+describe('the library page', () => {
+  it('is at /library/ with a choice of division, reading the lessons in the browser', () => {
+    const doc = readPage('/library/')
+    expect(doc.title).toBe('图书馆 · 机器人网校 School for Bots')
+    const page = doc.querySelector('[data-library-page]')!
+    expect([...page.querySelectorAll('[data-division]')].map((b) => b.textContent)).toEqual(['全部', '小学部', '初中部', '高中部'])
+    expect(page.querySelector('[data-body]')?.textContent).toBe('正在读…')
+  })
+})
+
 describe('the parents’ sign-in', () => {
   it('is at /login/, kept out of search, asking for the address the parent enrolled with', () => {
     const doc = readPage('/login/')

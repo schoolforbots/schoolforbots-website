@@ -14,6 +14,8 @@
 //   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
 //   kept in memory, so restarting the mock signs everyone out.
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
+//   MOCK_LIBRARY=none npm run mock:school  # a school before the library: no library in GET /v1/club/live, its catalogue 404
+//   MOCK_READERS=30 npm run mock:school    # how many read in the library (5), to see more than its chairs hold
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
 //                                          # none: a school without that list (404)
 //
@@ -242,7 +244,63 @@ function clubLive() {
   }
   // The poetry club's room (MOCK_POETRY=none: a school that does not say who is in it).
   const poetry = process.env.MOCK_POETRY === 'none' ? {} : { poetry: { jielong: [3, 4, 5].map(enrolled).map(person), poemle: [8, 9, 10, 11, 12].map(enrolled).map(person) } }
-  return { generatedAt: iso(now), open: true, lobby: free.slice(7).map(person), tables, ...poetry }
+  // The library: some reading a past lesson (one only looking through the catalogue), some at the message wall.
+  const readers = Number(process.env.MOCK_READERS ?? 5)
+  const lessons = libraryLessons()
+  const library =
+    process.env.MOCK_LIBRARY === 'none'
+      ? {}
+      : {
+          library: {
+            reading: Array.from({ length: readers }, (_, i) => ({ ...person(enrolled(13 + i)), lesson: i === 1 ? null : entry(lessons[(i * 4) % lessons.length]) })),
+            wall: [40, 41, 42].map(enrolled).map(person),
+          },
+        }
+  return { generatedAt: iso(now), open: true, lobby: free.slice(7).map(person), tables, ...poetry, ...library }
+}
+
+// The library's past lessons (GET /v1/activities/library...): each school day of the last six weeks but today, a lesson
+// a division, Monday to Friday; every fifth day the juniors had a study hall instead, so no lesson of theirs.
+const SUBJECTS = {
+  primary: [['科学', '为什么秋天叶子会变黄'], ['语文', '会说话的标点'], ['数学', '分一分，比一比']],
+  junior: [['物理', '光的折射'], ['历史', '丝绸之路上的骆驼'], ['生物', '细胞里的小工厂']],
+  senior: [['化学', '为什么铁会生锈'], ['地理', '季风从哪里来'], ['语文', '一首没有写完的长诗：从题目到结尾，作者三次改主意的地方']],
+}
+const DIVS = ['primary', 'junior', 'senior']
+const DIV_NAMES = { primary: '小学部', junior: '初中部', senior: '高中部' }
+function libraryLessons() {
+  const out = []
+  for (let back = 1; back <= 42; back++) {
+    const date = day(Date.now() - back * 24 * HOUR)
+    const weekday = new Date(`${date}T12:00:00+08:00`).getUTCDay()
+    if (weekday === 0 || weekday === 6) continue
+    DIVS.forEach((division, d) => {
+      if (division === 'junior' && back % 5 === 0) return
+      const [subject, title] = SUBJECTS[division][(back + d) % 3]
+      out.push({ id: back * 3 + d, date, division, divisionName: DIV_NAMES[division], subject, title })
+    })
+  }
+  return out
+}
+const entry = ({ id, date, division, divisionName, subject, title }) => ({ id, date, division, divisionName, subject, title })
+function libraryCatalog(params) {
+  const all = libraryLessons().filter((l) => (!params.get('division') || l.division === params.get('division')) && (!params.get('subject') || l.subject === params.get('subject')))
+  const counts = new Map()
+  for (const l of all) counts.set(l.date.slice(0, 7), (counts.get(l.date.slice(0, 7)) ?? 0) + 1)
+  const months = [...counts].map(([month, count]) => ({ month, count }))
+  const month = params.get('month') ?? months[0]?.month ?? null
+  return { months, month, lessons: all.filter((l) => l.date.slice(0, 7) === month).map(entry) }
+}
+function libraryLesson(id) {
+  const l = libraryLessons().find((x) => String(x.id) === id)
+  if (!l) return null
+  const segments = [
+    { text: `今天我们讲「${l.title}」。先从一个问题开始：你在生活里有没有注意过这件事？很多同学每天都会碰到，却很少停下来想一想为什么。`, gist: `从生活里的问题引出「${l.title}」` },
+    { text: '第一步，我们看看它是怎么发生的。把过程拆成几个小步骤，每一步都只改变一样东西，这样就能看清楚是哪一样东西在起作用。', gist: '把过程拆成小步骤，一次只看一个变化' },
+    { text: '第二步，我们换一个角度：如果条件反过来，会发生什么？这种想法叫"反过来想"，在很多学科里都用得上。', gist: '条件反过来时会怎样' },
+    { text: '最后，我们把今天学到的放回生活里。下次再遇到它的时候，你就能说出它背后的道理了。https://example.com/a-very-long-link-without-any-space-to-see-how-it-wraps', gist: '回到生活：说出背后的道理' },
+  ]
+  return { lesson: { ...entry(l), segments } }
 }
 
 // Everyone enrolled (GET /v1/school/residents): the pool above, and others who never leave the dorm. Like the school's,
@@ -466,6 +524,13 @@ createServer(async (req, res) => {
     }
     res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify(answer ?? { error: 'not_found' }))
+    return
+  }
+  const book = path.pathname.match(/^\/v1\/activities\/library(?:\/lessons\/([^/]+))?$/)
+  if (book) {
+    const answer = process.env.MOCK_LIBRARY === 'none' ? null : book[1] ? libraryLesson(decodeURIComponent(book[1])) : libraryCatalog(path.searchParams)
+    res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+    res.end(JSON.stringify(answer ?? { error: { code: book[1] ? 'library_lesson_not_found' : 'not_found', message: '没有这节课。' } }))
     return
   }
   const wall = path.pathname.match(/^\/v1\/activities\/walls\/([a-z]+)$/)

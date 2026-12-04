@@ -436,7 +436,8 @@ const { width, height } = manifest.campus
   .panel-body :global(.places ul) {
     grid-template-columns: 1fr 1fr;
   }
-  .panel-body :global(.places li:last-child) {
+  /* An odd one out at the end takes the whole row. */
+  .panel-body :global(.places li:last-child:nth-child(odd)) {
     grid-column: 1 / -1;
   }
   .panel-body :global(.places .tag) {
@@ -1340,6 +1341,44 @@ const { width, height } = manifest.campus
   .map :global(.figure[data-gesture='dots'])::after {
     content: '…';
   }
+  /* In the library: a bulb that lights up over a reader, an empty speech bubble over one at the message wall. */
+  .map :global(.figure[data-gesture='bulb'])::after {
+    content: '💡';
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    animation: light-up 1.5s ease-out;
+  }
+  .map :global(.figure[data-gesture='bubble'])::after {
+    content: '';
+    width: max(0.875rem, calc(var(--size) * 0.55));
+    height: max(0.625rem, calc(var(--size) * 0.4));
+    padding: 0;
+    /* The square corner points down at the writer, like a chat bubble's tail. */
+    border-radius: 999px 999px 999px 0.1rem;
+    transform: translate(-10%, -0.15rem);
+  }
+  @keyframes light-up {
+    0% {
+      opacity: 0;
+      scale: 0.6;
+      filter: grayscale(1) brightness(0.7);
+    }
+    30% {
+      opacity: 1;
+      scale: 1;
+      filter: grayscale(1) brightness(0.7);
+    }
+    45%,
+    85% {
+      opacity: 1;
+      scale: 1.1;
+      filter: drop-shadow(0 0 0.35rem rgb(255 214 64 / 0.95));
+    }
+    100% {
+      opacity: 0;
+    }
+  }
   .map :global(.toss) {
     position: absolute;
     width: calc(var(--avatar-size, 4cqi) * 0.5);
@@ -1599,7 +1638,7 @@ const { width, height } = manifest.campus
 
   /* The timeline: today from midnight to midnight, three lanes, and a line at now (lib/live/timeline.ts). */
   .day {
-    --lane-name: 4.5rem;
+    --lane-name: 5.5rem;
     padding: 1rem 1.25rem 0.875rem;
     border: 1px solid var(--sfb-line);
     border-top: 0;
@@ -1637,6 +1676,20 @@ const { width, height } = manifest.campus
   .day :global(.lane-name) {
     color: var(--sfb-mute);
     font-size: 0.8125rem;
+    line-height: 1.2;
+  }
+  /* A lane's name with a tooltip (what the lane takes in): underlined in dots, and it does not rise as a block does. */
+  .day :global(.lane-name[data-key]) {
+    justify-self: start;
+    text-decoration: underline dotted;
+    text-underline-offset: 0.2em;
+    cursor: help;
+  }
+  .day :global(.lane-name[data-key]:hover),
+  .day :global(.lane-name[data-key][data-active]) {
+    color: var(--sfb-ink);
+    transform: none;
+    box-shadow: none;
   }
   .day :global(.track) {
     position: relative;
@@ -1840,6 +1893,7 @@ const { width, height } = manifest.campus
 
   @media (max-width: 40rem) {
     .day {
+      /* The longest name (其他课外活动) takes two lines here. */
       --lane-name: 3.75rem;
       padding-inline: 0.875rem;
     }

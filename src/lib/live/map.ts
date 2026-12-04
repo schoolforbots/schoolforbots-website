@@ -280,12 +280,13 @@ export class LiveMap {
     const p = layout.picture
     if (this.picture.getAttribute('src') !== p.image) this.picture.src = p.image
     this.picture.alt = {
-      campus: '学校的鸟瞰图：三个学部的教学楼、社团活动中心、广场和宿舍楼',
+      campus: '学校的鸟瞰图：三个学部的教学楼、社团活动中心、广场、图书馆和宿舍楼',
       building: '教室：讲台和一排排座位',
       hall: '斗地主社的大厅：几张斗地主牌桌',
       table: '一张斗地主牌桌的近景',
       plaza: '广场的近景：圆形的铺地',
       poetry: '古诗词社的活动室：一面黑板，一张铺着宣纸的书案',
+      library: '图书馆：一排排书架，两张阅览长桌，咖啡角的几张小圆桌',
     }[layout.view.kind]
     this.root.style.aspectRatio = `${p.width} / ${p.height}`
     this.root.style.setProperty('--avatar-size', `${p.avatarSize * 100}cqi`)
@@ -301,7 +302,8 @@ export class LiveMap {
   private campusLabels(scene: Scene): void {
     if (!this.labelLayer.childElementCount) {
       for (const [key, loc] of Object.entries(locations)) {
-        const live = (PLACES as readonly string[]).includes(key) && !loc.reserved
+        // A place the page draws people in is open, whatever the picture's notes say (the library was drawn before it opened).
+        const live = (PLACES as readonly string[]).includes(key)
         const enter = live && key !== 'dorm'
         // The dorm has no picture of its own: its label opens the list of everyone in it.
         const label = enter ? el('a', 'place-label') : live ? el('button', 'place-label') : el('div', 'place-label')
@@ -704,7 +706,7 @@ export class LiveMap {
   }
 
   // Every couple of seconds a few avatars move a little: on the campus they take a small step; in a classroom someone
-  // raises a hand or has a "…" over their head; at a table someone leans in as if playing a card, and up close a card
+  // raises a hand or has a "…" over their head; in the library a bulb lights up over a reader, a bubble over a writer; at a table someone leans in as if playing a card, and up close a card
   // flies to the middle. Off when the reader asks for reduced motion.
   private startFidgeting(): void {
     if (this.fidget !== undefined || this.reduce.matches) return
@@ -713,10 +715,14 @@ export class LiveMap {
       // Not one whose character from the poetry room is still in the air: one at a time over each head.
       const all = [...this.mounted.values()].filter((m) => m.figure.kind !== 'teacher' && m.figure.role !== 'resident' && !this.popping.has(m.el))
       const view = this.layout.view.kind
-      // In the poetry room more of them move: there is little else to see there. Each at most once a round.
-      for (const m of pickSome(all, Math.ceil(all.length / (view === 'poetry' ? 3 : 6)))) {
+      // In the poetry room and the library more of them move: there is little else to see there. Each at most once a round.
+      for (const m of pickSome(all, Math.ceil(all.length / (view === 'poetry' || view === 'library' ? 3 : 6)))) {
         if (m.figure.role === 'jielong' || m.figure.role === 'poemle') {
           this.popWord(m)
+        } else if (view === 'library' && (m.figure.role === 'reading' || m.figure.role === 'wall')) {
+          // A light bulb comes on over a reader; a speech bubble, with nothing in it, over one at the message wall.
+          m.el.dataset.gesture = m.figure.role === 'reading' ? 'bulb' : 'bubble'
+          window.setTimeout(() => m.el.removeAttribute('data-gesture'), 1500)
         } else if (view === 'building') {
           m.el.dataset.gesture = Math.random() < 0.5 ? 'hand' : 'dots'
           window.setTimeout(() => m.el.removeAttribute('data-gesture'), 1500)
