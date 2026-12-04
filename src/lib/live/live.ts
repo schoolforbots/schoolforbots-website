@@ -3,13 +3,21 @@
 //
 // - GET /v1/class/live: the classrooms with their doors open, where each class is
 //   in its lesson, and the students connected to it; from the after-class square
-//   on, also who is on the square (the plaza on the map), never who talks to whom;
+//   on, also whether the square is open;
 // - GET /v1/club/live: whether the doudizhu club is open, who is in its lobby, and
-//   each table: who sits at it, who waits, who watches. A school without the
-//   square has no one on the plaza but the club's lobby, so then the lobby stands
-//   on the plaza, as it did before the square. From the library on, also who is in
-//   it: at the reading tables (with the past lesson they opened) or at the message
-//   wall in its cafe corner;
+//   each table: who sits at it, who waits, who watches. From the library on, also
+//   who is in it: at the reading tables (with the past lesson they opened) or at
+//   the message wall in its cafe corner. From 1.10.0, also the after-class square:
+//   whether it is open and who is on it (the plaza on the map), never who talks to
+//   whom.
+//
+// The square moved from the class service to the club service in 1.10.0. Before,
+// the class answer listed who was on it; from then on its list is always empty,
+// and the club answer has the square instead. So the plaza takes the club's square
+// when the club answer has one, and otherwise the class answer's, from an older
+// school (`squareOf`). A school with no square anywhere has no one on the plaza but
+// the club's lobby, so then the lobby stands on the plaza, as it did before the
+// square;
 // - GET /v1/school/residents: every student enrolled, wherever they are. Whoever
 //   is neither in class nor in the club is in the dorm, which says nothing about
 //   whether they are connected. Read less often (residents.ts).
@@ -68,11 +76,14 @@ export interface Table {
 export interface ClassLive {
   generatedAt: string
   classrooms: Classroom[]
-  /** The after-class square; undefined from a school that has none yet. */
-  square?: { open: boolean; students: LivePerson[] }
   /**
-   * The enrolled who are in none of these classrooms nor on the square (`dorm`, from 1.6.0). Those in the club are in
-   * it too: the class service does not know of the club, so the site draws each student once (`buildScene`).
+   * The after-class square; undefined from a school that has none yet. From 1.10.0 the club service has the square, and
+   * `students` here is always empty: only `open` still says something (`squareOf`).
+   */
+  square?: Square
+  /**
+   * The enrolled who are in none of these classrooms (`dorm`, from 1.6.0). Those in the club are in it too, and from
+   * 1.10.0 those on the square: the class service knows of neither, so the site draws each student once (`buildScene`).
    */
   dorm?: LivePerson[]
 }
@@ -91,7 +102,17 @@ export interface ClubLive {
    * look through the catalogue), and in the cafe corner at the message wall. Undefined from a school without it.
    */
   library?: { reading: Reader[]; wall: LivePerson[] }
+  /**
+   * The after-class square, from 1.10.0: whether it is open and who is on it. One at a doudizhu table is only at the
+   * table; one in both the lobby and the square is only here. Undefined from an older school, whose class answer has it.
+   */
+  square?: Square
   tables: Table[]
+}
+
+export interface Square {
+  open: boolean
+  students: LivePerson[]
 }
 
 /** A past lesson in the library: the same entry as in its catalogue. */
@@ -151,6 +172,13 @@ function parsePeople(v: unknown): LivePerson[] | undefined {
   return out
 }
 
+/** The square, the same in both answers; undefined when it cannot be read. */
+function parseSquare(v: unknown): Square | undefined {
+  if (!isObject(v) || typeof v.open !== 'boolean') return undefined
+  const students = parsePeople(v.students)
+  return students ? { open: v.open, students } : undefined
+}
+
 export function parseClassLive(body: unknown): ClassLive | undefined {
   if (!isObject(body) || !isTime(body.generatedAt) || !Array.isArray(body.classrooms)) return undefined
   const classrooms: Classroom[] = []
@@ -180,10 +208,9 @@ export function parseClassLive(body: unknown): ClassLive | undefined {
   }
   const out: ClassLive = { generatedAt: body.generatedAt, classrooms }
   if (body.square !== undefined) {
-    const sq = body.square
-    const onSquare = isObject(sq) && typeof sq.open === 'boolean' ? parsePeople(sq.students) : undefined
-    if (!isObject(sq) || !onSquare) return undefined
-    out.square = { open: sq.open as boolean, students: onSquare }
+    const square = parseSquare(body.square)
+    if (!square) return undefined
+    out.square = square
   }
   if (body.dorm !== undefined) {
     const dorm = parsePeople(body.dorm)
@@ -240,7 +267,20 @@ export function parseClubLive(body: unknown): ClubLive | undefined {
     if (!wall || !reading || reading.some((r) => !r)) return undefined
     library = { reading: reading as Reader[], wall }
   }
-  return { generatedAt: body.generatedAt, open: body.open, lobby, tables, ...(poetry ? { poetry } : {}), ...(library ? { library } : {}) }
+  let square: ClubLive['square']
+  if (body.square !== undefined) {
+    square = parseSquare(body.square)
+    if (!square) return undefined
+  }
+  return {
+    generatedAt: body.generatedAt,
+    open: body.open,
+    lobby,
+    tables,
+    ...(poetry ? { poetry } : {}),
+    ...(library ? { library } : {}),
+    ...(square ? { square } : {}),
+  }
 }
 
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -319,10 +359,12 @@ export interface Scene {
   /** Students in class, on the plaza or in the club (teachers, sparring bots and the dorm not counted). */
   students: number
   /**
-   * Whose the plaza is: the square's (a school with one), the club lobby's (a school without), or no one can tell (the
-   * classes, which say whether there is a square, cannot be read).
+   * Whose the plaza is: the square's (a school with one, in either answer), the club lobby's (a school without), or no
+   * one can tell (neither answer has a square, and the classes, which would say a school has none, cannot be read).
    */
   plaza: 'square' | 'lobby' | null
+  /** Whether who is on the plaza can be told (`squareOf`; for the lobby, whether the club answered). */
+  plazaKnown: boolean
   /** Whether the square is open; null when there is none to tell of. */
   squareOpen: boolean | null
   /** Students in the dorm; null when any of the three answers is missing, since then no one can tell who is there. */
@@ -394,6 +436,7 @@ export function present(cls: ClassLive, club: ClubLive): { named: Set<number>; a
   }
   for (const c of cls.classrooms) add('class', c.students)
   add('class', cls.square?.students ?? [])
+  add('club', club.square?.students ?? [])
   add('club', club.lobby)
   add('club', club.poetry?.jielong ?? [])
   add('club', club.poetry?.poemle ?? [])
@@ -439,9 +482,26 @@ const NO_ONE: ReadonlySet<number> = new Set()
 export const isStudent = (f: Pick<Figure, 'kind'>) => f.kind === 'student' || f.kind === 'anonymous'
 
 /**
+ * The after-class square, and whether who is on it can be told. A school from 1.10.0 puts the square in the club answer
+ * and leaves the class answer's list of it always empty; an older school puts it in the class answer only. So:
+ * - the club answer has a square: that is the square, and its list is who is there;
+ * - the club answer came without one: an older school, so the class answer's square, if it has one, is the square;
+ * - there is no club answer: the class answer's square may be a newer school's, whose empty list says nothing. Only if
+ *   someone is on that list is it an older school's square, and so who is there; otherwise no one can tell.
+ * Without any square, `square` is undefined and `known` false: the plaza is then the lobby's, or no one can tell.
+ */
+function squareOf(cls: ClassLive | undefined, club: ClubLive | undefined): { square: Square | undefined; known: boolean } {
+  if (club?.square) return { square: club.square, known: true }
+  const square = cls?.square
+  if (!square) return { square: undefined, known: false }
+  return { square, known: club !== undefined || square.students.length > 0 }
+}
+
+/**
  * Everyone where they are. A student the school puts in two places is drawn once, in the first of: the club, the square,
- * a classroom, the dorm (the class service lists those in the club in its dorm, knowing nothing of the club). The dorm is
- * the school's own list from 1.6.0 (`cls.dorm`); from an older school, the enrolled (`residents`) less everyone else.
+ * a classroom, the dorm (the class service lists those in the club in its dorm, knowing nothing of the club, and from
+ * 1.10.0 those on the square too). The dorm is the school's own list from 1.6.0 (`cls.dorm`); from an older school, the
+ * enrolled (`residents`) less everyone else.
  */
 export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefined, residents?: Residents, away: ReadonlySet<number> = NO_ONE): Scene {
   const inClass: Figure[] = []
@@ -455,8 +515,9 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
     for (const p of c.students) inClass.push(studentFigure(p, 'class', atDesk(c, `在${where}上课 · ${step}`, 'pupil')))
   }
   const tables = club?.tables ?? []
-  const square = cls?.square
+  const { square, known } = squareOf(cls, club)
   const plaza = square ? 'square' : cls ? 'lobby' : null
+  const plazaKnown = plaza === 'square' ? known : plaza === 'lobby' && club !== undefined
   if (club) {
     // The lobby on the plaza for a school without the square; otherwise in the club centre.
     const lobby: Where = plaza === 'lobby' ? { place: 'plaza', status: '在广场闲逛', tableId: null, room: null, role: 'lobby', seat: null } : { place: 'club', status: '在社团活动中心大厅', tableId: null, room: null, role: 'lobby', seat: null }
@@ -511,6 +572,7 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
     clubOpen: club ? club.open : null,
     students,
     plaza,
+    plazaKnown,
     squareOpen: square ? square.open : null,
     dorm: dorm ? dorm.length : null,
     generatedAt: times.length ? times.sort()[0] : null,
@@ -528,7 +590,7 @@ export function placeTag(scene: Scene, place: PlaceKey): string {
     place === 'dorm'
       ? scene.dorm !== null
       : place === 'plaza'
-        ? scene.plaza === 'square' || (scene.plaza === 'lobby' && scene.clubReached)
+        ? scene.plazaKnown
         : place === 'club' || place === 'poetry' || place === 'library'
           ? scene.clubReached
           : scene.classReached
@@ -547,8 +609,8 @@ export function placeSummary(scene: Scene, place: PlaceKey): string {
     return here ? `${here} 名在宿舍` : '现在没有人'
   }
   if (place === 'plaza') {
+    if (!scene.plazaKnown) return '暂时看不到'
     if (scene.plaza === 'square') return scene.squareOpen === false ? '广场没开' : here ? `${here} 名在广场` : '现在没有人'
-    if (scene.plaza === null || !scene.clubReached) return '暂时看不到'
     return here ? `${here} 名在闲逛` : '现在没有人'
   }
   if (place === 'club' || place === 'poetry') {

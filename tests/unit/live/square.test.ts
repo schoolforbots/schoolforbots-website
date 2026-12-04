@@ -53,11 +53,101 @@ describe('the after-class square', () => {
     expect(s.squareOpen).toBeNull()
   })
 
-  it('cannot tell who is on the plaza without the classes, which carry the square', () => {
+  it('cannot tell who is on the plaza without the classes, which carry the square when the club has none', () => {
     const s = buildScene(undefined, parseClubLive(clubLive))
     expect(placeTag(s, 'plaza')).toBe('—')
     expect(placeSummary(s, 'plaza')).toBe('暂时看不到')
     expect(where(s)['#0005']).toBe('club')
+  })
+})
+
+describe('the square in the club service (1.10.0 on)', () => {
+  // A newer school: the class answer still says whether the square is open, but its list is always empty.
+  const newClass = (open = true, over: Record<string, unknown> = {}) => ({ ...classLive({ open, students: [] }), ...over })
+  const withSquare = (students: unknown[], open = true, over: Record<string, unknown> = {}) => ({ ...clubLive, square: { open, students }, ...over })
+  const table = (seated: unknown) => ({ tableId: 't', table: 1, playing: true, gamesPlayed: 0, seats: [{ seat: 0, player: { bot: false, person: seated }, online: true }], waiting: [], spectators: [] })
+
+  it("reads the club's square, refuses one it cannot read, and does without one a school does not send", () => {
+    expect(parseClubLive(withSquare([named(1), anon('k1')]))?.square).toEqual({ open: true, students: [named(1), anon('k1')] })
+    expect(parseClubLive(clubLive)?.square).toBeUndefined()
+    expect(parseClubLive({ ...clubLive, square: { open: 'yes', students: [] } })).toBeUndefined()
+    expect(parseClubLive({ ...clubLive, square: { open: true, students: [{ anonymous: false }] } })).toBeUndefined()
+    expect(parseClubLive({ ...clubLive, square: null })).toBeUndefined()
+  })
+
+  it("puts those on the club's square on the plaza, and the lobby in the club", () => {
+    const s = scene(newClass(), withSquare([named(1), anon('k1')]))
+    expect(where(s)).toMatchObject({ '#0001': 'plaza', 'anon:k1': 'plaza', '#0005': 'club' })
+    expect(s.figures.find((f) => f.number === '#0001')?.status).toBe('在广场')
+    expect(s.plaza).toBe('square')
+    expect(placeTag(s, 'plaza')).toBe('2')
+    expect(placeSummary(s, 'plaza')).toBe('2 名在广场')
+    expect(s.students).toBe(3)
+  })
+
+  it("takes the club's list over the class one, which a newer school leaves empty", () => {
+    const s = scene(classLive({ open: true, students: [named(2)] }), withSquare([named(1)]))
+    expect(s.figures.filter((f) => f.place === 'plaza').map((f) => f.number)).toEqual(['#0001'])
+  })
+
+  it("says whether the square is open from the club's answer, even with no square in the class one", () => {
+    const closed = scene(newClass(true), withSquare([], false))
+    expect(closed.squareOpen).toBe(false)
+    expect(placeSummary(closed, 'plaza')).toBe('广场没开')
+    const onlyClub = scene(classLive(), withSquare([named(1)]))
+    expect(onlyClub.plaza).toBe('square')
+    expect(onlyClub.squareOpen).toBe(true)
+    expect(where(onlyClub)['#0005']).toBe('club')
+    expect(placeTag(onlyClub, 'plaza')).toBe('1')
+  })
+
+  it("tells who is on the plaza from the club's square without the classes", () => {
+    const s = buildScene(undefined, parseClubLive(withSquare([named(1)])))
+    expect(s.plaza).toBe('square')
+    expect(placeTag(s, 'plaza')).toBe('1')
+    expect(placeSummary(s, 'plaza')).toBe('1 名在广场')
+  })
+
+  it("cannot tell who is on the plaza without the club, when the class square's list is empty", () => {
+    const s = buildScene(parseClassLive(newClass()), undefined)
+    expect(s.plaza).toBe('square')
+    expect(placeTag(s, 'plaza')).toBe('—')
+    expect(placeSummary(s, 'plaza')).toBe('暂时看不到')
+    // The same when the class answer says the square is closed: whether anyone is there is still the club's to say.
+    expect(placeSummary(buildScene(parseClassLive(newClass(false)), undefined), 'plaza')).toBe('暂时看不到')
+  })
+
+  it('tells who is on the plaza without the club when the class square lists someone: an older school', () => {
+    const s = buildScene(parseClassLive(classLive({ open: true, students: [named(1)] })), undefined)
+    expect(placeTag(s, 'plaza')).toBe('1')
+    expect(placeSummary(s, 'plaza')).toBe('1 名在广场')
+  })
+
+  it('takes an empty class square as no one there when the club answered without a square: an older school', () => {
+    const s = scene(classLive({ open: true, students: [] }))
+    expect(placeTag(s, 'plaza')).toBe('')
+    expect(placeSummary(s, 'plaza')).toBe('现在没有人')
+  })
+
+  it("draws one on the club's square whom the class service puts in the dorm on the plaza only", () => {
+    const s = buildScene(parseClassLive(newClass(true, { dorm: [named(1), named(7), anon('k1')] })), parseClubLive(withSquare([named(1), anon('k1')])))
+    expect(s.figures.filter((f) => f.key === 's:1').map((f) => f.place)).toEqual(['plaza'])
+    expect(s.figures.filter((f) => f.key === 'anon:k1').map((f) => f.place)).toEqual(['plaza'])
+    expect(s.figures.filter((f) => f.place === 'dorm').map((f) => f.key)).toEqual(['s:7'])
+    expect(s.dorm).toBe(1)
+  })
+
+  it('draws one the school puts both on the square and in the lobby or at a table in the club only', () => {
+    const s = scene(newClass(), withSquare([named(5), named(6), named(1)], true, { tables: [table(named(6))] }))
+    expect(s.figures.filter((f) => f.number === '#0005').map((f) => f.place)).toEqual(['club'])
+    expect(s.figures.filter((f) => f.number === '#0006').map((f) => [f.place, f.role])).toEqual([['club', 'seated']])
+    expect(placeTag(s, 'plaza')).toBe('1')
+  })
+
+  it("keeps those on the club's square out of the dorm worked out from the enrolled", () => {
+    // A school with the club's square but without its own dorm list: the enrolled less everyone seen.
+    const s = scene(classLive({ open: true, students: [] }), withSquare([named(1), anon('k1')]))
+    expect(s.figures.filter((f) => f.place === 'dorm').map((f) => f.number ?? f.name)).toEqual(['#0002', '#0009', '匿名同学'])
   })
 })
 

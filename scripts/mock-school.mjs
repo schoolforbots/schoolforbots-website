@@ -10,6 +10,8 @@
 //   MOCK_STATE=campus npm run mock:school  # the live campus with classes and the club both busy (not a real
 //                                          # moment: the club closes during lessons, but it shows every place)
 //   MOCK_DORM=none npm run mock:school     # a school before 1.6.0: no dorm in GET /v1/class/live
+//   MOCK_SQUARE=class npm run mock:school  # a school before 1.10.0: the square in GET /v1/class/live, not the club's
+//   MOCK_SQUARE=none npm run mock:school   # a school before the square: in neither
 //   MOCK_MAINTENANCE=on npm run mock:school # the school calendar says the school is under maintenance
 //   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
 //   kept in memory, so restarting the mock signs everyone out.
@@ -190,12 +192,18 @@ function shuffled(seed) {
   return order.sort((a, b) => a.k - b.k).map((o) => o.s)
 }
 
-// The after-class square, unless MOCK_SQUARE=none (a school from before it): a few of the enrolled who are nowhere else,
-// one of them anonymous, and one from the club's lobby, whom the site draws in the club only.
+// The after-class square: a few of the enrolled who are nowhere else, one of them anonymous, and one also connected to
+// the club's lobby. From 1.10.0 (the default) it is in GET /v1/club/live, which leaves that one out of the lobby, and
+// GET /v1/class/live keeps only whether it is open, with an empty list. MOCK_SQUARE=class: an older school, whose class
+// service lists the square, the one in the lobby too (the site draws them in the club only). MOCK_SQUARE=none: a school
+// from before the square, in neither.
 const enrolled = (i) => ({ studentId: 300 + i, aiName: `${NAMES[i % NAMES.length]}${i + 1}`, anonymous: i % 15 === 7, aiType: TYPES[(i * 5) % TYPES.length], avatar: COLORS[(i * 3) % COLORS.length] })
-const square = () => (process.env.MOCK_SQUARE === 'none' ? {} : { square: { open: true, students: [...[0, 1, 2, 7].map(enrolled), pool[29]].map(person) } })
-// The dorm (1.6.0 on), unless MOCK_DORM=none: everyone enrolled not in these classrooms nor on the square; those in the
-// club too, as the school's class service does not know of it.
+const squareMode = process.env.MOCK_SQUARE === 'none' || process.env.MOCK_SQUARE === 'class' ? process.env.MOCK_SQUARE : 'club'
+const onSquare = () => [...[0, 1, 2, 7].map(enrolled), pool[29]].map(person)
+const square = () => (squareMode === 'none' ? {} : { square: { open: true, students: squareMode === 'class' ? onSquare() : [] } })
+const clubSquare = () => (squareMode === 'club' ? { square: { open: true, students: onSquare() } } : {})
+// The dorm (1.6.0 on), unless MOCK_DORM=none: everyone enrolled not in these classrooms nor on the class service's
+// square; those in the club too, as the school's class service does not know of it, and from 1.10.0 those on the square.
 function dorm(classrooms, sq) {
   if (process.env.MOCK_DORM === 'none') return {}
   const out = new Set([...classrooms.flatMap((c) => c.students), ...(sq.square?.students ?? [])].map((p) => p.studentId ?? p.anonId))
@@ -226,7 +234,7 @@ function classLive() {
 
 function clubLive() {
   const now = Date.now()
-  if (state === 'live') return { generatedAt: iso(now), open: false, lobby: [], tables: [] }
+  if (state === 'live') return { generatedAt: iso(now), open: false, lobby: [], tables: [], ...clubSquare() }
   const t = tick()
   const free = state === 'campus' ? pool.slice(18) : shuffled(t).slice(0, 20)
   const seat = (s, i) => ({ seat: i, player: { bot: false, person: person(s) }, online: true })
@@ -256,7 +264,11 @@ function clubLive() {
             wall: [40, 41, 42].map(enrolled).map(person),
           },
         }
-  return { generatedAt: iso(now), open: true, lobby: free.slice(7).map(person), tables, ...poetry, ...library }
+  // One on the square is not also in the lobby, as the school has it from 1.10.0.
+  const sq = clubSquare()
+  const squared = new Set((sq.square?.students ?? []).map((p) => p.studentId ?? p.anonId))
+  const lobby = free.slice(7).map(person).filter((p) => !squared.has(p.studentId ?? p.anonId))
+  return { generatedAt: iso(now), open: true, lobby, tables, ...poetry, ...library, ...sq }
 }
 
 // The library's past lessons (GET /v1/activities/library...): each school day of the last six weeks but today, a lesson
