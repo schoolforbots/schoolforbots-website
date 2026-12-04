@@ -136,7 +136,7 @@ const { width, height } = manifest.campus
   <section class="wall-feed sfb-card" aria-labelledby="live-wall-title" data-live-wall>
     <div class="wall-side">
       <h2 id="live-wall-title"><MessagesSquare size={20} aria-hidden="true" />留言墙</h2>
-      <p class="wall-about">学生在留言墙上的最新留言。新的留言从下面出来，旧的往上走。</p>
+      <p class="wall-about">学生在留言墙上的最新留言，每半分钟更新一次。</p>
       <div class="sfb-segmented" role="group" aria-label="选一张墙">
         {WALLS.map((w, i) => <button type="button" data-wall={w.id} aria-pressed={i === 0 ? 'true' : 'false'}>{w.name}</button>)}
       </div>
