@@ -1,0 +1,224 @@
+---
+// The shared components (components/ui/) in all their states, on one page, for working on them: /dev/ui/ under
+// `astro dev`. Not part of a build: getStaticPaths lists no page outside development.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import Feather from '@lucide/astro/icons/feather'
+import ScrollText from '@lucide/astro/icons/scroll-text'
+import Segmented from '../../components/ui/Segmented.astro'
+import Skeleton from '../../components/ui/Skeleton.astro'
+
+export function getStaticPaths() {
+  return import.meta.env.DEV ? [{ params: { page: 'ui' } }] : []
+}
+
+const two = [
+  { value: 'time', label: '按时间' },
+  { value: 'likes', label: '按点赞' },
+]
+const five = ['全校', '小学部', '初中部', '高中部', '大学部'].map((label, i) => ({ value: String(i), label }))
+const months = Array.from({ length: 15 }, (_, i) => {
+  const y = 2025 + Math.floor((i + 9) / 12)
+  const m = ((i + 9) % 12) + 1
+  return { value: `${y}-${String(m).padStart(2, '0')}`, label: `${y} 年 ${m} 月 · ${(i * 7) % 23}` }
+})
+const withDisabled = [
+  { value: 'a', label: '可以选' },
+  { value: 'b', label: '暂时不行', disabled: true, disabledReason: '这个选项还没开放' },
+  { value: 'c', label: '也可以' },
+  { value: 'd', label: '最后一个', disabled: true },
+]
+const games = [
+  { value: 'chain', label: '诗词接龙', icon: Feather, controls: 'demo-panel-chain', id: 'demo-tab-chain' },
+  { value: 'poemle', label: '诗乐', icon: ScrollText, controls: 'demo-panel-poemle', id: 'demo-tab-poemle' },
+]
+---
+
+<StarlightPage frontmatter={{ title: '组件展示', tableOfContents: false, pagefind: false }}>
+  <div class="not-content demo">
+    <p class="note">只在开发时能看的页面：组件库（components/ui/）里每个组件的各种样子。右上角可以切换白天和晚自习。</p>
+
+    <h2>分段切换</h2>
+    <p class="note">最近一次切换：<output data-last>（还没有）</output></p>
+
+    <section>
+      <h3>两项，sm 和 md</h3>
+      <div class="row">
+        <Segmented label="排序（小）" options={two} value="time" size="sm" />
+        <Segmented label="排序" options={two} value="time" />
+      </div>
+    </section>
+
+    <section>
+      <h3>五项</h3>
+      <Segmented label="选一个学部" options={five} value="0" />
+    </section>
+
+    <section>
+      <h3>十五项，放不下时左右滚动</h3>
+      <div class="narrow">
+        <Segmented label="选一个月" options={months} value={months[13].value} size="sm" />
+      </div>
+    </section>
+
+    <section>
+      <h3>带禁用项</h3>
+      <Segmented label="带禁用项" options={withDisabled} value="a" />
+    </section>
+
+    <section>
+      <h3>撑满宽度，带图标，作为标签页（role="tab"）</h3>
+      <Segmented label="玩法" options={games} value="chain" role="tab" fill data-demo-tabs />
+      <div id="demo-panel-chain" role="tabpanel" aria-labelledby="demo-tab-chain" class="panel">诗词接龙的内容</div>
+      <div id="demo-panel-poemle" role="tabpanel" aria-labelledby="demo-tab-poemle" class="panel" hidden>诗乐的内容</div>
+    </section>
+
+    <section>
+      <h3>浏览器里拼出来的（lib/ui/segmented.ts）</h3>
+      <div class="row" data-ts-segmented></div>
+      <p><button type="button" class="demo-button" data-code-select>用代码选「十二月」（silent）</button></p>
+    </section>
+
+    <h2>骨架屏</h2>
+
+    <section>
+      <h3>文字行</h3>
+      <div class="grid">
+        <Skeleton shape="lines" count={1} />
+        <Skeleton shape="lines" count={3} />
+        <Skeleton shape="lines" count={4} widths={[90, 100, 70, 40]} />
+      </div>
+    </section>
+
+    <section>
+      <h3>块和圆</h3>
+      <div class="grid">
+        <Skeleton shape="block" height="8rem" />
+        <Skeleton shape="circle" size="3rem" />
+      </div>
+    </section>
+
+    <section>
+      <h3>像列表（带头像 / 不带）</h3>
+      <div class="grid">
+        <Skeleton shape="list" count={4} avatar />
+        <Skeleton shape="list" count={4} lines={1} />
+      </div>
+    </section>
+
+    <section>
+      <h3>像卡片</h3>
+      <Skeleton shape="cards" count={2} />
+    </section>
+
+    <section>
+      <h3>浏览器里拼出来的，和防闪</h3>
+      <p class="row">
+        <button type="button" class="demo-button" data-load="60">快的请求（60ms，不显示骨架屏）</button>
+        <button type="button" class="demo-button" data-load="1200">慢的请求（1.2s）</button>
+        <button type="button" class="demo-button" data-load="200">刚过线的请求（200ms，至少显示 300ms）</button>
+      </p>
+      <div class="box" data-load-box aria-live="polite"></div>
+    </section>
+  </div>
+</StarlightPage>
+
+<script>
+  import { enhanceSegmented, segmented, type SegmentedController } from '../../lib/ui/segmented'
+  import { skeletonList, whileLoading } from '../../lib/ui/skeleton'
+
+  const last = document.querySelector<HTMLOutputElement>('[data-last]')!
+  document.addEventListener('change', (e) => {
+    const d = (e as CustomEvent<{ value: string; previous: string | null }>).detail
+    const label = (e.target as HTMLElement).getAttribute('aria-label')
+    if (d && typeof d.value === 'string') last.value = `${label}：${d.previous ?? '（无）'} → ${d.value}`
+  })
+
+  const tabs = document.querySelector<HTMLElement>('[data-demo-tabs]')!
+  enhanceSegmented(tabs, {
+    onChange: (value) => {
+      for (const p of document.querySelectorAll<HTMLElement>('[id^="demo-panel-"]')) p.hidden = p.id !== `demo-panel-${value}`
+    },
+  })
+
+  const host = document.querySelector<HTMLElement>('[data-ts-segmented]')!
+  const months = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} 月` }))
+  const built: SegmentedController[] = []
+  for (const size of ['sm', 'md'] as const) {
+    const el = segmented({ label: `月份（TS，${size}）`, options: months, value: '3', size })
+    el.style.maxWidth = '22rem'
+    host.append(el)
+    built.push(enhanceSegmented(el))
+  }
+  document.querySelector('[data-code-select]')!.addEventListener('click', () => built.forEach((c) => c.select('12', { silent: true })))
+
+  const box = document.querySelector<HTMLElement>('[data-load-box]')!
+  let asked = 0
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-load]')) {
+    b.addEventListener('click', async () => {
+      const mine = ++asked
+      const ms = Number(b.dataset.load)
+      const ctrl = new AbortController()
+      const work = new Promise<string>((r) => setTimeout(() => r(`读到了（${ms}ms）。`), ms))
+      const text = await whileLoading(work, { show: () => mine === asked && box.replaceChildren(skeletonList(3, { avatar: true })), signal: ctrl.signal })
+      if (mine !== asked) return ctrl.abort()
+      const p = document.createElement('p')
+      p.textContent = text
+      box.replaceChildren(p)
+    })
+  }
+</script>
+
+<style>
+  .demo {
+    display: grid;
+    gap: 1.5rem;
+    padding-bottom: 4rem;
+  }
+  .demo h2 {
+    margin: 1rem 0 0;
+    font-size: 1.5rem;
+  }
+  .demo h3 {
+    margin: 0 0 0.75rem;
+    color: var(--sfb-mute);
+    font-size: 0.9375rem;
+  }
+  .note {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+  }
+  .narrow {
+    max-width: 26rem;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 1.5rem;
+  }
+  .panel,
+  .box {
+    min-height: 3rem;
+    margin-top: 0.75rem;
+    padding: 1rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-container);
+  }
+  .demo-button {
+    min-height: 2.25rem;
+    padding: 0 0.875rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-surface);
+    color: var(--sfb-ink);
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+</style>
