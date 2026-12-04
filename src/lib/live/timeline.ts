@@ -1,7 +1,8 @@
 // The timeline under the live campus: today from midnight to midnight (Beijing
 // time), with where the day is now. Three lanes: the classes (each slot's doors
 // opening, then its lesson or study hall), the doudizhu club (open, or closed for
-// a class or by the school), and the poetry club (open all day); a maintenance
+// a class or by the school), and the other after-class activities (the poetry
+// club, the library and its message wall: open all day); a maintenance
 // covers them all. Over them, a line at the moment now; above them, a sentence
 // saying what is on now and what comes next.
 //
@@ -150,13 +151,20 @@ export function clubClosed(data: TimelineData, day: DayPlan | undefined, start: 
   return merge(spans, start, end)
 }
 
-/** The poetry club is open all day: closed only under maintenance, or when the clubs are off. */
-export function poetryClosed(data: TimelineData, start: number, now: number): Span[] {
+/**
+ * The other after-class activities (the poetry club, the library, the message wall) are open all day, lessons too:
+ * closed only under maintenance, or when the clubs are off.
+ */
+export function othersClosed(data: TimelineData, start: number, now: number): Span[] {
   const end = start + DAY_MS
   if (data.clubs && !data.clubs.enabled) return [[start, end]]
   const m = maintenanceSpan(data, now)
   return merge(m ? [m] : [], start, end)
 }
+
+/** The lane of the after-class activities open all day, and what it takes in (its name's tooltip). */
+const OTHERS = '其他课外活动'
+const OTHER_ACTIVITIES = ['古诗词社：诗乐和接龙写诗', '图书馆：看已经上完的课', '留言墙：给同学留言']
 
 const clock = (t: number) => schoolParts(new Date(t)).clock
 const within = (t: number, [a, b]: Span) => a <= t && t < b
@@ -264,11 +272,17 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
   head.append(el('strong', 'now-at', `现在 ${clock(now)}`), ' ', el('span', undefined, phaseText(data, now)))
 
   const lanes = el('div', 'lanes')
-  const lane = (name: string, fill: (track: HTMLElement) => void) => {
+  // A lane's name may have a tooltip of its own: what the lane takes in.
+  const lane = (name: string, fill: (track: HTMLElement) => void, nameTip?: Tip) => {
     const row = el('div', 'lane')
     const track = el('div', 'track')
     fill(track)
-    row.append(el('span', 'lane-name', name), track)
+    const label = el('span', 'lane-name', name)
+    if (nameTip) {
+      label.dataset.key = `lane-${name}`
+      tips.set(label, nameTip)
+    }
+    row.append(label, track)
     lanes.append(row)
   }
   lane('上课', (track) => {
@@ -307,13 +321,17 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
     if (today?.slots.some((x) => overlaps(s, [x.doorsOpenAt, x.endsAt]))) out.push('上课的时候关门')
     return out
   }
-  const clubLane = (key: string, name: string, closed: Span[], openLines: string[]) =>
-    lane(name, (track) => {
-      openSpans(closed, start).forEach((s, i) => track.append(block('open', s, start, `${key}-open-${i}`, { title: `${name} · 开门`, time: span(s), lines: openLines })))
-      closed.forEach((s, i) => track.append(block('closed', s, start, `${key}-closed-${i}`, { title: `${name} · 关门`, time: span(s), lines: why(s) })))
-    })
+  const clubLane = (key: string, name: string, closed: Span[], openLines: string[], nameTip?: Tip) =>
+    lane(
+      name,
+      (track) => {
+        openSpans(closed, start).forEach((s, i) => track.append(block('open', s, start, `${key}-open-${i}`, { title: `${name} · 开门`, time: span(s), lines: openLines })))
+        closed.forEach((s, i) => track.append(block('closed', s, start, `${key}-closed-${i}`, { title: `${name} · 关门`, time: span(s), lines: why(s) })))
+      },
+      nameTip,
+    )
   clubLane('ddz', '斗地主社', clubClosed(data, today, start, now), ['可以去打斗地主'])
-  clubLane('poetry', '古诗词社', poetryClosed(data, start, now), ['诗乐和接龙写诗，全天都能玩'])
+  clubLane('others', OTHERS, othersClosed(data, start, now), ['古诗词社、图书馆和留言墙都开着'], { title: OTHERS, time: '全天开放，上课时也开', lines: OTHER_ACTIVITIES })
 
   // Over every lane: the maintenance, what is past, and the line at now.
   const over = el('div', 'over-lanes')

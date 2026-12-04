@@ -49,6 +49,7 @@ export function viewOf(f: Figure): View {
   if (f.place === 'club' && f.tableId) return { kind: 'table', tableId: f.tableId }
   if (f.place === 'club') return { kind: 'hall', page: 1 }
   if (f.place === 'poetry') return { kind: 'poetry' }
+  if (f.place === 'library') return { kind: 'library' }
   return { kind: 'campus' }
 }
 

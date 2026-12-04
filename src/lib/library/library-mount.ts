@@ -1,0 +1,187 @@
+// The library page (/library/) in the browser. Without ?lesson= it is the catalogue: a division (or all), a month and
+// a subject chosen above, the month's lessons by day under them; the choices are kept in the address
+// (?division=junior&month=2026-11&subject=物理). With ?lesson=<id> it is that lesson: its topic, then each segment's
+// gist and text.
+import { site } from '../../config/site'
+import type { Division } from '../school/next-school-day'
+import { divisionNames } from '../live/live'
+import { byDay, dayName, monthName, readCatalog, readLesson, type LibraryCatalog, type LibraryEntry, type LibraryLesson } from './library'
+
+const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+const DIVISIONS: readonly Division[] = ['primary', 'junior', 'senior']
+const divisionOf = (s: string | null): Division | null => (DIVISIONS as readonly string[]).includes(s ?? '') ? (s as Division) : null
+const monthOf = (s: string | null): string | null => (s && /^\d{4}-\d{2}$/.test(s) ? s : null)
+
+export const lessonHref = (id: string) => `/library/?lesson=${encodeURIComponent(id)}`
+
+/** A lesson in the catalogue: a link to it, with its division and subject. */
+function lessonItem(l: LibraryEntry, showDivision: boolean): HTMLLIElement {
+  const li = el('li', 'lesson-item')
+  const a = el('a', 'lesson-link')
+  a.href = lessonHref(l.id)
+  const meta = el('span', 'meta', showDivision ? `${divisionNames[l.division]} · ${l.subject}` : l.subject)
+  a.append(meta, el('span', 'title', `《${l.title}》`))
+  li.append(a)
+  return li
+}
+
+/** The catalogue's lessons, by day; or the sentence that stands in for them. */
+export function catalogBody(catalog: LibraryCatalog | 'missing' | 'unreachable', q: { division: Division | null; subject: string | null }): HTMLElement {
+  if (catalog === 'missing') return el('p', 'quiet', '图书馆还没有开放，开放以后这里会放已经上完的课。')
+  if (catalog === 'unreachable') return el('p', 'quiet', '暂时读不到图书馆，过一会儿再来看看。')
+  if (!catalog.month) return el('p', 'quiet', q.division ? `${divisionNames[q.division]}还没有放进图书馆的课。` : '图书馆里还没有课。上完的课会在当天的课都下课以后放进来。')
+  const lessons = q.subject ? catalog.lessons.filter((l) => l.subject === q.subject) : catalog.lessons
+  if (!lessons.length) return el('p', 'quiet', `${monthName(catalog.month)}没有${q.subject ?? ''}课。`)
+  const days = el('div', 'days')
+  for (const d of byDay(lessons)) {
+    const section = el('section', 'day-group')
+    const h = el('h3', 'day-name', dayName(d.date))
+    const list = el('ul', 'lessons')
+    for (const l of d.lessons) list.append(lessonItem(l, q.division === null))
+    section.append(h, list)
+    days.append(section)
+  }
+  return days
+}
+
+/** One lesson: where it is from, its topic, then each segment's gist and text. */
+export function lessonBody(lesson: LibraryLesson | 'missing' | 'unreachable'): HTMLElement {
+  if (lesson === 'missing') return el('p', 'quiet', '图书馆里没有这节课。可能还没下课，或者这一天改成了自习。')
+  if (lesson === 'unreachable') return el('p', 'quiet', '暂时读不到这节课，过一会儿再来看看。')
+  const article = el('article', 'lesson')
+  const meta = el('p', 'lesson-meta', `${dayName(lesson.date)} · ${divisionNames[lesson.division]} · ${lesson.subject}`)
+  const title = el('h2', 'lesson-title', lesson.title)
+  article.append(meta, title)
+  if (!lesson.segments.length) {
+    article.append(el('p', 'quiet', '这节课没有可以看的正文。'))
+    return article
+  }
+  const list = el('ol', 'segments')
+  lesson.segments.forEach((s, i) => {
+    const li = el('li', 'segment')
+    const head = el('p', 'segment-head')
+    head.append(el('span', 'segment-no', `第 ${i + 1} 段`))
+    if (s.gist) head.append(el('strong', 'gist', s.gist))
+    li.append(head)
+    for (const para of s.text.split(/\n+/).filter((p) => p.trim())) li.append(el('p', 'segment-text', para))
+    list.append(li)
+  })
+  article.append(list)
+  return article
+}
+
+/** A row of buttons, one pressed; `pick` is called with the value of the one pressed. */
+function choices(row: HTMLElement, items: { value: string; label: string }[], current: string, pick: (value: string) => void): void {
+  row.replaceChildren(
+    ...items.map((it) => {
+      const b = el('button', undefined, it.label)
+      b.type = 'button'
+      b.setAttribute('aria-pressed', String(it.value === current))
+      b.addEventListener('click', () => pick(it.value))
+      return b
+    }),
+  )
+}
+
+export function mountLibraryPage(): void {
+  const root = document.querySelector<HTMLElement>('[data-library-page]')
+  if (!root) return
+  const body = root.querySelector<HTMLElement>('[data-body]')!
+  const controls = root.querySelector<HTMLElement>('[data-controls]')!
+  const back = root.querySelector<HTMLAnchorElement>('[data-back]')!
+  const divisions = [...root.querySelectorAll<HTMLButtonElement>('[data-division]')]
+  const months = root.querySelector<HTMLElement>('[data-months]')!
+  const subjects = root.querySelector<HTMLElement>('[data-subjects]')!
+  const params = new URL(location.href).searchParams
+
+  const lessonId = params.get('lesson')
+  if (lessonId) {
+    controls.hidden = true
+    back.hidden = false
+    // Back to the catalogue the reader came from, when they came from it.
+    back.addEventListener('click', (e) => {
+      if (document.referrer && new URL(document.referrer).pathname === location.pathname && history.length > 1) {
+        e.preventDefault()
+        history.back()
+      }
+    })
+    body.setAttribute('aria-busy', 'true')
+    void readLesson(sources(), lessonId).then((lesson) => {
+      body.replaceChildren(lessonBody(lesson))
+      body.removeAttribute('aria-busy')
+      if (typeof lesson === 'object') document.title = `${lesson.title} · 图书馆 · 机器人网校 School for Bots`
+    })
+    return
+  }
+
+  const q = { division: divisionOf(params.get('division')), month: monthOf(params.get('month')), subject: params.get('subject') || null }
+  let asked = 0
+  let catalog: LibraryCatalog | 'missing' | 'unreachable' | null = null
+
+  const keep = () => {
+    const url = new URL(location.href)
+    for (const [k, v] of Object.entries(q)) {
+      if (v) url.searchParams.set(k, v)
+      else url.searchParams.delete(k)
+    }
+    history.replaceState(null, '', url)
+  }
+
+  // The month and subject rows from the catalogue read; the lessons under them.
+  const draw = () => {
+    if (!catalog) return
+    const c = catalog
+    months.hidden = typeof c !== 'object' || c.months.length < 2
+    if (typeof c === 'object' && c.month)
+      choices(months, c.months.map((m) => ({ value: m.month, label: `${monthName(m.month)} · ${m.count}` })), c.month, (m) => {
+        q.month = m
+        q.subject = null
+        void load()
+      })
+    const names = typeof c === 'object' ? [...new Set(c.lessons.map((l) => l.subject))] : []
+    // A subject not in this month's lessons is no longer a choice.
+    if (q.subject && !names.includes(q.subject)) q.subject = null
+    subjects.hidden = names.length < 2
+    choices(subjects, [{ value: '', label: '全部科目' }, ...names.map((n) => ({ value: n, label: n }))], q.subject ?? '', (s) => {
+      q.subject = s || null
+      keep()
+      draw()
+    })
+    body.replaceChildren(catalogBody(c, q))
+  }
+
+  async function load() {
+    for (const b of divisions) b.setAttribute('aria-pressed', String((b.dataset.division || null) === q.division))
+    keep()
+    const mine = ++asked
+    body.setAttribute('aria-busy', 'true')
+    body.replaceChildren(el('p', 'quiet', '正在读…'))
+    const answer = await readCatalog(sources(), { division: q.division, month: q.month })
+    // A choice made meanwhile wins.
+    if (mine !== asked) return
+    catalog = answer
+    // The month the school listed: the newest, when none was asked for or the one asked for has nothing.
+    if (typeof answer === 'object') q.month = answer.month
+    draw()
+    keep()
+    body.removeAttribute('aria-busy')
+  }
+
+  for (const b of divisions)
+    b.addEventListener('click', () => {
+      q.division = divisionOf(b.dataset.division ?? null)
+      // Another division has other months and subjects: start again from its newest.
+      q.month = null
+      q.subject = null
+      void load()
+    })
+  void load()
+}
