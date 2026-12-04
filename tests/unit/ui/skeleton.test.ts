@@ -7,6 +7,7 @@ import {
   listNode,
   markBusy,
   rowNode,
+  segmentedNode,
   SKELETON_DELAY_MS,
   SKELETON_LABEL,
   SKELETON_MIN_MS,
@@ -14,6 +15,7 @@ import {
   skeletonBlock,
   skeletonCards,
   skeletonHtml,
+  skeletonLabel,
   skeletonLines,
   skeletonList,
   skeletonWord,
@@ -94,6 +96,24 @@ describe('skeleton: the HTML', () => {
     const stack = el.querySelector('.ui-skeleton__stack')!
     expect(stack.getAttribute('aria-hidden')).toBe('true')
     expect([...stack.children].map((c) => c.className)).toEqual(['ui-skeleton__lines', 'ui-skeleton__row'])
+  })
+
+  it('says what is read, made into one sentence', () => {
+    expect(skeletonLabel()).toBe('正在读取')
+    expect(skeletonLabel({ what: '图书馆的目录' })).toBe('正在读取图书馆的目录')
+    expect(skeletonLabel({ what: 'x', label: '别的话' })).toBe('别的话')
+    expect(skeletonList(2, { what: '留言墙' }).querySelector('.sr-only')?.textContent).toBe('正在读取留言墙')
+    expect(skeletonWord(4, { what: '校园里的情况' }).querySelector('.sr-only')?.textContent).toBe('正在读取校园里的情况')
+    expect(skeletonHtml([wordNode(2)], { what: '公告' })).toContain('<span class="sr-only">正在读取公告</span>')
+  })
+
+  it('a switch not drawn yet: its tray, a word for each option', () => {
+    const tray = skeleton([segmentedNode([8, 4, 4], { size: 'sm' })]).querySelector('.ui-skeleton__segmented')!
+    expect(tray.getAttribute('data-size')).toBe('sm')
+    expect(tray.getAttribute('aria-hidden')).toBe('true')
+    expect(widths(tray)).toEqual(['8em', '4em', '4em'])
+    expect(skeleton([segmentedNode([])]).querySelector('.ui-skeleton__segmented')!.getAttribute('data-size')).toBe('md')
+    expect(widths(skeleton([segmentedNode([])]))).toEqual(['3em'])
   })
 
   it('says an element is busy, and no longer', () => {

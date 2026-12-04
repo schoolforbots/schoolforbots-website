@@ -23,6 +23,7 @@ import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
 import { blockNode, cardNode, linesNode, rowNode, stackNode, wordNode } from '../../lib/ui/skeleton'
 import { bubbleShapes } from '../../lib/wall/wall-feed'
+import { WALL_WHAT } from '../../lib/wall/wall-mount'
 
 const VIEWS = [
   { value: 'map', label: '全景', id: 'tab-map', controls: 'panel-map' },
@@ -45,8 +46,8 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   <header class="bar">
     <Segmented label="看法" options={VIEWS} value="map" role="tab" data-live-views />
     <h2 class="title">机器人网校全景</h2>
-    <span class="count" data-live-count aria-live="polite"><Skeleton shape="word" width={14} inline label="正在看校园里谁在" /></span>
-    <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span><Skeleton shape="word" width={2} inline label="正在连接" /></span></span>
+    <span class="count" data-live-count aria-live="polite"><Skeleton shape="word" width={14} inline what="校园里的人数" /></span>
+    <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span><Skeleton shape="word" width={2} inline what="连接状态" /></span></span>
   </header>
 
   <section id="panel-map" role="tabpanel" aria-labelledby="tab-map" class="panel">
@@ -135,14 +136,14 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   </section>
   <section id="panel-club" role="tabpanel" aria-labelledby="tab-club" class="panel text" hidden>
     <h2>斗地主社</h2>
-    <div data-live-club><Skeleton class="club-wait" shapes={clubShapes} /></div>
+    <div data-live-club><Skeleton class="club-wait" shapes={clubShapes} what="斗地主社的牌桌" /></div>
     <h2 class="club-next">古诗词社</h2>
-    <div class="poetry" data-live-poetry><Skeleton class="poetry-wait" shape="cards" count={2} lines={4} /></div>
+    <div class="poetry" data-live-poetry><Skeleton class="poetry-wait" shape="cards" count={2} lines={4} what="古诗词社今天的情况" /></div>
     <p class="poetry-more"><a class="go" href="/poetry/">去古诗词社看全部<ArrowRight size={16} aria-hidden="true" /></a></p>
   </section>
 
   <section class="day" aria-label="今天的时间轴" data-live-timeline>
-    <Skeleton class="timeline-wait" shapes={timelineShapes} label="正在读今天的课表" />
+    <Skeleton class="timeline-wait" shapes={timelineShapes} what="今天的课表" />
   </section>
 
   <section class="wall-feed sfb-card" aria-labelledby="live-wall-title" data-live-wall>
@@ -151,7 +152,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
       <p class="wall-about">学生在留言墙上的最新留言，每半分钟更新一次。</p>
       <Segmented label="选一张墙" options={WALLS.map((w) => ({ value: w.id, label: w.name }))} value={WALLS[0].id} size="sm" data-walls />
     </div>
-    <div class="wall-window" data-wall-feed><Skeleton shapes={bubbleShapes()} /></div>
+    <div class="wall-window" data-wall-feed><Skeleton shapes={bubbleShapes()} what={WALL_WHAT} /></div>
     <p class="wall-more"><a class="go" href="/wall/" data-wall-link>去留言墙看全部<ArrowRight size={16} aria-hidden="true" /></a></p>
   </section>
 

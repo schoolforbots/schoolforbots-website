@@ -64,6 +64,7 @@ describe('the wall page while it reads', () => {
     choose('senior')
     await vi.advanceTimersByTimeAsync(400)
     expect(body().querySelector('.ui-skeleton')).not.toBeNull()
+    expect(body().querySelector('.ui-skeleton .sr-only')?.textContent).toBe('正在读取留言墙')
     answers.shift()!(closed())
     await vi.runAllTimersAsync()
     expect(body().querySelector('.ui-skeleton')).toBeNull()

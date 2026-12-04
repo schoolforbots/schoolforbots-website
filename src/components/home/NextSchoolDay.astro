@@ -15,7 +15,7 @@ const waiting = [rowNode(wordNode(4), wordNode(8)), linesNode(1, { widths: [55] 
   <h2 id="next-day-title" class="sr-only">下一个上课日</h2>
   <span class="mark" aria-hidden="true"><CalendarClock size={22} /></span>
   <div class="content" data-next-school-day-body>
-    <Skeleton class="wait" shapes={waiting} label="正在查下一个上课日" />
+    <Skeleton class="wait" shapes={waiting} what="下一个上课日" />
     <noscript><p class="quiet">下一个上课日的安排要在浏览器里打开脚本才能看到。</p></noscript>
   </div>
 </section>

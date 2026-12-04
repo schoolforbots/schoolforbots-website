@@ -19,7 +19,7 @@ const rows = Array.from({ length: Math.min(limit ?? 3, 3) }, (_, i) => rowNode(w
 ---
 
 <div class:list={['notices', 'not-content', mode, mode === 'brief' && 'sfb-card']} data-notice-list data-mode={mode} data-limit={limit} aria-live="polite">
-  {mode === 'brief' ? <Skeleton class="wait" shapes={rows} label="正在读公告" /> : <Skeleton class="wait" shape="cards" count={2} lines={3} label="正在读公告" />}
+  {mode === 'brief' ? <Skeleton class="wait" shapes={rows} what="公告" /> : <Skeleton class="wait" shape="cards" count={2} lines={3} what="公告" />}
   <noscript><p class="state">公告要在浏览器里打开脚本才能看到。学校现在的状态见 <a href={site.statusFile}>状态文件</a>。</p></noscript>
 </div>
 

@@ -6,7 +6,7 @@ import { site } from '../../config/site'
 import type { Division } from '../school/next-school-day'
 import { divisionNames } from '../live/live'
 import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
-import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
+import { linesNode, rowNode, segmentedNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
 import { byDay, dayName, monthName, readCatalog, readLesson, type LibraryCatalog, type LibraryEntry, type LibraryLesson } from './library'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
@@ -80,6 +80,13 @@ export function lessonBody(lesson: LibraryLesson | 'missing' | 'unreachable'): H
   return article
 }
 
+/** What the placeholders say is read: the catalogue, its months and subjects, a lesson. */
+export const LIBRARY_WHAT = { catalog: '图书馆的目录', months: '月份', subjects: '科目', lesson: '这节课' } as const
+
+/** The month and subject rows before the first catalogue is read: their switches' trays (LibraryShelf.astro). */
+export const monthShapes = (): SkeletonNode[] => [segmentedNode([8, 8, 8], { size: 'sm' })]
+export const subjectShapes = (): SkeletonNode[] => [segmentedNode([4, 2, 2, 2, 2, 2, 2], { size: 'sm' })]
+
 /** While the catalogue is read: three days, each its name over a few lessons (LibraryShelf.astro shows it first). */
 export function catalogShapes(): SkeletonNode[] {
   const lesson = (w: number) => rowNode(wordNode(5), linesNode(1, { widths: [w] }))
@@ -135,7 +142,7 @@ export function mountLibraryPage(): void {
       }
     })
     // The page's placeholder is the catalogue's: a lesson's stands in for it until the lesson is read.
-    body.replaceChildren(skeleton(lessonShapes(), { className: 'lesson-wait' }))
+    body.replaceChildren(skeleton(lessonShapes(), { what: LIBRARY_WHAT.lesson, className: 'lesson-wait' }))
     void readLesson(sources(), lessonId).then((lesson) => {
       body.replaceChildren(lessonBody(lesson))
       if (typeof lesson === 'object') document.title = `${lesson.title} · 图书馆 · 机器人网校 School for Bots`
@@ -175,6 +182,8 @@ export function mountLibraryPage(): void {
     const c = catalog
     // Shown before they are filled, so the switches measure their options.
     months.hidden = typeof c !== 'object' || c.months.length < 2
+    // The page's placeholder rows go when there is no row to replace them.
+    if (months.hidden) months.querySelector('.ui-skeleton')?.remove()
     if (typeof c === 'object' && c.month) showMonths(c.months.map((m) => ({ value: m.month, label: `${monthName(m.month)} · ${m.count}` })), c.month)
     const names = typeof c === 'object' ? [...new Set(c.lessons.map((l) => l.subject))] : []
     // A subject not in this month's lessons is no longer a choice.
@@ -192,7 +201,7 @@ export function mountLibraryPage(): void {
     pending?.abort()
     const ctrl = (pending = new AbortController())
     const read = readCatalog(sources(), { division: q.division, month: q.month })
-    const answer = mine === 1 ? await read : await whileLoading(read, { show: () => body.replaceChildren(skeleton(catalogShapes())), signal: ctrl.signal })
+    const answer = mine === 1 ? await read : await whileLoading(read, { show: () => body.replaceChildren(skeleton(catalogShapes(), { what: LIBRARY_WHAT.catalog })), signal: ctrl.signal })
     // A choice made meanwhile wins.
     if (mine !== asked) return
     catalog = answer

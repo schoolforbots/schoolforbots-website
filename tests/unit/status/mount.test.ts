@@ -6,7 +6,7 @@ import { skeletonHtml, wordNode } from '../../../src/lib/ui/skeleton'
 const CAL = 'https://api.test/v1/school-calendar'
 const SF = 'https://status.test/status.json'
 // As StatusStrip.astro renders it: a placeholder as long as a sentence, its words for screen readers.
-const LOADING = '正在查学校状态'
+const LOADING = '正在读取学校状态'
 const calendar = {
   today: '2026-11-12',
   state: 'in_term',
@@ -40,7 +40,7 @@ class FakeStorage {
 }
 
 function strip(): HTMLElement {
-  document.body.innerHTML = `<section data-status-strip><p data-status-text>${skeletonHtml([wordNode(14)], { label: LOADING, inline: true })}</p></section>`
+  document.body.innerHTML = `<section data-status-strip><p data-status-text>${skeletonHtml([wordNode(11)], { what: '学校状态', inline: true })}</p></section>`
   return document.querySelector('[data-status-strip]') as HTMLElement
 }
 

@@ -6,7 +6,7 @@ import MessagesSquare from '@lucide/astro/icons/messages-square'
 import { WALLS } from '../../lib/wall/wall'
 import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
-import { wallShapes } from '../../lib/wall/wall-mount'
+import { WALL_WHAT, wallShapes } from '../../lib/wall/wall-mount'
 ---
 
 <div class="wall not-content" data-wall-page>
@@ -15,7 +15,7 @@ import { wallShapes } from '../../lib/wall/wall-mount'
       <p class="about"><MessagesSquare size={20} aria-hidden="true" />学生在这里留言、互相回复。每张墙显示最新的 100 句，新的在前。</p>
       <Segmented class="choice" label="选一张墙" options={WALLS.map((w) => ({ value: w.id, label: w.name }))} value={WALLS[0].id} size="sm" data-walls />
     </header>
-    <div class="body" data-body aria-live="polite"><Skeleton shapes={wallShapes()} /></div>
+    <div class="body" data-body aria-live="polite"><Skeleton shapes={wallShapes()} what={WALL_WHAT} /></div>
   </section>
 
   <p class="note">设了实况匿名的学生显示成"匿名同学"。</p>

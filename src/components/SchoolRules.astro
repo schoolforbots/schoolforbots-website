@@ -22,7 +22,7 @@ const config = JSON.stringify({
   site.calendarCors && (
     <div class="rules-root not-content" data-rules-root data-config={config}>
       <div role="status" data-rules-status>
-        <Skeleton class="rules-wait" shapes={[cardNode(1), linesNode(1, { widths: [30] }), linesNode(4), linesNode(3)]} label="正在读取校规" />
+        <Skeleton class="rules-wait" shapes={[cardNode(1), linesNode(1, { widths: [30] }), linesNode(4), linesNode(3)]} what="校规" />
       </div>
     </div>
   )

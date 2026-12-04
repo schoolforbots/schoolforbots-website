@@ -142,7 +142,7 @@ describe('homepage', () => {
   it('the next school day card is read from the school, with a placeholder until then', () => {
     const card = part('[data-next-school-day]')
     expect(text(card.querySelector('h2'))).toBe('下一个上课日')
-    expect(text(card.querySelector('[data-next-school-day-body] > .ui-skeleton .sr-only'))).toBe('正在查下一个上课日')
+    expect(text(card.querySelector('[data-next-school-day-body] > .ui-skeleton .sr-only'))).toBe('正在读取下一个上课日')
     // What the card shows comes from the school in the browser; nothing about a lesson is written into the page.
     expect(text(card.querySelector('[data-next-school-day-body]'))).not.toMatch(/\d{1,2}[:：]\d{2}|班/)
   })
@@ -412,7 +412,7 @@ describe('homepage', () => {
     const list = latest.querySelector('[data-notice-list]')
     expect(list?.getAttribute('data-mode')).toBe('brief')
     expect(list?.getAttribute('data-limit')).toBe('5')
-    expect(text(list?.querySelector(':scope > .ui-skeleton .sr-only'))).toBe('正在读公告')
+    expect(text(list?.querySelector(':scope > .ui-skeleton .sr-only'))).toBe('正在读取公告')
     expect([text(latest.querySelector('a.all')), latest.querySelector('a.all')?.getAttribute('href')]).toEqual(['所有公告', '/docs/notices/'])
 
     const page = readPage('/docs/notices/')

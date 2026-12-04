@@ -21,6 +21,28 @@
   gap: 0.625em;
   min-width: 0;
 }
+/* A switch not drawn yet: its tray, as tall as components/ui/segmented.css draws it, a word for each option. */
+.ui-skeleton__segmented {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 1.75em;
+  max-width: 100%;
+  height: calc(2.5rem + 2 * 0.1875rem);
+  padding-inline: 1.2em;
+  overflow: hidden;
+  border-radius: var(--sfb-radius-pill);
+  background: var(--sfb-segmented-track);
+  font-size: 0.9375rem;
+}
+.ui-skeleton__segmented[data-size='sm'] {
+  height: calc(2rem + 2 * 0.1875rem);
+  font-size: 0.8125rem;
+}
+.ui-skeleton__segmented > .ui-skeleton__line {
+  flex: none;
+  margin-block: 0;
+}
 .ui-skeleton__stack {
   display: grid;
   gap: 0.5rem;
