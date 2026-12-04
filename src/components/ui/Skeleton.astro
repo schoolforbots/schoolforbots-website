@@ -1,0 +1,41 @@
+---
+// A loading placeholder: the same HTML as the functions in lib/ui/skeleton.ts (made from one description, so the two
+// cannot drift apart). Shown where content read in the browser will go; the script that reads it replaces it.
+//
+//   <Skeleton shape="lines" count={3} />            three lines of text, the last shorter
+//   <Skeleton shape="list" count={4} avatar />       a list, a circle before each item
+//   <Skeleton shape="cards" count={2} />             cards with a title and some lines
+//   <Skeleton shape="block" height="12rem" />        a block (a map, a picture)
+//   <Skeleton shape="circle" size="3rem" />          a circle (an avatar)
+import { blockNode, cardNode, circleNode, linesNode, listNode, skeletonHtml, type SkeletonNode } from '../../lib/ui/skeleton'
+
+interface Props {
+  shape: 'lines' | 'block' | 'circle' | 'list' | 'cards'
+  /** Lines for `lines`, items for `list`, cards for `cards`. */
+  count?: number
+  /** Widths of the lines, in %, for `lines`. */
+  widths?: number[]
+  /** Lines in each item or card, for `list` and `cards`. */
+  lines?: number
+  avatar?: boolean
+  height?: string | number
+  size?: string | number
+  /** What is being read, for screen readers; default "正在读取". */
+  label?: string
+  class?: string
+}
+
+const { shape, count = 3, widths, lines, avatar, height = 6, size, label, class: className } = Astro.props
+const shapes: SkeletonNode[] =
+  shape === 'lines'
+    ? [linesNode(count, { widths })]
+    : shape === 'block'
+      ? [blockNode(height)]
+      : shape === 'circle'
+        ? [circleNode(size)]
+        : shape === 'list'
+          ? listNode(count, { avatar, lines })
+          : Array.from({ length: Math.max(1, count) }, () => cardNode(lines))
+---
+
+<Fragment set:html={skeletonHtml(shapes, { label, className })} />

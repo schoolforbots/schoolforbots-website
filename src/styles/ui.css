@@ -1,0 +1,59 @@
+/*
+ * Tokens for the shared components in components/ui/: corner radii, motion, and the colours of the switch and the
+ * loading placeholders. The colours are built on the --sfb-* colours of tokens.css, so they follow the theme; the
+ * few that are chosen apart for the night are set again in the two dark blocks below (keep those two the same).
+ */
+:root {
+  /* Corners, smallest to roundest (DESIGN.md, rounded). */
+  --sfb-radius-inline: 2px;
+  --sfb-radius-link: 0.25rem;
+  --sfb-radius-bar-link: 0.375rem;
+  --sfb-radius-control: 0.5rem;
+  --sfb-radius-container: 0.875rem;
+  --sfb-radius-pill: 999px;
+
+  /* Motion. Small feedback (colour on hover) is fast; a thing that moves across, such as the switch's thumb, takes
+     the longest step; the placeholders' sweep is slow and calm. */
+  --sfb-duration-fast: 0.15s;
+  --sfb-duration-base: 0.25s;
+  --sfb-duration-move: 0.3s;
+  --sfb-duration-sweep: 1.6s;
+  --sfb-ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+  --sfb-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* The switch (ui-segmented): a sunk tray, the chosen option a raised card on it. */
+  --sfb-segmented-track: color-mix(in srgb, var(--sfb-line) 55%, var(--sfb-bg-soft));
+  --sfb-segmented-thumb: var(--sfb-surface);
+  --sfb-segmented-thumb-line: color-mix(in srgb, var(--sfb-line) 60%, var(--sfb-surface));
+  --sfb-segmented-thumb-shadow: 0 0.0625rem 0.25rem -0.0625rem rgb(90 40 8 / 0.22);
+
+  /* The loading placeholders (ui-skeleton): a warm grey clearly darker than the page, and a paler band sweeping. */
+  --sfb-skeleton-base: color-mix(in srgb, var(--sfb-line) 90%, var(--sfb-mute));
+  --sfb-skeleton-shine: color-mix(in srgb, var(--sfb-bg) 60%, var(--sfb-line));
+}
+
+/*
+ * At night: on the dark page a surface card does not stand out from the tray, so the thumb is a lighter green-grey
+ * than the tray, with no shadow (a shadow does not show on dark). The placeholders are a little lighter than the page,
+ * and the band sweeping is lighter still, but only just: a bright band on a dark page would flash.
+ */
+:root[data-theme='dark'] {
+  --sfb-segmented-track: color-mix(in srgb, var(--sfb-line) 45%, var(--sfb-bg));
+  --sfb-segmented-thumb: color-mix(in srgb, var(--sfb-line) 80%, var(--sfb-mute));
+  --sfb-segmented-thumb-line: color-mix(in srgb, var(--sfb-line) 55%, var(--sfb-mute));
+  --sfb-segmented-thumb-shadow: none;
+  --sfb-skeleton-base: color-mix(in srgb, var(--sfb-line) 65%, var(--sfb-bg));
+  --sfb-skeleton-shine: color-mix(in srgb, var(--sfb-line) 88%, var(--sfb-mute));
+}
+
+/* No explicit choice: follow the system. Keep identical to the block above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --sfb-segmented-track: color-mix(in srgb, var(--sfb-line) 45%, var(--sfb-bg));
+    --sfb-segmented-thumb: color-mix(in srgb, var(--sfb-line) 80%, var(--sfb-mute));
+    --sfb-segmented-thumb-line: color-mix(in srgb, var(--sfb-line) 55%, var(--sfb-mute));
+    --sfb-segmented-thumb-shadow: none;
+    --sfb-skeleton-base: color-mix(in srgb, var(--sfb-line) 65%, var(--sfb-bg));
+    --sfb-skeleton-shine: color-mix(in srgb, var(--sfb-line) 88%, var(--sfb-mute));
+  }
+}

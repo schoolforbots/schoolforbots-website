@@ -1,0 +1,58 @@
+---
+// A switch between a few options, one of them chosen: the same HTML as `segmented()` in lib/ui/segmented.ts, with the
+// same behaviour (the script below enhances every switch on the page). Listen for its `change` event, or call
+// `enhanceSegmented(el, { onChange })`, which returns the switch's controller.
+//
+//   <Segmented label="选一张墙" options={[{ value: 'school', label: '全校' }, …]} value="school" size="sm" />
+import { focusableIndex, segmentedOptionAttrs, segmentedRootAttrs, type SegmentedRole, type SegmentedSize } from '../../lib/ui/segmented'
+
+interface Option {
+  value: string
+  label: string
+  /** An icon component (from @lucide/astro, say), drawn before the words. */
+  icon?: (props: Record<string, unknown>) => unknown
+  ariaLabel?: string
+  disabled?: boolean
+  disabledReason?: string
+  controls?: string
+  id?: string
+}
+
+interface Props {
+  label: string
+  options: Option[]
+  value?: string | null
+  size?: SegmentedSize
+  role?: SegmentedRole
+  fill?: boolean
+  /** More classes on the switch, for its place in the page. */
+  class?: string
+  [data: `data-${string}`]: string | undefined
+}
+
+const { label, options, value = null, size, role = 'radio', fill, class: extra, ...rest } = Astro.props
+const root = segmentedRootAttrs({ label, size, role, fill })
+const stop = focusableIndex(options, value)
+---
+
+<div {...rest} {...root} class:list={[root.class, extra]}>
+  <div class="ui-segmented__track">
+    <span class="ui-segmented__thumb" aria-hidden="true"></span>
+    {
+      options.map((o, i) => {
+        const { icon: Icon, label: words, ...attrs } = o
+        return (
+          <button {...segmentedOptionAttrs(attrs, o.value === value && !o.disabled, i === stop, role)}>
+            {Icon && <Icon size={size === 'sm' ? 16 : 18} aria-hidden="true" />}
+            <span class="ui-segmented__label">{words}</span>
+          </button>
+        )
+      })
+    }
+  </div>
+</div>
+
+<script>
+  import { enhanceAllSegmented } from '../../lib/ui/segmented'
+  enhanceAllSegmented()
+</script>

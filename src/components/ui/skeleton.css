@@ -1,0 +1,79 @@
+/*
+ * Loading placeholders (lib/ui/skeleton.ts, components/ui/Skeleton.astro): grey shapes where the content will be, a
+ * paler band sweeping slowly over each. Under reduced motion the band stays still, out of sight: only the grey shows.
+ */
+.ui-skeleton {
+  display: grid;
+  gap: 1rem;
+}
+.ui-skeleton__lines,
+.ui-skeleton__card {
+  display: grid;
+  gap: 0.625em;
+  min-width: 0;
+}
+.ui-skeleton__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.ui-skeleton__row > .ui-skeleton__lines {
+  flex: 1;
+}
+.ui-skeleton__card {
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--sfb-line);
+  border-radius: var(--sfb-radius-container);
+  background: var(--sfb-surface);
+}
+
+.ui-skeleton__line,
+.ui-skeleton__block,
+.ui-skeleton__circle {
+  display: block;
+  background: var(--sfb-skeleton-base) linear-gradient(90deg, transparent, var(--sfb-skeleton-shine), transparent) no-repeat;
+  background-position: -100% 0;
+  background-size: 40% 100%;
+  animation: ui-skeleton-sweep var(--sfb-duration-sweep) var(--sfb-ease-in-out) infinite;
+}
+/* A line of text: about the height of the letters, as wide as asked. */
+.ui-skeleton__line {
+  width: var(--ui-skeleton-w, 100%);
+  height: 0.75em;
+  margin-block: 0.25em;
+  border-radius: var(--sfb-radius-link);
+}
+.ui-skeleton__block {
+  width: 100%;
+  height: var(--ui-skeleton-h, 6rem);
+  border-radius: var(--sfb-radius-control);
+}
+.ui-skeleton__circle {
+  flex: none;
+  width: var(--ui-skeleton-size, 2.5rem);
+  height: var(--ui-skeleton-size, 2.5rem);
+  border-radius: 50%;
+}
+
+@keyframes ui-skeleton-sweep {
+  to {
+    background-position: 200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton__line,
+  .ui-skeleton__block,
+  .ui-skeleton__circle {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .ui-skeleton__line,
+  .ui-skeleton__block,
+  .ui-skeleton__circle {
+    background: GrayText;
+    animation: none;
+  }
+}
