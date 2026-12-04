@@ -13,6 +13,7 @@ export const navLinks: NavLink[] = [
   { label: '校规', href: '/docs/rules/' },
   { label: '公告', href: '/docs/notices/' },
   { label: '校园实况', href: '/live/' },
+  { label: '留言墙', href: '/wall/' },
   { label: 'GitHub', href: site.repos.org },
 ]
 

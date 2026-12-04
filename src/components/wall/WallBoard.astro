@@ -1,0 +1,127 @@
+---
+// The message walls: a switch over the four (the whole school's, then each division's), and the chosen wall's latest
+// notes, newest first, each with who wrote it, when, and the note it answers. Read in the browser
+// (lib/wall/wall-mount.ts); the wall chosen is kept in the address (?wall=junior).
+import MessagesSquare from '@lucide/astro/icons/messages-square'
+import { WALLS } from '../../lib/wall/wall'
+---
+
+<div class="wall not-content" data-wall-page>
+  <section class="board sfb-card" aria-label="留言">
+    <header class="head">
+      <p class="about"><MessagesSquare size={20} aria-hidden="true" />学生在这里留言、互相回复。每张墙显示最新的 100 句，新的在前。</p>
+      <div class="sfb-segmented" role="group" aria-label="选一张墙">
+        {WALLS.map((w, i) => <button type="button" data-wall={w.id} aria-pressed={i === 0 ? 'true' : 'false'}>{w.name}</button>)}
+      </div>
+    </header>
+    <div class="body" data-body aria-live="polite"><p class="quiet">正在读…</p></div>
+  </section>
+
+  <p class="note">设了实况匿名的学生显示成"匿名同学"。</p>
+</div>
+
+<script>
+  import { mountWallPage } from '../../lib/wall/wall-mount'
+  mountWallPage()
+</script>
+
+<style>
+  .wall {
+    display: grid;
+    gap: 1.25rem;
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 1rem 0 4rem;
+  }
+
+  .board {
+    padding: 1.25rem 1.25rem 1.5rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: 1rem;
+    background: var(--sfb-surface);
+  }
+  .head {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  .about {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.9375rem;
+  }
+  .about :global(svg) {
+    flex: none;
+    color: var(--sfb-highlight);
+  }
+  .head .sfb-segmented {
+    justify-self: start;
+  }
+
+  .body :global(.quiet) {
+    margin: 0;
+    color: var(--sfb-mute);
+  }
+  .body :global(.notes) {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .body :global(.note) {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.875rem 0;
+    border-top: 1px solid var(--sfb-line);
+  }
+  .body :global(.note:first-child) {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .body :global(.note-head) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin: 0;
+  }
+  .body :global(.note-head .who) {
+    color: var(--sfb-ink);
+    font-weight: 600;
+  }
+  .body :global(.when) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .body :global(.reply) {
+    margin: 0;
+    padding: 0.125rem 0 0.125rem 0.625rem;
+    border-left: 3px solid var(--sfb-line);
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  .body :global(.reply .who) {
+    font-weight: 600;
+  }
+  .body :global(.text) {
+    margin: 0;
+    color: var(--sfb-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .note {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+
+  @media (max-width: 30rem) {
+    .board {
+      padding: 1rem;
+    }
+  }
+</style>
