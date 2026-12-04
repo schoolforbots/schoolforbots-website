@@ -9,7 +9,8 @@ import Segmented from '../ui/Segmented.astro'
 
 // A space between Latin and Chinese, none after a full-width bracket: "在 AstrBot 里", "在 DSH（DeepSeek Harness）里".
 const where = (name: string) => (/[!-~]$/.test(name) ? `在 ${name} 里` : `在 ${name}里`)
-const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, id: `enroll-tab-${f.id}`, controls: `enroll-panel-${f.id}` }))
+// On a narrow screen the tabs say only the name before the bracket: DSH, not DSH（DeepSeek Harness）.
+const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.name.replace(/（.*）$/, ''), id: `enroll-tab-${f.id}`, controls: `enroll-panel-${f.id}` }))
 ---
 
 <HomeSection data-enroll titleId="enroll-title" title="三步入学">

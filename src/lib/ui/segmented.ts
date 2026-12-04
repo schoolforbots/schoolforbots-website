@@ -17,6 +17,11 @@ export interface SegmentedOption {
   value: string
   /** The words on the option; in the browser also a node (two lines, say). */
   label: string | Node
+  /**
+   * Shorter words, shown instead of `label` when the switch does not fit its place with the full ones ("DSH" for
+   * "DSH（DeepSeek Harness）"). Screen readers still read the full words.
+   */
+  short?: string
   /** The option's name for screen readers, when the words shown are not enough. */
   ariaLabel?: string
   /** An icon before the words (in the browser; the .astro component takes a component). */
@@ -83,6 +88,8 @@ const TRACK = 'ui-segmented__track'
 const THUMB = 'ui-segmented__thumb'
 const OPTION = 'ui-segmented__option'
 const LABEL = 'ui-segmented__label'
+const LONG = 'ui-segmented__long'
+const SHORT = 'ui-segmented__short'
 
 type Attrs = Record<string, string>
 
@@ -106,7 +113,7 @@ export function focusableIndex(options: Pick<SegmentedOption, 'value' | 'disable
 }
 
 /** The attributes of one option; Segmented.astro spreads the same. */
-export function segmentedOptionAttrs(o: Omit<SegmentedOption, 'label' | 'icon'>, chosen: boolean, tabStop: boolean, role: SegmentedRole = 'radio'): Attrs {
+export function segmentedOptionAttrs(o: Omit<SegmentedOption, 'label' | 'icon' | 'short'>, chosen: boolean, tabStop: boolean, role: SegmentedRole = 'radio'): Attrs {
   const a: Attrs = { type: 'button', class: OPTION, role, 'data-value': o.value, tabindex: tabStop ? '0' : '-1' }
   a[role === 'tab' ? 'aria-selected' : 'aria-checked'] = String(chosen)
   if (o.id) a.id = o.id
@@ -129,7 +136,17 @@ function optionElement(doc: Document, o: SegmentedOption, chosen: boolean, tabSt
   if (o.icon) b.append(o.icon)
   const label = doc.createElement('span')
   label.className = LABEL
-  label.append(o.label)
+  if (o.short) {
+    // Both, the full words for screen readers and the short ones hidden from them; segmented.css shows one.
+    const long = doc.createElement('span')
+    long.className = LONG
+    long.append(o.label)
+    const short = doc.createElement('span')
+    short.className = SHORT
+    short.setAttribute('aria-hidden', 'true')
+    short.textContent = o.short
+    label.append(long, short)
+  } else label.append(o.label)
   b.append(label)
   return b
 }
@@ -331,7 +348,15 @@ export function enhanceSegmented(root: HTMLElement, opts: EnhanceOptions = {}): 
     e.preventDefault()
     root.scrollLeft += e.deltaY
   }
+  // With short words to fall back on: the full ones while they fit, else the short ones (`data-short`). Measured with
+  // the full words each time, before the page is drawn, so the switch goes back to them once there is room.
+  const fit = () => {
+    if (!track.querySelector(`.${SHORT}`)) return root.removeAttribute('data-short')
+    root.removeAttribute('data-short')
+    root.toggleAttribute('data-short', root.scrollWidth > root.clientWidth + 1)
+  }
   const onResize = () => {
+    fit()
     place(false)
     edges()
   }
@@ -343,11 +368,14 @@ export function enhanceSegmented(root: HTMLElement, opts: EnhanceOptions = {}): 
   const ro = typeof win?.ResizeObserver === 'function' ? new win.ResizeObserver(onResize) : null
   ro?.observe(root)
   ro?.observe(track)
+  // The switch is as wide as its words: it is the room around it that says when the full words fit again.
+  if (root.parentElement) ro?.observe(root.parentElement)
   // The widths change once the fonts are in.
   void doc.fonts?.ready?.then(onResize)
 
   root.setAttribute('data-enhanced', '')
   mark(chosenButton())
+  fit()
   place(false)
   const first = chosenButton()
   if (first) reveal(first, false)
@@ -362,6 +390,7 @@ export function enhanceSegmented(root: HTMLElement, opts: EnhanceOptions = {}): 
     setOptions(options, value = null) {
       for (const b of buttons()) b.remove()
       track.append(...optionElements(doc, options, value, role))
+      fit()
       place(false)
       const b = chosenButton()
       if (b) reveal(b, false)
@@ -375,6 +404,7 @@ export function enhanceSegmented(root: HTMLElement, opts: EnhanceOptions = {}): 
       root.removeEventListener('scroll', edges)
       ro?.disconnect()
       root.removeAttribute('data-enhanced')
+      root.removeAttribute('data-short')
       controllers.delete(root)
     },
   }

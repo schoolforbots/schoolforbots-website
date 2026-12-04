@@ -12,6 +12,8 @@ import { focusableIndex, segmentedOptionAttrs, segmentedRootAttrs, type Segmente
 interface Option {
   value: string
   label: string
+  /** Shorter words, shown when the switch does not fit with the full ones; screen readers read the full ones. */
+  short?: string
   /** An icon component (from @lucide/astro, say), drawn before the words. */
   icon?: (props: Record<string, unknown>) => unknown
   ariaLabel?: string
@@ -51,12 +53,18 @@ for (const o of options) {
     <span class="ui-segmented__thumb" aria-hidden="true"></span>
     {
       options.map((o, i) => {
-        const { icon: Icon, label: words, ...attrs } = o
+        const { icon: Icon, label: words, short, ...attrs } = o
         return (
           <button {...segmentedOptionAttrs(attrs, o.value === value && !o.disabled, i === stop, role)}>
             {Icon && <Icon size={size === 'sm' ? 16 : 18} aria-hidden="true" />}
             {slotted.has(o.value) && <Fragment set:html={slotted.get(o.value)} />}
-            <span class="ui-segmented__label">{words}</span>
+            {
+              short ? (
+                <span class="ui-segmented__label"><span class="ui-segmented__long">{words}</span><span class="ui-segmented__short" aria-hidden="true">{short}</span></span>
+              ) : (
+                <span class="ui-segmented__label">{words}</span>
+              )
+            }
           </button>
         )
       })

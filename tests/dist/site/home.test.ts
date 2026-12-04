@@ -170,7 +170,9 @@ describe('homepage', () => {
     expect(list?.getAttribute('aria-label')).toBe('选聊天框架')
     const tabs = [...(list?.querySelectorAll('[role="tab"]') ?? [])]
     expect(tabs.map((t) => t.getAttribute('data-value'))).toEqual(site.frameworks.map((f) => f.id))
-    expect(tabs.map(text)).toEqual(site.frameworks.map((f) => f.name))
+    // The full name, and the short one (before the bracket) for when the tabs do not fit, hidden from screen readers.
+    expect(tabs.map((t) => text(t.querySelector('.ui-segmented__long')))).toEqual(site.frameworks.map((f) => f.name))
+    expect(tabs.map((t) => text(t.querySelector('.ui-segmented__short[aria-hidden="true"]')))).toEqual(site.frameworks.map((f) => f.name.replace(/（.*）$/, '')))
     expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(site.frameworks.map((_, i) => String(i === 0)))
     for (const t of tabs) {
       const panel = enroll.querySelector(`#${t.getAttribute('aria-controls')}`)

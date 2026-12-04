@@ -105,6 +105,22 @@
 .ui-segmented[data-fill][data-tight] .ui-segmented__option {
   min-width: 0;
 }
+/* Short words for an option (lib/ui/segmented.ts): hidden until the full ones do not fit (`data-short`); then the full
+   ones are hidden from sight only, still read by screen readers. */
+.ui-segmented__short {
+  display: none;
+}
+.ui-segmented[data-short] .ui-segmented__short {
+  display: inline;
+}
+.ui-segmented[data-short] .ui-segmented__long {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .ui-segmented__option svg,
 .ui-segmented__option img {
   flex: none;
