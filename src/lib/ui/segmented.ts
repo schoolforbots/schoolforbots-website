@@ -39,6 +39,11 @@ export interface SegmentedProps {
   role?: SegmentedRole
   /** As wide as its container, the options sharing the width equally. */
   fill?: boolean
+  /**
+   * Little room at the sides of each option, and with `fill` the options keep sharing the width equally even when
+   * that is narrower than their words would like: for a row of short items in a narrow space (seven days on a phone).
+   */
+  tight?: boolean
 }
 
 export interface SegmentedChangeDetail {
@@ -82,7 +87,7 @@ const LABEL = 'ui-segmented__label'
 type Attrs = Record<string, string>
 
 /** The attributes of the switch itself; Segmented.astro spreads the same. */
-export function segmentedRootAttrs(p: Pick<SegmentedProps, 'label' | 'size' | 'role' | 'fill'>): Attrs {
+export function segmentedRootAttrs(p: Pick<SegmentedProps, 'label' | 'size' | 'role' | 'fill' | 'tight'>): Attrs {
   const a: Attrs = {
     class: ROOT,
     role: (p.role ?? 'radio') === 'tab' ? 'tablist' : 'radiogroup',
@@ -90,6 +95,7 @@ export function segmentedRootAttrs(p: Pick<SegmentedProps, 'label' | 'size' | 'r
     'data-size': p.size ?? 'md',
   }
   if (p.fill) a['data-fill'] = ''
+  if (p.tight) a['data-tight'] = ''
   return a
 }
 

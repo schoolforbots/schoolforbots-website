@@ -9,6 +9,16 @@ import ChevronRight from '@lucide/astro/icons/chevron-right'
 import ScrollText from '@lucide/astro/icons/scroll-text'
 import Feather from '@lucide/astro/icons/feather'
 import CalendarDays from '@lucide/astro/icons/calendar-days'
+import Segmented from '../ui/Segmented.astro'
+
+const GAMES = [
+  { value: 'chain', label: '诗词接龙', icon: Feather, id: 'tab-chain', controls: 'part-chain' },
+  { value: 'poemle', label: '诗乐', icon: ScrollText, id: 'tab-poemle', controls: 'part-poemle' },
+]
+const SORTS = [
+  { value: 'time', label: '按时间' },
+  { value: 'likes', label: '按点赞' },
+]
 ---
 
 <div class="poetry not-content" data-poetry-page>
@@ -21,18 +31,14 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
       </p>
       <button type="button" class="step" data-step="1" aria-label="后一天"><ChevronRight size={20} aria-hidden="true" /></button>
     </div>
-    <div class="week-wrap">
-      <span class="pill week-pill" data-week-pill aria-hidden="true"></span>
-      <ol class="week" data-week aria-label="最近七天"></ol>
-    </div>
+    {/* The last seven days, a switch made in the browser (lib/poetry/poetry-mount.ts). */}
+    <div class="week" data-week></div>
   </nav>
 
   {/* The day's two games, one at a time: a switch over them, and they slide (or are swiped) from one to the other. */}
   <div class="games" data-games>
-    <div class="game-tabs" role="tablist" aria-label="玩法">
-      <span class="pill game-pill" data-game-pill aria-hidden="true"></span>
-      <button type="button" role="tab" id="tab-chain" aria-controls="part-chain" aria-selected="true" data-game="chain"><Feather size={18} aria-hidden="true" />诗词接龙</button>
-      <button type="button" role="tab" id="tab-poemle" aria-controls="part-poemle" aria-selected="false" tabindex="-1" data-game="poemle"><ScrollText size={18} aria-hidden="true" />诗乐</button>
+    <div class="game-switch">
+      <Segmented label="玩法" options={GAMES} value="chain" role="tab" fill data-games-switch />
     </div>
     <div class="viewport" data-viewport>
       <div class="track" data-track>
@@ -40,10 +46,7 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
       <header class="head">
         <h2 id="chain-title"><Feather size={20} aria-hidden="true" />诗词接龙</h2>
         <p class="about">每天一个题目，社员一句一句接，写满一首就公开。每一句都标着是谁写的。家长登录以后可以给喜欢的诗点赞，从这首开写那天算起 3 天内能点。</p>
-        <div class="sort sfb-segmented" role="group" aria-label="排序">
-          <button type="button" data-sort="time" aria-pressed="true">按时间</button>
-          <button type="button" data-sort="likes" aria-pressed="false">按点赞</button>
-        </div>
+        <Segmented class="sort" label="排序" options={SORTS} value="time" size="sm" data-sort />
       </header>
       <div class="body" data-body><p class="quiet">正在读…</p></div>
     </section>
@@ -128,62 +131,20 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
     opacity: 0.35;
     cursor: default;
   }
-  .week-wrap {
-    position: relative;
-  }
-  /* A pill under the chosen day (and the chosen game), sliding to the next one chosen. */
-  .pill {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 0;
-    height: 100%;
-    border: 1px solid var(--sfb-highlight);
-    border-radius: 0.625rem;
-    background: color-mix(in srgb, var(--sfb-highlight) 12%, var(--sfb-bg));
-    transition:
-      transform 0.38s cubic-bezier(0.33, 1, 0.68, 1),
-      width 0.38s cubic-bezier(0.33, 1, 0.68, 1);
-    pointer-events: none;
-  }
-  .pill:not([data-ready]) {
-    transition: none;
-  }
-  .week {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0.375rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .week :global(button) {
+  /* A day in the week: its weekday over its date. */
+  .week :global(.week-day) {
     display: grid;
     justify-items: center;
     gap: 0.125rem;
-    width: 100%;
-    min-height: 3rem;
     padding: 0.25rem 0;
-    border: 1px solid transparent;
-    border-radius: 0.625rem;
-    background: transparent;
-    color: var(--sfb-mute);
-    font: inherit;
-    font-size: 0.75rem;
-    cursor: pointer;
   }
-  .week :global(button strong) {
-    color: var(--sfb-ink);
+  .week :global(.week-day span) {
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+  .week :global(.week-day strong) {
     font-size: 0.9375rem;
     font-variant-numeric: tabular-nums;
-  }
-  .week :global(button:hover) {
-    border-color: var(--sfb-line);
-  }
-  .week :global(button[aria-current='date'] strong) {
-    color: var(--sfb-link);
   }
 
   /* The two games: a switch, then one game at a time, sliding sideways from one to the other. */
@@ -191,46 +152,9 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
     display: grid;
     gap: 0.75rem;
   }
-  .game-tabs {
-    position: relative;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .game-switch {
     justify-self: center;
     width: min(100%, 24rem);
-    padding: 0.25rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.875rem;
-    background: var(--sfb-surface);
-  }
-  /* The two tabs are two equal columns: the pill is one of them wide, and moves by its own width to the second. */
-  .game-pill {
-    top: 0.25rem;
-    left: 0.25rem;
-    width: calc(50% - 0.25rem);
-    height: calc(100% - 0.5rem);
-    transform: translateX(calc(100% * var(--game, 0)));
-  }
-  .game-tabs button {
-    position: relative;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.375rem;
-    min-height: 2.75rem;
-    border: 0;
-    border-radius: 0.625rem;
-    background: transparent;
-    color: var(--sfb-mute);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .game-tabs button[aria-selected='true'] {
-    color: var(--sfb-ink);
-  }
-  .game-tabs button :global(svg) {
-    color: var(--sfb-highlight);
   }
   /* The games lie one over the other; the one shown is clear, the other faded and moved a little aside, towards where
      its tab is. The viewport is as tall as the one shown, and grows or shrinks to the next. */
@@ -590,12 +514,11 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
     .day {
       font-size: 1.125rem;
     }
-    .week :global(button) {
+    .week :global(.week-day span) {
       font-size: 0.6875rem;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .pill,
     .viewport,
     .track,
     .body {

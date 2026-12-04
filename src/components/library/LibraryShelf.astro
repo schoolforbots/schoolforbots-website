@@ -4,12 +4,13 @@
 // open are kept in the address (?division=junior&month=2026-11, ?lesson=<id>).
 import LibraryBig from '@lucide/astro/icons/library-big'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
+import Segmented from '../ui/Segmented.astro'
 
 const DIVISIONS = [
-  { id: '', name: '全部' },
-  { id: 'primary', name: '小学部' },
-  { id: 'junior', name: '初中部' },
-  { id: 'senior', name: '高中部' },
+  { value: '', label: '全部' },
+  { value: 'primary', label: '小学部' },
+  { value: 'junior', label: '初中部' },
+  { value: 'senior', label: '高中部' },
 ]
 ---
 
@@ -18,11 +19,10 @@ const DIVISIONS = [
     <a class="back" href="/library/" data-back hidden><ArrowLeft size={16} aria-hidden="true" />回到目录</a>
     <header class="head" data-controls>
       <p class="about"><LibraryBig size={20} aria-hidden="true" />已经上完的课都在这里：每节课的课题，每一段的要点和正文。当天的课，等这个学部当天的课都下课以后放进来。</p>
-      <div class="sfb-segmented" role="group" aria-label="选一个学部">
-        {DIVISIONS.map((d, i) => <button type="button" data-division={d.id} aria-pressed={i === 0 ? 'true' : 'false'}>{d.name}</button>)}
-      </div>
-      <div class="sfb-segmented" role="group" aria-label="选一个月" data-months hidden></div>
-      <div class="sfb-segmented" role="group" aria-label="选一个科目" data-subjects hidden></div>
+      <Segmented class="choice" label="选一个学部" options={DIVISIONS} value="" size="sm" data-divisions />
+      {/* The months and the subjects of the division chosen, from what is read (lib/library/library-mount.ts). */}
+      <div data-months hidden></div>
+      <div data-subjects hidden></div>
     </header>
     <div class="body" data-body aria-live="polite"><p class="quiet">正在读…</p></div>
   </section>
@@ -52,6 +52,8 @@ const DIVISIONS = [
   }
   .head {
     display: grid;
+    /* No wider than the shelf: a row of months longer than it scrolls inside it. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
     margin-bottom: 1rem;
   }
@@ -72,7 +74,7 @@ const DIVISIONS = [
     flex: none;
     color: var(--sfb-highlight);
   }
-  .head .sfb-segmented {
+  .choice {
     justify-self: start;
   }
   .back {

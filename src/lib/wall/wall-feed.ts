@@ -3,6 +3,7 @@
 // bottom one after another, pushing the older ones up and out, as in a group chat. Each bubble is the wall page's own
 // note (noteItem), so who wrote it, when and what it answers read the same in both places. The whole wall is on /wall/.
 import { site } from '../../config/site'
+import { enhanceSegmented } from '../ui/segmented'
 import { readWall, WALLS, type WallId, type WallNote, type WallPage } from './wall'
 import { noteItem, wallBody } from './wall-mount'
 
@@ -133,7 +134,7 @@ export function mountWallFeed(): void {
   if (!root) return
   const body = root.querySelector<HTMLElement>('[data-wall-feed]')!
   const link = root.querySelector<HTMLAnchorElement>('[data-wall-link]')
-  const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-wall]')]
+  const walls = root.querySelector<HTMLElement>('[data-walls]')
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   const feed = new WallFeed(body, { still })
   const src = { api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) }
@@ -152,18 +153,18 @@ export function mountWallFeed(): void {
     timer = window.setTimeout(() => void (document.hidden ? undefined : read()), EVERY_MS)
   }
 
-  for (const b of buttons) {
-    b.addEventListener('click', () => {
-      const next = wallOf(b.dataset.wall)
-      if (next === id) return
-      id = next
-      for (const x of buttons) x.setAttribute('aria-pressed', String(x === b))
-      if (link) link.href = wallHref(id)
-      feed.reset()
-      body.setAttribute('aria-busy', 'true')
-      void read()
+  if (walls)
+    enhanceSegmented(walls, {
+      onChange: (value) => {
+        const next = wallOf(value)
+        if (next === id) return
+        id = next
+        if (link) link.href = wallHref(id)
+        feed.reset()
+        body.setAttribute('aria-busy', 'true')
+        void read()
+      },
     })
-  }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void read()
   })

@@ -8,6 +8,7 @@ import { site } from '../../config/site'
 import { account, canSignIn, setLike, signInHref, sources as accountSources } from '../parent/account'
 import { addDays, chainTitle, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem, type Shape } from './poetry'
 import { schoolTimeZone } from '../school/time'
+import { enhanceSegmented, segmented, type SegmentedOption } from '../ui/segmented'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
@@ -182,23 +183,20 @@ export function mountPoetryPage(): void {
   const chain = root.querySelector<HTMLElement>('[data-chain] [data-body]')
   const poemle = root.querySelector<HTMLElement>('[data-poemle] [data-body]')
 
-  // The last seven days, today last, each a button to its day.
+  // The last seven days, today last, each its weekday over its date. A day before them (?date=, or 前一天) has none
+  // chosen.
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
-  week?.replaceChildren(
-    ...days.map((d) => {
-      const li = el('li')
-      const b = el('button')
-      b.type = 'button'
-      b.dataset.date = d
+  const weekOptions = (): SegmentedOption[] =>
+    days.map((d) => {
       const [y, m, day] = d.split('-').map(Number)
       const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, day)).getUTCDay()]
-      b.append(el('span', undefined, d === today ? '今天' : `周${weekday}`), el('strong', undefined, `${m}/${day}`))
-      b.setAttribute('aria-label', dayLabel(d, today))
-      b.addEventListener('click', () => go(d))
-      li.append(b)
-      return li
-    }),
-  )
+      const words = el('span', 'week-day')
+      words.append(el('span', undefined, d === today ? '今天' : `周${weekday}`), el('strong', undefined, `${m}/${day}`))
+      return { value: d, label: words, ariaLabel: dayLabel(d, today) }
+    })
+  const weekRow = segmented({ label: '最近七天', options: weekOptions(), value: days.includes(date) ? date : null, fill: true, tight: true })
+  week?.replaceChildren(weekRow)
+  const weekSwitch = enhanceSegmented(weekRow, { onChange: (d) => go(d) })
 
   const still = matchMedia('(prefers-reduced-motion: reduce)')
   const wait = (ms: number) => new Promise((r) => setTimeout(r, still.matches ? 0 : ms))
@@ -219,52 +217,32 @@ export function mountPoetryPage(): void {
     fit()
   }
 
-  // A pill under the chosen one of `buttons`, sliding to it.
-  const pillTo = (pill: HTMLElement | null, target: HTMLElement | null | undefined) => {
-    if (!pill || !target) return
-    pill.style.width = `${target.offsetWidth}px`
-    pill.style.transform = `translate(${target.offsetLeft}px, ${target.offsetTop}px)`
-    pill.style.height = `${target.offsetHeight}px`
-    requestAnimationFrame(() => pill.setAttribute('data-ready', ''))
-  }
-  const weekPill = root.querySelector<HTMLElement>('[data-week-pill]')
-  const placeWeekPill = () => pillTo(weekPill, week?.querySelector<HTMLElement>('button[aria-current="date"]')?.closest('li'))
-
   // The games: one shown at a time, the other faded aside; the viewport as tall as the game shown.
   const viewport = root.querySelector<HTMLElement>('[data-viewport]')
-  const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-game]')]
-  const gamePill = root.querySelector<HTMLElement>('[data-game-pill]')
-  const panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls') ?? ''))
+  const GAMES = ['chain', 'poemle'] as const
+  const gameRow = root.querySelector<HTMLElement>('[data-games-switch]')!
+  const panels = GAMES.map((g) => document.getElementById(`part-${g}`))
   let game = new URL(location.href).searchParams.get('game') === 'poemle' ? 1 : 0
   function fit(): void {
     const panel = panels[game]
     if (viewport && panel) viewport.style.height = `${panel.offsetHeight}px`
   }
-  const choose = (i: number, focus = false) => {
-    game = Math.max(0, Math.min(tabs.length - 1, i))
-    tabs.forEach((t, k) => {
-      t.setAttribute('aria-selected', String(k === game))
-      t.tabIndex = k === game ? 0 : -1
+  // Shows game `i`; the switch is moved to it too, unless it was the switch that chose it.
+  const choose = (i: number, animate = true) => {
+    game = Math.max(0, Math.min(GAMES.length - 1, i))
+    gameSwitch.select(GAMES[game], { silent: true, animate })
+    panels.forEach((panel, k) => {
       // A game not shown waits aside on the side of its tab: going right, the old one leaves left and the new comes from the right.
-      panels[k]?.style.setProperty('--aside', k < game ? '-2.5rem' : '2.5rem')
-      panels[k]?.toggleAttribute('inert', k !== game)
+      panel?.style.setProperty('--aside', k < game ? '-2.5rem' : '2.5rem')
+      panel?.toggleAttribute('inert', k !== game)
     })
-    gamePill?.style.setProperty('--game', String(game))
-    requestAnimationFrame(() => gamePill?.setAttribute('data-ready', ''))
     fit()
-    if (focus) tabs[game].focus()
     const url = new URL(location.href)
     if (game) url.searchParams.set('game', 'poemle')
     else url.searchParams.delete('game')
     history.replaceState(history.state, '', url)
   }
-  tabs.forEach((t, k) => {
-    t.addEventListener('click', () => choose(k))
-    t.addEventListener('keydown', (e) => {
-      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-      if (step) choose((k + step + tabs.length) % tabs.length, true)
-    })
-  })
+  const gameSwitch = enhanceSegmented(gameRow, { onChange: (g) => choose(GAMES.indexOf(g as (typeof GAMES)[number])) })
   // A swipe sideways moves to the other game; an upward or downward one scrolls the page as ever.
   let from: { x: number; y: number } | null = null
   viewport?.addEventListener('pointerdown', (e) => {
@@ -278,24 +256,15 @@ export function mountPoetryPage(): void {
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) choose(game + (dx < 0 ? 1 : -1))
   })
   viewport?.addEventListener('pointercancel', () => (from = null))
-  new ResizeObserver(() => {
-    fit()
-    placeWeekPill()
-  }).observe(root)
-  // The week's pill is placed by measuring its day: again once the fonts are in, which may change the widths.
-  void document.fonts?.ready.then(() => placeWeekPill())
+  new ResizeObserver(() => fit()).observe(root)
 
   const show = async () => {
     const mine = ++reading
     if (label) label.textContent = dayLabel(date, today)
     if (next) next.disabled = date >= today
-    for (const b of week?.querySelectorAll<HTMLButtonElement>('button') ?? []) {
-      if (b.dataset.date === date) b.setAttribute('aria-current', 'date')
-      else b.removeAttribute('aria-current')
-    }
-    // A day before the week shown has no button: the pill goes.
-    if (weekPill) weekPill.hidden = !week?.querySelector('button[aria-current="date"]')
-    placeWeekPill()
+    // A day before the week shown is none of its days.
+    if (days.includes(date)) weekSwitch.select(date, { silent: true })
+    else if (weekSwitch.value !== null) weekSwitch.setOptions(weekOptions(), null)
     const isToday = date === today
     const day = date
 
@@ -378,24 +347,22 @@ export function mountPoetryPage(): void {
     void show()
   }
   // The sort: kept in the address, and the day read again in it.
-  const sortButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-sort]')]
-  const showSort = () => sortButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sort === sort)))
-  showSort()
-  for (const b of sortButtons) {
-    b.addEventListener('click', () => {
-      const next = b.dataset.sort === 'likes' ? 'likes' : 'time'
-      if (next === sort) return
-      sort = next
-      showSort()
-      const url = new URL(location.href)
-      if (sort === 'likes') url.searchParams.set('sort', 'likes')
-      else url.searchParams.delete('sort')
-      history.replaceState(history.state, '', url)
-      void show()
+  const sortRow = root.querySelector<HTMLElement>('[data-sort]')
+  if (sortRow) {
+    const sortSwitch = enhanceSegmented(sortRow, {
+      onChange: (value) => {
+        sort = value === 'likes' ? 'likes' : 'time'
+        const url = new URL(location.href)
+        if (sort === 'likes') url.searchParams.set('sort', 'likes')
+        else url.searchParams.delete('sort')
+        history.replaceState(history.state, '', url)
+        void show()
+      },
     })
+    sortSwitch.select(sort, { silent: true, animate: false })
   }
   root.querySelector('[data-step="-1"]')?.addEventListener('click', () => go(addDays(date, -1)))
   next?.addEventListener('click', () => go(addDays(date, 1)))
-  choose(game)
+  choose(game, false)
   void show()
 }

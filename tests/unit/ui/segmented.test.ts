@@ -68,6 +68,14 @@ describe('segmented: the HTML', () => {
     expect(x.hasAttribute('aria-checked')).toBe(false)
   })
 
+  it('tight is marked for the styles, and left off unless asked for', () => {
+    const root = segmented({ label: '最近七天', fill: true, tight: true, options })
+    expect(root.hasAttribute('data-tight')).toBe(true)
+    expect(root.hasAttribute('data-fill')).toBe(true)
+    expect(segmented({ label: 'x', options }).hasAttribute('data-tight')).toBe(false)
+    expect(segmentedRootAttrs({ label: 'L', tight: true })['data-tight']).toBe('')
+  })
+
   it('takes an icon and a node as the label', () => {
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     const words = document.createElement('strong')
