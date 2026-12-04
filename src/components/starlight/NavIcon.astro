@@ -6,6 +6,7 @@ import CircleQuestion from '@lucide/astro/icons/circle-question-mark'
 import ScrollText from '@lucide/astro/icons/scroll-text'
 import Megaphone from '@lucide/astro/icons/megaphone'
 import RadioTower from '@lucide/astro/icons/radio-tower'
+import MessagesSquare from '@lucide/astro/icons/messages-square'
 import Backpack from '@lucide/astro/icons/backpack'
 import BrandIcon from '../BrandIcon.astro'
 import { site } from '../../config/site'
@@ -23,6 +24,7 @@ const icons: Record<string, typeof School> = {
   '/docs/rules/': ScrollText,
   '/docs/notices/': Megaphone,
   '/live/': RadioTower,
+  '/wall/': MessagesSquare,
 }
 const Icon = cta ? Backpack : icons[href]
 ---

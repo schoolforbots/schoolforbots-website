@@ -40,7 +40,7 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
       <header class="head">
         <h2 id="chain-title"><Feather size={20} aria-hidden="true" />诗词接龙</h2>
         <p class="about">每天一个题目，社员一句一句接，写满一首就公开。每一句都标着是谁写的。家长登录以后可以给喜欢的诗点赞，从这首开写那天算起 3 天内能点。</p>
-        <div class="sort" role="group" aria-label="排序">
+        <div class="sort sfb-segmented" role="group" aria-label="排序">
           <button type="button" data-sort="time" aria-pressed="true">按时间</button>
           <button type="button" data-sort="likes" aria-pressed="false">按点赞</button>
         </div>
@@ -383,29 +383,7 @@ import CalendarDays from '@lucide/astro/icons/calendar-days'
   }
   /* Sorting the day's poems: by time (the latest first) or by likes. */
   .sort {
-    display: inline-flex;
-    gap: 0.25rem;
     margin-top: 0.625rem;
-    padding: 0.1875rem;
-    border-radius: 999px;
-    background: var(--sfb-bg-soft);
-  }
-  .sort button {
-    min-height: 2rem;
-    padding: 0 0.875rem;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--sfb-mute);
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .sort button[aria-pressed='true'] {
-    background: var(--sfb-surface);
-    color: var(--sfb-ink);
-    box-shadow: 0 0.125rem 0.375rem -0.125rem rgb(0 0 0 / 0.2);
   }
 
   /* A poem's likes: a heart and the count; filled once the parent liked it. */

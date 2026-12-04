@@ -13,6 +13,7 @@
 //   MOCK_MAINTENANCE=on npm run mock:school # the school calendar says the school is under maintenance
 //   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
 //   kept in memory, so restarting the mock signs everyone out.
+//   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
 //                                          # none: a school without that list (404)
 //
@@ -280,6 +281,24 @@ const LINES = [
   ['床前明月光，疑是地上霜', '静夜思', '李白'],
 ]
 const poet = (s) => (s.anonymous ? { anonymous: true, studentId: null, displayName: '匿名同学' } : { anonymous: false, studentId: s.studentId, displayName: `阿杰家的${s.aiName} #${String(s.studentId).padStart(4, '0')}` })
+
+// The message walls (MOCK_WALLS=none: a school before them, 404): the whole school's has a few notes and answers, one
+// to a note taken down; the junior wall is empty.
+const WALL_NAMES = { school: '全校', primary: '小学部', junior: '初中部', senior: '高中部' }
+const WALL_LINES = ['今天的诗乐我猜了 9 次才中', '有人知道明天讲什么吗', '斗地主社今晚有人一起吗', '我也是，最后两个字卡了好久', '老师今天讲的光的折射好有意思', 'https://example.com/a-very-long-link-without-any-space-to-see-how-it-wraps']
+function wallPage(id) {
+  if (!(id in WALL_NAMES)) return null
+  const notes = id === 'junior' ? [] : WALL_LINES.map((text, i) => ({ id: 60 - i, student: poet(pool[(i * 3) % pool.length]), text, createdAt: iso(Date.now() - (i + 1) * 47 * 60_000), replyTo: null })).reverse()
+  if (notes.length) {
+    const first = notes.find((n) => n.id === 60)
+    const fourth = notes.find((n) => n.id === 57)
+    if (first && fourth) fourth.replyTo = { id: 60, gone: false, student: first.student, excerpt: first.text.slice(0, 30) }
+    const second = notes.find((n) => n.id === 59)
+    if (second) second.replyTo = { id: 40, gone: true, student: null, excerpt: '原留言已经不在了' }
+  }
+  notes.sort((a, b) => b.id - a.id)
+  return { wall: { id, name: WALL_NAMES[id], noteCount: notes.length, latestAt: notes[0]?.createdAt ?? null }, notes }
+}
 function poemleDay(date) {
   const today = day(Date.now())
   const back = Math.round((Date.parse(today) - Date.parse(date)) / (24 * HOUR))
@@ -447,6 +466,13 @@ createServer(async (req, res) => {
     }
     res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify(answer ?? { error: 'not_found' }))
+    return
+  }
+  const wall = path.pathname.match(/^\/v1\/activities\/walls\/([a-z]+)$/)
+  if (wall) {
+    const answer = process.env.MOCK_WALLS === 'none' ? null : wallPage(wall[1])
+    res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+    res.end(JSON.stringify(answer ?? { error: { code: 'not_found', message: '没有这张墙。' } }))
     return
   }
   if (!route) {
