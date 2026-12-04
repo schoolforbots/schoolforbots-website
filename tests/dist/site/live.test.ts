@@ -123,7 +123,7 @@ describe('the library page', () => {
       ['初中部', 'junior', 'false'],
       ['高中部', 'senior', 'false'],
     ])
-    expect(page.querySelector('[data-body]')?.textContent).toBe('正在读…')
+    expect(page.querySelector('[data-body] > .ui-skeleton')).not.toBeNull()
   })
 })
 
@@ -173,7 +173,7 @@ describe('the message wall on the live page', () => {
     const walls = [...(row?.querySelectorAll('[role="radio"]') ?? [])]
     expect(walls.map(text)).toEqual(['全校', '小学部', '初中部', '高中部'])
     expect(walls.map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false'])
-    expect(text(wall.querySelector('[data-wall-feed]'))).toBe('正在读…')
+    expect(wall.querySelector('[data-wall-feed] > .ui-skeleton')).not.toBeNull()
     expect(wall.querySelector('[data-wall-link]')?.getAttribute('href')).toBe('/wall/')
   })
 })

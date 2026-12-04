@@ -2,10 +2,12 @@
 // The homepage's card of the school's numbers, read from the school in the browser
 // (lib/school/stats-mount.ts): students in school, the owners behind them, the
 // classes, and how long the school has been open (or until it opens). It leads to the live campus page, which has them all
-// (components/live/SchoolOverview.astro). Totals only. Until they arrive, or if the
+// (components/live/SchoolOverview.astro). Totals only. Until they arrive a grey placeholder stands for each; if the
 // school cannot be read, each shows a dash.
 // Each reads as a phrase: 在校学生 45 名, 注册家长 45 位, 开放班级 4 个, 已经开学 9 天 (离开学还有 2 天 before the
 // opening day; the script sets that tile's words).
+import Skeleton from '../ui/Skeleton.astro'
+
 const tiles = [
   { key: 'students', label: '在校学生', unit: '名' },
   { key: 'owners', label: '注册家长', unit: '位' },
@@ -24,7 +26,7 @@ const tiles = [
           </span>
           <span class="figure">
             <span class="value" data-stat={key}>
-              —
+              <Skeleton shape="word" width={1.5} inline />
             </span>
             <span class="unit" data-stat-unit={key}>
               {unit}

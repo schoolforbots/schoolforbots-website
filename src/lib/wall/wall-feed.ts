@@ -4,6 +4,7 @@
 // note (noteItem), so who wrote it, when and what it answers read the same in both places. The whole wall is on /wall/.
 import { site } from '../../config/site'
 import { enhanceSegmented } from '../ui/segmented'
+import { skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
 import { readWall, WALLS, type WallId, type WallNote, type WallPage } from './wall'
 import { noteItem, wallBody } from './wall-mount'
 
@@ -20,6 +21,16 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   if (className) node.className = className
   if (text !== undefined) node.textContent = text
   return node
+}
+
+/** While the bubbles are read: a few bubbles, each who wrote it over a line or two (LiveCampus.astro shows it first). */
+export function bubbleShapes(): SkeletonNode[] {
+  return [
+    [5, 16],
+    [6, 9],
+    [5, 16, 11],
+    [7, 14],
+  ].map(([who, ...lines]) => stackNode(wordNode(who), ...lines.map((w) => wordNode(w))))
 }
 
 const wallOf = (s: string | null | undefined): WallId => WALLS.find((w) => w.id === s)?.id ?? 'school'
@@ -53,14 +64,19 @@ export class WallFeed {
     private readonly options: FeedOptions,
   ) {}
 
-  /** Back to nothing shown, saying it is reading: another wall was chosen. */
+  /** Back to no notes known: another wall was chosen. What is shown stays until `wait()` or the next page. */
   reset(): void {
     clearTimeout(this.timer)
     this.timer = undefined
     this.queue = []
     this.seen.clear()
     this.list = null
-    this.box.replaceChildren(el('p', 'quiet', '正在读…'))
+  }
+
+  /** The placeholder bubbles, while another wall is read. */
+  wait(): void {
+    this.reset()
+    this.box.replaceChildren(skeleton(bubbleShapes()))
   }
 
   show(page: WallPage | 'closed' | 'unreachable'): void {
@@ -141,15 +157,20 @@ export function mountWallFeed(): void {
   let id: WallId = 'school'
   let asked = 0
   let timer: number | undefined
+  let pending: AbortController | null = null
 
-  const read = async () => {
+  // Read again every half minute without a placeholder; on another wall chosen (`chosen`), the placeholder bubbles
+  // come up if the answer is slow.
+  const read = async (chosen = false) => {
     window.clearTimeout(timer)
     const mine = ++asked
-    const page = await readWall(src, id)
+    pending?.abort()
+    const ctrl = (pending = new AbortController())
+    const reading = readWall(src, id)
+    const page = chosen ? await whileLoading(reading, { show: () => feed.wait(), signal: ctrl.signal }) : await reading
     // A wall chosen meanwhile wins.
     if (mine !== asked) return
     feed.show(page)
-    body.removeAttribute('aria-busy')
     timer = window.setTimeout(() => void (document.hidden ? undefined : read()), EVERY_MS)
   }
 
@@ -161,8 +182,7 @@ export function mountWallFeed(): void {
         id = next
         if (link) link.href = wallHref(id)
         feed.reset()
-        body.setAttribute('aria-busy', 'true')
-        void read()
+        void read(true)
       },
     })
   document.addEventListener('visibilitychange', () => {

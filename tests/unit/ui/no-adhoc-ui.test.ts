@@ -61,22 +61,8 @@ const SWITCHES_ALLOWED: Counts = {
   'lib/poetry/poetry-mount.ts': 1,
 }
 
-/* The loading lines made by hand before the placeholder, to be moved onto it. */
-const LOADING_ALLOWED: Counts = {
-  'components/NoticeList.astro': 1,
-  'components/SchoolRules.astro': 1,
-  'components/StatusStrip.astro': 1,
-  'components/home/NextSchoolDay.astro': 1,
-  'components/library/LibraryShelf.astro': 1,
-  'components/live/LiveCampus.astro': 6,
-  'components/poetry/PoetryClub.astro': 2,
-  'components/wall/WallBoard.astro': 1,
-  'lib/library/library-mount.ts': 5,
-  'lib/live/live-mount.ts': 2,
-  'lib/poetry/poetry-mount.ts': 2,
-  'lib/wall/wall-feed.ts': 3,
-  'lib/wall/wall-mount.ts': 3,
-}
+/* Every loading state uses the shared placeholder now: none made by hand is allowed. */
+const LOADING_ALLOWED: Counts = {}
 
 function compare(found: Counts, allowed: Counts, what: string, use: string): string[] {
   const problems: string[] = []

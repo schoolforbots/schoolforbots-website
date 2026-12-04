@@ -1,6 +1,7 @@
 import { Window } from 'happy-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { mountRules } from '../../../src/lib/rules/mount'
+import { linesNode, skeletonHtml } from '../../../src/lib/ui/skeleton'
 
 const server = 'https://github.com/schoolforbots/schoolforbots-server'
 const rulesUrl = 'https://api.test/v1/school-rules'
@@ -26,8 +27,8 @@ const text = [
 function setup(f: typeof fetch, calendarCors = true) {
   const doc = new Window().document
   const el = doc.createElement('div')
-  // As SchoolRules.astro renders it: the loading line, a live region.
-  if (calendarCors) el.innerHTML = '<p role="status" data-rules-status>正在读取校规…</p>'
+  // As SchoolRules.astro renders it: the placeholder, in a live region.
+  if (calendarCors) el.innerHTML = `<div role="status" data-rules-status>${skeletonHtml([linesNode(3)], { label: '正在读取校规' })}</div>`
   doc.body.appendChild(el)
   const run = () =>
     mountRules(el as unknown as HTMLElement, { fetch: f, timeoutMs: 1000, rulesUrl, serverRepo: server, calendarCors })
@@ -75,7 +76,7 @@ describe('mountRules', () => {
     expect(el.textContent).toContain('<img src=x onerror=alert(1)>')
   })
 
-  it('a failed request says 校规暂时读不到 and drops the loading text', async () => {
+  it('a failed request says 校规暂时读不到 in place of the placeholder', async () => {
     for (const f of [
       reply({}, 500),
       reply({ nope: 1 }),
@@ -87,6 +88,7 @@ describe('mountRules', () => {
       const status = el.querySelector('[role="status"]')
       await run()
       expect(el.textContent).toBe('校规暂时读不到，可以在 GitHub 上看。')
+      expect(el.querySelector('.ui-skeleton')).toBeNull()
       // The same live region carries the new text, so it is announced.
       expect(el.querySelector('[role="status"]')).toBe(status)
     }

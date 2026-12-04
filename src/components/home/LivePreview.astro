@@ -5,6 +5,7 @@
 // avatars and no names here; those are on the live page.
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import manifest from '../../data/school-assets.json'
+import Skeleton from '../ui/Skeleton.astro'
 
 const scene = manifest.campus.scenes.night
 ---
@@ -14,7 +15,7 @@ const scene = manifest.campus.scenes.night
   <span class="veil" aria-hidden="true"></span>
   <span class="text">
     <span class="live"><i aria-hidden="true"></i>校园实况</span>
-    <span class="count" data-live-count aria-live="polite">去看看校园里谁在</span>
+    <span class="count" data-live-count aria-live="polite"><Skeleton shape="word" width={12} inline label="正在看校园里谁在" /></span>
     <span class="go">去看校园实况 <ArrowRight size={16} aria-hidden="true" /></span>
   </span>
 </a>
@@ -94,6 +95,11 @@ const scene = manifest.campus.scenes.night
     font-weight: 700;
     /* Too long for one line on a phone, it breaks into lines of about the same length. */
     text-wrap: balance;
+  }
+  /* The placeholder of the count, pale over the dark picture. */
+  .count :global(.ui-skeleton) {
+    --sfb-skeleton-base: rgb(255 255 255 / 0.22);
+    --sfb-skeleton-shine: rgb(255 255 255 / 0.4);
   }
   .go {
     display: inline-flex;

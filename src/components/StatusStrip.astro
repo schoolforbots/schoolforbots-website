@@ -4,6 +4,7 @@ import Wrench from '@lucide/astro/icons/wrench'
 import CircleAlert from '@lucide/astro/icons/circle-exclamation-point'
 import CircleHelp from '@lucide/astro/icons/circle-question-mark'
 import { site } from '../config/site'
+import Skeleton from './ui/Skeleton.astro'
 
 interface Props {
   // A small rounded tag instead of a band, as above the homepage title.
@@ -20,7 +21,7 @@ const { pill = false } = Astro.props
     <CircleAlert class="icon icon-down" size={16} aria-hidden="true" />
     <CircleHelp class="icon icon-unknown" size={16} aria-hidden="true" />
   </span>
-  <p data-status-text role="status" aria-live="polite">正在查学校状态…</p>
+  <p data-status-text role="status" aria-live="polite"><Skeleton shape="word" width={11} inline label="正在查学校状态" /></p>
   <noscript>学校状态见 <a href={site.statusFile}>状态文件</a></noscript>
 </section>
 

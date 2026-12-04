@@ -1,10 +1,12 @@
 ---
 // The rules sentence and the GitHub link are always in the page. When the
 // school allows cross-origin reads, the script reads the current rules and
-// fills the container; otherwise the container is not rendered. The loading
-// line is a live region, so a failure that replaces its text is announced;
-// without script it is hidden (see starlight/Head.astro).
+// fills the container; otherwise the container is not rendered. Until then
+// grey shapes stand for the rules, in a live region, so a failure that puts its
+// sentence there is announced; without script it is hidden (see starlight/Head.astro).
 import { site } from '../config/site'
+import Skeleton from './ui/Skeleton.astro'
+import { cardNode, linesNode } from '../lib/ui/skeleton'
 
 const allVersions = `${site.repos.server}/tree/main/school-rules`
 const config = JSON.stringify({
@@ -19,7 +21,9 @@ const config = JSON.stringify({
 {
   site.calendarCors && (
     <div class="rules-root not-content" data-rules-root data-config={config}>
-      <p role="status" data-rules-status>正在读取校规…</p>
+      <div role="status" data-rules-status>
+        <Skeleton class="rules-wait" shapes={[cardNode(1), linesNode(1, { widths: [30] }), linesNode(4), linesNode(3)]} label="正在读取校规" />
+      </div>
     </div>
   )
 }
@@ -59,6 +63,10 @@ const config = JSON.stringify({
   }
   .rules-root a:hover {
     background-size: 100% 100%;
+  }
+
+  .rules-wait {
+    gap: 1.5rem;
   }
 
   .rules-summary {

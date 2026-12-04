@@ -471,8 +471,10 @@ export async function readTimeline(): Promise<TimelineData | null> {
 export function mountTimeline(root: HTMLElement): void {
   let data: TimelineData | null = null
   let read = 0
-  // The drawing in a box of its own, redrawn whole; the tooltip beside it, kept.
+  // The drawing in a box of its own, redrawn whole; the tooltip beside it, kept. Until the first drawing the box
+  // holds what the page put there (LiveCampus.astro's placeholder).
   const body = el('div', 'timeline-body')
+  body.append(...root.childNodes)
   root.replaceChildren(body)
   const placeTip = setUpTips(root, body)
   const tick = async () => {
