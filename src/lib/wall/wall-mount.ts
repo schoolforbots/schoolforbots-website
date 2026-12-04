@@ -18,6 +18,8 @@ const wallOf = (s: string | null): WallId => WALLS.find((w) => w.id === s)?.id ?
 /** One note: who wrote it and when, what it answers, and what it says. */
 export function noteItem(note: WallNote, now: Date): HTMLLIElement {
   const li = el('li', 'note')
+  // Which note it is, so the live page's bubbles can drop one taken down (wall-feed.ts).
+  li.dataset.note = String(note.id)
   const head = el('p', 'note-head')
   head.append(el('span', 'who', note.student.displayName))
   const at = el('time', 'when', schoolDateTime(new Date(note.createdAt), now))

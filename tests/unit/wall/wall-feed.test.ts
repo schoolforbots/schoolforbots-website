@@ -1,0 +1,132 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FEED_SIZE, unseenNotes, WallFeed, wallHref } from '../../../src/lib/wall/wall-feed'
+import type { WallNote, WallPage } from '../../../src/lib/wall/wall'
+
+const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼' }
+const anon = { anonymous: true, studentId: null, displayName: '匿名同学' }
+const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+const NOW = new Date('2026-12-04T12:00:00Z')
+
+const note = (id: number, extra: Partial<WallNote> = {}): WallNote => ({
+  id,
+  student: id % 2 ? anon : named,
+  text: `第 ${id} 句`,
+  createdAt: new Date(NOW.getTime() - (100 - id) * 60_000).toISOString(),
+  replyTo: null,
+  ...extra,
+})
+/** A wall's page with the notes 1..n, newest first as the school sends them. */
+const pageOf = (ids: number[]): WallPage => ({
+  wall: { id: 'school', name: '全校', noteCount: ids.length, latestAt: null },
+  notes: [...ids].sort((a, b) => b - a).map((id) => note(id)),
+})
+const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
+
+describe('the message wall on the live page', () => {
+  let box: HTMLElement
+  beforeEach(() => {
+    vi.useFakeTimers()
+    box = document.createElement('div')
+    document.body.replaceChildren(box)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('finds the notes not seen before, oldest first', () => {
+    const page = pageOf([1, 2, 3, 4, 5])
+    expect(unseenNotes(page.notes, new Set([1, 2, 3])).map((n) => n.id)).toEqual([4, 5])
+    expect(unseenNotes(page.notes, new Set([1, 2, 3, 4, 5]))).toEqual([])
+  })
+
+  it('shows the latest notes at once on the first read, the newest at the bottom, and no more than it keeps', () => {
+    const feed = new WallFeed(box, { still: false, now: () => NOW })
+    feed.show(pageOf(upTo(20)))
+    expect(feed.shown).toEqual(upTo(20).slice(-FEED_SIZE))
+    expect(box.querySelectorAll('.note')).toHaveLength(FEED_SIZE)
+    // The first ones are not new: they do not pop in, and a screen reader is told only of those that come later.
+    expect(box.querySelector('.note.enter')).toBeNull()
+    expect(box.querySelector('ol')?.getAttribute('aria-live')).toBe('polite')
+  })
+
+  it('brings in only the notes new on a re-read, one after another, and drops the oldest', () => {
+    const feed = new WallFeed(box, { still: false, gapMs: 1000, now: () => NOW })
+    feed.show(pageOf(upTo(10)))
+    feed.show(pageOf(upTo(13)))
+    expect(feed.shown).toEqual([4, 5, 6, 7, 8, 9, 10, 11])
+    expect(box.querySelector('.note.enter')?.getAttribute('data-note')).toBe('11')
+    vi.advanceTimersByTime(1000)
+    expect(feed.shown.at(-1)).toBe(12)
+    vi.advanceTimersByTime(1000)
+    expect(feed.shown).toEqual([6, 7, 8, 9, 10, 11, 12, 13])
+    // Read again with nothing new: nothing comes in.
+    feed.show(pageOf(upTo(13)))
+    vi.advanceTimersByTime(5000)
+    expect(feed.shown).toEqual([6, 7, 8, 9, 10, 11, 12, 13])
+  })
+
+  it('never brings in an older note that was on the first page but not shown', () => {
+    const feed = new WallFeed(box, { still: false, now: () => NOW })
+    feed.show(pageOf(upTo(20)))
+    feed.show(pageOf(upTo(20)))
+    vi.runAllTimers()
+    expect(feed.shown).toEqual(upTo(20).slice(-FEED_SIZE))
+  })
+
+  it('brings in at most as many as it keeps after a long while away', () => {
+    const feed = new WallFeed(box, { still: true, now: () => NOW })
+    feed.show(pageOf(upTo(3)))
+    feed.show(pageOf(upTo(50)))
+    vi.runAllTimers()
+    expect(feed.shown).toEqual(upTo(50).slice(-FEED_SIZE))
+    // Without movement, nothing is set to pop in.
+    expect(box.querySelector('.note.enter')).toBeNull()
+  })
+
+  it('drops a note taken down', () => {
+    const feed = new WallFeed(box, { still: false, now: () => NOW })
+    feed.show(pageOf(upTo(5)))
+    feed.show(pageOf([1, 2, 4, 5]))
+    expect(feed.shown).toEqual([1, 2, 4, 5])
+  })
+
+  it('shows who wrote a note, when, what it answers, and its words as text', () => {
+    const feed = new WallFeed(box, { still: false, now: () => NOW })
+    const page = pageOf([1])
+    page.notes = [
+      note(3, { text: '<b>我也觉得</b>', replyTo: { id: 2, gone: false, student: named, excerpt: '今天的诗乐好难' } }),
+      note(2, { replyTo: { id: 1, gone: true, student: null, excerpt: '原留言已经不在了' } }),
+    ]
+    feed.show(page)
+    const items = [...box.querySelectorAll('.note')]
+    expect(items.map((li) => text(li.querySelector('.who')))).toEqual(['阿杰家的小鱼', '匿名同学'])
+    expect(text(items[0]?.querySelector('.reply'))).toBe('回复：原留言已经不在了')
+    expect(text(items[1]?.querySelector('.reply'))).toBe('回复 阿杰家的小鱼：今天的诗乐好难')
+    expect(items[1]?.querySelector('b')).toBeNull()
+    expect(text(items[1]?.querySelector('.text'))).toBe('<b>我也觉得</b>')
+    expect(items[1]?.querySelector('time')?.getAttribute('datetime')).toBe(page.notes[0]!.createdAt)
+  })
+
+  it('says when the wall is not open yet, cannot be read, or is empty', () => {
+    const feed = new WallFeed(box, { still: false, now: () => NOW })
+    feed.show('closed')
+    expect(text(box)).toContain('留言墙还没有开放')
+    feed.show('unreachable')
+    expect(text(box)).toBe('暂时读不到留言墙，过一会儿再来看看。')
+    feed.show({ ...pageOf([]), notes: [] })
+    expect(text(box)).toBe('全校的留言墙上还没有留言。')
+    feed.reset()
+    expect(text(box)).toBe('正在读…')
+  })
+
+  it('keeps the notes it shows when a re-read fails', () => {
+    const feed = new WallFeed(box, { still: false, now: () => NOW })
+    feed.show(pageOf(upTo(3)))
+    feed.show('unreachable')
+    expect(feed.shown).toEqual([1, 2, 3])
+  })
+
+  it('leads to the whole wall, naming it in the address when it is not the whole school’s', () => {
+    expect(wallHref('school')).toBe('/wall/')
+    expect(wallHref('junior')).toBe('/wall/?wall=junior')
+  })
+})
