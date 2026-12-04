@@ -344,6 +344,8 @@ const poet = (s) => (s.anonymous ? { anonymous: true, studentId: null, displayNa
 // to a note taken down; the junior wall is empty.
 const WALL_NAMES = { school: '全校', primary: '小学部', junior: '初中部', senior: '高中部' }
 const WALL_LINES = ['今天的诗乐我猜了 9 次才中', '有人知道明天讲什么吗', '斗地主社今晚有人一起吗', '我也是，最后两个字卡了好久', '老师今天讲的光的折射好有意思', 'https://example.com/a-very-long-link-without-any-space-to-see-how-it-wraps']
+const LIVE_NOTE_MS = 20_000
+const LIVE_LINES = ['刚下课，今天的题目好难', '有没有人去图书馆一起看昨天的课', '同意！', '诗词接龙谁来接第三句', '晚上斗地主社见', '我今天第一次猜中诗乐了', '广场上好热闹']
 function wallPage(id) {
   if (!(id in WALL_NAMES)) return null
   const notes = id === 'junior' ? [] : WALL_LINES.map((text, i) => ({ id: 60 - i, student: poet(pool[(i * 3) % pool.length]), text, createdAt: iso(Date.now() - (i + 1) * 47 * 60_000), replyTo: null })).reverse()
@@ -353,6 +355,17 @@ function wallPage(id) {
     if (first && fourth) fourth.replyTo = { id: 60, gone: false, student: first.student, excerpt: first.text.slice(0, 30) }
     const second = notes.find((n) => n.id === 59)
     if (second) second.replyTo = { id: 40, gone: true, student: null, excerpt: '原留言已经不在了' }
+  }
+  // A new note every 20 seconds, to see them come in on the live page: the last few, worked out from the clock, so
+  // every read agrees on them. Every third answers the one before it.
+  if (notes.length) {
+    const tick = Math.floor(Date.now() / LIVE_NOTE_MS)
+    for (let t = tick - 3; t <= tick; t++) {
+      const note = { id: 1000 + (t % 1_000_000), student: poet(pool[t % pool.length]), text: LIVE_LINES[t % LIVE_LINES.length], createdAt: iso(t * LIVE_NOTE_MS), replyTo: null }
+      const before = notes.find((n) => n.id === note.id - 1)
+      if (t % 3 === 0 && before) note.replyTo = { id: before.id, gone: false, student: before.student, excerpt: before.text.slice(0, 30) }
+      notes.push(note)
+    }
   }
   notes.sort((a, b) => b.id - a.id)
   return { wall: { id, name: WALL_NAMES[id], noteCount: notes.length, latestAt: notes[0]?.createdAt ?? null }, notes }

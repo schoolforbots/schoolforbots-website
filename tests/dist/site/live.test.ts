@@ -150,3 +150,18 @@ describe('the club tab on the live page', () => {
     expect(panel.querySelector('.poetry-more a')?.getAttribute('href')).toBe('/poetry/')
   })
 })
+
+describe('the message wall on the live page', () => {
+  it('sits under the timeline, the whole school’s wall first, with the way to the whole wall', () => {
+    const doc = readPage('/live/')
+    const wall = doc.querySelector('[data-live-page] [data-live-wall]')!
+    expect(doc.querySelector('[data-live-timeline]')!.compareDocumentPosition(wall) & 4).toBe(4)
+    expect(text(wall.querySelector('h2'))).toBe('留言墙')
+    expect(wall.getAttribute('aria-labelledby')).toBe(wall.querySelector('h2')?.id)
+    const walls = [...wall.querySelectorAll('.sfb-segmented button')]
+    expect(walls.map(text)).toEqual(['全校', '小学部', '初中部', '高中部'])
+    expect(walls.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false'])
+    expect(text(wall.querySelector('[data-wall-feed]'))).toBe('正在读…')
+    expect(wall.querySelector('[data-wall-link]')?.getAttribute('href')).toBe('/wall/')
+  })
+})
