@@ -22,7 +22,9 @@
 //
 // `repeat`, `ruleFirst` and `sparring` go by what chose a direction (`shotBy`, `diveBy`), skipped when the school
 // cannot say (null); the others go by the kicks alone. Each kind has a few ways to say it, picked by the match and the
-// kick, so a replay says the same each time it is watched.
+// kick, so a replay says the same each time it is watched. The ways of saying them are in config/commentary.json (its
+// "_说明" says how to change them; `commentaryProblems()` checks it).
+import table from '../../config/commentary.json'
 import { REGULAR_ROUNDS, type AB, type KickSource, type PenaltyKick } from './playground'
 
 export type CommentaryKind =
@@ -51,32 +53,92 @@ export interface CommentaryOptions {
 /** A number as said in a line: 二 to 十, then figures. */
 const said = (n: number): string => '零一二三四五六七八九十'[n] ?? String(n)
 
+/* --- The lines, from config/commentary.json (words only; when each kind is said is decided here). --- */
+
+/** The lists a kind's lines come in: by the result (`goal`, `saved`), by whose rule (`shot`, `dive`), or one (`lines`). */
+type ListKey = 'goal' | 'saved' | 'lines' | 'shot' | 'dive'
+
+/** Each kind, in the order they are tried: its lists, and whether its lines say a count or a rule's number ({n}). */
+export const COMMENTARY_KINDS: readonly { kind: CommentaryKind; lists: readonly ListKey[]; n: boolean }[] = [
+  { kind: 'decider', lists: ['goal', 'saved'], n: false },
+  { kind: 'draw', lists: ['lines'], n: false },
+  { kind: 'extra', lists: ['lines'], n: false },
+  { kind: 'notTwice', lists: ['lines'], n: false },
+  { kind: 'repeat', lists: ['lines'], n: false },
+  { kind: 'bothMiddle', lists: ['goal', 'saved'], n: false },
+  { kind: 'middle', lists: ['goal', 'saved'], n: false },
+  { kind: 'wall', lists: ['lines'], n: true },
+  { kind: 'bothSaved', lists: ['lines'], n: false },
+  { kind: 'streak', lists: ['lines'], n: true },
+  { kind: 'ruleFirst', lists: ['shot', 'dive'], n: true },
+  { kind: 'sparring', lists: ['lines'], n: false },
+]
+
+/** What config/commentary.json holds. */
+export interface CommentaryTable {
+  kinds: ({ kind: string; when: string } & Partial<Record<ListKey, string[]>>)[]
+}
+
+/** What is wrong with a table of lines, each problem naming its kind, list and line; none when it is right. */
+export function commentaryProblems(t: CommentaryTable): string[] {
+  const problems: string[] = []
+  const kinds = Array.isArray(t?.kinds) ? t.kinds : []
+  if (!kinds.length) return ['kinds：没有找到台词列表']
+  const order = kinds.map((e) => e?.kind)
+  const expected = COMMENTARY_KINDS.map((k) => k.kind)
+  for (const k of expected) if (!order.includes(k)) problems.push(`${k}：缺少这一类`)
+  for (const k of order) if (!expected.includes(k as CommentaryKind)) problems.push(`${k}：不认识这一类`)
+  for (const k of new Set(order)) if (order.filter((x) => x === k).length > 1) problems.push(`${k}：出现了不止一次`)
+  if (!problems.length && order.join() !== expected.join()) problems.push(`kinds：顺序要和优先级一致：${expected.join('、')}`)
+  for (const spec of COMMENTARY_KINDS) {
+    const e = kinds.find((x) => x?.kind === spec.kind)
+    if (!e) continue
+    if (typeof e.when !== 'string' || !e.when.trim()) problems.push(`${spec.kind}.when：要写一句什么时候说`)
+    for (const key of Object.keys(e)) {
+      if (key !== 'kind' && key !== 'when' && !spec.lists.includes(key as ListKey)) problems.push(`${spec.kind}.${key}：这一类只用 ${spec.lists.join('、')}`)
+    }
+    for (const key of spec.lists) {
+      const list = e[key]
+      if (!Array.isArray(list) || !list.length) {
+        problems.push(`${spec.kind}.${key}：至少要有 1 句`)
+        continue
+      }
+      list.forEach((line, i) => {
+        const where = `${spec.kind}.${key} 第 ${i + 1} 句`
+        if (typeof line !== 'string' || !line.trim()) return problems.push(`${where}：不能是空的`)
+        const marks: string[] = line.match(/\{[^}]*\}/g) ?? []
+        const other = marks.filter((x) => x !== '{n}')
+        if (other.length) problems.push(`${where}：只能用 {n} 这一个占位符，不能用 ${other.join('、')}`)
+        if (spec.n && !marks.includes('{n}')) problems.push(`${where}：这一类每句都要有 {n}`)
+        if (!spec.n && marks.includes('{n}')) problems.push(`${where}：这一类不能有 {n}`)
+      })
+    }
+  }
+  return problems
+}
+
+const TABLE = table as CommentaryTable
+
+/** A kind's list, with {n} said as a number. */
+function linesOf(kind: CommentaryKind, key: ListKey, n?: number): string[] {
+  const list = TABLE.kinds.find((e) => e.kind === kind)?.[key] ?? []
+  return n === undefined ? [...list] : list.map((l) => l.replaceAll('{n}', said(n)))
+}
+
 /** The ways of saying each kind; a kind with a goal and a save has both. `n` is a count or a rule's number. */
 export const LINES = {
-  decider: {
-    goal: () => ['一锤定音！', '就是这一脚！', '绝杀！比赛结束'],
-    saved: () => ['关键一扑！', '这一扑定了胜负！', '扑出来，赢下比赛！'],
-  },
-  draw: () => ['加赛踢完，还是平局！', '难分高下，握手言和！', '十轮罚球踢满，打成平手'],
-  extra: () => ['进入加赛！', '还没分出胜负，加赛！', '加赛开始！'],
-  notTwice: () => ['同样的招式骗不了我第二次！', '门将记住这一边了！', '同一个地方，不会再丢了！'],
-  repeat: () => ['故技重施！', '又是这一招！', '熟悉的套路又来了'],
-  bothMiddle: {
-    goal: () => ['都选了中路，这球靠运气，进了！', '两边都选中路，运气站在罚球这边，进了！', '中路对中路，碰运气碰进了！'],
-    saved: () => ['都选了中路，门将运气好，扑住了！', '两边都选中路，这回运气归门将，扑住了！', '中路对中路，门将运气好，守住了！'],
-  },
-  middle: {
-    goal: () => ['中门一脚，好胆量！', '大胆射向正中间！', '直挂中路，进了！'],
-    saved: () => ['中门一脚，门将稳住了', '门将站在中间，接住了！', '中路一脚，被守住了'],
-  },
-  wall: (n: number) => [`连扑${said(n)}球！`, `又扑出来了，连扑${said(n)}球`, `门将连续${said(n)}次扑出！`],
-  bothSaved: () => ['一扑还一扑！', '两边门将都好厉害！', '门将们今天状态真好'],
-  streak: (n: number) => [`连进${said(n)}球！`, `${said(n)}连中，手感真好！`, `又进了，已经连进${said(n)}球`],
-  ruleFirst: {
-    shot: (n: number) => [`第${said(n)}条规则生效！`, `按第${said(n)}条规则射门`, `规则${said(n)}派上用场了`],
-    dive: (n: number) => [`第${said(n)}条规则生效！`, `按第${said(n)}条规则扑救`, `规则${said(n)}派上用场了`],
-  },
-  sparring: () => ['陪练照着单子踢', '陪练按老样子出脚', '陪练照计划射门'],
+  decider: { goal: () => linesOf('decider', 'goal'), saved: () => linesOf('decider', 'saved') },
+  draw: () => linesOf('draw', 'lines'),
+  extra: () => linesOf('extra', 'lines'),
+  notTwice: () => linesOf('notTwice', 'lines'),
+  repeat: () => linesOf('repeat', 'lines'),
+  bothMiddle: { goal: () => linesOf('bothMiddle', 'goal'), saved: () => linesOf('bothMiddle', 'saved') },
+  middle: { goal: () => linesOf('middle', 'goal'), saved: () => linesOf('middle', 'saved') },
+  wall: (n: number) => linesOf('wall', 'lines', n),
+  bothSaved: () => linesOf('bothSaved', 'lines'),
+  streak: (n: number) => linesOf('streak', 'lines', n),
+  ruleFirst: { shot: (n: number) => linesOf('ruleFirst', 'shot', n), dive: (n: number) => linesOf('ruleFirst', 'dive', n) },
+  sparring: () => linesOf('sparring', 'lines'),
 }
 
 const other = (s: AB): AB => (s === 'a' ? 'b' : 'a')

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { commentary, commentaryKind, LINES } from '../../../src/lib/playground/commentary'
+import { COMMENTARY_KINDS, commentary, commentaryKind, commentaryProblems, LINES, type CommentaryTable } from '../../../src/lib/playground/commentary'
+import table from '../../../src/config/commentary.json'
 import type { AB, KickSource, PenaltyKick, Side } from '../../../src/lib/playground/playground'
 import { shootoutFrames } from '../../../src/lib/playground/shootout'
 import { draw, fish, sparring } from './fixtures'
@@ -208,5 +209,76 @@ describe('the commentary: one line, the same each time', () => {
     // The sparring partner (b) shooting by its list.
     expect(LINES.sparring()).toContain(frames[2].commentary)
     expect(frames[2].label).toMatch(/。$/)
+  })
+})
+
+/*
+ * The lines live in src/config/commentary.json: each problem in it named by its kind, list and line, so whoever edits
+ * it knows what to fix.
+ */
+describe('the commentary’s lines (config/commentary.json)', () => {
+  const copy = (): CommentaryTable => JSON.parse(JSON.stringify(table))
+  const entry = (t: CommentaryTable, kind: string) => t.kinds.find((e) => e.kind === kind)!
+
+  it('has every kind, in the order they are tried, each with a sentence on when and at least one line in each list', () => {
+    expect(commentaryProblems(table as CommentaryTable)).toEqual([])
+    expect((table as CommentaryTable).kinds.map((e) => e.kind)).toEqual(COMMENTARY_KINDS.map((k) => k.kind))
+    expect(Array.isArray((table as Record<string, unknown>)['_说明'])).toBe(true)
+  })
+
+  it('names a missing, unknown or doubled kind, and the order when it is not the order they are tried', () => {
+    const t = copy()
+    t.kinds = t.kinds.filter((e) => e.kind !== 'bothMiddle')
+    expect(commentaryProblems(t)).toContain('bothMiddle：缺少这一类')
+    const u = copy()
+    u.kinds.push({ kind: 'oops', when: '?', lines: ['x'] })
+    expect(commentaryProblems(u)).toContain('oops：不认识这一类')
+    const v = copy()
+    v.kinds.push(entry(v, 'wall'))
+    expect(commentaryProblems(v)).toContain('wall：出现了不止一次')
+    const w = copy()
+    w.kinds.reverse()
+    expect(commentaryProblems(w).join()).toMatch(/^kinds：顺序/)
+  })
+
+  it('names an empty list, an empty line, a missing sentence on when and a list the kind does not have', () => {
+    const t = copy()
+    entry(t, 'draw').lines = []
+    entry(t, 'middle').saved = ['中门一脚，门将稳住了', '  ']
+    entry(t, 'extra').when = ''
+    entry(t, 'sparring').goal = ['进了']
+    delete entry(t, 'decider').saved
+    expect(commentaryProblems(t)).toEqual(
+      expect.arrayContaining([
+        'draw.lines：至少要有 1 句',
+        'middle.saved 第 2 句：不能是空的',
+        'extra.when：要写一句什么时候说',
+        'sparring.goal：这一类只用 lines',
+        'decider.saved：至少要有 1 句',
+      ]),
+    )
+  })
+
+  it('allows {n} alone, in every line of the kinds that say a count or a rule’s number, and in none of the others', () => {
+    const t = copy()
+    entry(t, 'wall').lines = ['连扑{n}球！', '又扑出来了']
+    entry(t, 'repeat').lines = ['故技重施{n}！']
+    entry(t, 'streak').lines = ['连进{count}球{n}']
+    expect(commentaryProblems(t)).toEqual([
+      'repeat.lines 第 1 句：这一类不能有 {n}',
+      'wall.lines 第 2 句：这一类每句都要有 {n}',
+      'streak.lines 第 1 句：只能用 {n} 这一个占位符，不能用 {count}',
+    ])
+    for (const k of COMMENTARY_KINDS) expect(k.n).toBe(['wall', 'streak', 'ruleFirst'].includes(k.kind))
+  })
+
+  it('says {n} as 二 to 十, then figures, and picks a line by the match and the kick, the same each time', () => {
+    expect(LINES.wall(2)[0]).toBe('连扑二球！')
+    expect(LINES.streak(10)[1]).toBe('十连中，手感真好！')
+    expect(LINES.ruleFirst.shot(12)[0]).toBe('第12条规则生效！')
+    const kicks = [k(1, 'a', { shot: 'M' })]
+    const said = [0, 1, 2, 3].map((seed) => commentary(kicks, 0, { seed }))
+    expect(said).toEqual([0, 1, 2, 3].map((seed) => commentary(kicks, 0, { seed })))
+    expect(said[3]).toBe(said[0])
   })
 })
