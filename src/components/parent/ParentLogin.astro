@@ -8,6 +8,7 @@ import Info from '@lucide/astro/icons/info'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import Button from '../ui/Button.astro'
 import Card from '../ui/Card.astro'
+import Notice from '../ui/Notice.astro'
 ---
 
 <div class="login not-content" data-parent-login>
@@ -51,8 +52,8 @@ import Card from '../ui/Card.astro'
     <Button class="enroll-link" variant="text" href="/docs/enroll/" iconEnd={ArrowRight}>看怎么报名</Button>
   </Card>
 
-  <p class="message" data-message role="status" aria-live="polite" hidden></p>
-  <noscript><p class="message">登录要用到浏览器的脚本，请打开脚本后再试。</p></noscript>
+  <Notice class="message" tone="info" boxed data-message role="status" aria-live="polite" hidden />
+  <noscript><Notice class="message" tone="info" boxed>登录要用到浏览器的脚本，请打开脚本后再试。</Notice></noscript>
 
   <p class="note">
     没报名过的邮箱也会显示"验证码已发出"，但收不到验证码。学校不会通过网站显示一个邮箱有没有报过名。收不到验证码时，先看看垃圾邮件；还是没有，写信到 <a href="mailto:help@schoolforbots.org">help@schoolforbots.org</a>。
@@ -146,17 +147,6 @@ import Card from '../ui/Card.astro'
   }
   .enroll-link {
     justify-self: start;
-  }
-  .message {
-    margin: 0;
-    padding: 0.75rem 1rem;
-    border-radius: 0.75rem;
-    background: color-mix(in srgb, var(--sfb-highlight) 10%, var(--sfb-bg));
-    color: var(--sfb-ink);
-    font-size: 0.9375rem;
-  }
-  .message[hidden] {
-    display: none;
   }
   .note {
     margin: 0;

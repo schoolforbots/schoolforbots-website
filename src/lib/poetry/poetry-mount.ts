@@ -11,6 +11,7 @@ import { schoolTimeZone } from '../school/time'
 import { enhanceSegmented, segmented, type SegmentedOption } from '../ui/segmented'
 import { markBusy } from '../ui/skeleton'
 import { button as uiButton, setButtonLabel } from '../ui/button'
+import { notice } from '../ui/notice'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
@@ -278,7 +279,7 @@ export function mountPoetryPage(): void {
         await signedIn
         const how = { sort, signedIn: ctx.signedIn }
         const [page, writing] = await Promise.all([readDayPoems(src, day, 5, how), isToday ? readChainToday(src, ctx.signedIn) : null])
-        if (page === 'unreachable') return void into.append(el('p', 'quiet', '暂时读不到这一天的诗。'))
+        if (page === 'unreachable') return void into.append(notice('暂时读不到这一天的诗。', { tone: 'error' }))
         const live = writing && writing !== 'unreachable' && writing.date === day ? writing : null
         // How many the day finished (not those it ended on unfinished): today's from what is being written; another
         // day's when all were read.
@@ -291,7 +292,7 @@ export function mountPoetryPage(): void {
         if (about) into.append(topicLine(about, unfinished ? `${done}，另有 ${unfinished} 首没写完` : done))
         if (live) into.append(writingCard(live, ctx))
         if (!page.poems.length) {
-          into.append(el('p', 'quiet', isToday ? '今天还没有写完的诗。' : '这一天没有写完的诗。'))
+          into.append(notice(isToday ? '今天还没有写完的诗。' : '这一天没有写完的诗。', { tone: 'empty' }))
           return
         }
         // The day's poems, the latest first (or the most liked), the finished numbered in the order they were finished,
@@ -320,10 +321,10 @@ export function mountPoetryPage(): void {
         into.append(more)
       }),
       replace(poemle, mine, async (into) => {
-        if (isToday) return void into.append(el('p', 'quiet', '今天的诗乐还在猜，答案和排名明天 0 点公开。'))
+        if (isToday) return void into.append(notice('今天的诗乐还在猜，答案和排名明天 0 点公开。', { tone: 'info' }))
         const result = await readPoemleDay(src, day)
-        if (result === 'unreachable') return void into.append(el('p', 'quiet', '暂时读不到这一天的诗乐。'))
-        if (result === 'none') return void into.append(el('p', 'quiet', '这一天没有人来猜。'))
+        if (result === 'unreachable') return void into.append(notice('暂时读不到这一天的诗乐。', { tone: 'error' }))
+        if (result === 'none') return void into.append(notice('这一天没有人来猜。', { tone: 'empty' }))
         into.append(el('p', 'answer', result.sentence))
         const source = [result.author, result.title ? `《${result.title}》` : null].filter(Boolean).join(' ')
         if (source) into.append(el('p', 'source', source))

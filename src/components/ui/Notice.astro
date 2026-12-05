@@ -1,0 +1,22 @@
+---
+// The sentence that stands where content would be: the same HTML as `notice()` in lib/ui/notice.ts. The words (and
+// any link) go in the slot.
+//
+//   <Notice tone="error" center>暂时取不到学校的数字，过一会儿再来看看。</Notice>
+//   <Notice boxed role="status" aria-live="polite" data-message hidden />
+import { noticeAttrs, type NoticeTone } from '../../lib/ui/notice'
+
+interface Props {
+  as?: 'p' | 'li' | 'div'
+  tone?: NoticeTone
+  center?: boolean
+  boxed?: boolean
+  class?: string
+  [attr: string]: unknown
+}
+
+const { as = 'p', tone, center, boxed, class: className, ...rest } = Astro.props
+const Tag = as as 'p'
+---
+
+<Tag {...rest} {...noticeAttrs({ tone, center, boxed, className })}><slot /></Tag>

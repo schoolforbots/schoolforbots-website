@@ -26,6 +26,7 @@ import { blockNode, cardNode, linesNode, rowNode, stackNode, wordNode } from '..
 import { bubbleShapes } from '../../lib/wall/wall-feed'
 import { WALL_WHAT } from '../../lib/wall/wall-mount'
 import Card from '../ui/Card.astro'
+import Notice from '../ui/Notice.astro'
 
 const VIEWS = [
   { value: 'map', label: '全景', id: 'tab-map', controls: 'panel-map' },
@@ -63,7 +64,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
               <div class="figures" data-live-figures></div>
             </div>
           </div>
-          <p class="empty" data-live-empty hidden>现在没有人在上课，也没有人在社团。上课时间和社团开门的时候再来看看。</p>
+          <Notice class="empty sfb-day" tone="empty" boxed center data-live-empty hidden>现在没有人在上课，也没有人在社团。上课时间和社团开门的时候再来看看。</Notice>
         </div>
       </div>
       {/* Back up one level: from a table to its hall, from a club to the club centre, from a building to the campus. */}
@@ -728,10 +729,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .detail-body :global(dd) {
     margin: 0;
   }
-  .detail-body :global(.quiet) {
-    margin: 0;
-    color: #5e4d43;
-  }
 
   /* The list of the dorm, or of a "+N": over the middle of the map, scrolling within it. */
   .people-list {
@@ -810,9 +807,8 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .people-list :global(.quiet) {
+  .people-list :global(.ui-notice) {
     padding: 0.75rem;
-    color: #5e4d43;
   }
   .people-list :global(code),
   .detail-body :global(code) {
@@ -895,12 +891,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     left: 50%;
     top: 50%;
     max-width: 20rem;
-    margin: 0;
-    padding: 0.75rem 1.25rem;
-    border-radius: 0.75rem;
-    background: rgb(255 255 255 / 0.92);
-    color: #1f1410;
-    text-align: center;
     transform: translate(-50%, -50%);
   }
   .note {
@@ -1555,10 +1545,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .day :global(.timeline-wait .ui-skeleton__row > .ui-skeleton__line) {
     flex: none;
   }
-  .day :global(.quiet) {
-    margin: 0;
-    color: var(--sfb-mute);
-  }
   .day :global(.phase) {
     margin: 0 0 1.75rem;
     color: var(--sfb-ink);
@@ -1889,9 +1875,8 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .wall-window :global(.ui-skeleton__stack > .ui-skeleton__line:first-child) {
     font-size: 0.8125rem;
   }
-  .wall-window > :global(.quiet) {
+  .wall-window > :global(.ui-notice) {
     margin: auto;
-    color: var(--sfb-mute);
     text-align: center;
   }
   .wall-window :global(.feed) {

@@ -44,6 +44,12 @@ const LOADING = [/正在(?:读|查|看|加载|载入|获取|取)/g, /(?:加载|�
 // The classes cards had before the shared one: the shadow (`sfb-card`) and the rise of a card that is a link (`lift`).
 const OLD_CARD = [/\bsfb-card(?![\w-])/g, /\.lift\b/g, /["'\s]lift["'\s]/g]
 
+// A sentence standing in for content, made by hand with one of the classes such sentences had before the shared notice.
+const OLD_NOTICE = [
+  /\bel\(\s*["'](?:p|li|div)["']\s*,\s*["'](?:quiet|empty|state|unreachable|message)["']/g,
+  /<(?:p|li|div)\s+class="(?:quiet|empty|state|unreachable|message)"/g,
+]
+
 type Counts = Record<string, number>
 
 /** How many times the patterns occur in each file of src/, the components' own files left out. */
@@ -109,6 +115,12 @@ describe('no hand-made switches or loading lines', () => {
     expect(compare(scan(OLD_CARD), {}, 'old card classes', 'components/ui/Card.astro or lib/ui/card.ts')).toEqual([])
   })
 
+  it('empty, closed and failed states use the shared notice', () => {
+    // Yesterday's 诗乐: who wrote the line and how many guessed it, muted; a line of the content, not a notice.
+    const allowed: Counts = { 'lib/poetry/poetry-digest.ts': 1 }
+    expect(compare(scan(OLD_NOTICE), allowed, 'hand-made notices', 'components/ui/Notice.astro or lib/ui/notice.ts')).toEqual([])
+  })
+
   it('loading states use the shared placeholder', () => {
     expect(compare(scan(LOADING), LOADING_ALLOWED, 'hand-made loading marks', 'components/ui/Skeleton.astro or lib/ui/skeleton.ts')).toEqual([])
   })
@@ -133,6 +145,9 @@ describe('no hand-made switches or loading lines', () => {
     expect(count(OLD_CARD, `el('li', 'sfb-card')`)).toBe(1)
     expect(count(OLD_CARD, `box-shadow: var(--sfb-card-shadow);`)).toBe(0)
     expect(count(OLD_CARD, `// a card that is a link also rises (a lift)`)).toBe(0)
+    expect(count(OLD_NOTICE, `return el('p', 'quiet', '现在没有人。')`)).toBe(1)
+    expect(count(OLD_NOTICE, `<p class="unreachable">暂时取不到</p>`)).toBe(1)
+    expect(count(OLD_NOTICE, `el('span', 'note', '已下课')`)).toBe(0)
     expect(count(LOADING, `<p>正在读…</p>`)).toBe(1)
     expect(count(LOADING, `body.setAttribute('aria-busy', 'true')`)).toBe(1)
     expect(count(LOADING, `say('正在登录…')`)).toBe(0)

@@ -13,6 +13,7 @@ import { hashOf, parseHash } from './rooms'
 import { enhanceSegmented } from '../ui/segmented'
 import { skeletonWord } from '../ui/skeleton'
 import { makeCard } from '../ui/card'
+import { notice } from '../ui/notice'
 
 const PAGE_EVERY_MS = 5000
 /** What the search's placeholder says is read, before the first snapshot. */
@@ -78,11 +79,11 @@ function seatText(s: Seat): string {
 function renderClub(root: HTMLElement, scene: Scene): void {
   const box = root.querySelector<HTMLElement>('[data-live-club]')
   if (!box) return
-  if (!scene.clubReached) return void box.replaceChildren(el('p', 'quiet', '暂时看不到社团的情况。'))
-  if (scene.clubOpen === false) return void box.replaceChildren(el('p', 'quiet', '斗地主社在上课的时段关门，下课以后再开。'))
+  if (!scene.clubReached) return void box.replaceChildren(notice('暂时看不到社团的情况。', { tone: 'error' }))
+  if (scene.clubOpen === false) return void box.replaceChildren(notice('斗地主社在上课的时段关门，下课以后再开。', { tone: 'closed' }))
   const lobby = scene.figures.filter((f) => f.role === 'lobby').length
   const head = el('p', 'club-head', `${scene.tables.length} 张牌桌 · 大厅里 ${lobby} 名`)
-  if (!scene.tables.length) return void box.replaceChildren(head, el('p', 'quiet', '还没有人开桌。'))
+  if (!scene.tables.length) return void box.replaceChildren(head, notice('还没有人开桌。', { tone: 'empty' }))
   const list = el('ul', 'tables')
   for (const t of scene.tables) {
     const li = makeCard(el('li'), { nested: true, pad: 'sm' })

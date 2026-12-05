@@ -8,6 +8,7 @@
 //   the "+N", over the map; it needs no sign-in, and each named student in it
 //   opens as their avatar does.
 import { account } from '../parent/account'
+import { notice } from '../ui/notice'
 import type { Figure } from './live'
 
 const TOAST_MS = 3000
@@ -141,7 +142,7 @@ export class People {
     const body = d.querySelector<HTMLElement>('[data-detail-body]')
     if (!body) return
     if (!f) {
-      body.replaceChildren(el('p', 'quiet', '这名学生现在不在校园里。'))
+      body.replaceChildren(notice('这名学生现在不在校园里。', { tone: 'empty' }))
       return
     }
     if (name) name.textContent = f.name
@@ -182,7 +183,7 @@ export class People {
         return li
       }),
     )
-    if (!filled.figures.length) ul.replaceChildren(el('li', 'quiet', '现在没有人。'))
+    if (!filled.figures.length) ul.replaceChildren(notice('现在没有人。', { tone: 'empty', tag: 'li' }))
     ul.scrollTop = top
     if (focused) ul.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus()
     box.hidden = false

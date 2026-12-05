@@ -8,6 +8,7 @@ import Segmented from '../../components/ui/Segmented.astro'
 import Skeleton from '../../components/ui/Skeleton.astro'
 import Button from '../../components/ui/Button.astro'
 import Card from '../../components/ui/Card.astro'
+import Notice from '../../components/ui/Notice.astro'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import ChevronLeft from '@lucide/astro/icons/chevron-left'
@@ -128,7 +129,20 @@ const games = [
       </div>
     </section>
 
-    <h2 id="cards">分段切换</h2>
+    <h2 id="cards">空状态、出错、没开放的提示</h2>
+
+    <section>
+      <h3>平常（empty / closed / error / info 只是记下是哪一种，样子一样）、居中、带底色</h3>
+      <div class="grid">
+        <Notice tone="empty">现在没有人。</Notice>
+        <Notice tone="closed">图书馆还没有开放，开放以后这里会放已经上完的课。</Notice>
+        <Notice tone="error">暂时连不上学校，公告读不到。 <a class="hl" href="#cards">怎么办</a></Notice>
+        <Card pad="md"><Notice tone="error" center>暂时取不到学校的数字，过一会儿再来看看。</Notice></Card>
+        <Notice tone="info" boxed>验证码已经发出，请到邮箱里看一下。</Notice>
+      </div>
+    </section>
+
+    <h2>分段切换</h2>
     <p class="note">最近一次切换：<output data-last>（还没有）</output></p>
 
     <section>

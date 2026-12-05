@@ -1,5 +1,6 @@
 import { fetchJson } from '../status/fetch-json'
 import { makeCard } from '../ui/card'
+import { notice } from '../ui/notice'
 import {
   articleId,
   parseRulesResponse,
@@ -204,9 +205,9 @@ export async function mountRules(el: HTMLElement, deps: Deps): Promise<void> {
   const failed = '校规暂时读不到，可以在 GitHub 上看。'
   const status = el.querySelector<HTMLElement>('[data-rules-status]')
   if (status) {
-    status.textContent = failed
+    status.replaceChildren(notice(failed, { tone: 'error' }, el.ownerDocument))
   } else {
-    const p = make(el, 'p', failed)
+    const p = notice(failed, { tone: 'error' }, el.ownerDocument)
     p.setAttribute('role', 'status')
     p.dataset.rulesStatus = ''
     el.replaceChildren(p)
