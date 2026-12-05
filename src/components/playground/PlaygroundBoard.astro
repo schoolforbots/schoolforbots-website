@@ -321,34 +321,7 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
   .body :global(.standings .num) {
     width: 3.25rem;
   }
-  /* The first three places in medals: gold on straw, silver on a grey, bronze on a persimmon tint. */
-  .body :global(.standings .medal) {
-    display: inline-grid;
-    place-items: center;
-    width: 1.625rem;
-    height: 1.625rem;
-    border: 1.5px solid var(--medal-ring);
-    border-radius: 50%;
-    background: var(--medal-ground);
-    color: var(--medal-ink);
-    font-size: 0.8125rem;
-    font-weight: 700;
-  }
-  .body :global(.standings .medal[data-place='1']) {
-    --medal-ground: var(--sfb-num-bg);
-    --medal-ink: var(--sfb-num-ink);
-    --medal-ring: var(--sfb-highlight);
-  }
-  .body :global(.standings .medal[data-place='2']) {
-    --medal-ground: color-mix(in srgb, var(--sfb-mute) 16%, var(--sfb-surface));
-    --medal-ink: var(--sfb-ink);
-    --medal-ring: color-mix(in srgb, var(--sfb-mute) 55%, var(--sfb-surface));
-  }
-  .body :global(.standings .medal[data-place='3']) {
-    --medal-ground: color-mix(in srgb, var(--sfb-highlight) 20%, var(--sfb-surface));
-    --medal-ink: var(--sfb-link);
-    --medal-ring: color-mix(in srgb, var(--sfb-brick) 60%, var(--sfb-highlight));
-  }
+  /* The first three places in the shared medals (components/ui/medal.css). */
   /* The goal difference: green ahead, red behind, plain at 0 (the sign says it too). */
   .body :global(.standings .gd) {
     font-weight: 600;
@@ -815,10 +788,8 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     .body :global(.standings .th-inner svg) {
       display: none;
     }
-    .body :global(.standings .medal) {
-      width: 1.375rem;
-      height: 1.375rem;
-      font-size: 0.75rem;
+    .body :global(.standings .ui-medal) {
+      --ui-medal-size: 1.375rem;
     }
     .body :global(.match-link) {
       gap: 0.25rem 0.5rem;

@@ -75,6 +75,8 @@ export default defineConfig({
         './src/components/ui/replay.css',
         './src/components/ui/menu.css',
         './src/components/ui/bubble.css',
+        './src/components/ui/bento.css',
+        './src/components/ui/medal.css',
         // Parts more than one page draws in the browser: a student's round avatar, a parent's like button.
         './src/styles/avatar.css',
         './src/styles/like.css',

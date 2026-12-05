@@ -14,6 +14,11 @@ import Tooltip from '../../components/ui/Tooltip.astro'
 import Replay from '../../components/ui/Replay.astro'
 import Menu from '../../components/ui/Menu.astro'
 import Bubble from '../../components/ui/Bubble.astro'
+import Bento from '../../components/ui/Bento.astro'
+import BentoCard from '../../components/ui/BentoCard.astro'
+import Medal from '../../components/ui/Medal.astro'
+import Palette from '@lucide/astro/icons/palette'
+import MapPin from '@lucide/astro/icons/map-pin'
 import { look } from '../../lib/live/look'
 import { BUBBLE_WAIT, waitingBubbles } from '../../lib/ui/bubble'
 import Goal from '@lucide/astro/icons/goal'
@@ -174,6 +179,50 @@ const games = [
         <Badge tone="num" dot>带圆点</Badge>
       </div>
       <p>一行字里的徽章：凌晨维护，社团暂停一小时 <Badge tone="outline" size="sm">维护</Badge></p>
+    </section>
+
+    <h2>便当格</h2>
+
+    <section>
+      <h3>宽窄不同的卡片：容器宽时三列、平板两列、手机一列（拖右下角改宽度）；关门的卡片变灰</h3>
+      <div class="resizable demo-bento">
+        <Bento aria-label="便当格示例">
+          <BentoCard title="斗地主社" icon={Goal} span={2}>
+            <Badge slot="count" tone="live" class="ui-bento-card__count">11 名</Badge>
+            <p>两列宽的卡片。</p>
+            <Fragment slot="actions">
+              <Button variant="secondary" size="sm" href="#bento" icon={MapPin}>在地图上看</Button>
+              <Button variant="text" size="sm" href="#bento" iconEnd={ArrowRight}>去看看</Button>
+            </Fragment>
+          </BentoCard>
+          <BentoCard title="古诗词社" icon={Feather}>
+            <Badge slot="count" tone="quiet" class="ui-bento-card__count">现在没有人</Badge>
+            <p>一列宽。</p>
+          </BentoCard>
+          <BentoCard title="美术社" icon={Palette} closed>
+            <Badge slot="count" tone="quiet" class="ui-bento-card__count">现在没有人</Badge>
+            <Notice tone="closed">今天没开门。</Notice>
+          </BentoCard>
+          <BentoCard title="足球社 · 点球大战" icon={Goal} span={2}>
+            <Badge slot="count" tone="quiet" class="ui-bento-card__count"><Skeleton shape="word" width={3} inline /></Badge>
+            <Skeleton shape="cards" count={2} lines={1} />
+          </BentoCard>
+          <BentoCard title="图书馆" icon={ScrollText} span="full">
+            <p>横跨一整行的矮卡。</p>
+          </BentoCard>
+        </Bento>
+      </div>
+    </section>
+
+    <h2 id="bento">奖牌</h2>
+
+    <section>
+      <h3>前三名：金、银、铜</h3>
+      <div class="row">
+        <Medal place={1} />
+        <Medal place={2} />
+        <Medal place={3} />
+      </div>
     </section>
 
     <h2>悬停说明</h2>
@@ -595,6 +644,9 @@ const games = [
   }
   .demo :global(.demo-dot[data-instant]) {
     transition: none;
+  }
+  .resizable.demo-bento {
+    width: 60rem;
   }
   .resizable {
     width: 22rem;

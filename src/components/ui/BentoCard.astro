@@ -1,0 +1,36 @@
+---
+// A card of a bento grid: the same HTML as `bentoCard()` in lib/ui/bento.ts (see there for the variants). The body goes
+// in the slot; the badge at the right of the head in the `count` slot (a <Badge class="ui-bento-card__count">), the
+// buttons at the foot in the `actions` slot.
+//
+//   <BentoCard title="斗地主社" icon={Spade} span={2} data-club="doudizhu">
+//     <Badge slot="count" tone="quiet" class="ui-bento-card__count">…</Badge>
+//     …
+//     <Fragment slot="actions"><Button …>在地图上看</Button></Fragment>
+//   </BentoCard>
+import { BENTO_PARTS, bentoCardAttrs, type BentoSpan } from '../../lib/ui/bento'
+
+interface Props {
+  title: string
+  icon?: (props: Record<string, unknown>) => unknown
+  span?: BentoSpan
+  closed?: boolean
+  level?: 2 | 3 | 4
+  class?: string
+  [attr: string]: unknown
+}
+
+const { title, icon: Icon, span, closed, level = 3, class: className, ...rest } = Astro.props
+const Heading = `h${level}` as 'h3'
+const hasActions = Astro.slots.has('actions')
+---
+
+<article {...rest} {...bentoCardAttrs({ span, closed, className })}>
+  <header class={BENTO_PARTS.head}>
+    {Icon && <span class={BENTO_PARTS.icon} aria-hidden="true"><Icon size={18} /></span>}
+    <Heading class={BENTO_PARTS.title}>{title}</Heading>
+    <slot name="count" />
+  </header>
+  <div class={BENTO_PARTS.body}><slot /></div>
+  {hasActions && <div class={BENTO_PARTS.foot}><slot name="actions" /></div>}
+</article>
