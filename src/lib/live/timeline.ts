@@ -12,6 +12,7 @@
 import { site } from '../../config/site'
 import { notice } from '../ui/notice'
 import { badge } from '../ui/badge'
+import { showTooltip, tooltip } from '../ui/tooltip'
 import { fetchJson } from '../status/fetch-json'
 import { divisionNames, slotNames, type Division, type Slot } from '../school/next-school-day'
 import { schoolParts } from '../school/time'
@@ -235,7 +236,15 @@ function block(className: string, [a, b]: Span, start: number, key: string, tip:
   node.style.left = `${((a - start) / DAY_MS) * 100}%`
   node.style.width = `${((b - a) / DAY_MS) * 100}%`
   node.dataset.key = key
+  return withTip(node, tip)
+}
+
+/** A mark with a tooltip: one stop of the keyboard's walk along the timeline, named by its tooltip's title and time. */
+function withTip(node: HTMLElement, tip: Tip): HTMLElement {
   tips.set(node, tip)
+  node.setAttribute('role', 'img')
+  node.setAttribute('aria-label', `${tip.title}，${tip.time}`)
+  node.tabIndex = -1
   return node
 }
 
@@ -282,7 +291,7 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
     const label = el('span', 'lane-name', name)
     if (nameTip) {
       label.dataset.key = `lane-${name}`
-      tips.set(label, nameTip)
+      withTip(label, nameTip)
     }
     row.append(label, track)
     lanes.append(row)
@@ -374,12 +383,10 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
     item.append(el('i', cls), text)
     legend.append(item)
   }
-  // The lanes are pictures: in words, the day's classes, for a screen reader.
-  const words = el('ol', 'sr-only')
-  if (today && today.kind !== 'holiday')
-    for (const s of today.slots) words.append(el('li', undefined, `${slotNames[s.slot]}：${clock(s.doorsOpenAt)} 开门，${clock(s.startsAt)}–${clock(s.endsAt)} 上课`))
-  lanes.setAttribute('aria-hidden', 'true')
-  root.replaceChildren(head, lanes, ticks, legend, words)
+  // Each block is a picture with a name; the keyboard walks them with the arrow keys (setUpTips), one stop in all.
+  lanes.setAttribute('role', 'group')
+  lanes.setAttribute('aria-label', '上课和社团的时间，用方向键逐段查看')
+  root.replaceChildren(head, lanes, ticks, legend)
 }
 
 /** How far a tooltip keeps from its block, and from the edges of the timeline's box. */
@@ -404,30 +411,47 @@ export function tipPlace(
   return { left, top }
 }
 
+const TIP_ID = 'live-timeline-tip'
+
 /**
- * The tooltip over the block under the pointer (or tapped, on a touch screen): its title, time and lines. It is one
- * element beside the drawing, so a redraw every half minute keeps it, on the block of the same key.
+ * The tooltip over the block under the pointer, tapped (on a touch screen) or with the keyboard's focus: its title,
+ * time and lines, in the shared tooltip (lib/ui/tooltip.ts). It is one element beside the drawing, so a redraw every
+ * half minute keeps it, on the block of the same key; the focus stays on that block too.
+ *
+ * The blocks are one stop of the Tab key: the arrow keys move along them (Home and End to the first and last), Escape
+ * hides the tooltip.
  */
-function setUpTips(root: HTMLElement, body: HTMLElement): () => void {
-  const tip = el('div', 'tip')
-  tip.hidden = true
-  tip.setAttribute('aria-hidden', 'true')
+export function setUpTips(root: HTMLElement, body: HTMLElement): () => void {
+  const tip = tooltip(TIP_ID, [], root.ownerDocument)
+  tip.classList.add('tip')
   root.append(tip)
   let key: string | null = null
+  // The block with the keyboard's focus, by key, to give it back after a redraw.
+  let focused: string | null = null
+
+  const marks = () => [...body.querySelectorAll<HTMLElement>('[data-key]')]
+  const byKey = (k: string | null) => (k ? body.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`) : null)
 
   const place = () => {
-    const node = key ? body.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) : null
+    const node = byKey(key)
     const content = node ? tips.get(node) : undefined
     body.querySelectorAll('[data-active]').forEach((n) => n.removeAttribute('data-active'))
+    body.querySelectorAll('[aria-describedby]').forEach((n) => n.removeAttribute('aria-describedby'))
+    // One stop for the Tab key: the block with the focus, else the first.
+    const all = marks()
+    const stop = byKey(focused) ?? all[0]
+    for (const m of all) m.tabIndex = m === stop ? 0 : -1
+    if (focused && stop && !body.contains(root.ownerDocument.activeElement)) stop.focus({ preventScroll: true })
     if (!node || !content) {
-      tip.hidden = true
+      showTooltip(tip, false)
       return
     }
     node.setAttribute('data-active', '')
+    node.setAttribute('aria-describedby', TIP_ID)
     const head = el('p', 'tip-head')
     head.append(el('strong', undefined, content.title), el('span', undefined, content.time))
     tip.replaceChildren(head, ...content.lines.map((l) => el('p', undefined, l)))
-    tip.hidden = false
+    showTooltip(tip, true)
     const r = node.getBoundingClientRect()
     const box = root.getBoundingClientRect()
     const { left, top } = tipPlace(
@@ -447,14 +471,41 @@ function setUpTips(root: HTMLElement, body: HTMLElement): () => void {
     if (e.pointerType === 'mouse') show(e.target)
   })
   body.addEventListener('pointerleave', (e) => {
-    if (e.pointerType === 'mouse') show(null)
+    if (e.pointerType === 'mouse') show(focused ? byKey(focused) : null)
   })
   // A tap shows it, a tap elsewhere hides it.
   body.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse') show(e.target)
   })
-  document.addEventListener('pointerdown', (e) => {
+  root.ownerDocument.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' && !body.contains(e.target as Node)) show(null)
+  })
+  body.addEventListener('focusin', (e) => {
+    const node = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')
+    if (!node || node.dataset.key === focused) return
+    focused = node.dataset.key ?? null
+    show(node)
+  })
+  body.addEventListener('focusout', (e) => {
+    // Not when the focus goes to another block, nor when a redraw takes the focused block away (place() gives it back).
+    const to = e.relatedTarget as Node | null
+    if (to ? body.contains(to) : !(e.target as Node).isConnected) return
+    focused = null
+    show(null)
+  })
+  body.addEventListener('keydown', (e) => {
+    const all = marks()
+    const at = all.indexOf(e.target as HTMLElement)
+    if (at < 0) return
+    const next = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    all[Math.max(0, Math.min(all.length - 1, next))].focus()
+  })
+  // Escape (lib/ui/tooltip.ts) hides it, until the focus or the pointer moves on.
+  tip.addEventListener('tooltip-dismiss', () => {
+    key = null
+    place()
   })
   return place
 }

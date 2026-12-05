@@ -1,0 +1,64 @@
+/*
+ * Tooltips (lib/ui/tooltip.ts, components/ui/Tooltip.astro): a small white card with a hairline edge and a soft
+ * shadow, fading in quickly. Inside its host it shows while the pointer is on the host (where there is a pointer) or
+ * the host has the keyboard's focus; a card moved by a script shows with `data-open`. Escape hides either
+ * (`data-dismissed` on the host). Hidden with visibility, so it stays out of the host's name until shown. With
+ * `data-place` it is centred above or below its host; without, the page places it (the glossary's terms, the
+ * timeline's moving card).
+ */
+@layer ui {
+  .ui-tooltip-host {
+    position: relative;
+  }
+  .ui-tooltip {
+    position: absolute;
+    z-index: 10;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(18rem, 80vw);
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-surface);
+    box-shadow: var(--sfb-tooltip-shadow);
+    color: var(--sfb-ink);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    line-height: 1.6;
+    text-align: start;
+    white-space: normal;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--sfb-duration-fast) ease,
+      visibility var(--sfb-duration-fast);
+  }
+  .ui-tooltip[data-place] {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .ui-tooltip[data-place='above'] {
+    bottom: calc(100% + 0.375rem);
+  }
+  .ui-tooltip[data-place='below'] {
+    top: calc(100% + 0.375rem);
+  }
+  .ui-tooltip[data-open],
+  .ui-tooltip-host:focus-visible:not([data-dismissed]) > .ui-tooltip,
+  .ui-tooltip-host:has(:focus-visible):not([data-dismissed]) > .ui-tooltip {
+    opacity: 1;
+    visibility: visible;
+  }
+  @media (hover: hover) {
+    .ui-tooltip-host:hover:not([data-dismissed]) > .ui-tooltip {
+      opacity: 1;
+      visibility: visible;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-tooltip {
+      transition: none;
+    }
+  }
+}

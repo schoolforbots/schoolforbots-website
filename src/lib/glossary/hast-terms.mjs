@@ -37,14 +37,14 @@ function termLink(text, term) {
   return {
     type: 'element',
     tagName: 'a',
-    properties: { className: ['term'], href: `${glossaryRoute}#${term.id}`, ariaDescribedBy: `term-tip-${term.id}` },
+    properties: { className: ['term', 'ui-tooltip-host'], href: `${glossaryRoute}#${term.id}`, ariaDescribedBy: `term-tip-${term.id}` },
     children: [
       { type: 'text', value: text },
       {
         type: 'element',
         tagName: 'span',
-        // Search results should quote the page, not the tooltip.
-        properties: { className: ['term-tip'], role: 'tooltip', id: `term-tip-${term.id}`, dataPagefindIgnore: '' },
+        // The shared tooltip (lib/ui/tooltip.ts). Search results should quote the page, not the tooltip.
+        properties: { className: ['term-tip', 'ui-tooltip'], role: 'tooltip', id: `term-tip-${term.id}`, dataPagefindIgnore: '' },
         children: [{ type: 'text', value: term.short }],
       },
     ],

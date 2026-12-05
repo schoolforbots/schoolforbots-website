@@ -37,6 +37,9 @@
   /* The loading placeholders (ui-skeleton): a warm grey clearly darker than the page, and a paler band sweeping. */
   --sfb-skeleton-base: color-mix(in srgb, var(--sfb-line) 90%, var(--sfb-mute));
   --sfb-skeleton-shine: color-mix(in srgb, var(--sfb-bg) 60%, var(--sfb-line));
+
+  /* The tooltips (ui-tooltip): a soft warm shadow under the card. */
+  --sfb-tooltip-shadow: 0 6px 16px -6px rgb(90 40 8 / 0.25);
 }
 
 /*
@@ -51,6 +54,7 @@
   --sfb-segmented-thumb-shadow: none;
   --sfb-skeleton-base: color-mix(in srgb, var(--sfb-line) 65%, var(--sfb-bg));
   --sfb-skeleton-shine: color-mix(in srgb, var(--sfb-line) 88%, var(--sfb-mute));
+  --sfb-tooltip-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.6);
 }
 
 /* No explicit choice: follow the system. Keep identical to the block above. */
@@ -62,5 +66,6 @@
     --sfb-segmented-thumb-shadow: none;
     --sfb-skeleton-base: color-mix(in srgb, var(--sfb-line) 65%, var(--sfb-bg));
     --sfb-skeleton-shine: color-mix(in srgb, var(--sfb-line) 88%, var(--sfb-mute));
+    --sfb-tooltip-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.6);
   }
 }
