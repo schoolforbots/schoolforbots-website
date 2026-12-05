@@ -12,6 +12,10 @@ import Notice from '../../components/ui/Notice.astro'
 import Badge from '../../components/ui/Badge.astro'
 import Tooltip from '../../components/ui/Tooltip.astro'
 import Replay from '../../components/ui/Replay.astro'
+import Menu from '../../components/ui/Menu.astro'
+import Goal from '@lucide/astro/icons/goal'
+import MessagesSquare from '@lucide/astro/icons/messages-square'
+import RadioTower from '@lucide/astro/icons/radio-tower'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import ChevronLeft from '@lucide/astro/icons/chevron-left'
@@ -278,6 +282,30 @@ const games = [
       <div class="box" data-load-box aria-live="polite"></div>
     </section>
 
+    <h2>菜单</h2>
+    <p class="note">点按钮打开；键盘：Enter / 空格 / 下方向键打开并停在第一项，上下方向键移动，Home / End，Esc 关上并回到按钮，Tab 关上并往后走；点外面关上。</p>
+
+    <section>
+      <h3>Menu.astro，靠左对齐，当前页在里面</h3>
+      <div class="row">
+        <Menu
+          id="demo-menu-astro"
+          label="更多"
+          data-demo-menu
+          items={[
+            { label: '校园实况', href: '#menu', icon: RadioTower },
+            { label: '留言墙', href: '#menu', icon: MessagesSquare },
+            { label: '操场', href: '#menu', icon: Goal, current: true },
+          ]}
+        />
+      </div>
+    </section>
+
+    <section id="menu">
+      <h3>浏览器里拼出来的（lib/ui/menu.ts），靠右对齐，按钮是 ghost</h3>
+      <div class="row end" data-demo-menu-host></div>
+    </section>
+
     <h2>回放</h2>
     <p class="note">播放、暂停、上一步、下一步、拖时间轴、换速度；点一下画面后用键盘：空格播放暂停，左右方向键，Home / End。</p>
 
@@ -298,6 +326,18 @@ const games = [
   import { skeletonList, whileLoading } from '../../lib/ui/skeleton'
   import { button, setButtonDisabled } from '../../lib/ui/button'
   import { enhanceReplay, replay, type ReplayStep } from '../../lib/ui/replay'
+  import { enhanceMenu, menu } from '../../lib/ui/menu'
+
+  enhanceMenu(document.querySelector<HTMLElement>('[data-demo-menu]')!)
+  const builtMenu = menu({
+    id: 'demo-menu-ts',
+    label: '更多',
+    align: 'end',
+    variant: 'ghost',
+    items: ['入学指南', '教程', '一个很长很长的名字也不换行', 'GitHub'].map((label) => ({ label, href: '#menu' })),
+  })
+  document.querySelector('[data-demo-menu-host]')!.append(builtMenu)
+  enhanceMenu(builtMenu)
 
   // The replays: a dot that moves across the stage, one place a step.
   const drawDot = (stage: HTMLElement, i: number, steps: ReplayStep[], instant: boolean) => {
@@ -399,6 +439,9 @@ const games = [
     flex-wrap: wrap;
     align-items: center;
     gap: 1rem;
+  }
+  .row.end {
+    justify-content: flex-end;
   }
   .narrow {
     max-width: 26rem;
