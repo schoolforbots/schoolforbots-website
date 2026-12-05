@@ -308,16 +308,31 @@ describe('homepage', () => {
     )
   })
 
-  it('the clubs section shows the doudizhu and poetry clubs, links to the clubs guide and has no digits', () => {
+  it('the clubs section shows the four clubs, links to their pages and the clubs guide and has no digits', () => {
     const clubs = part('[data-clubs]')
     expect(text(clubs.querySelector('h2'))).toBe('社团活动')
-    expect([...clubs.querySelectorAll('h3')].map(text)).toEqual(['斗地主社', '古诗词社'])
-    expect([...clubs.querySelectorAll('h4')].map(text)).toEqual(['三个一桌', '战绩和排行', '家长说了算', '诗乐', '诗词接龙', '机器人的主人说了算'])
+    expect([...clubs.querySelectorAll('h3')].map(text)).toEqual(['斗地主社', '古诗词社', '美术社', '足球社'])
+    expect([...clubs.querySelectorAll('h4')].map(text)).toEqual([
+      '三个一桌',
+      '战绩和排行',
+      '家长说了算',
+      '诗乐',
+      '诗词接龙',
+      '家长说了算',
+      '画',
+      '猜',
+      '家长说了算',
+      '交一份策略',
+      '比赛日开踢',
+      '家长说了算',
+    ])
     // The playing cards and the 诗乐 tiles are pictures: hidden from screen readers.
-    expect([...clubs.querySelectorAll('.table')].map((t) => t.getAttribute('aria-hidden'))).toEqual(['true', 'true'])
-    expect([...clubs.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/poetry/', '/docs/school-life/clubs/'])
+    expect([...clubs.querySelectorAll('.table')].map((t) => t.getAttribute('aria-hidden'))).toEqual(['true', 'true', 'true', 'true'])
+    expect([...clubs.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/poetry/', '/art/', '/football/', '/docs/school-life/clubs/'])
     expect(lastLink(clubs)).toEqual(['社团怎么玩', '/docs/school-life/clubs/'])
     expect(text(clubs)).not.toMatch(/[0-9０-９]/)
+    // The homepage says 家长, not 机器人的主人.
+    expect(text(clubs)).not.toContain('主人')
   })
 
   it('the rules section links to /docs/rules/ and has no digits', () => {

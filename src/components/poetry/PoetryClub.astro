@@ -49,7 +49,7 @@ const SORTS = [
     <Card as="section" class="part" id="part-chain" role="tabpanel" aria-labelledby="tab-chain" data-chain>
       <header class="head">
         <h2 id="chain-title"><Feather size={20} aria-hidden="true" />诗词接龙</h2>
-        <p class="about">每天一个题目，社员一句一句接，写满一首就公开。每一句都标着是谁写的。家长登录以后可以给喜欢的诗点赞，从这首开写那天算起 3 天内能点。</p>
+        <p class="about">每天一个题目，社员一句一句接。正在写的、写完的和没写完的半首都公开，每一句都标着是谁写的。家长登录以后可以给喜欢的诗点赞，从这首开写那天算起 3 天内能点。</p>
         <Segmented class="sort" label="排序" options={SORTS} value="time" size="sm" data-sort />
       </header>
       <div class="body" data-body><Skeleton shape="cards" count={2} lines={4} what="这一天的诗" /></div>
