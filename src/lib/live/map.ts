@@ -13,7 +13,7 @@
 // small made-up movements, and at a table up close cards fly to the middle; these
 // say nothing about what the students do.
 import manifest from '../../data/school-assets.json'
-import { placeNames, placeSummary, placeTag, PLACES, type Figure, type PlaceKey, type Scene } from './live'
+import { IN_CLUB_CENTRE, placeNames, placeSummary, placeTag, PLACES, type Figure, type PlaceKey, type Scene } from './live'
 import { Camera } from './camera'
 import { People } from './people'
 import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, PLAYGROUND_HREF, PLAYGROUND_PAGE, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
@@ -270,6 +270,7 @@ export class LiveMap {
       plaza: '广场的近景：圆形的铺地',
       poetry: '古诗词社的活动室：一面黑板，一张铺着宣纸的书案',
       library: '图书馆：一排排书架，两张阅览长桌，咖啡角的几张小圆桌',
+      art: '美术社的活动室：两圈画架和凳子围着一张静物桌，墙上挂着一幅大风景画',
     }[layout.view.kind]
     this.root.style.aspectRatio = `${p.width} / ${p.height}`
     this.root.style.setProperty('--avatar-size', `${p.avatarSize * 100}cqi`)
@@ -323,8 +324,8 @@ export class LiveMap {
       span.textContent = tag
       span.hidden = tag === ''
       label.title = `${label.querySelector('strong')!.textContent} · ${placeSummary(scene, key)}`
-      // The club centre is busy with either club in it.
-      const at = (f: Figure) => f.place === key || (key === 'club' && f.place === 'poetry')
+      // The club centre is busy with any of its clubs in it.
+      const at = (f: Figure) => f.place === key || (key === 'club' && IN_CLUB_CENTRE.includes(f.place))
       label.toggleAttribute('data-busy', key !== 'dorm' && scene.figures.some((f) => at(f) && f.kind !== 'teacher'))
     }
   }
@@ -340,6 +341,7 @@ export class LiveMap {
     for (const [href, name] of [
       ['#club', '斗地主社'],
       ['#poetry', '古诗词社'],
+      ['#art', placeNames.art],
     ]) {
       const a = el('a')
       a.href = href
@@ -361,6 +363,9 @@ export class LiveMap {
     const poetry = menu.querySelector('[data-club="poetry"] span')
     const writing = scene.figures.filter((f) => f.place === 'poetry').length
     if (poetry) poetry.textContent = !scene.clubReached ? '暂时看不到' : writing ? `${writing} 名 · 诗乐和接龙写诗` : '诗乐和接龙写诗'
+    const art = menu.querySelector('[data-club="art"] span')
+    const drawing = scene.figures.filter((f) => f.place === 'art').length
+    if (art) art.textContent = !scene.artKnown ? '暂时看不到' : drawing ? `${drawing} 名 · 画画和猜画` : '画画和猜画'
   }
 
   // Inside: a label over each table of the hall, leading to it up close.
@@ -704,7 +709,7 @@ export class LiveMap {
       if (!extra) return null
       // On the campus the "+N" is in one place; inside, it is in the room shown.
       const first = extra.figures[0]?.place
-      const where = this.layout?.view.kind === 'campus' && first ? placeNames[first === 'poetry' ? 'club' : first] : this.whereName
+      const where = this.layout?.view.kind === 'campus' && first ? placeNames[IN_CLUB_CENTRE.includes(first) ? 'club' : first] : this.whereName
       // The playground is open ground, and its list leads to its matches.
       if (first === 'playground' && this.layout?.view.kind === 'campus') return { title: `${where}上另外 ${extra.count} 名`, figures: extra.figures, link: PLAYGROUND_LINK }
       return { title: `${where}里另外 ${extra.count} 名`, figures: extra.figures }
@@ -712,7 +717,8 @@ export class LiveMap {
   }
 
   // Every couple of seconds a few avatars move a little: on the campus they take a small step; in a classroom someone
-  // raises a hand or has a "…" over their head; in the library a bulb lights up over a reader, a bubble over a writer; at a table someone leans in as if playing a card, and up close a card
+  // raises a hand or has a "…" over their head; in the library a bulb lights up over a reader, a bubble over a writer;
+  // in the art club a palette over someone; at a table someone leans in as if playing a card, and up close a card
   // flies to the middle. Off when the reader asks for reduced motion.
   private startFidgeting(): void {
     if (this.fidget !== undefined || this.reduce.matches) return
@@ -721,13 +727,18 @@ export class LiveMap {
       // Not one whose character from the poetry room is still in the air: one at a time over each head.
       const all = [...this.mounted.values()].filter((m) => m.figure.kind !== 'teacher' && m.figure.role !== 'resident' && !this.popping.has(m.el))
       const view = this.layout.view.kind
-      // In the poetry room and the library more of them move: there is little else to see there. Each at most once a round.
-      for (const m of pickSome(all, Math.ceil(all.length / (view === 'poetry' || view === 'library' ? 3 : 6)))) {
+      // In the poetry room, the library and the art room more of them move: there is little else to see there. Each at
+      // most once a round.
+      for (const m of pickSome(all, Math.ceil(all.length / (view === 'poetry' || view === 'library' || view === 'art' ? 3 : 6)))) {
         if (m.figure.role === 'jielong' || m.figure.role === 'poemle') {
           this.popWord(m)
         } else if (view === 'library' && (m.figure.role === 'reading' || m.figure.role === 'wall')) {
           // A light bulb comes on over a reader; a speech bubble, with nothing in it, over one at the message wall.
           m.el.dataset.gesture = m.figure.role === 'reading' ? 'bulb' : 'bubble'
+          window.setTimeout(() => m.el.removeAttribute('data-gesture'), 1500)
+        } else if (view === 'art' && m.figure.role === 'art') {
+          // A palette over one in the art room: drawing or guessing, the school does not say which.
+          m.el.dataset.gesture = 'palette'
           window.setTimeout(() => m.el.removeAttribute('data-gesture'), 1500)
         } else if (view === 'building') {
           m.el.dataset.gesture = Math.random() < 0.5 ? 'hand' : 'dots'

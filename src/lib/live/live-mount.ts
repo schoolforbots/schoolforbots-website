@@ -153,10 +153,11 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
       }
     }
     map?.mark(found.figure?.key ?? null)
-    // On the campus with no avatar of their own: in the "+N" of a crowded dorm or playground.
-    const place = found.figure?.place
-    const folded = (place === 'dorm' || place === 'playground') && map !== null && !map.shows(found.figure!.key)
-    out.textContent = found.text + (folded ? `（${placeNames[place]}人多，地图上收在"+N"里，点开能看到）` : '')
+    // With no avatar of their own: in the "+N" of a crowded dorm or playground on the campus, or of the room they are in
+    // (the art club's stools, the library's chairs), when that room is the one shown.
+    const f = found.figure
+    const folded = f !== null && map !== null && (f.place === 'dorm' || f.place === 'playground' || hashOf(map.currentView) === hashOf(viewOf(f))) && !map.shows(f.key)
+    out.textContent = found.text + (folded ? `（${placeNames[f.place]}人多，地图上收在"+N"里，点开能看到）` : '')
     out.hidden = false
   }
 

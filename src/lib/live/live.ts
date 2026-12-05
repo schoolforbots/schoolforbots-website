@@ -10,7 +10,8 @@
 //   the message wall in its cafe corner. From 1.10.0, also the after-class square:
 //   whether it is open and who is on it (the plaza on the map), never who talks to
 //   whom. Later, also who is on the playground (practising penalties or handing in
-//   a strategy for the next match).
+//   a strategy for the next match), and who is in the art club's room (drawing, or
+//   guessing others' pictures).
 //
 // The square moved from the class service to the club service in 1.10.0. Before,
 // the class answer listed who was on it; from then on its list is always empty,
@@ -109,6 +110,11 @@ export interface ClubLive {
    * request. Undefined from a school without it.
    */
   playground?: { students: LivePerson[] }
+  /**
+   * Who is in the art club's room now: the members who used its keyed routes in the last five minutes (drawing, guessing
+   * a picture), as on the playground. Undefined from a school without it.
+   */
+  art?: { students: LivePerson[] }
   /**
    * The after-class square, from 1.10.0: whether it is open and who is on it. One at a doudizhu table is only at the
    * table; one in both the lobby and the square is only here. Undefined from an older school, whose class answer has it.
@@ -281,8 +287,9 @@ export function parseClubLive(body: unknown): ClubLive | undefined {
     if (!wall || !reading || reading.some((r) => !r)) return undefined
     library = { reading: reading as Reader[], wall }
   }
-  const playground = parsePlayground(body)
-  if (playground === null) return undefined
+  const playground = parseStudentsAt(body, PLAYGROUND_FIELD)
+  const art = parseStudentsAt(body, ART_FIELD)
+  if (playground === null || art === null) return undefined
   let square: ClubLive['square']
   if (body.square !== undefined) {
     square = parseSquare(body.square)
@@ -296,19 +303,21 @@ export function parseClubLive(body: unknown): ClubLive | undefined {
     ...(poetry ? { poetry } : {}),
     ...(library ? { library } : {}),
     ...(playground ? { playground } : {}),
+    ...(art ? { art } : {}),
     ...(square ? { square } : {}),
   }
 }
 
 /**
- * The field of GET /v1/club/live that says who is on the playground. All the reading of it is here (`parsePlayground`),
- * so a school that renames it is followed in one place.
+ * The fields of GET /v1/club/live that say who is on the playground and who is in the art club's room. All the reading
+ * of them is here (`parseStudentsAt`), so a school that renames one is followed in one place.
  */
 export const PLAYGROUND_FIELD = 'playground'
+export const ART_FIELD = 'art'
 
-/** Who is on the playground in a club answer: undefined when the school does not say, null when it cannot be read. */
-function parsePlayground(body: Record<string, unknown>): ClubLive['playground'] | null {
-  const v = body[PLAYGROUND_FIELD]
+/** Who is at a place of a club answer (`{ students }`): undefined when the school does not say, null when it cannot be read. */
+function parseStudentsAt(body: Record<string, unknown>, field: typeof PLAYGROUND_FIELD | typeof ART_FIELD): { students: LivePerson[] } | undefined | null {
+  const v = body[field]
   if (v === undefined) return undefined
   const students = isObject(v) ? parsePeople(v.students) : undefined
   return students ? { students } : null
@@ -345,9 +354,12 @@ export function parseResidents(body: unknown): Residents | undefined {
 // ---------------------------------------------------------------------------
 // The scene: everyone on the map, and what each place says.
 
-/** `club` is the doudizhu club, `poetry` the poetry club: on the campus both are in the club centre. */
-export type PlaceKey = Division | 'club' | 'poetry' | 'library' | 'playground' | 'plaza' | 'dorm'
-export const PLACES: readonly PlaceKey[] = ['primary', 'junior', 'senior', 'club', 'poetry', 'library', 'playground', 'plaza', 'dorm']
+/** `club` is the doudizhu club, `poetry` the poetry club, `art` the art club: on the campus all three are in the club centre. */
+export type PlaceKey = Division | 'club' | 'poetry' | 'art' | 'library' | 'playground' | 'plaza' | 'dorm'
+export const PLACES: readonly PlaceKey[] = ['primary', 'junior', 'senior', 'club', 'poetry', 'art', 'library', 'playground', 'plaza', 'dorm']
+
+/** The places of the club centre on the campus: drawn on its ground, counted on its label. */
+export const IN_CLUB_CENTRE: readonly PlaceKey[] = ['club', 'poetry', 'art']
 
 export type FigureKind = 'student' | 'anonymous' | 'teacher' | 'sparring'
 
@@ -374,7 +386,7 @@ export interface Figure {
   /** The class they are in (`classKey`), for the people of a classroom. */
   room: string | null
   /** What they do where they are: in class (a teacher or a student), at a table (seated, waiting or watching), in the club's lobby, on the square, in the dorm. */
-  role: 'teacher' | 'pupil' | 'seated' | 'waiting' | 'watching' | 'lobby' | 'square' | 'jielong' | 'poemle' | 'reading' | 'wall' | 'playground' | 'resident'
+  role: 'teacher' | 'pupil' | 'seated' | 'waiting' | 'watching' | 'lobby' | 'square' | 'jielong' | 'poemle' | 'reading' | 'wall' | 'playground' | 'art' | 'resident'
   /** The seat they sit in at their table (0, 1, 2), for the seated; for a resident, where they are in the list of the enrolled, which orders the dorm. */
   seat: number | null
 }
@@ -389,6 +401,8 @@ export interface Scene {
   clubOpen: boolean | null
   /** Whether who is on the playground can be told: the club answered, from a school that says. */
   playgroundKnown: boolean
+  /** Whether who is in the art club's room can be told: the club answered, from a school that says. */
+  artKnown: boolean
   /** Students in class, on the plaza or in the club (teachers, sparring bots and the dorm not counted). */
   students: number
   /**
@@ -409,7 +423,7 @@ export const studentNumber = (id: number) => `#${String(id).padStart(4, '0')}`
 
 export const slotNames: Record<Slot, string> = { morning: '上午班', afternoon: '下午班', evening: '晚班' }
 export const divisionNames: Record<Division, string> = { primary: '小学部', junior: '初中部', senior: '高中部' }
-export const placeNames: Record<PlaceKey, string> = { ...divisionNames, club: '社团活动中心', poetry: '古诗词社', library: '图书馆', playground: '操场', plaza: '广场', dorm: '宿舍楼' }
+export const placeNames: Record<PlaceKey, string> = { ...divisionNames, club: '社团活动中心', poetry: '古诗词社', art: '美术社', library: '图书馆', playground: '操场', plaza: '广场', dorm: '宿舍楼' }
 
 export function stepText(step: Classroom['step'], kind: Classroom['kind']): string {
   switch (step.name) {
@@ -432,6 +446,9 @@ export function stepText(step: Classroom['step'], kind: Classroom['kind']): stri
 
 /** What one on the playground does: practising penalties with the sparring partner, or getting ready for a match. */
 export const PLAYGROUND_STATUS = '在操场练点球'
+
+/** What one in the art club's room does: the school does not say which, so either. */
+export const ART_STATUS = '在美术社画画或猜画'
 
 /** A reader's words: the lesson they are reading (在看 12 月 3 日高中部《…》), or that they look through the catalogue. */
 export function readingText(lesson: LibraryEntry | null): string {
@@ -479,6 +496,7 @@ export function present(cls: ClassLive, club: ClubLive): { named: Set<number>; a
   add('club', club.library?.reading ?? [])
   add('club', club.library?.wall ?? [])
   add('club', club.playground?.students ?? [])
+  add('club', club.art?.students ?? [])
   for (const t of club.tables) {
     add('club', t.seats.flatMap((s) => (s.kind === 'student' ? [s.person] : [])))
     add('club', t.waiting)
@@ -581,6 +599,8 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
   }
   // The playground after the library, as the school has it: each student in one of them, by their last request.
   for (const p of club?.playground?.students ?? []) inClub.push(studentFigure(p, 'club', { place: 'playground', status: PLAYGROUND_STATUS, tableId: null, room: null, role: 'playground', seat: null }))
+  // The art club's room last of the club's places: each student in one of them, by their last request.
+  for (const p of club?.art?.students ?? []) inClub.push(studentFigure(p, 'club', { place: 'art', status: ART_STATUS, tableId: null, room: null, role: 'art', seat: null }))
   for (const p of square?.students ?? []) onSquare.push(studentFigure(p, 'class', { place: 'plaza', status: '在广场', tableId: null, room: null, role: 'square', seat: null }))
 
   // Each student once, in the first place that has them.
@@ -610,6 +630,7 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
     clubReached: club !== undefined,
     clubOpen: club ? club.open : null,
     playgroundKnown: club?.playground !== undefined,
+    artKnown: club?.art !== undefined,
     students,
     plaza,
     plazaKnown,
@@ -622,8 +643,8 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
 /**
  * The few words beside a place's name on the map: how many students are there (nothing when none), — when there is no
  * telling. The full line is `placeSummary`.
- * `club` on the campus is the club centre, both clubs in it: the doudizhu club shuts while lessons are on, the poetry
- * club never does, so the centre is not 关门 then (the line says which is).
+ * `club` on the campus is the club centre, its clubs in it: the doudizhu club shuts while lessons are on, the poetry and
+ * the art club never do, so the centre is not 关门 then (the line says which is).
  */
 export function placeTag(scene: Scene, place: PlaceKey): string {
   const reached =
@@ -633,11 +654,13 @@ export function placeTag(scene: Scene, place: PlaceKey): string {
         ? scene.plazaKnown
         : place === 'playground'
           ? scene.playgroundKnown
+          : place === 'art'
+          ? scene.artKnown
           : place === 'club' || place === 'poetry' || place === 'library'
           ? scene.clubReached
           : scene.classReached
   if (!reached) return '—'
-  const here = studentsAt(scene, place) + (place === 'club' ? studentsAt(scene, 'poetry') : 0)
+  const here = place === 'club' ? IN_CLUB_CENTRE.reduce((n, p) => n + studentsAt(scene, p), 0) : studentsAt(scene, place)
   return here ? String(here) : ''
 }
 
@@ -661,8 +684,15 @@ export function placeSummary(scene: Scene, place: PlaceKey): string {
     const doudizhu = scene.clubOpen === false ? '斗地主社上课时段关门' : !scene.tables.length ? '斗地主社还没有人开桌' : `斗地主社 ${here} 名 · ${playing} 桌在打`
     const poets = studentsAt(scene, 'poetry')
     const poetry = poets ? `古诗词社 ${poets} 名` : '古诗词社现在没有人'
-    // The club centre says both; the poetry room only itself.
-    return place === 'club' ? `${doudizhu}；${poetry}` : poetry
+    // The club centre says each club (the art club when the school says); the poetry room only itself.
+    if (place === 'poetry') return poetry
+    const artists = studentsAt(scene, 'art')
+    const art = !scene.artKnown ? '' : artists ? `美术社 ${artists} 名` : '美术社现在没有人'
+    return [doudizhu, poetry, art].filter(Boolean).join('；')
+  }
+  if (place === 'art') {
+    if (!scene.artKnown) return '暂时看不到'
+    return here ? `${here} 名在画画或猜画` : '现在没有人'
   }
   if (place === 'playground') {
     if (!scene.playgroundKnown) return '暂时看不到'

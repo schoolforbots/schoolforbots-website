@@ -993,7 +993,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     }
   }
 
-  /* The club centre's two clubs, opened under its label. */
+  /* The club centre's clubs, opened under its label. */
   .map :global(.clubs-menu) {
     position: absolute;
     z-index: 4;
@@ -1253,6 +1253,40 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     /* The square corner points down at the writer, like a chat bubble's tail. */
     border-radius: 999px 999px 999px 0.1rem;
     transform: translate(-10%, -0.15rem);
+  }
+  /* In the art club: a palette over a student, tipping from side to side as if a brush dipped into it. */
+  .map :global(.figure[data-gesture='palette'])::after {
+    content: '🎨';
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    transform-origin: 50% 80%;
+    animation: dab 1.5s ease-out;
+  }
+  @keyframes dab {
+    0% {
+      opacity: 0;
+      scale: 0.6;
+      rotate: 0deg;
+    }
+    20% {
+      opacity: 1;
+      scale: 1;
+      rotate: -12deg;
+    }
+    40% {
+      rotate: 10deg;
+    }
+    60% {
+      rotate: -8deg;
+    }
+    85% {
+      opacity: 1;
+      rotate: 0deg;
+    }
+    100% {
+      opacity: 0;
+    }
   }
   @keyframes light-up {
     0% {
