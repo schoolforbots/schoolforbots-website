@@ -1,16 +1,21 @@
-// The message wall on the live campus page: a wall's latest notes as chat bubbles, the newest at the bottom. The wall
-// is read again every half minute while the page is in view, and the notes it did not have before come in at the
-// bottom one after another, pushing the older ones up and out, as in a group chat. Each bubble is the wall page's own
-// note (noteItem), so who wrote it, when and what it answers read the same in both places. The whole wall is on /wall/.
+// The message wall on the live campus page: a wall's latest notes as chat bubbles in a window of fixed height, the
+// newest at the bottom. The wall is read again every half minute while the page is in view, and the notes it did not
+// have before come in at the bottom one after another, pushing the older ones up, as in a group chat; the window
+// scrolls to see the earlier ones it keeps. A reader scrolled up to read those is not pulled down when a note comes
+// in: a small button says how many came in and takes them to the bottom. Each bubble is the wall page's own note
+// (noteItem), so who wrote it, when and what it answers read the same in both places. The whole wall is on /wall/.
 import { site } from '../../config/site'
 import { BUBBLE_WAIT } from '../ui/bubble'
+import { button } from '../ui/button'
 import { enhanceSegmented } from '../ui/segmented'
 import { skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { readWall, WALLS, type WallId, type WallNote, type WallPage } from './wall'
 import { markNoteRuns, noteItem, noteShapes, WALL_WHAT, wallBody } from './wall-mount'
 
-/** How many bubbles stay; older ones go out at the top. */
-export const FEED_SIZE = 8
+/** How many bubbles the window keeps (it scrolls to the earlier ones); older ones go out at the top. */
+export const FEED_SIZE = 20
+/** How close to the bottom, in pixels, still counts as at the bottom (following the newest). */
+const AT_BOTTOM_PX = 24
 const EVERY_MS = 30_000
 /** The pause between two new notes coming in, so several at once still come one by one. */
 const GAP_MS = 1200
@@ -48,9 +53,15 @@ export interface FeedOptions {
   now?: () => Date
 }
 
+/** What the button over the window says when notes came in below while the reader was scrolled up. */
+export const newNotesLabel = (n: number) => `有 ${n} 条新留言`
+
 /** The bubbles in `box`: shown from a wall's page, then kept up with each page read after it. */
 export class WallFeed {
   private list: HTMLOListElement | null = null
+  private scroller: HTMLElement | null = null
+  private more: HTMLButtonElement | null = null
+  private unread = 0
   private seen = new Set<number>()
   private queue: WallNote[] = []
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -67,6 +78,9 @@ export class WallFeed {
     this.queue = []
     this.seen.clear()
     this.list = null
+    this.scroller = null
+    this.more = null
+    this.unread = 0
   }
 
   /** The placeholder bubbles, while another wall is read. */
@@ -85,18 +99,31 @@ export class WallFeed {
       return
     }
     if (!this.list) {
-      // The first page: the latest at once, oldest at the top. Every note on it counts as seen, so none of the older
-      // ones comes in later as if it were new.
+      // The first page: the latest at once, oldest at the top, scrolled to the newest. Every note on it counts as
+      // seen, so none of the older ones comes in later as if it were new.
       const list = el('ol', 'notes feed')
       list.setAttribute('aria-label', `${page.wall.name}留言墙最新的留言，新的在下面`)
       for (const note of page.notes.slice(0, FEED_SIZE).reverse()) list.append(noteItem(note, now))
       for (const note of page.notes) this.seen.add(note.id)
       markNoteRuns(list)
-      this.box.replaceChildren(list)
+      const scroller = el('div', 'feed-scroll')
+      // A window that scrolls: reachable with Tab, so the earlier notes can be read with the keyboard too.
+      scroller.tabIndex = 0
+      scroller.setAttribute('role', 'region')
+      scroller.setAttribute('aria-label', `${page.wall.name}留言墙的留言，可以往上翻`)
+      scroller.append(list)
+      const more = button({ label: newNotesLabel(1), variant: 'strong', size: 'sm', pill: true, className: 'feed-new' }) as HTMLButtonElement
+      more.hidden = true
+      more.addEventListener('click', () => this.toBottom(!this.options.still))
+      scroller.addEventListener('scroll', () => this.onScroll(), { passive: true })
+      this.box.replaceChildren(scroller, more)
       // Polite from here on: a screen reader says each note that comes in, not the ones there at first.
       list.setAttribute('aria-live', 'polite')
       list.setAttribute('aria-relevant', 'additions')
       this.list = list
+      this.scroller = scroller
+      this.more = more
+      this.toBottom(false)
       return
     }
     // A note taken down goes from the bubbles too, and from those waiting to come in.
@@ -116,6 +143,42 @@ export class WallFeed {
     return this.list ? ([...this.list.children] as HTMLElement[]).map((li) => Number(li.dataset.note)) : []
   }
 
+  /** How many notes came in below while the reader was scrolled up (0 when following the newest). */
+  get waiting(): number {
+    return this.unread
+  }
+
+  /** Whether the window is at its bottom, following the newest notes. */
+  private atBottom(): boolean {
+    const s = this.scroller
+    return !s || s.scrollHeight - s.scrollTop - s.clientHeight <= AT_BOTTOM_PX
+  }
+
+  /** Down to the newest note, and nothing waiting any more. */
+  private toBottom(smooth: boolean): void {
+    const s = this.scroller
+    if (s) {
+      if (smooth && typeof s.scrollTo === 'function') s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' })
+      else s.scrollTop = s.scrollHeight
+    }
+    this.setUnread(0)
+  }
+
+  private onScroll(): void {
+    const s = this.scroller
+    if (!s) return
+    // No fade over the oldest note once scrolled all the way up to it.
+    s.toggleAttribute('data-top', s.scrollTop <= 1)
+    if (this.unread && this.atBottom()) this.setUnread(0)
+  }
+
+  private setUnread(n: number): void {
+    this.unread = n
+    if (!this.more) return
+    this.more.hidden = n === 0
+    if (n) this.more.querySelector('.ui-button__label')!.textContent = newNotesLabel(n)
+  }
+
   /** Brings in the next note waiting, and the one after it a moment later. */
   private next(): void {
     this.timer = undefined
@@ -127,14 +190,28 @@ export class WallFeed {
 
   private add(note: WallNote): void {
     const list = this.list!
+    const scroller = this.scroller!
+    // Following the newest: the window stays at the bottom and the bubbles move up. Scrolled up: what the reader is
+    // looking at stays where it is, and the button says a note came in.
+    const following = this.atBottom()
     const old = [...list.children] as HTMLElement[]
     // Where each bubble is before the new one comes, to move them up from there rather than jump (FLIP).
-    const before = this.options.still ? [] : old.map((li) => li.getBoundingClientRect().top)
+    const before = this.options.still || !following ? [] : old.map((li) => li.getBoundingClientRect().top)
     const li = noteItem(note, this.options.now?.() ?? new Date())
-    if (!this.options.still) li.classList.add('enter')
+    if (!this.options.still && following) li.classList.add('enter')
     list.append(li)
-    while (list.children.length > FEED_SIZE) list.firstElementChild!.remove()
+    const drop = Math.max(0, list.children.length - FEED_SIZE)
+    // The first bubble that stays, and where it is, so dropping the oldest above it does not move the view.
+    const anchor = list.children[drop] as HTMLElement
+    const anchorTop = anchor.getBoundingClientRect().top
+    for (let i = 0; i < drop; i++) list.firstElementChild!.remove()
     markNoteRuns(list)
+    if (!following) {
+      scroller.scrollTop += anchor.getBoundingClientRect().top - anchorTop
+      this.setUnread(this.unread + 1)
+      return
+    }
+    this.toBottom(false)
     if (this.options.still) return
     old.forEach((item, i) => {
       if (!item.isConnected || typeof item.animate !== 'function') return

@@ -1842,16 +1842,56 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     margin: 0;
   }
   .wall-window {
+    --wall-pad: 0.75rem;
+    position: relative;
     grid-area: window;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
     height: 27rem;
-    padding: 0.75rem;
     overflow: hidden;
     border-radius: 0.75rem;
     background: var(--sfb-bg-soft);
+  }
+  .wall-window > :global(.ui-skeleton) {
+    padding: var(--wall-pad);
     mask-image: linear-gradient(to bottom, transparent, #000 3rem);
+  }
+  /*
+   * The bubbles scroll inside the window, the few there are sitting at its bottom; the older ones fade under its top
+   * edge until scrolled all the way up. The view is held in place by the script (lib/wall/wall-feed.ts), not by the
+   * browser's own anchoring.
+   */
+  .wall-window :global(.feed-scroll) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: var(--wall-pad);
+    overflow-y: auto;
+    overflow-anchor: none;
+    overscroll-behavior: contain;
+    mask-image: linear-gradient(to bottom, transparent, #000 2.5rem);
+  }
+  .wall-window :global(.feed-scroll[data-top]) {
+    mask-image: none;
+  }
+  .wall-window :global(.feed-scroll:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: -2px;
+  }
+  .wall-window :global(.feed-scroll > .feed) {
+    margin-top: auto;
+  }
+  /* Notes that came in below while the reader was scrolled up: the way down to them, over the window's bottom. */
+  .wall-window :global(.feed-new) {
+    position: absolute;
+    right: 0;
+    bottom: 0.75rem;
+    left: 0;
+    width: max-content;
+    margin-inline: auto;
+    box-shadow: var(--sfb-card-shadow);
   }
   .wall-window > :global(.ui-notice) {
     margin: auto;
@@ -1898,8 +1938,8 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
       padding: 1rem;
     }
     .wall-window {
+      --wall-pad: 0.625rem;
       height: 22rem;
-      padding: 0.625rem;
     }
   }
 
