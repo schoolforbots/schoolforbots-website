@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enhanceReplay, positionText, replay, REPLAY_ICONS, replayKeyTarget, stepGap, type ReplayStep } from '../../../src/lib/ui/replay'
+import { CAPTION_HEIGHT_VAR, enhanceReplay, positionText, replay, REPLAY_ICONS, replayKeyTarget, STAGE_HEIGHT_VAR, stepGap, type ReplayStep } from '../../../src/lib/ui/replay'
 
 const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../node_modules/@lucide/astro/src/icons')
 
@@ -269,5 +269,62 @@ describe('replay: behaviour', () => {
     expect(steps).toEqual([0, 1])
     expect(plays).toEqual([true])
     expect(root.hasAttribute('data-enhanced')).toBe(false)
+  })
+})
+
+describe('replay: the same size at every step', () => {
+  // happy-dom lays nothing out: a stage is as tall as the length of what is drawn in it, a caption a line per 10
+  // characters, and the player 600 px wide.
+  const box = (width: number, height: number) => ({ x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height, toJSON: () => ({}) }) as DOMRect
+  let spy: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('ui-replay__probe')) return box(600, 0)
+      if (this.classList.contains('ui-replay__stage')) return box(600, 100 + 10 * (this.textContent ?? '').length)
+      if (this.classList.contains('ui-replay__caption')) return box(600, 24 * Math.ceil(Math.max(1, (this.textContent ?? '').length) / 10))
+      return box(0, 0)
+    })
+  })
+  afterEach(() => spy.mockRestore())
+
+  const steps: ReplayStep[] = [{ label: '短' }, { label: '一句长得多的话，要占三行的字幕呀' }, { label: '中等长度' }]
+
+  it('keeps the stage and the caption as tall as the tallest step, drawn out of sight, whichever step is shown', () => {
+    const root = replay({ label: '回放' })
+    document.body.replaceChildren(root)
+    const drawnIn: Element[] = []
+    const c = enhanceReplay(root, { steps, render: (stage, _i, step) => { stage.textContent = step.label; drawnIn.push(stage) } })
+    // Every step drawn once in the probe (not the stage seen), then the first in the stage.
+    const probe = root.querySelector('.ui-replay__probe')!
+    expect(probe.getAttribute('aria-hidden')).toBe('true')
+    expect(drawnIn.length).toBe(steps.length + 1)
+    expect(drawnIn.slice(0, 3).every((s) => s !== root.querySelector(':scope > .ui-replay__stage'))).toBe(true)
+    expect(probe.childElementCount).toBe(0)
+    const tallest = `${100 + 10 * steps[1].label.length}px`
+    for (let i = 0; i < steps.length; i++) {
+      c.goTo(i)
+      expect(root.style.getPropertyValue(STAGE_HEIGHT_VAR)).toBe(tallest)
+      expect(root.style.getPropertyValue(CAPTION_HEIGHT_VAR)).toBe('48px')
+    }
+    // The count is as wide as its widest.
+    expect(root.style.getPropertyValue('--ui-replay-count-digits')).toBe('1')
+    c.destroy()
+    expect(root.querySelector('.ui-replay__probe')).toBeNull()
+  })
+
+  it('leaves the stage alone when the page fixes its height (steadyStage: false), still measuring the caption', () => {
+    const root = replay({ label: '回放' })
+    document.body.replaceChildren(root)
+    let draws = 0
+    enhanceReplay(root, { steps, steadyStage: false, render: (stage, _i, step) => { stage.textContent = step.label; draws++ } })
+    expect(draws).toBe(1)
+    expect(root.style.getPropertyValue(STAGE_HEIGHT_VAR)).toBe('')
+    expect(root.style.getPropertyValue(CAPTION_HEIGHT_VAR)).toBe('48px')
+  })
+
+  it('takes its heights from the variables, the caption at most three lines (replay.css)', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../src/components/ui/replay.css'), 'utf8')
+    expect(css).toMatch(/\.ui-replay__stage \{[^}]*min-height: var\(--ui-replay-stage-height/)
+    expect(css).toMatch(/\.ui-replay__caption \{[^}]*min-height: var\(--ui-replay-caption-height[^}]*-webkit-line-clamp: 3/)
   })
 })

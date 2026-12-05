@@ -2,11 +2,15 @@
  * The replay player (lib/ui/replay.ts, components/ui/Replay.astro): the stage the page draws each step in, the step's
  * words under it, then the controls: back, play or pause (重播 at the end), forth, the timeline, where it is, the speed.
  * The player itself moves nothing: what moves in the stage is the page's, and stops under reduced motion.
+ * Nothing changes height from step to step: the stage and the caption keep the height of the tallest step
+ * (`--ui-replay-stage-height`, `--ui-replay-caption-height`, measured by lib/ui/replay.ts in the probe out of sight),
+ * the caption at most three lines.
  */
 @layer ui {
   .ui-replay {
     --ui-replay-radius: var(--sfb-radius-container);
     --ui-replay-progress: 0;
+    position: relative;
     display: grid;
     gap: 0.625rem;
     min-width: 0;
@@ -15,6 +19,7 @@
   .ui-replay__stage {
     position: relative;
     min-width: 0;
+    min-height: var(--ui-replay-stage-height, 0);
     overflow: hidden;
     border: 1px solid var(--sfb-line);
     border-radius: var(--ui-replay-radius);
@@ -26,11 +31,31 @@
   }
 
   .ui-replay__caption {
-    min-height: 1.6em;
+    display: -webkit-box;
+    min-height: var(--ui-replay-caption-height, 1.6em);
     margin: 0;
+    overflow: hidden;
     color: var(--sfb-ink);
     font-size: 0.9375rem;
     line-height: 1.6;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+
+  /* Out of sight and taking no room: each step is drawn here once to measure the tallest. */
+  .ui-replay__probe {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .ui-replay__probe > .ui-replay__stage,
+  .ui-replay__probe > .ui-replay__caption {
+    min-height: 0;
   }
 
   .ui-replay__controls {
@@ -110,7 +135,8 @@
   }
 
   .ui-replay__count {
-    min-width: 3.5em;
+    /* The widest count, "12 / 12": two numbers of so many digits and the slash between them. */
+    min-width: max(3.5em, calc((var(--ui-replay-count-digits, 1) * 2 + 3) * 1ch));
     color: var(--sfb-mute);
     font-size: 0.8125rem;
     font-variant-numeric: tabular-nums;
