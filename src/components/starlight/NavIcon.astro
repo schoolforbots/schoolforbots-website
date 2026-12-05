@@ -8,6 +8,7 @@ import Megaphone from '@lucide/astro/icons/megaphone'
 import RadioTower from '@lucide/astro/icons/radio-tower'
 import MessagesSquare from '@lucide/astro/icons/messages-square'
 import Goal from '@lucide/astro/icons/goal'
+import Palette from '@lucide/astro/icons/palette'
 import Backpack from '@lucide/astro/icons/backpack'
 import BrandIcon from '../BrandIcon.astro'
 import { site } from '../../config/site'
@@ -27,6 +28,7 @@ const icons: Record<string, typeof School> = {
   '/live/': RadioTower,
   '/wall/': MessagesSquare,
   '/football/': Goal,
+  '/art/': Palette,
 }
 const Icon = cta ? Backpack : icons[href]
 ---
