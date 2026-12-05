@@ -75,10 +75,13 @@ export const MATCHES_SHOWN = 6
 /** How many rows of the standings are shown before "看完整排名". */
 export const STANDINGS_SHOWN = 20
 
-/** A side as the list and the standings show it: the name and student number on one line, the division under it. */
-export function playerCell(p: PlaygroundPlayer): HTMLElement {
+/**
+ * A side as the list and the standings show it: the name and student number on one line, the division under it. In a
+ * match (`wrap`), where the two sides share a phone's width, a long name runs on to the next line rather than being cut.
+ */
+export function playerCell(p: PlaygroundPlayer, o: { wrap?: boolean } = {}): HTMLElement {
   const box = el('span', 'pg-player')
-  box.append(studentName(playerName(p, { className: 'pg-player-name' })))
+  box.append(studentName(playerName(p, { className: 'pg-player-name', wrap: o.wrap })))
   if (p.divisionName) {
     const meta = el('span', 'pg-player-meta')
     meta.append(el('span', 'pg-division', p.divisionName))
@@ -198,7 +201,7 @@ export function matchItem(m: PlaygroundMatch): HTMLLIElement {
   a.dataset.match = String(m.id)
   const side = (s: 'a' | 'b') => {
     const box = el('span', `side side-${s}`)
-    box.append(playerCell(m[s]))
+    box.append(playerCell(m[s], { wrap: true }))
     if (m.winner === s) {
       box.dataset.won = ''
       // The cup on the side towards the score.

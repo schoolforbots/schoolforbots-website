@@ -77,6 +77,13 @@ describe('studentName', () => {
     expect(studentNameParts({ name: '陪练', studentId: null }).number).toBeNull()
   })
 
+  it('wrap: marked for the styles that let the name run on; the same parts', () => {
+    const el = studentName({ name: '阿杰家的小鱼', studentId: 37, wrap: true })
+    expect(el.hasAttribute('data-wrap')).toBe(true)
+    expect(parts(el).number).toBe('#0037')
+    expect(studentName({ name: '阿杰家的小鱼', studentId: 37 }).hasAttribute('data-wrap')).toBe(false)
+  })
+
   it('the same class and title as StudentName.astro spreads', () => {
     expect(studentNameAttrs({ name: '阿杰家的小鱼', studentId: 37, className: 'who' })).toEqual({ class: 'ui-student-name who', title: '阿杰家的小鱼 #0037' })
     expect(studentName({ name: '阿杰家的小鱼', studentId: 37, className: 'who' }).className).toBe('ui-student-name who')

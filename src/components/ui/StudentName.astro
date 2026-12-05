@@ -11,12 +11,13 @@ interface Props {
   name: string
   studentId?: number | null
   anonymous?: boolean
+  wrap?: boolean
   class?: string
   [attr: string]: unknown
 }
 
-const { name, studentId, anonymous, class: className, ...rest } = Astro.props
-const input = { name, studentId, anonymous, className }
+const { name, studentId, anonymous, wrap, class: className, ...rest } = Astro.props
+const input = { name, studentId, anonymous, wrap, className }
 const parts = studentNameParts(input)
 ---
 

@@ -69,6 +69,11 @@ describe('the full names on every page', () => {
     }
   })
 
+  it('football: in a match a long name runs on to the next line instead of being cut', () => {
+    expect(playerCell(player({}), { wrap: true }).querySelector('.ui-student-name')!.hasAttribute('data-wrap')).toBe(true)
+    expect(playerCell(player({})).querySelector('.ui-student-name')!.hasAttribute('data-wrap')).toBe(false)
+  })
+
   it('football: the replay title and words, the name in bold with its number; none for the anonymous or the sparring partner', () => {
     expect(names(whoNode(player({})))).toEqual([NAMED])
     expect(whoNode(player({})).tagName).toBe('STRONG')

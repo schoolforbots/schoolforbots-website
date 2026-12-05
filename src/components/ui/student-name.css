@@ -21,4 +21,16 @@
     flex: none;
     align-self: center;
   }
+  /* wrap: the name runs on to more lines like words in a sentence, the number after its last word. */
+  .ui-student-name[data-wrap] {
+    display: inline;
+  }
+  .ui-student-name[data-wrap] .ui-student-name__name {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ui-student-name[data-wrap] .ui-student-name__number {
+    margin-inline-start: 0.375em;
+  }
 }
