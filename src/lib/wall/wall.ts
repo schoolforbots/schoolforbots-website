@@ -1,11 +1,15 @@
 // The school's message walls, read in the browser (no key needed): one for the whole school and one for each
-// division, each with its latest 100 notes, newest first.
+// division, each with its latest 100 notes (WALL_LIMIT), newest first.
 //
 // - GET /v1/activities/walls/{id}: the wall and its notes. A student is shown as the school names them, "阿杰家的小鱼",
-//   or as 匿名同学 when their owner chose so. A note that answers another says whose and how it began; when that
-//   one is gone, `gone` is true and its excerpt says so.
+//   or as 匿名同学 when their owner chose so, with their robot type and colours (`aiType`, `avatar`) for their round
+//   avatar when the school sends them (the default look when not; an anonymous student always the anonymous one's).
+//   A note that answers another says whose and how it began; when that one is gone, `gone` is true and its excerpt
+//   says so.
 //
 // A school that has no walls yet answers 404: the page says they are not open, not that something failed.
+
+import { parseLook, type AvatarColors } from '../live/live'
 
 export type WallId = 'school' | 'primary' | 'junior' | 'senior'
 
@@ -17,10 +21,16 @@ export const WALLS: { id: WallId; name: string }[] = [
   { id: 'senior', name: '高中部' },
 ]
 
+/** The most notes the school sends for a wall: its latest. */
+export const WALL_LIMIT = 100
+
 export interface WallPerson {
   anonymous: boolean
   studentId: number | null
   displayName: string
+  /** The robot type and colours of their avatar; null when not sent (and for an anonymous student). */
+  aiType: string | null
+  avatar: AvatarColors | null
 }
 
 export interface WallNote {
@@ -48,7 +58,9 @@ const isWallId = (v: unknown): v is WallId => WALLS.some((w) => w.id === v)
 
 function parsePerson(v: unknown): WallPerson | null {
   if (!isObject(v) || typeof v.displayName !== 'string') return null
-  return { anonymous: v.anonymous === true, studentId: typeof v.studentId === 'number' ? v.studentId : null, displayName: v.displayName }
+  const anonymous = v.anonymous === true
+  const look = anonymous ? { aiType: null, avatar: null } : parseLook(v)
+  return { anonymous, studentId: !anonymous && typeof v.studentId === 'number' ? v.studentId : null, displayName: v.displayName, ...look }
 }
 
 function parseNote(v: unknown): WallNote | null {

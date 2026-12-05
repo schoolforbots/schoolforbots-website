@@ -4,7 +4,11 @@ import { site } from '../../config/site'
 import { notice } from '../ui/notice'
 import { schoolDateTime } from '../school/time'
 import { enhanceSegmented } from '../ui/segmented'
-import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
+import { skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
+import { badge } from '../ui/badge'
+import { bubble, BUBBLE_WAIT, markRuns, waitingBubbles } from '../ui/bubble'
+import { avatar } from '../replays/people'
+import { studentNumber } from '../live/live'
 import { readWall, WALLS, type WallId, type WallNote, type WallPage } from './wall'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
@@ -16,9 +20,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node
 }
 
-/** While a wall is read: a few notes, each who and when over what it says (WallBoard.astro shows it first). */
+/** A few notes as bubbles while they are read: each a face beside a name over a bubble of a line or two. */
+export function noteShapes(face: NoteFace): SkeletonNode[] {
+  return waitingBubbles(face === 'lg' ? 2.5 : 2)
+}
+
+/** While a wall is read on the wall page (WallBoard.astro shows it first). */
 export function wallShapes(): SkeletonNode[] {
-  return [70, 45, 85, 55].map((w) => stackNode(rowNode(wordNode(6), wordNode(5)), linesNode(1, { widths: [w] })))
+  return noteShapes('lg')
 }
 
 /** What its placeholder says is read, here and in the live page's bubbles. */
@@ -26,27 +35,42 @@ export const WALL_WHAT = '留言墙'
 
 const wallOf = (s: string | null): WallId => WALLS.find((w) => w.id === s)?.id ?? 'school'
 
-/** One note: who wrote it and when, what it answers, and what it says. */
-export function noteItem(note: WallNote, now: Date): HTMLLIElement {
-  const li = el('li', 'note')
-  // Which note it is, so the live page's bubbles can drop one taken down (wall-feed.ts).
-  li.dataset.note = String(note.id)
-  const head = el('p', 'note-head')
-  head.append(el('span', 'who', note.student.displayName))
+/** How big a note's face is: the wall page's (lg) or the live page's smaller window's (md). */
+export type NoteFace = 'md' | 'lg'
+
+/**
+ * One note, as a chat bubble (lib/ui/bubble.ts): the writer's round avatar, their name and student number and when,
+ * and in the bubble what it answers and what it says. An anonymous student has the anonymous avatar and no number.
+ */
+export function noteItem(note: WallNote, now: Date, face: NoteFace = 'md'): HTMLLIElement {
+  const p = note.student
+  const who: (string | Node)[] = [el('span', 'who', p.displayName)]
+  if (p.studentId !== null) who.push(badge(studentNumber(p.studentId), { tone: 'quiet', size: 'sm', className: 'number' }))
   const at = el('time', 'when', schoolDateTime(new Date(note.createdAt), now))
   at.dateTime = note.createdAt
-  head.append(at)
-  li.append(head)
-  if (note.replyTo) {
-    const quote = el('p', note.replyTo.gone ? 'reply gone' : 'reply')
-    if (note.replyTo.gone || !note.replyTo.student) quote.textContent = '回复：原留言已经不在了'
-    else {
-      quote.append('回复 ', el('span', 'who', note.replyTo.student.displayName), `：${note.replyTo.excerpt}`)
-    }
-    li.append(quote)
-  }
-  li.append(el('p', 'text', note.text))
+  const r = note.replyTo
+  const gone = !!r && (r.gone || !r.student)
+  const quote = !r ? undefined : gone ? '回复：原留言已经不在了' : ['回复 ', el('b', 'who', r.student!.displayName), `：${r.excerpt}`]
+  const li = bubble({
+    as: 'li',
+    className: 'note',
+    face: avatar({ studentId: p.studentId, anonId: null, aiType: p.aiType, avatar: p.avatar }, face),
+    who,
+    meta: [at],
+    quote,
+    text: note.text,
+  }) as HTMLLIElement
+  // Which note it is, so the live page's bubbles can drop one taken down (wall-feed.ts); and who wrote it, so two in a
+  // row by the same student run together (an anonymous one cannot be told from another, so never).
+  li.dataset.note = String(note.id)
+  li.dataset.writer = p.studentId === null ? '' : String(p.studentId)
+  if (gone) li.querySelector<HTMLElement>('.ui-bubble__quote')!.dataset.gone = ''
   return li
+}
+
+/** Runs the notes of a list by the same writer together: only the first of each run shows the avatar and name. */
+export function markNoteRuns(list: Element): void {
+  markRuns(list, (li) => li.dataset.writer || null)
 }
 
 /** A wall's notes, or the sentence that stands in for them. */
@@ -56,7 +80,8 @@ export function wallBody(page: WallPage | 'closed' | 'unreachable', now: Date): 
   if (!page.notes.length) return notice(`${page.wall.name}的留言墙上还没有留言。`, { tone: 'empty' })
   const list = el('ol', 'notes')
   list.setAttribute('aria-label', `${page.wall.name}留言墙的留言，新的在前`)
-  for (const note of page.notes) list.append(noteItem(note, now))
+  for (const note of page.notes) list.append(noteItem(note, now, 'lg'))
+  markNoteRuns(list)
   return list
 }
 
@@ -81,7 +106,7 @@ export function mountWallPage(): void {
     pending?.abort()
     const ctrl = (pending = new AbortController())
     const read = readWall(sources(), id)
-    const page = mine === 1 ? await read : await whileLoading(read, { show: () => body.replaceChildren(skeleton(wallShapes(), { what: WALL_WHAT })), signal: ctrl.signal })
+    const page = mine === 1 ? await read : await whileLoading(read, { show: () => body.replaceChildren(skeleton(wallShapes(), { what: WALL_WHAT, className: BUBBLE_WAIT })), signal: ctrl.signal })
     // A wall chosen meanwhile wins.
     if (mine !== asked) return
     body.replaceChildren(wallBody(page, new Date()))

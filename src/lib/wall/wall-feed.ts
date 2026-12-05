@@ -3,10 +3,11 @@
 // bottom one after another, pushing the older ones up and out, as in a group chat. Each bubble is the wall page's own
 // note (noteItem), so who wrote it, when and what it answers read the same in both places. The whole wall is on /wall/.
 import { site } from '../../config/site'
+import { BUBBLE_WAIT } from '../ui/bubble'
 import { enhanceSegmented } from '../ui/segmented'
-import { skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
+import { skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { readWall, WALLS, type WallId, type WallNote, type WallPage } from './wall'
-import { noteItem, WALL_WHAT, wallBody } from './wall-mount'
+import { markNoteRuns, noteItem, noteShapes, WALL_WHAT, wallBody } from './wall-mount'
 
 /** How many bubbles stay; older ones go out at the top. */
 export const FEED_SIZE = 8
@@ -23,14 +24,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node
 }
 
-/** While the bubbles are read: a few bubbles, each who wrote it over a line or two (LiveCampus.astro shows it first). */
+/** While the bubbles are read: the wall page's placeholder notes, with the smaller faces (LiveCampus.astro shows it first). */
 export function bubbleShapes(): SkeletonNode[] {
-  return [
-    [5, 16],
-    [6, 9],
-    [5, 16, 11],
-    [7, 14],
-  ].map(([who, ...lines]) => stackNode(wordNode(who), ...lines.map((w) => wordNode(w))))
+  return noteShapes('md')
 }
 
 const wallOf = (s: string | null | undefined): WallId => WALLS.find((w) => w.id === s)?.id ?? 'school'
@@ -76,7 +72,7 @@ export class WallFeed {
   /** The placeholder bubbles, while another wall is read. */
   wait(): void {
     this.reset()
-    this.box.replaceChildren(skeleton(bubbleShapes(), { what: WALL_WHAT }))
+    this.box.replaceChildren(skeleton(bubbleShapes(), { what: WALL_WHAT, className: BUBBLE_WAIT }))
   }
 
   show(page: WallPage | 'closed' | 'unreachable'): void {
@@ -95,6 +91,7 @@ export class WallFeed {
       list.setAttribute('aria-label', `${page.wall.name}留言墙最新的留言，新的在下面`)
       for (const note of page.notes.slice(0, FEED_SIZE).reverse()) list.append(noteItem(note, now))
       for (const note of page.notes) this.seen.add(note.id)
+      markNoteRuns(list)
       this.box.replaceChildren(list)
       // Polite from here on: a screen reader says each note that comes in, not the ones there at first.
       list.setAttribute('aria-live', 'polite')
@@ -105,6 +102,7 @@ export class WallFeed {
     // A note taken down goes from the bubbles too, and from those waiting to come in.
     const ids = new Set(page.notes.map((n) => n.id))
     for (const li of [...this.list.children] as HTMLElement[]) if (!ids.has(Number(li.dataset.note))) li.remove()
+    markNoteRuns(this.list)
     this.queue = this.queue.filter((n) => ids.has(n.id))
     const fresh = unseenNotes(page.notes, this.seen)
     for (const note of fresh) this.seen.add(note.id)
@@ -136,6 +134,7 @@ export class WallFeed {
     if (!this.options.still) li.classList.add('enter')
     list.append(li)
     while (list.children.length > FEED_SIZE) list.firstElementChild!.remove()
+    markNoteRuns(list)
     if (this.options.still) return
     old.forEach((item, i) => {
       if (!item.isConnected || typeof item.animate !== 'function') return

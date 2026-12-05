@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FEED_SIZE, unseenNotes, WallFeed, wallHref } from '../../../src/lib/wall/wall-feed'
 import type { WallNote, WallPage } from '../../../src/lib/wall/wall'
 
-const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼' }
-const anon = { anonymous: true, studentId: null, displayName: '匿名同学' }
+const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼', aiType: null, avatar: null }
+const anon = { anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null }
 const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 const NOW = new Date('2026-12-04T12:00:00Z')
 
@@ -99,10 +99,11 @@ describe('the message wall on the live page', () => {
     feed.show(page)
     const items = [...box.querySelectorAll('.note')]
     expect(items.map((li) => text(li.querySelector('.who')))).toEqual(['阿杰家的小鱼', '匿名同学'])
-    expect(text(items[0]?.querySelector('.reply'))).toBe('回复：原留言已经不在了')
-    expect(text(items[1]?.querySelector('.reply'))).toBe('回复 阿杰家的小鱼：今天的诗乐好难')
-    expect(items[1]?.querySelector('b')).toBeNull()
-    expect(text(items[1]?.querySelector('.text'))).toBe('<b>我也觉得</b>')
+    expect(text(items[0]?.querySelector('.ui-bubble__quote'))).toBe('回复：原留言已经不在了')
+    expect(text(items[1]?.querySelector('.ui-bubble__quote'))).toBe('回复 阿杰家的小鱼：今天的诗乐好难')
+    expect(items[1]?.querySelector('.ui-bubble__text b')).toBeNull()
+    expect(items[1]?.querySelector('.ui-bubble__text')?.children).toHaveLength(0)
+    expect(text(items[1]?.querySelector('.ui-bubble__text'))).toBe('<b>我也觉得</b>')
     expect(items[1]?.querySelector('time')?.getAttribute('datetime')).toBe(page.notes[0]!.createdAt)
   })
 

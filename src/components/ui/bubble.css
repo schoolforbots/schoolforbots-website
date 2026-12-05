@@ -1,0 +1,172 @@
+/*
+ * Chat bubbles (lib/ui/bubble.ts, components/ui/Bubble.astro): the face on the left, the line with the name over the
+ * bubble, and the bubble with a small tail pointing at the face. One that continues the same speaker's run keeps the
+ * face's room without drawing it, has no tail and sits closer to the one before.
+ *
+ * Variables a page can set: --ui-bubble-bg (the bubble's ground; surface, so put the bubbles on a softer ground),
+ * --ui-bubble-gap (between the face and the bubble).
+ */
+@layer ui {
+  .ui-bubble {
+    --ui-bubble-bg: var(--sfb-surface);
+    --ui-bubble-gap: 0.625rem;
+    --ui-bubble-radius: 1rem;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--ui-bubble-gap);
+    margin: 0;
+    padding: 0;
+  }
+  .ui-bubble[data-continued] {
+    margin-top: -0.375rem;
+  }
+  .ui-bubble__face {
+    display: flex;
+    /* Level with the bubble's top, under the line with the name. */
+    padding-top: 1.375rem;
+  }
+  .ui-bubble[data-continued] .ui-bubble__face {
+    visibility: hidden;
+  }
+  .ui-bubble__main {
+    display: grid;
+    justify-items: start;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .ui-bubble__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.125rem 0.5rem;
+    min-height: 1.125rem;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+  }
+  .ui-bubble__who {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+    color: var(--sfb-ink);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  /* Said again right after: the name only for screen readers, the time stays. */
+  .ui-bubble[data-continued] .ui-bubble__who {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ui-bubble[data-continued] .ui-bubble__head {
+    min-height: 0;
+  }
+  .ui-bubble__body {
+    position: relative;
+    display: grid;
+    gap: 0.375rem;
+    box-sizing: border-box;
+    max-width: min(36rem, 100%);
+    padding: 0.5rem 0.875rem 0.625rem;
+    border: 1px solid var(--sfb-line);
+    /* The corner nearest the face is the sharp one. */
+    border-radius: 0.25rem var(--ui-bubble-radius) var(--ui-bubble-radius) var(--ui-bubble-radius);
+    background: var(--ui-bubble-bg);
+    box-shadow: var(--sfb-card-shadow);
+  }
+  .ui-bubble[data-continued] .ui-bubble__body {
+    border-radius: var(--ui-bubble-radius);
+  }
+  /* The tail: a corner of a turned square, with the bubble's ground and edge, pointing at the face. */
+  .ui-bubble__body::before {
+    content: '';
+    position: absolute;
+    top: 0.5rem;
+    left: -0.3125rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-bottom: 1px solid var(--sfb-line);
+    border-left: 1px solid var(--sfb-line);
+    background: var(--ui-bubble-bg);
+    transform: rotate(45deg);
+  }
+  .ui-bubble[data-continued] .ui-bubble__body::before {
+    content: none;
+  }
+  .ui-bubble__quote {
+    margin: 0;
+    padding: 0.125rem 0.5rem;
+    border-left: 3px solid color-mix(in srgb, var(--sfb-highlight) 55%, var(--sfb-line));
+    border-radius: var(--sfb-radius-inline);
+    background: color-mix(in srgb, var(--sfb-mute) 7%, transparent);
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  /* Whose words are quoted, in bold. */
+  .ui-bubble__quote :is(b, strong) {
+    color: var(--sfb-ink);
+    font-weight: 600;
+  }
+  .ui-bubble__quote[data-gone] {
+    border-left-color: var(--sfb-line);
+  }
+  .ui-bubble__text {
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  @media (forced-colors: active) {
+    .ui-bubble__body,
+    .ui-bubble__body::before {
+      border-color: CanvasText;
+    }
+  }
+}
+
+/*
+ * Placeholder bubbles: a skeleton with the class ui-bubble-wait and the shapes of `waitingBubbles()`, each a face beside
+ * a name over a bubble. Outside the layer, as skeleton.css is, so it wins over the skeleton's own rows and stacks.
+ */
+.ui-skeleton.ui-bubble-wait {
+  gap: 0.875rem;
+}
+.ui-bubble-wait > .ui-skeleton__row {
+  align-items: start;
+  gap: 0.625rem;
+}
+.ui-bubble-wait > .ui-skeleton__row > .ui-skeleton__circle {
+  margin-top: 1.375rem;
+}
+.ui-bubble-wait > .ui-skeleton__row > .ui-skeleton__stack {
+  flex: 1;
+  gap: 0.25rem;
+}
+.ui-bubble-wait > .ui-skeleton__row > .ui-skeleton__stack > .ui-skeleton__line {
+  font-size: 0.8125rem;
+}
+.ui-bubble-wait > .ui-skeleton__row > .ui-skeleton__stack > .ui-skeleton__stack {
+  justify-self: start;
+  gap: 0.375rem;
+  max-width: 100%;
+  padding: 0.625rem 0.875rem 0.75rem;
+  border: 1px solid var(--sfb-line);
+  border-radius: 0.25rem 1rem 1rem 1rem;
+  background: var(--sfb-surface);
+}
+.ui-bubble-wait .ui-skeleton__line {
+  max-width: 100%;
+}
