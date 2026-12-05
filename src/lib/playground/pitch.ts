@@ -7,14 +7,18 @@
 // shoots and who keeps) and, after a kick, 进了 or 扑出; under it a strip with the kick's line of commentary
 // (lib/playground/commentary.ts). Colours: components/playground/PlaygroundBoard.astro (`--pg-*`, from the theme's).
 //
-// Each step is drawn at once when asked (`instant`: a jump, a step back, reduced motion); otherwise the ball flies and
-// the keeper dives (CSS transitions on `data-phase="kick"`).
+// A kick plays in phases (lib/playground/shootout.ts): over the picture the round and who shoots and who keeps, the two
+// walking to their places (changing places when the other side shoots now), the keeper swaying on his line, the
+// run-up and the shot, the dive half a beat later, then 进了 or 扑出, the commentary and the score. Each phase is a
+// `data-phase` on the scene, the movements CSS transitions (PlaygroundBoard.astro) as long as `--pg-*-ms` say. A step
+// drawn at once (a jump, a step back) shows its end; with reduced motion the phases still follow each other, nothing
+// moving, each said in words.
 import type { StepContext } from '../ui/replay'
 import { badge } from '../ui/badge'
 import { look, type Look } from '../live/look'
 import { studentName } from '../ui/student-name'
 import { endTitle, kickRoundName, playerName, type AB, type PlaygroundMatch, type PlaygroundPlayer, type Side } from './playground'
-import { endText, roundName, SIDE_WORDS, type CaptionPart, type ShootoutFrame } from './shootout'
+import { endText, PHASE_MS, roundName, SIDE_WORDS, START_MS, type CaptionPart, type KickPhase, type ShootoutFrame } from './shootout'
 
 const NS = 'http://www.w3.org/2000/svg'
 
@@ -109,6 +113,8 @@ let clips = 0
  */
 function figure(cls: string, scale: number): SVGElement {
   const g = svgEl('g', {}, `pg-player ${cls}`)
+  // Its pose (the keeper's sway), apart from where it stands.
+  const pose = svgEl('g', {}, 'pg-pose')
   const inner = svgEl('g', { transform: `scale(${scale})` })
   const id = `pg-clip-${++clips}`
   const clip = svgEl('clipPath', { id })
@@ -121,7 +127,8 @@ function figure(cls: string, scale: number): SVGElement {
     svgEl('path', { d: 'M-12 -22 L-7 -25 L7 -25 L12 -22 L7 -20 L7 -12 L-7 -12 L-7 -20 Z' }, 'pg-kit'),
     avatar,
   )
-  g.append(inner)
+  pose.append(inner)
+  g.append(pose)
   return g
 }
 
@@ -152,6 +159,7 @@ function picture(): SVGSVGElement {
 }
 
 interface Scene {
+  root: HTMLElement
   board: HTMLElement
   round: HTMLElement
   nameA: HTMLElement
@@ -164,8 +172,14 @@ interface Scene {
   keeper: SVGElement
   shooter: SVGElement
   ball: SVGElement
+  banner: HTMLElement
+  cue: HTMLElement
+  extra: HTMLElement
   result: HTMLElement
   talk: HTMLElement
+  talkText: HTMLElement
+  /** The timers of the phases still to come. */
+  timers: ReturnType<typeof setTimeout>[]
 }
 
 const scenes = new WeakMap<HTMLElement, Scene>()
@@ -174,6 +188,7 @@ const scenes = new WeakMap<HTMLElement, Scene>()
 function sceneOf(stage: HTMLElement, m: PlaygroundMatch): Scene {
   const known = scenes.get(stage)
   if (known && stage.contains(known.board)) return known
+  const root = el('div', 'pg-scene')
   const board = el('div', 'pg-board')
   const round = el('p', 'pg-round')
   const side = (s: 'a' | 'b') => {
@@ -192,13 +207,24 @@ function sceneOf(stage: HTMLElement, m: PlaygroundMatch): Scene {
   board.append(round, line)
   const field = el('div', 'pg-field-box')
   const svg = picture()
+  // Over the picture, each in its own place so nothing moves: who shoots and who keeps (getting ready), the phase in
+  // words (reduced motion), the 加赛 card, then 进了 or 扑出. Screen readers hear the step's sentence instead.
+  const banner = el('p', 'pg-banner')
+  const cue = el('p', 'pg-cue')
+  const extra = el('div', 'pg-extra')
+  extra.append(badge('加赛', { tone: 'num', size: 'lg' }), el('span', 'pg-extra-how', '五轮踢完还是平分，一轮一轮接着踢'))
+  for (const n of [banner, cue, extra]) n.setAttribute('aria-hidden', 'true')
   const result = el('div', 'pg-result')
-  field.append(svg, result)
+  field.append(svg, banner, cue, extra, result)
   // The commentary: the replay's caption says it to screen readers, with the rest of the kick, so not this.
   const talk = el('p', 'pg-commentary')
   talk.setAttribute('aria-hidden', 'true')
-  stage.replaceChildren(board, field, talk)
+  const talkText = el('span', 'pg-commentary-text')
+  talk.append(talkText)
+  root.append(board, field, talk)
+  stage.replaceChildren(root)
   const scene: Scene = {
+    root,
     board,
     round,
     nameA: a.name,
@@ -211,15 +237,26 @@ function sceneOf(stage: HTMLElement, m: PlaygroundMatch): Scene {
     keeper: svg.querySelector<SVGElement>('.pg-keeper')!,
     shooter: svg.querySelector<SVGElement>('.pg-shooter')!,
     ball: svg.querySelector<SVGElement>('.pg-ball')!,
+    banner,
+    cue,
+    extra,
     result,
     talk,
+    talkText,
+    timers: [],
   }
   scenes.set(stage, scene)
   return scene
 }
 
-function setScore(s: Scene, a: number, b: number): void {
-  s.score.replaceChildren(el('span', undefined, String(a)), el('span', 'pg-colon', ':'), el('span', undefined, String(b)))
+/** The score; the side that has just scored marked, for its number to jump. */
+function setScore(s: Scene, a: number, b: number, scored: AB | null = null): void {
+  const num = (side: AB, n: number) => {
+    const span = el('span', undefined, String(n))
+    if (side === scored) span.dataset.scored = ''
+    return span
+  }
+  s.score.replaceChildren(num('a', a), el('span', 'pg-colon', ':'), num('b', b))
 }
 
 /** A side's name as the replay's words show it: in bold, the student number right after it (the shared student name). */
@@ -233,24 +270,87 @@ export function whoNode(p: PlaygroundPlayer): HTMLElement {
 export function captionNode(m: PlaygroundMatch, parts: readonly CaptionPart[]): DocumentFragment {
   const out = document.createDocumentFragment()
   for (const p of parts) {
-    if ('text' in p) out.append(p.text)
-    else if ('round' in p) out.append(el('span', 'pg-cap-round', roundName(p.round)))
-    else if ('who' in p) out.append(whoNode(m[p.who]))
-    else if ('side' in p) out.append(el('b', 'pg-dir', SIDE_WORDS[p.side]))
-    else out.append(badge(p.goal ? '进了' : '扑出', { tone: p.goal ? 'live' : 'num', size: 'sm' }))
+    let node: Node
+    if ('text' in p) node = document.createTextNode(p.text)
+    else if ('round' in p) node = el('span', 'pg-cap-round', roundName(p.round))
+    else if ('who' in p) node = whoNode(m[p.who])
+    else if ('side' in p) node = el('b', 'pg-dir', SIDE_WORDS[p.side])
+    else node = badge(p.goal ? '进了' : '扑出', { tone: p.goal ? 'live' : 'num', size: 'sm' })
+    // What happens later in the kick shows as it happens (its place kept, so the words do not move).
+    if (p.after) {
+      const later = el('span', 'pg-cap-later')
+      later.dataset.after = p.after
+      later.append(node)
+      node = later
+    }
+    out.append(node)
   }
   return out
 }
 
-/** Draws step `frame` of match `m` in the replay's stage. */
-export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: ShootoutFrame, ctx: Pick<StepContext, 'instant'>): void {
+/* --- Where the players stand as a phase starts (CSS transforms, from where they stand at the kick). --- */
+
+/** The one to shoot comes from the goal line, smaller, and the keeper from behind the ball, larger: they change places. */
+export const SWAP_FROM = { shooter: 'translate(16px, -86px) scale(0.74)', keeper: 'translate(-16px, 86px) scale(1.35)' }
+/** Before the first kick both come on from the sides. */
+export const COME_ON_FROM = { shooter: 'translate(-120px, 6px)', keeper: 'translate(120px, 0px)' }
+/** The same one shooting again (the first kick): a step up to the ball. */
+const STEP_UP_FROM = 'translate(-14px, 10px)'
+/** The run-up, then the shot: towards the ball and into it. */
+export const RUN_UP = 'translate(5px, -6px)'
+export const SHOT = 'translate(9px, -9px)'
+
+/** The phase in words, for reduced motion (the picture does not move then). */
+export function cueText(frame: ShootoutFrame, phase: KickPhase): string {
+  if (phase === 'walk') return frame.kind === 'start' ? '入场' : frame.swap ? '换边' : '就位'
+  return { extra: '', ready: '准备', runup: '助跑', shot: '射门', dive: '扑救', result: '' }[phase]
+}
+
+/** The words over the picture as the players get ready: the round, who shoots and who keeps. */
+function bannerNode(m: PlaygroundMatch, frame: ShootoutFrame): DocumentFragment {
+  const out = document.createDocumentFragment()
+  const shooting: AB = frame.kick?.shooter ?? 'a'
+  const keeping: AB = shooting === 'a' ? 'b' : 'a'
+  out.append(
+    el('span', 'pg-banner-round', frame.kind === 'start' ? '比赛开始' : roundName(frame.round)),
+    el('span', 'pg-banner-dot', '·'),
+    whoNode(m[shooting]),
+    el('span', 'pg-banner-role', frame.kind === 'start' ? '先罚' : '罚球'),
+    el('span', 'pg-banner-dot', '/'),
+    whoNode(m[keeping]),
+    el('span', 'pg-banner-role', '守门'),
+  )
+  return out
+}
+
+/** How long a step's movements take at 1×, in ms (the CSS `--pg-*-ms`, set at the speed it plays). */
+function durations(frame: ShootoutFrame): Record<string, number> {
+  // Each movement done a little before its phase ends (its transition is the phase's alone).
+  return {
+    walk: (frame.kind === 'start' ? START_MS.walk : PHASE_MS.walk) - 60,
+    ready: frame.kind === 'start' ? START_MS.ready : PHASE_MS.ready,
+    runup: PHASE_MS.runup - 40,
+    // The ball is in the net (or the keeper's hands) as the result shows.
+    flight: PHASE_MS.shot + PHASE_MS.dive - 60,
+    dive: PHASE_MS.dive - 40,
+    fade: 250,
+  }
+}
+
+/**
+ * Draws step `frame` of match `m` in the replay's stage. Drawn at once (a jump, a step back, measuring) it shows the end
+ * of the step; otherwise its phases play one after another (`frame.phases`, at `ctx.speed`), with no movement when
+ * the reader asked for reduced motion: the players and the ball are just there, the phases said in words.
+ */
+export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: ShootoutFrame, ctx: Pick<StepContext, 'instant'> & Partial<StepContext>): void {
   const s = sceneOf(stage, m)
+  for (const t of s.timers) clearTimeout(t)
+  s.timers = []
   // From the sixth round on, a 加赛 badge before the round's number.
   const extraRound = frame.extra && frame.kind !== 'end'
   s.round.replaceChildren(document.createTextNode(frame.kind === 'end' ? '比赛结束' : kickRoundName(frame.round, { extra: false })))
   if (extraRound) s.round.prepend(badge('加赛', { tone: 'num', size: 'sm' }), ' ')
   s.board.toggleAttribute('data-extra', frame.extra)
-  setScore(s, frame.goalsA, frame.goalsB)
   const kick = frame.kick
   // Who shoots now, and who keeps; nobody before the first kick or after the last.
   s.roleA.textContent = kick ? (kick.shooter === 'a' ? '罚球' : '守门') : ''
@@ -260,51 +360,83 @@ export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: Shootou
   const shooting: AB = kick?.shooter ?? 'a'
   dress(s.shooter, m[shooting])
   dress(s.keeper, m[shooting === 'a' ? 'b' : 'a'])
-
-  // The line fades in as the ball arrives (at once when drawn at once); taken off first, so it fades in again each kick.
+  s.banner.replaceChildren(frame.kind === 'end' ? '' : bannerNode(m, frame))
+  s.talkText.textContent = frame.commentary ?? ''
   s.talk.removeAttribute('data-said')
-  s.talk.toggleAttribute('data-instant', ctx.instant)
-  s.talk.textContent = frame.commentary ?? ''
-  if (frame.commentary) {
-    if (!ctx.instant) void s.talk.offsetWidth
-    s.talk.toggleAttribute('data-said', true)
-  }
 
-  s.result.replaceChildren()
-  s.result.removeAttribute('data-kind')
-  if (frame.kind === 'end') {
-    s.result.dataset.kind = 'end'
-    const card = el('div', 'pg-end')
-    card.append(el('strong', 'pg-end-title', endTitle(m)), el('span', 'pg-end-how', endText(m)))
-    s.result.append(card)
-  } else if (kick) {
-    s.result.dataset.kind = kick.goal ? 'goal' : 'saved'
-    s.result.append(badge(kick.goal ? '进了' : '扑出', { tone: kick.goal ? 'live' : 'num', size: 'lg' }))
-  }
-
-  // The picture: the ball on the spot and the keeper in the middle, then the kick.
+  const speed = ctx.speed && ctx.speed > 0 ? ctx.speed : 1
+  for (const [k, ms] of Object.entries(durations(frame))) s.root.style.setProperty(`--pg-${k}-ms`, `${Math.round(ms / speed)}ms`)
+  // The caption's words for what happens later in the kick follow the phases (the player's, not the probe's stage).
+  const player = stage.parentElement?.classList.contains('ui-replay') ? stage.parentElement : null
   const svg = s.svg
-  const ready = () => {
-    s.keeper.style.transform = ''
+
+  const showResult = (bump: boolean) => {
+    s.result.replaceChildren()
+    s.result.removeAttribute('data-kind')
+    const scored: AB | null = bump && kick?.goal ? kick.shooter : null
+    setScore(s, frame.goalsA, frame.goalsB, scored)
+    if (frame.kind === 'end') {
+      s.result.dataset.kind = 'end'
+      const card = el('div', 'pg-end')
+      card.append(el('strong', 'pg-end-title', endTitle(m)), el('span', 'pg-end-how', endText(m)))
+      s.result.append(card)
+    } else if (kick) {
+      s.result.dataset.kind = kick.goal ? 'goal' : 'saved'
+      s.result.append(badge(kick.goal ? '进了' : '扑出', { tone: kick.goal ? 'live' : 'num', size: 'lg' }))
+    }
+    if (frame.commentary) s.talk.toggleAttribute('data-said', true)
+  }
+
+  /** Moves without transitions, then lets the next ones run. */
+  const place = (shooter: string, keeper: string) => {
+    svg.toggleAttribute('data-instant', true)
+    s.shooter.style.transform = shooter
+    s.keeper.style.transform = keeper
     s.ball.style.transform = ''
-    svg.dataset.phase = 'ready'
+    void svg.getBoundingClientRect()
+    svg.toggleAttribute('data-instant', false)
   }
-  const kicked = () => {
-    if (!kick) return
-    s.keeper.style.transform = diveTransform(kick.dive)
-    s.ball.style.transform = ballTransform(kick.shot, kick.dive, kick.goal)
-    svg.dataset.phase = 'kick'
-    svg.dataset.goal = String(kick.goal)
+  const walkFrom = (): [string, string] => (frame.kind === 'start' ? [COME_ON_FROM.shooter, COME_ON_FROM.keeper] : frame.swap ? [SWAP_FROM.shooter, SWAP_FROM.keeper] : [STEP_UP_FROM, ''])
+
+  const setPhase = (phase: KickPhase | 'done') => {
+    s.root.dataset.phase = phase
+    if (player) {
+      if (phase === 'done') player.removeAttribute('data-pg-phase')
+      else player.dataset.pgPhase = phase
+    }
+    s.cue.textContent = phase === 'done' ? '' : cueText(frame, phase)
+    if (phase === 'extra') place(...walkFrom())
+    else if (phase === 'walk') {
+      place(...walkFrom())
+      s.shooter.style.transform = ''
+      s.keeper.style.transform = ''
+    } else if (phase === 'runup') s.shooter.style.transform = RUN_UP
+    else if (phase === 'shot' && kick) {
+      s.shooter.style.transform = SHOT
+      s.ball.style.transform = ballTransform(kick.shot, kick.dive, kick.goal)
+      svg.dataset.goal = String(kick.goal)
+    } else if (phase === 'dive' && kick) s.keeper.style.transform = diveTransform(kick.dive)
+    else if (phase === 'result') showResult(true)
   }
-  svg.toggleAttribute('data-instant', true)
-  ready()
-  if (!kick) return
-  if (ctx.instant) {
-    kicked()
+
+  // Drawn at once, or nothing to play: the end of the step.
+  const play = !ctx.instant || (ctx.reducedMotion === true && ctx.jump === false)
+  if (!play || !frame.phases.length) {
+    svg.toggleAttribute('data-instant', true)
+    s.shooter.style.transform = kick ? SHOT : ''
+    s.keeper.style.transform = kick ? diveTransform(kick.dive) : ''
+    s.ball.style.transform = kick ? ballTransform(kick.shot, kick.dive, kick.goal) : ''
+    if (kick) svg.dataset.goal = String(kick.goal)
+    setPhase('done')
+    showResult(false)
     return
   }
-  // Commit the ready state before the transitions are turned back on, then kick.
-  void svg.getBoundingClientRect()
-  svg.toggleAttribute('data-instant', false)
-  kicked()
+  // The score before the kick until its result; nothing over the picture yet.
+  setScore(s, frame.before.a, frame.before.b)
+  s.result.replaceChildren()
+  s.result.removeAttribute('data-kind')
+  for (const { phase, at } of frame.phases) {
+    if (at === 0) setPhase(phase)
+    else s.timers.push(setTimeout(() => setPhase(phase), at / speed))
+  }
 }

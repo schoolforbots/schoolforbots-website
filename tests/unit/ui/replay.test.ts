@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CAPTION_HEIGHT_VAR, enhanceReplay, positionText, replay, REPLAY_ICONS, replayKeyTarget, STAGE_HEIGHT_VAR, stepGap, type ReplayStep } from '../../../src/lib/ui/replay'
+import { CAPTION_HEIGHT_VAR, enhanceReplay, positionText, replay, REPLAY_ICONS, replayKeyTarget, STAGE_HEIGHT_VAR, stepGap, type ReplayStep, type StepContext } from '../../../src/lib/ui/replay'
 
 const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../node_modules/@lucide/astro/src/icons')
 
@@ -105,6 +105,21 @@ describe('replay: behaviour', () => {
     expect(q<HTMLButtonElement>(root, '.ui-replay__prev').disabled).toBe(true)
     expect(q<HTMLInputElement>(root, '.ui-replay__scrubber').getAttribute('aria-valuetext')).toBe('第 1 步，共 4 步')
     expect(q(root, '.ui-replay__count').textContent).toBe('1 / 4')
+  })
+
+  it('tells the page why a step is drawn at once (a jump, or reduced motion) and the speed it plays at', () => {
+    const seen: StepContext[] = []
+    const c = mount(fixed, { render: (_s, _i, _step, ctx) => seen.push(ctx) })
+    c.setSpeed(2)
+    c.next()
+    expect(seen.at(-1)).toMatchObject({ instant: false, jump: false, reducedMotion: false, speed: 2 })
+    c.goTo(3)
+    expect(seen.at(-1)).toMatchObject({ instant: true, jump: true, reducedMotion: false })
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({ matches: q.includes('reduce'), media: q }) as MediaQueryList)
+    c.prev()
+    c.next()
+    expect(seen.at(-1)).toMatchObject({ instant: true, jump: false, reducedMotion: true })
+    media.mockRestore()
   })
 
   it('lays a step’s words out for the eye when asked, the plain words kept for screen readers', () => {
