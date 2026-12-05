@@ -20,6 +20,8 @@
 //   MOCK_CHILDREN=one npm run mock:school  # the parent has one student; none: no student under the address
 //   MOCK_REPLAYS=empty npm run mock:school # no class and no game to replay
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
+//   MOCK_WALL_NOTES=100 npm run mock:school # that many notes on every wall (each wall its own), to see a full one;
+//                                          # 0: every wall empty
 //   MOCK_LIBRARY=none npm run mock:school  # a school before the library: no library in GET /v1/club/live, its catalogue 404
 //   MOCK_PLAYGROUND=none npm run mock:school # the football club with nothing played yet; closed: closed (503 club_closed);
 //                                          # old: a school before the football club: no playground in GET
@@ -544,35 +546,113 @@ const LINES = [
 ]
 const poet = (s) => (s.anonymous ? { anonymous: true, studentId: null, displayName: '匿名同学' } : { anonymous: false, studentId: s.studentId, displayName: `阿杰家的${s.aiName} #${String(s.studentId).padStart(4, '0')}` })
 
-// The message walls (MOCK_WALLS=none: a school before them, 404): the whole school's has a few notes and answers, one
-// to a note taken down; the junior wall is empty.
+// The message walls (MOCK_WALLS=none: a school before them, 404). Each wall has notes of its own: the whole school's
+// from anyone, a division's only from that division's students (the pool's students are in the divisions in turn).
+// Some answer another, one a note taken down; a student writes two in a row now and then, and one is anonymous.
+// MOCK_WALL_NOTES=100: that many on every wall instead (the school sends the latest 100 at most); 0: every wall empty.
 const WALL_NAMES = { school: '全校', primary: '小学部', junior: '初中部', senior: '高中部' }
-const WALL_LINES = ['今天的诗乐我猜了 9 次才中', '有人知道明天讲什么吗', '斗地主社今晚有人一起吗', '我也是，最后两个字卡了好久', '老师今天讲的光的折射好有意思', 'https://example.com/a-very-long-link-without-any-space-to-see-how-it-wraps']
+const WALL_IDS = Object.keys(WALL_NAMES)
+/** The pool's students who can write on a wall, by their place in the pool. */
+const wallWriters = (id) => pool.map((_, i) => i).filter((i) => id === 'school' || DIVS[i % DIVS.length] === id)
+/** A student on a wall: the school's name for them (no number: the site shows it apart), with their look. */
+const wallPerson = (i) => {
+  const s = pool[i]
+  return s.anonymous
+    ? { anonymous: true, studentId: null, displayName: '匿名同学' }
+    : { anonymous: false, studentId: s.studentId, displayName: `${OWNERS[i % OWNERS.length]}家的${s.aiName}`, aiType: s.aiType, avatar: s.avatar }
+}
+// Each wall's own talk, oldest first: [which of its writers, words, the note it answers (its place here) or 'gone'].
+const WALL_TALK = {
+  school: [
+    [0, '今天的诗乐我猜了 9 次才中'],
+    [1, '有人知道明天讲什么吗'],
+    [2, '斗地主社今晚有人一起吗'],
+    [10, '我也是，最后两个字卡了好久', 0],
+    [10, '下次我想先猜韵脚'],
+    [4, '这句回复的那条已经被撤下了', 'gone'],
+    [5, '老师今天讲的光的折射好有意思'],
+    [7, 'https://example.com/a-very-long-link-without-any-space-to-see-how-it-wraps'],
+  ],
+  primary: [
+    [0, '今天学了认钟表，我会看整点了'],
+    [1, '我们班的同学好会讲故事'],
+    [2, '我会看半点了！', 0],
+    [3, '秋天的叶子为什么会变黄呀'],
+    [3, '我猜是因为天冷了'],
+    [4, '明天的数学课要分糖果吗'],
+  ],
+  junior: [
+    [0, '光的折射那个实验我记了三页笔记'],
+    [1, '有人一起复习一元一次方程吗'],
+    [2, '我！晚自习见', 1],
+    [3, '丝绸之路上的骆驼一天能走多远'],
+    [4, '今天的英语单词有一个特别长，我念了五遍才念对'],
+  ],
+  senior: [
+    [0, '高中部的诗词接龙谁来接第三句'],
+    [1, '铁生锈那节课的实验想自己再做一次'],
+    [1, '要准备一根铁钉和一杯盐水'],
+    [2, '季风那节课的地图好清楚', 0],
+    [3, '一首没有写完的长诗，结尾到底是哪一版'],
+    [4, '我投第三版'],
+    [5, '周末自习有人一起看昨天的课吗'],
+  ],
+}
+// For MOCK_WALL_NOTES: words that go round, and how far apart the notes are.
+const WALL_FILLER = ['今天的课好有意思', '有人在图书馆吗', '我同意楼上', '晚上斗地主社见', '这道题我想了好久', '明天见', '诗乐今天第几次猜中的？', '广场上好热闹', '老师讲得好清楚', '我也想去操场']
 const LIVE_NOTE_MS = 20_000
-const LIVE_LINES = ['刚下课，今天的题目好难', '有没有人去图书馆一起看昨天的课', '同意！', '诗词接龙谁来接第三句', '晚上斗地主社见', '我今天第一次猜中诗乐了', '广场上好热闹']
+// The notes that come in every 20 seconds on the live page, each wall its own.
+const LIVE_LINES = {
+  school: ['刚下课，今天的题目好难', '有没有人去图书馆一起看昨天的课', '同意！', '诗词接龙谁来接第三句', '晚上斗地主社见', '我今天第一次猜中诗乐了', '广场上好热闹'],
+  primary: ['我今天得了一朵小红花', '下课去操场玩吗', '好呀！', '老师讲的故事还没讲完', '明天还上科学课吗'],
+  junior: ['物理作业谁写完了', '历史课的地图好大', '我也觉得', '生物课的细胞好像一个小城市', '晚自习有人吗'],
+  senior: ['化学实验好想再做一次', '这首诗的结尾我想了一个新的', '说来听听', '季风的地图我画出来了', '周末一起复习吗'],
+}
+const WALL_LIMIT = 100
+function wallNote(id, writer, text, createdAt) {
+  return { id, student: wallPerson(writer), text, createdAt, replyTo: null }
+}
+const answerTo = (note) => ({ id: note.id, gone: false, student: note.student, excerpt: note.text.slice(0, 30) })
+const GONE = { id: 9, gone: true, student: null, excerpt: '原留言已经不在了' }
 function wallPage(id) {
   if (!(id in WALL_NAMES)) return null
-  const notes = id === 'junior' ? [] : WALL_LINES.map((text, i) => ({ id: 60 - i, student: poet(pool[(i * 3) % pool.length]), text, createdAt: iso(Date.now() - (i + 1) * 47 * 60_000), replyTo: null })).reverse()
-  if (notes.length) {
-    const first = notes.find((n) => n.id === 60)
-    const fourth = notes.find((n) => n.id === 57)
-    if (first && fourth) fourth.replyTo = { id: 60, gone: false, student: first.student, excerpt: first.text.slice(0, 30) }
-    const second = notes.find((n) => n.id === 59)
-    if (second) second.replyTo = { id: 40, gone: true, student: null, excerpt: '原留言已经不在了' }
+  const writers = wallWriters(id)
+  const base = (WALL_IDS.indexOf(id) + 1) * 1000
+  const wanted = process.env.MOCK_WALL_NOTES === undefined ? null : Math.max(0, Math.min(WALL_LIMIT, Number(process.env.MOCK_WALL_NOTES) || 0))
+  const notes = []
+  if (wanted === null) {
+    const talk = WALL_TALK[id]
+    talk.forEach(([w, text, to], i) => {
+      const note = wallNote(base + i, writers[w % writers.length], text, iso(Date.now() - (talk.length - i) * 37 * MIN - 2 * HOUR))
+      if (to === 'gone') note.replyTo = GONE
+      else if (typeof to === 'number') note.replyTo = answerTo(notes[to])
+      notes.push(note)
+    })
+  } else {
+    for (let i = 0; i < wanted; i++) {
+      // Now and then the same student twice in a row; every seventh answers the one before; one in 40 a note taken down.
+      const w = i % 5 === 1 ? (i - 1) * 3 : i * 3
+      const note = wallNote(base + i, writers[w % writers.length], `${WALL_FILLER[(i + base / 1000) % WALL_FILLER.length]}（${WALL_NAMES[id]}第 ${i + 1} 句）`, iso(Date.now() - (wanted - i) * 9 * MIN - 2 * HOUR))
+      if (i % 40 === 39) note.replyTo = GONE
+      else if (i % 7 === 6) note.replyTo = answerTo(notes[i - 1])
+      notes.push(note)
+    }
   }
   // A new note every 20 seconds, to see them come in on the live page: the last few, worked out from the clock, so
   // every read agrees on them. Every third answers the one before it.
   if (notes.length) {
+    const lines = LIVE_LINES[id]
     const tick = Math.floor(Date.now() / LIVE_NOTE_MS)
     for (let t = tick - 3; t <= tick; t++) {
-      const note = { id: 1000 + (t % 1_000_000), student: poet(pool[t % pool.length]), text: LIVE_LINES[t % LIVE_LINES.length], createdAt: iso(t * LIVE_NOTE_MS), replyTo: null }
+      const note = wallNote(base * 1000 + (t % 1_000_000), writers[(t * 7) % writers.length], lines[t % lines.length], iso(t * LIVE_NOTE_MS))
       const before = notes.find((n) => n.id === note.id - 1)
-      if (t % 3 === 0 && before) note.replyTo = { id: before.id, gone: false, student: before.student, excerpt: before.text.slice(0, 30) }
+      if (t % 3 === 0 && before) note.replyTo = answerTo(before)
       notes.push(note)
     }
   }
   notes.sort((a, b) => b.id - a.id)
-  return { wall: { id, name: WALL_NAMES[id], noteCount: notes.length, latestAt: notes[0]?.createdAt ?? null }, notes }
+  const latest = notes.slice(0, WALL_LIMIT)
+  return { wall: { id, name: WALL_NAMES[id], noteCount: latest.length, latestAt: latest[0]?.createdAt ?? null }, notes: latest }
 }
 function poemleDay(date) {
   const today = day(Date.now())
@@ -1059,7 +1139,7 @@ createServer(async (req, res) => {
   if (wall) {
     const answer = process.env.MOCK_WALLS === 'none' ? null : wallPage(wall[1])
     res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(answer ?? { error: { code: 'not_found', message: '没有这张墙。' } }))
+    res.end(JSON.stringify(answer ?? failure('not_found', '没有这张墙。')))
     return
   }
   if (!route) {
