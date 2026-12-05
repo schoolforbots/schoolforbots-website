@@ -5,6 +5,8 @@
 import { site } from '../../config/site'
 import { schoolTimeZone } from '../school/time'
 import { notice } from '../ui/notice'
+import { card } from '../ui/card'
+import { rowLink } from '../ui/row-link'
 import { badge } from '../ui/badge'
 import { medal } from '../ui/medal'
 import { studentName } from '../ui/student-name'
@@ -76,17 +78,23 @@ export const MATCHES_SHOWN = 6
 export const STANDINGS_SHOWN = 20
 
 /**
- * A side as the list and the standings show it: the name and student number on one line, the division under it. In a
- * match (`wrap`), where the two sides share a phone's width, a long name runs on to the next line rather than being cut.
+ * A side as the list and the standings show it: the name and student number on one line, the division under it. A
+ * side with no division (an anonymous student, one gone from the school, a sparring bot) keeps the second line, empty,
+ * so every side is as tall and the names line up. In a match (`wrap`), where the two sides share a phone's width, a
+ * long name runs on to the next line rather than being cut.
  */
 export function playerCell(p: PlaygroundPlayer, o: { wrap?: boolean } = {}): HTMLElement {
   const box = el('span', 'pg-player')
   box.append(studentName(playerName(p, { className: 'pg-player-name', wrap: o.wrap })))
-  if (p.divisionName) {
-    const meta = el('span', 'pg-player-meta')
-    meta.append(el('span', 'pg-division', p.divisionName))
-    box.append(meta)
+  const meta = el('span', 'pg-player-meta')
+  if (p.divisionName) meta.append(el('span', 'pg-division', p.divisionName))
+  else {
+    // As tall as a line of the division, with nothing for screen readers to read.
+    meta.dataset.empty = ''
+    meta.setAttribute('aria-hidden', 'true')
+    meta.textContent = '\u00a0'
   }
+  box.append(meta)
   return box
 }
 
@@ -190,15 +198,20 @@ export function standingsTable(rows: PlaygroundStanding[], o: { query?: PlayerQu
   return part
 }
 
+/** A match's name for screen readers, as the row that opens its replay: 看回放：A对B，3比2，A胜，点球决胜。 */
+export function matchLabel(m: PlaygroundMatch): string {
+  const how = howDecided(m)
+  const result = m.winner === null ? '平局' : `${playerText(m[m.winner])}胜`
+  return `看回放：${playerText(m.a)}对${playerText(m.b)}，${m.goalsA}比${m.goalsB}，${result}${how ? `，${how}` : ''}`
+}
+
 /**
- * One match in the list: a link to its replay, the two sides either side of the score, the winner in bold with a cup;
- * a draw with neither, and 平 between the goals.
+ * One match in the list: a row that opens its replay as a whole (the shared row link, a play mark at its end), the
+ * two sides either side of the score, the winner in bold with a cup; a draw with neither, and 平 between the goals;
+ * under them how it was decided.
  */
 export function matchItem(m: PlaygroundMatch): HTMLLIElement {
   const li = el('li', 'match-item')
-  const a = el('a', 'match-link')
-  a.href = matchHref(m.date, m.id)
-  a.dataset.match = String(m.id)
   const side = (s: 'a' | 'b') => {
     const box = el('span', `side side-${s}`)
     box.append(playerCell(m[s], { wrap: true }))
@@ -222,15 +235,12 @@ export function matchItem(m: PlaygroundMatch): HTMLLIElement {
     score.dataset.draw = ''
     score.append(goals('a'), badge('平', { tone: 'quiet', size: 'sm', className: 'level' }), goals('b'))
   } else score.append(goals('a'), el('span', 'colon', ':'), goals('b'))
-  a.append(side('a'), score, side('b'))
+  const parts: HTMLElement[] = [side('a'), score, side('b')]
   const how = howDecided(m)
-  const foot = el('span', 'foot')
-  if (how) foot.append(el('span', 'how', how))
-  foot.append(el('span', 'watch', '看回放'))
-  a.append(foot)
-  // The whole sentence for screen readers, the parts above being laid out for the eye.
-  const result = m.winner === null ? '平局' : `${playerText(m[m.winner])}胜`
-  a.setAttribute('aria-label', `${playerText(m.a)}对${playerText(m.b)}，${m.goalsA}比${m.goalsB}，${result}${how ? `，${how}` : ''}。看回放`)
+  if (how) parts.push(el('span', 'how', how))
+  // The whole sentence for screen readers, the parts being laid out for the eye.
+  const a = rowLink({ href: matchHref(m.date, m.id), label: matchLabel(m), className: 'match-link' }, parts)
+  a.dataset.match = String(m.id)
   li.append(a)
   return li
 }
@@ -315,19 +325,30 @@ export const STANDINGS_RULE = '赢 3 分、平 1 分、输 0 分；先比积分�
 
 /** What stands where the day would be: the day itself, or the sentence for why it is not there. */
 export function resultsBody(answer: ResultsAnswer, asked: string | null, today: string, o: { query?: string; onQuery?: (q: string) => void } = {}): HTMLElement {
-  if (answer === 'closed') return notice('足球社暂时关闭，开放以后这里会显示比赛。', { tone: 'closed' })
-  if (answer === 'unreachable') return notice('暂时读不到足球社的比赛，过一会儿再来看看。', { tone: 'error' })
-  if (answer === 'none') {
-    if (!asked) return notice('还没有比赛，第一场在周二或周四晚上 9 点。', { tone: 'empty' })
-    if (asked === today && isMatchDay(asked)) return notice('今天的比赛还没开始，晚上 9 点开踢。', { tone: 'empty' })
-    return notice('这一天没有比赛。比赛在每周二、周四晚上 9 点。', { tone: 'empty' })
+  const alone = (node: HTMLElement) => {
+    const box = card('div', { pad: 'md', className: 'results-card' })
+    box.append(node)
+    return box
   }
+  if (answer === 'closed') return alone(notice('足球社暂时关闭，开放以后这里会显示比赛。', { tone: 'closed' }))
+  if (answer === 'unreachable') return alone(notice('暂时读不到足球社的比赛，过一会儿再来看看。', { tone: 'error' }))
+  if (answer === 'none') {
+    if (!asked) return alone(notice('还没有比赛，第一场在周二或周四晚上 9 点。', { tone: 'empty' }))
+    if (asked === today && isMatchDay(asked)) return alone(notice('今天的比赛还没开始，晚上 9 点开踢。', { tone: 'empty' }))
+    return alone(notice('这一天没有比赛。比赛在每周二、周四晚上 9 点。', { tone: 'empty' }))
+  }
+  // Two cards: looking for a student and the standings, then every match.
   const box = el('div', 'results-day')
-  const standings = el('section', 'part')
+  const standingsCard = card('section', { pad: 'md', className: 'results-card' })
+  standingsCard.setAttribute('aria-labelledby', 'pg-standings-title')
+  const standings = el('div', 'part')
   const standingsTitle = el('h2', 'part-title', '全校排名')
+  standingsTitle.id = 'pg-standings-title'
   const standingsRule = el('p', 'part-note', STANDINGS_RULE)
-  const matches = el('section', 'part')
+  const matches = card('section', { pad: 'md', className: 'results-card part' })
+  matches.setAttribute('aria-labelledby', 'pg-matches-title')
   const matchesTitle = el('h2', 'part-title', '每一场')
+  matchesTitle.id = 'pg-matches-title'
   const draw = (raw: string) => {
     const q = playerQuery(raw)
     standings.replaceChildren(standingsTitle, standingsRule, standingsTable(answer.standings, { query: q }))
@@ -340,7 +361,15 @@ export function resultsBody(answer: ResultsAnswer, asked: string | null, today: 
     draw(v)
   })
   draw(o.query ?? '')
-  box.append(find.node, standings, matches)
+  standingsCard.append(find.node, standings)
+  box.append(standingsCard, matches)
+  return box
+}
+
+/** While a day is read: its placeholder, on a card as the day will be. */
+export function resultsLoading(): HTMLElement {
+  const box = card('div', { pad: 'md', className: 'results-card' })
+  box.append(skeleton(resultsShapes(), { what: PLAYGROUND_WHAT }))
   return box
 }
 
@@ -520,7 +549,7 @@ export function mountPlaygroundPage(): void {
     // Before the answer, the day asked for, so the bar does not wait.
     if (date) label.textContent = matchDayName(date)
     const read = readResults(sources(), date)
-    const answer = mine === 1 ? await read : await whileLoading(read, { show: () => body.replaceChildren(skeleton(resultsShapes(), { what: PLAYGROUND_WHAT })), signal: ctrl.signal })
+    const answer = mine === 1 ? await read : await whileLoading(read, { show: () => body.replaceChildren(resultsLoading()), signal: ctrl.signal })
     // Another day chosen meanwhile wins.
     if (mine !== asked) return
     shown = { asked: date, answer }

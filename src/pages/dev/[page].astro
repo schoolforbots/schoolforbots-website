@@ -18,6 +18,7 @@ import Bento from '../../components/ui/Bento.astro'
 import BentoCard from '../../components/ui/BentoCard.astro'
 import Medal from '../../components/ui/Medal.astro'
 import StudentName from '../../components/ui/StudentName.astro'
+import RowLink from '../../components/ui/RowLink.astro'
 import Palette from '@lucide/astro/icons/palette'
 import MapPin from '@lucide/astro/icons/map-pin'
 import { look } from '../../lib/live/look'
@@ -247,6 +248,18 @@ const games = [
     <section>
       <h3>浏览器里拼出来的（lib/ui/student-name.ts）</h3>
       <ul class="names" data-demo-names></ul>
+    </section>
+
+    <h2>整行可点的行</h2>
+    <p class="note">一行就是一个链接（足球社的每一场、家长的回放列表）：平时有边框和底色，末尾一个播放标记；悬停变旧纸底、标记填满，按下更深，键盘聚焦是焦点环。行里怎么排由页面定。</p>
+
+    <section>
+      <h3>RowLink.astro：一条、一条很长的、几条一列</h3>
+      <ul class="row-links">
+        <li><RowLink href="#row-1" label="看回放：阿杰家的小鱼 #0012对莉莉家的豆豆 #0034，3比2"><span>阿杰家的小鱼 3 : 2 莉莉家的豆豆</span></RowLink></li>
+        <li><RowLink href="#row-2" label="看回放：很长的一行"><span>一位名字特别特别长的家长家的一个名字也特别特别长的机器人 10 平 10 陪练</span></RowLink></li>
+        <li><RowLink href="#row-3" label="看回放：科学课"><span>科学：为什么秋天叶子会变黄</span></RowLink></li>
+      </ul>
     </section>
 
     <h2>悬停说明</h2>
@@ -652,6 +665,21 @@ const games = [
   }
   .row.end {
     justify-content: flex-end;
+  }
+  .row-links {
+    display: grid;
+    gap: 0.5rem;
+    max-width: 32rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .row-links :global(.ui-row-link) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 0.75rem;
   }
   .names {
     display: grid;
