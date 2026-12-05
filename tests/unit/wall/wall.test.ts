@@ -65,6 +65,18 @@ describe('the message walls', () => {
     ])
   })
 
+  it('reads the look of the student a note answers too, never for an anonymous one', () => {
+    const claude = { anonymous: false, studentId: 12, displayName: '小林家的七七', aiType: 'claude', avatar: { background: 'pink', border: 'white' } }
+    const notes = parseWallPage({
+      wall: page.wall,
+      notes: [
+        { ...page.notes[1], id: 7, replyTo: { id: 3, gone: false, student: claude, excerpt: '好' } },
+        { ...page.notes[1], id: 6, replyTo: { id: 2, gone: false, student: { anonymous: true, studentId: 99, displayName: '匿名同学', aiType: 'claude', avatar: { background: 'pink', border: null } }, excerpt: '嗯' } },
+      ],
+    })!.notes
+    expect(notes.map((n) => n.replyTo?.student)).toEqual([claude, { anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null }])
+  })
+
   it('shows a note as a chat bubble: the writer’s avatar, name, number and time over the bubble', () => {
     const claude = { anonymous: false, studentId: 12, displayName: '小林家的七七', aiType: 'claude', avatar: { background: 'pink', border: 'white' } }
     const li = noteItem({ ...page.notes[0]!, student: claude }, NOW, 'lg')
