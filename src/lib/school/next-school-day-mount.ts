@@ -5,6 +5,7 @@
 import { site } from '../../config/site'
 import { makeCard } from '../ui/card'
 import { notice } from '../ui/notice'
+import { badge } from '../ui/badge'
 import { divisionNames, resolveSchoolDay, slotNames, type SchoolDay, type SchoolDayView } from './next-school-day'
 import { schoolDateWeekday, schoolNearDay, schoolParts } from './time'
 
@@ -27,7 +28,7 @@ function dayNodes(day: SchoolDay, now: Date): Node[] {
   const near = schoolNearDay(noon, now)
 
   const head = el('div', 'head')
-  head.append(el('span', live ? 'badge live' : 'badge', live ? '正在上课' : '下一个上课日'))
+  head.append(badge(live ? '正在上课' : '下一个上课日', { tone: live ? 'live' : 'num', className: 'badge' }))
   const when = el('p', 'when')
   if (near) when.append(el('span', 'near', near))
   when.append(el('span', 'day', schoolDateWeekday(noon, now)))
@@ -51,7 +52,7 @@ function dayNodes(day: SchoolDay, now: Date): Node[] {
     const li = makeCard(el('li'), { nested: true, tone: 'soft', pad: 'sm' })
     const top = el('div', 'division-head')
     top.append(el('span', 'division', divisionNames[d.division]))
-    if (d.kind === 'lesson' && d.subject) top.append(el('span', 'subject', d.subject))
+    if (d.kind === 'lesson' && d.subject) top.append(badge(d.subject, { tone: 'outline', size: 'sm', className: 'subject' }))
     li.append(top)
     if (d.kind === 'study') li.append(el('p', 'topic quiet', '自习：回顾这一周的课'))
     else if (d.title) li.append(el('p', 'topic', d.title))

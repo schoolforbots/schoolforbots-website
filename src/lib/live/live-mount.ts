@@ -14,6 +14,7 @@ import { enhanceSegmented } from '../ui/segmented'
 import { skeletonWord } from '../ui/skeleton'
 import { makeCard } from '../ui/card'
 import { notice } from '../ui/notice'
+import { badge } from '../ui/badge'
 
 const PAGE_EVERY_MS = 5000
 /** What the search's placeholder says is read, before the first snapshot. */
@@ -88,7 +89,7 @@ function renderClub(root: HTMLElement, scene: Scene): void {
   for (const t of scene.tables) {
     const li = makeCard(el('li'), { nested: true, pad: 'sm' })
     const top = el('div', 'table-head')
-    top.append(el('strong', undefined, `${t.table} 号桌`), el('span', t.playing ? 'badge live' : 'badge', t.playing ? `在打第 ${t.gamesPlayed + 1} 局` : '等开局'))
+    top.append(el('strong', undefined, `${t.table} 号桌`), badge(t.playing ? `在打第 ${t.gamesPlayed + 1} 局` : '等开局', { tone: t.playing ? 'live' : 'quiet', className: 'badge' }))
     li.append(top, el('p', 'seats', t.seats.map(seatText).join('、')))
     const watch = t.spectators.length + t.waiting.length
     if (watch) li.append(el('p', 'watchers', `${t.spectators.length} 名在旁边看${t.waiting.length ? `，${t.waiting.length} 名等座位` : ''}`))

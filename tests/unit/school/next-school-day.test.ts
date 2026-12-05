@@ -62,12 +62,12 @@ describe('the next school day', () => {
 
   it('marks the slot under way and the slots already over', () => {
     const root = show({}, new Date('2026-11-23T15:10:00+08:00'))
-    expect(root.querySelector('.badge.live')?.textContent).toBe('正在上课')
+    expect(root.querySelector('.badge[data-tone="live"]')?.textContent).toBe('正在上课')
     expect(texts(root, '.slots li')).toEqual(['上午班10:00–10:30已下课', '下午班15:00–15:30上课中', '晚班20:00–20:30'])
     expect(root.querySelector('.slots .live .slot')?.textContent).toBe('下午班')
 
     const between = show({}, new Date('2026-11-23T16:00:00+08:00'))
-    expect(between.querySelector('.badge.live')).toBeNull()
+    expect(between.querySelector('.badge[data-tone="live"]')).toBeNull()
   })
 
   it('names tomorrow, and a day further off by its date, and a weekend study day', () => {

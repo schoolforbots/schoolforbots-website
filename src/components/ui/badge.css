@@ -1,0 +1,70 @@
+/*
+ * Badges (lib/ui/badge.ts, components/ui/Badge.astro): a few words or a number in a pill, in a line of text. The tone
+ * says what kind of word it is (see lib/ui/badge.ts); a dot, in the words' colour, marks something under way.
+ */
+@layer ui {
+  .ui-badge {
+    --ui-badge-accent: var(--sfb-highlight);
+    --ui-badge-ink: var(--sfb-link);
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.375rem;
+    box-sizing: border-box;
+    padding: 0.0625rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: var(--sfb-radius-pill);
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  .ui-badge[data-size='md'] {
+    padding: 0.125rem 0.625rem;
+    font-size: 0.8125rem;
+  }
+  .ui-badge[data-size='lg'] {
+    padding: 0.25rem 0.75rem;
+    font-size: 0.875rem;
+  }
+  .ui-badge[data-tone='num'] {
+    background: var(--sfb-num-bg);
+    color: var(--sfb-num-ink);
+  }
+  .ui-badge[data-tone='live'] {
+    background: var(--sfb-live-bg);
+    color: var(--sfb-live-ink);
+  }
+  .ui-badge[data-tone='soft'] {
+    border-color: var(--sfb-line);
+    background: var(--sfb-bg-soft);
+    color: var(--sfb-mute);
+    font-weight: 400;
+  }
+  .ui-badge[data-tone='quiet'] {
+    background: color-mix(in srgb, var(--sfb-mute) 8%, transparent);
+    color: var(--sfb-mute);
+    font-weight: 400;
+  }
+  .ui-badge[data-tone='outline'] {
+    border-color: color-mix(in srgb, var(--ui-badge-accent) 45%, var(--sfb-line));
+    background: color-mix(in srgb, var(--ui-badge-accent) 8%, transparent);
+    color: var(--ui-badge-ink);
+  }
+  .ui-badge:is([data-tone='live'], [data-dot])::before {
+    content: '';
+    flex: none;
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  @media (forced-colors: active) {
+    .ui-badge {
+      border-color: CanvasText;
+    }
+  }
+}

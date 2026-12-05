@@ -9,6 +9,7 @@ import Skeleton from '../../components/ui/Skeleton.astro'
 import Button from '../../components/ui/Button.astro'
 import Card from '../../components/ui/Card.astro'
 import Notice from '../../components/ui/Notice.astro'
+import Badge from '../../components/ui/Badge.astro'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import ChevronLeft from '@lucide/astro/icons/chevron-left'
@@ -140,6 +141,23 @@ const games = [
         <Card pad="md"><Notice tone="error" center>暂时取不到学校的数字，过一会儿再来看看。</Notice></Card>
         <Notice tone="info" boxed>验证码已经发出，请到邮箱里看一下。</Notice>
       </div>
+    </section>
+
+    <h2>徽章</h2>
+
+    <section>
+      <h3>五种语气（num / live / soft / quiet / outline），三种大小</h3>
+      <div class="row">
+        <Badge tone="num" size="lg">50 名在上课</Badge>
+        <Badge tone="num">下一个上课日</Badge>
+        <Badge tone="live">正在上课</Badge>
+        <Badge tone="soft" size="sm">即将支持</Badge>
+        <Badge tone="quiet" size="sm">8</Badge>
+        <Badge tone="outline" size="sm">科学</Badge>
+        <Badge tone="outline" size="sm" class="demo-blue">更新</Badge>
+        <Badge tone="num" dot>带圆点</Badge>
+      </div>
+      <p>一行字里的徽章：凌晨维护，社团暂停一小时 <Badge tone="outline" size="sm">维护</Badge></p>
     </section>
 
     <h2>分段切换</h2>
@@ -341,6 +359,10 @@ const games = [
     border: 1px dashed var(--sfb-line);
     resize: horizontal;
     overflow: hidden;
+  }
+  .demo :global(.demo-blue) {
+    --ui-badge-accent: #2f6fb5;
+    --ui-badge-ink: #2f6fb5;
   }
   .demo-rows {
     margin: 0;

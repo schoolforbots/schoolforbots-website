@@ -117,18 +117,12 @@ const rows = Array.from({ length: Math.min(limit ?? 3, 3) }, (_, i) => rowNode(w
     --tag-fix: #bfe8a0;
     --tag-improve: #d2b8f2;
   }
+  /* A notice's tag: the shared badge, framed and written in its word's colour. */
   .notices :global(.tag) {
     --tag: var(--tag-maintenance);
-    display: inline-block;
+    --ui-badge-accent: var(--tag);
+    --ui-badge-ink: var(--tag);
     margin-inline-start: 0.5rem;
-    padding: 0 0.5rem;
-    border: 1px solid color-mix(in srgb, var(--tag) 45%, var(--sfb-line));
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--tag) 8%, transparent);
-    color: var(--tag);
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1.6;
     vertical-align: 0.15em;
   }
   /* The notices page's titles wear their tag's colour too (data-tag on the title as well as the tag). */

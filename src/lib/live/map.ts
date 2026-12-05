@@ -18,6 +18,7 @@ import { Camera } from './camera'
 import { People } from './people'
 import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
 import { button } from '../ui/button'
+import { badge } from '../ui/badge'
 
 export { capacity, slots } from './rooms'
 
@@ -594,7 +595,8 @@ export class LiveMap {
       a.href = l.href
       if (l.current) a.setAttribute('aria-current', 'true')
       a.append(el('span', 'name', l.name))
-      if (l.tag) a.append(el('span', 'tag', l.tag))
+      // The places' counts stand out; a building's rooms', quieter.
+      if (l.tag) a.append(badge(l.tag, { tone: className === 'places' ? 'num' : 'quiet', size: 'sm', className: 'tag' }))
       li.append(a)
       ul.append(li)
     }

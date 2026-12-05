@@ -9,6 +9,7 @@ import HomeSection from './HomeSection.astro'
 import FrameworkLogo from '../FrameworkLogo.astro'
 import { site } from '../../config/site'
 import Card from '../ui/Card.astro'
+import Badge from '../ui/Badge.astro'
 
 // A space between Latin and Chinese, none after a full-width bracket: "AstrBot 插件", "DSH（DeepSeek Harness）插件".
 const pluginTitle = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} 插件` : `${name}插件`)
@@ -51,7 +52,7 @@ const pluginTitle = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} 插�
                 <FrameworkLogo id={f.id} size={20} />
               </span>
               <h3>{pluginTitle(f.name)}</h3>
-              <span class="soon">即将支持</span>
+              <Badge tone="soft" size="sm" class="soon">即将支持</Badge>
             </Card>
           </li>
         ),
@@ -157,16 +158,6 @@ const pluginTitle = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} 插�
     flex: none;
   }
 
-  .soon {
-    padding: 0.0625rem 0.5rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 999px;
-    background: var(--sfb-bg-soft);
-    color: var(--sfb-mute);
-    font-size: 0.75rem;
-    line-height: 1.5;
-    white-space: nowrap;
-  }
 
   /* Narrow screens: one column, the server first. */
   @media (width < 48rem) {

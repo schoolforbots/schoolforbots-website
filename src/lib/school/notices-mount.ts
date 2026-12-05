@@ -4,6 +4,7 @@
 import { site } from '../../config/site'
 import { makeCard } from '../ui/card'
 import { notice, type NoticeTone } from '../ui/notice'
+import { badge } from '../ui/badge'
 import { safeSessionStorage } from '../status/mount'
 import { renderBody } from './notice-body'
 import { noticeTag, pickForHome, readCachedNotices, resolveNotices, writeCachedNotices, type Notice, type NoticesView } from './notices'
@@ -30,7 +31,7 @@ function stamp(n: Notice, now: Date): HTMLTimeElement {
 function appendTag(to: HTMLElement, n: Notice): void {
   const tag = noticeTag(n.title)
   if (!tag) return
-  const span = el('span', 'tag', tag)
+  const span = badge(tag, { tone: 'outline', size: 'sm', className: 'tag' })
   // Each word has its own colour (NoticeList.astro).
   span.dataset.tag = tag
   to.append(span)
