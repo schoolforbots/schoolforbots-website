@@ -12,6 +12,7 @@
 
 export type SegmentedRole = 'radio' | 'tab'
 export type SegmentedSize = 'sm' | 'md'
+export type SegmentedOrientation = 'horizontal' | 'vertical'
 
 export interface SegmentedOption {
   value: string
@@ -49,6 +50,12 @@ export interface SegmentedProps {
    * that is narrower than their words would like: for a row of short items in a narrow space (seven days on a phone).
    */
   tight?: boolean
+  /**
+   * The options side by side (the default), or one under another with the thumb sliding up and down: for a short list
+   * beside what it switches (the walls beside the message wall). `aria-orientation` says which; with `vertical` the up
+   * and down arrows move a tab list too.
+   */
+  orientation?: SegmentedOrientation
 }
 
 export interface SegmentedChangeDetail {
@@ -75,6 +82,8 @@ export interface SegmentedController {
   setOptions(options: SegmentedOption[], value?: string | null): void
   /** Measures again and puts the thumb under the chosen option (after the switch was hidden, say). */
   refresh(): void
+  /** Lays the options out the other way (side by side where there is no room for a column, say); the thumb jumps. */
+  setOrientation(orientation: SegmentedOrientation): void
   /** Stops listening; the HTML stays. */
   destroy(): void
 }
@@ -94,7 +103,7 @@ const SHORT = 'ui-segmented__short'
 type Attrs = Record<string, string>
 
 /** The attributes of the switch itself; Segmented.astro spreads the same. */
-export function segmentedRootAttrs(p: Pick<SegmentedProps, 'label' | 'size' | 'role' | 'fill' | 'tight'>): Attrs {
+export function segmentedRootAttrs(p: Pick<SegmentedProps, 'label' | 'size' | 'role' | 'fill' | 'tight' | 'orientation'>): Attrs {
   const a: Attrs = {
     class: ROOT,
     role: (p.role ?? 'radio') === 'tab' ? 'tablist' : 'radiogroup',
@@ -103,6 +112,11 @@ export function segmentedRootAttrs(p: Pick<SegmentedProps, 'label' | 'size' | 'r
   }
   if (p.fill) a['data-fill'] = ''
   if (p.tight) a['data-tight'] = ''
+  // Side by side is the default and goes unsaid, so the switches that are not vertical keep their HTML.
+  if (p.orientation === 'vertical') {
+    a['aria-orientation'] = 'vertical'
+    a['data-orientation'] = 'vertical'
+  }
   return a
 }
 
@@ -204,15 +218,18 @@ export function scrollToShow(scroll: number, view: number, start: number, size: 
  * The option a key goes to from option `from`, passing over disabled ones: the arrows go round, Home and End to the
  * first and last that can be chosen. Null for any other key, or when none can be chosen.
  */
-export function keyTarget(key: string, from: number, disabled: boolean[], role: SegmentedRole = 'radio'): number | null {
+export function keyTarget(key: string, from: number, disabled: boolean[], role: SegmentedRole = 'radio', orientation: SegmentedOrientation = 'horizontal'): number | null {
   const n = disabled.length
   const open = (i: number) => !disabled[i]
   if (!disabled.some((d) => !d)) return null
   if (key === 'Home') return disabled.findIndex((d) => !d)
   if (key === 'End') return disabled.findLastIndex((d) => !d)
-  // A tab list goes sideways only; a radio group's up and down arrows move too, as with radio buttons.
-  const forward = key === 'ArrowRight' || (role === 'radio' && key === 'ArrowDown')
-  const back = key === 'ArrowLeft' || (role === 'radio' && key === 'ArrowUp')
+  // A tab list goes along its own direction only (sideways, or up and down when vertical); a radio group moves with all
+  // four arrows, as radio buttons do.
+  const vertical = orientation === 'vertical'
+  const along = (k: string) => role === 'radio' || (vertical ? k === 'ArrowDown' || k === 'ArrowUp' : k === 'ArrowRight' || k === 'ArrowLeft')
+  const forward = (key === 'ArrowRight' || key === 'ArrowDown') && along(key)
+  const back = (key === 'ArrowLeft' || key === 'ArrowUp') && along(key)
   if (!forward && !back) return null
   const step = forward ? 1 : -1
   let i = from
@@ -247,6 +264,9 @@ export function enhanceSegmented(root: HTMLElement, opts: EnhanceOptions = {}): 
   const win = doc.defaultView
   const role: SegmentedRole = root.getAttribute('role') === 'tablist' ? 'tab' : 'radio'
   const stateAttr = role === 'tab' ? 'aria-selected' : 'aria-checked'
+  const orientation = (): SegmentedOrientation => (root.getAttribute('aria-orientation') === 'vertical' ? 'vertical' : 'horizontal')
+  // Only a row scrolls (sideways); a column is as tall as its options.
+  const row = () => orientation() === 'horizontal'
   const track = root.querySelector<HTMLElement>(`.${TRACK}`) ?? root
   let thumb = track.querySelector<HTMLElement>(`.${THUMB}`)
   if (!thumb) {
@@ -281,13 +301,18 @@ export function enhanceSegmented(root: HTMLElement, opts: EnhanceOptions = {}): 
 
   // Edges where more options are hidden, for the fades (segmented.css).
   const edges = () => {
+    if (!row()) {
+      root.removeAttribute('data-more-start')
+      root.removeAttribute('data-more-end')
+      return
+    }
     const max = root.scrollWidth - root.clientWidth
     root.toggleAttribute('data-more-start', max > 1 && root.scrollLeft > 1)
     root.toggleAttribute('data-more-end', max > 1 && root.scrollLeft < max - 1)
   }
 
   const reveal = (b: HTMLElement, smooth: boolean) => {
-    if (root.scrollWidth <= root.clientWidth) return
+    if (!row() || root.scrollWidth <= root.clientWidth) return
     const margin = Math.min(32, root.clientWidth / 4)
     const left = scrollToShow(root.scrollLeft, root.clientWidth, b.offsetLeft, b.offsetWidth, margin)
     if (left === root.scrollLeft) return
@@ -331,7 +356,7 @@ export function enhanceSegmented(root: HTMLElement, opts: EnhanceOptions = {}): 
     const b = (e.target as Element | null)?.closest<HTMLButtonElement>(`.${OPTION}`)
     if (!b || e.altKey || e.ctrlKey || e.metaKey) return
     const all = buttons()
-    const to = keyTarget(e.key, all.indexOf(b), all.map(isDisabled), role)
+    const to = keyTarget(e.key, all.indexOf(b), all.map(isDisabled), role, orientation())
     if (to === null) return
     e.preventDefault()
     const target = all[to]
@@ -341,7 +366,7 @@ export function enhanceSegmented(root: HTMLElement, opts: EnhanceOptions = {}): 
   }
   // A mouse wheel turns a long row sideways, while there is more of it that way; past the end the page scrolls.
   const onWheel = (e: WheelEvent) => {
-    if (e.deltaX || !e.deltaY || e.ctrlKey) return
+    if (!row() || e.deltaX || !e.deltaY || e.ctrlKey) return
     const max = root.scrollWidth - root.clientWidth
     if (max <= 1) return
     if ((e.deltaY < 0 && root.scrollLeft <= 0) || (e.deltaY > 0 && root.scrollLeft >= max - 1)) return
@@ -397,6 +422,20 @@ export function enhanceSegmented(root: HTMLElement, opts: EnhanceOptions = {}): 
       edges()
     },
     refresh: onResize,
+    setOrientation(o) {
+      if (o === orientation()) return
+      if (o === 'vertical') {
+        root.setAttribute('aria-orientation', 'vertical')
+        root.setAttribute('data-orientation', 'vertical')
+      } else {
+        root.removeAttribute('aria-orientation')
+        root.removeAttribute('data-orientation')
+        root.scrollLeft = 0
+      }
+      onResize()
+      const b = chosenButton()
+      if (b) reveal(b, false)
+    },
     destroy() {
       root.removeEventListener('click', onClick)
       root.removeEventListener('keydown', onKey)

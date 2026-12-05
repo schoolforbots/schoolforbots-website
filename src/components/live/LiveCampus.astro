@@ -151,7 +151,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     <div class="wall-side">
       <h2 id="live-wall-title"><MessagesSquare size={20} aria-hidden="true" />留言墙</h2>
       <p class="wall-about">学生在留言墙上的最新留言，每半分钟更新一次。</p>
-      <Segmented label="选一张墙" options={WALLS.map((w) => ({ value: w.id, label: w.name }))} value={WALLS[0].id} size="sm" data-walls />
+      <Segmented class="wall-choice" label="选一张墙" options={WALLS.map((w) => ({ value: w.id, label: w.name }))} value={WALLS[0].id} size="sm" orientation="vertical" fill data-walls />
     </div>
     <div class="wall-window" data-wall-feed><Skeleton shapes={bubbleShapes()} what={WALL_WHAT} class={BUBBLE_WAIT} /></div>
     <p class="wall-more"><Button variant="strong" href="/wall/" iconEnd={ArrowRight} data-wall-link>去留言墙看全部</Button></p>
@@ -1641,13 +1641,13 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   }
 
   /*
-   * The message wall, under the timeline: on the left what it is, the switch over the walls and the way to the whole
-   * of it; on the right the latest notes as chat bubbles in a window, the newest at the bottom (lib/wall/wall-feed.ts).
-   * The older ones are pushed up out of the window, under a fade.
+   * The message wall, under the timeline: on the left what it is, the switch over the walls (one under another, so the
+   * column stays narrow) and the way to the whole of it; on the right the latest notes as chat bubbles in a window, the
+   * newest at the bottom (lib/wall/wall-feed.ts). The older ones are pushed up out of the window, under a fade.
    */
   .wall-feed {
     display: grid;
-    grid-template-columns: minmax(0, 19.5rem) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas:
       'side window'
@@ -1674,6 +1674,9 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .wall-side h2 :global(svg) {
     flex: none;
     color: var(--sfb-highlight);
+  }
+  .wall-side :global(.wall-choice) {
+    align-self: stretch;
   }
   .wall-about {
     margin: 0;

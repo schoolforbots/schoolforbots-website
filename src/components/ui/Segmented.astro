@@ -7,7 +7,7 @@
 //
 // An option's icon is either a component (`icon`, from @lucide/astro, say) or anything put in the slot named
 // `icon-<value>` (a picture, say): <FrameworkLogo slot="icon-dsh" … />.
-import { focusableIndex, segmentedOptionAttrs, segmentedRootAttrs, type SegmentedRole, type SegmentedSize } from '../../lib/ui/segmented'
+import { focusableIndex, segmentedOptionAttrs, segmentedRootAttrs, type SegmentedOrientation, type SegmentedRole, type SegmentedSize } from '../../lib/ui/segmented'
 
 interface Option {
   value: string
@@ -31,14 +31,16 @@ interface Props {
   role?: SegmentedRole
   fill?: boolean
   tight?: boolean
+  /** One option under another, the thumb sliding up and down (see `orientation` in lib/ui/segmented.ts). */
+  orientation?: SegmentedOrientation
   /** More classes on the switch, for its place in the page. */
   class?: string
   [data: `data-${string}`]: string | undefined
 }
 
-const { label, options, value = null, size, role = 'radio', fill, tight, class: extra, ...rest } = Astro.props
+const { label, options, value = null, size, role = 'radio', fill, tight, orientation, class: extra, ...rest } = Astro.props
 // The class goes in once, with any given: a second class attribute would be dropped by the browser.
-const { class: rootClass, ...root } = segmentedRootAttrs({ label, size, role, fill, tight })
+const { class: rootClass, ...root } = segmentedRootAttrs({ label, size, role, fill, tight, orientation })
 const stop = focusableIndex(options, value)
 // The icons given in slots, by option.
 const slotted = new Map<string, string>()
