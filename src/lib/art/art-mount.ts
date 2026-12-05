@@ -263,7 +263,8 @@ export function pictureView(p: ArtPicture | 'closed' | 'missing' | 'unreachable'
     row.append(el('dt', undefined, term), dd)
     facts.append(row)
   }
-  fact('提示', badge(`${p.hint.length} 个字`, { tone: 'num', size: 'sm' }), ' ', badge(p.hint.category, { tone: 'outline', size: 'sm' }), el('span', 'art-hint-text', p.hint.text))
+  // Said once: the length as a tag, the category beside it in words (a category can be long, and a tag keeps to one line).
+  fact('提示', badge(`${p.hint.length} 个字`, { tone: 'num', size: 'sm' }), ' ', el('span', 'art-hint-category', p.hint.category))
   fact('画的人', who(p.author, 'md'))
   if (!p.revealed) fact('猜的人', guessesSoFar(p))
   else {
