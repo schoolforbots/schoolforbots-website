@@ -64,8 +64,8 @@ export interface CommentaryOptions {
 
 /**
  * The groups, whether their lines say a count ({n}), and the longest a line may be, in characters ({n} counted as
- * one): a bubble is small. The keeper's lines (and a draw's, which the keeper may say) sit between the goal and the
- * ball, so one line on a phone: shorter.
+ * one): a bubble is small. The keeper's line as they get ready sits between the goal and the ball still on the spot,
+ * so one line on a phone: shorter (after the kick the ball is gone from there).
  */
 export const LINE_GROUPS: readonly { group: LineGroup; n: boolean; max: number }[] = [
   { group: 'shooter.ready', n: false, max: 30 },
@@ -73,15 +73,15 @@ export const LINE_GROUPS: readonly { group: LineGroup; n: boolean; max: number }
   { group: 'extra.ready', n: false, max: 30 },
   { group: 'shooter.goal', n: false, max: 30 },
   { group: 'shooter.saved', n: false, max: 30 },
-  { group: 'keeper.saved', n: false, max: 18 },
-  { group: 'keeper.conceded', n: false, max: 18 },
+  { group: 'keeper.saved', n: false, max: 30 },
+  { group: 'keeper.conceded', n: false, max: 30 },
   { group: 'bothMiddle.goal', n: false, max: 30 },
-  { group: 'bothMiddle.saved', n: false, max: 18 },
+  { group: 'bothMiddle.saved', n: false, max: 30 },
   { group: 'decider.goal', n: false, max: 30 },
-  { group: 'decider.saved', n: false, max: 18 },
-  { group: 'draw', n: false, max: 18 },
+  { group: 'decider.saved', n: false, max: 30 },
+  { group: 'draw', n: false, max: 30 },
   { group: 'streak', n: true, max: 30 },
-  { group: 'wall', n: true, max: 18 },
+  { group: 'wall', n: true, max: 30 },
 ]
 
 /** The longest any line may be (the one shooting's). */

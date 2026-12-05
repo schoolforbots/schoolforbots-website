@@ -159,7 +159,7 @@ describe('the players’ lines (config/commentary.json)', () => {
     entry(t, 'draw').lines = []
     entry(t, 'keeper.saved').lines = ['扑到了！', '  ']
     entry(t, 'shooter.goal').lines = ['进'.repeat(MAX_LINE + 1)]
-    entry(t, 'keeper.conceded').lines = ['扑'.repeat(19)]
+    entry(t, 'keeper.ready').lines = ['扑'.repeat(19)]
     entry(t, 'extra.ready').when = ''
     ;(entry(t, 'keeper.ready') as Record<string, unknown>).goal = ['进了']
     expect(commentaryProblems(t)).toEqual(
@@ -167,7 +167,7 @@ describe('the players’ lines (config/commentary.json)', () => {
         'draw.lines：至少要有 1 句',
         'keeper.saved 第 2 句：不能是空的',
         `shooter.goal 第 1 句：太长了，这一组最多 ${MAX_LINE} 个字`,
-        'keeper.conceded 第 1 句：太长了，这一组最多 18 个字',
+        'keeper.ready 第 1 句：太长了，这一组最多 18 个字',
         'extra.ready.when：要写一句什么时候、谁说',
         'keeper.ready.goal：每组只有 group、when、lines',
       ]),
