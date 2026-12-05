@@ -20,7 +20,7 @@ const PLACES: [route: string, selector: string][] = [
   ['/docs/rules/', '[data-rules-status]'],
   ['/library/', '[data-library-page] [data-body]'],
   ['/wall/', '[data-wall-page] [data-body]'],
-  ['/playground/', '[data-playground-page] [data-body]'],
+  ['/football/', '[data-playground-page] [data-body]'],
   ['/poetry/', '[data-chain] [data-body]'],
   ['/poetry/', '[data-poemle] [data-body]'],
   ['/live/', '[data-live-count]'],
@@ -68,7 +68,7 @@ describe('loading placeholders', () => {
     expect(said('/library/', '[data-months]')).toBe(`正在读取${LIBRARY_WHAT.months}`)
     expect(said('/library/', '[data-subjects]')).toBe(`正在读取${LIBRARY_WHAT.subjects}`)
     expect(said('/wall/', '[data-wall-page] [data-body]')).toBe(`正在读取${WALL_WHAT}`)
-    expect(said('/playground/', '[data-playground-page] [data-body]')).toBe(`正在读取${PLAYGROUND_WHAT}`)
+    expect(said('/football/', '[data-playground-page] [data-body]')).toBe(`正在读取${PLAYGROUND_WHAT}`)
     expect(said('/live/', '[data-wall-feed]')).toBe(`正在读取${WALL_WHAT}`)
   })
 
@@ -104,7 +104,8 @@ describe('loading placeholders', () => {
  * page's content while a slow next page comes, and the rule that hides the content meanwhile.
  */
 describe('a placeholder while the next page comes', () => {
-  const pages = listDist('.html').filter((f) => !f.startsWith('dev/') && !f.startsWith('pagefind/'))
+  // Not the shoot-out page's old address: it only sends the browser on to the new one.
+  const pages = listDist('.html').filter((f) => !f.startsWith('dev/') && !f.startsWith('pagefind/') && f !== 'playground/index.html')
   // The page's own scripts and stylesheets, and every file those scripts import by relative path.
   function loaded(file: string): string[] {
     const doc = readPage(`/${file}`)

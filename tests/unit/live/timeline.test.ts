@@ -137,8 +137,8 @@ describe('the lanes', () => {
   })
 })
 
-describe('the playground in the timeline', () => {
-  it('names the playground among the activities open all day, with when its matches are', () => {
+describe('the football club in the timeline', () => {
+  it('names the football club (on the playground) among the activities open all day, with when its matches are', () => {
     const root = document.createElement('div')
     const body = document.createElement('div')
     root.append(body)
@@ -147,8 +147,8 @@ describe('the playground in the timeline', () => {
     renderTimeline(body, data(), at(D, '12:00'))
     // The lane's name says in its tooltip what it takes in; its open stretch, what is open.
     body.querySelector<HTMLElement>('[data-key="lane-其他课外活动"]')!.focus()
-    expect(root.querySelector('.tip')?.textContent).toContain('操场：和陪练练点球，交比赛的策略；每周二、周四晚上 9 点正式比赛')
+    expect(root.querySelector('.tip')?.textContent).toContain('足球社（操场）：社员和陪练练点球，交比赛的策略；每周二、周四晚上 9 点正式比赛')
     body.querySelector<HTMLElement>('[data-key="others-open-0"]')!.focus()
-    expect(root.querySelector('.tip')?.textContent).toContain('古诗词社、图书馆、留言墙和操场都开着')
+    expect(root.querySelector('.tip')?.textContent).toContain('古诗词社、图书馆、留言墙和足球社都开着')
   })
 })

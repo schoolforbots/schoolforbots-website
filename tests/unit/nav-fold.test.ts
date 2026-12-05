@@ -81,11 +81,11 @@ describe('setUpNavFold', () => {
     document.body.replaceChildren()
   })
 
-  function build(current = '/playground/') {
+  function build(current = '/football/') {
     const links = [
       ['入学指南', '/docs/enroll/'],
       ['留言墙', '/wall/'],
-      ['操场', '/playground/'],
+      ['足球社', '/football/'],
       ['GitHub', 'https://github.com/schoolforbots'],
     ]
     document.body.innerHTML = `<div class="bar"><a data-bar-home data-w="200"></a><nav><ul>${links
@@ -109,7 +109,7 @@ describe('setUpNavFold', () => {
     expect(nav.hasAttribute('data-folding')).toBe(true)
     // The window here is under 90rem: the compact bar.
     expect(document.querySelector<HTMLElement>('.bar')!.dataset.fit).toBe('compact')
-    expect(shown(nav)).toEqual(['入学指南', '留言墙', '操场', 'GitHub'])
+    expect(shown(nav)).toEqual(['入学指南', '留言墙', '足球社', 'GitHub'])
     expect(folded(nav)).toEqual([])
     expect(nav.querySelector<HTMLElement>('[data-nav-more]')!.hidden).toBe(true)
   })
@@ -119,7 +119,7 @@ describe('setUpNavFold', () => {
     barWidth = 200 + 300 + 200 + 80
     const nav = build()
     expect(shown(nav)).toEqual(['入学指南'])
-    expect(folded(nav)).toEqual(['留言墙', '操场', 'GitHub'])
+    expect(folded(nav)).toEqual(['留言墙', '足球社', 'GitHub'])
     expect(nav.querySelector<HTMLElement>('[data-nav-more]')!.hidden).toBe(false)
     const rows = [...nav.querySelectorAll('.ui-menu__item')]
     expect(rows.map((a) => a.getAttribute('role'))).toEqual(['menuitem', 'menuitem', 'menuitem', 'menuitem'])

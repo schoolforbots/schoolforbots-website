@@ -1,4 +1,4 @@
-// The playground page (/playground/) in the browser. A match day chosen at the top (the latest one played by default;
+// The football club's shoot-out page (/football/) in the browser. A match day chosen at the top (the latest one played by default;
 // ?date= for another, the days before and after it a tap away, only Tuesdays and Thursdays), and under it that day's
 // standings of the whole school and every match. A match opens its replay in the page (?match=<id>), and the browser's
 // back button returns to the list.
@@ -43,7 +43,7 @@ export const schoolDate = (moment: Date): string =>
 const isDate = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s)
 
 /** What the placeholders say is read. */
-export const PLAYGROUND_WHAT = '操场的比赛'
+export const PLAYGROUND_WHAT = '足球社的比赛'
 
 /** How many recent match days the row at the top offers. */
 const RECENT_DAYS = 6
@@ -55,7 +55,7 @@ export function resultsShapes(): SkeletonNode[] {
   return [stackNode(linesNode(1, { widths: [20] }), row(50), row(42), row(58), row(46)), stackNode(linesNode(1, { widths: [20] }), match(70), match(62), match(75))]
 }
 
-export const matchHref = (date: string, id: number) => `/playground/?date=${date}&match=${id}`
+export const matchHref = (date: string, id: number) => `/football/?date=${date}&match=${id}`
 
 /* --- The day's standings and matches. --- */
 
@@ -161,8 +161,8 @@ export function matchList(matches: PlaygroundMatch[]): HTMLElement {
 
 /** What stands where the day would be: the day itself, or the sentence for why it is not there. */
 export function resultsBody(answer: ResultsAnswer, asked: string | null, today: string): HTMLElement {
-  if (answer === 'closed') return notice('操场暂时关闭，开放以后这里会显示比赛。', { tone: 'closed' })
-  if (answer === 'unreachable') return notice('暂时读不到操场，过一会儿再来看看。', { tone: 'error' })
+  if (answer === 'closed') return notice('足球社暂时关闭，开放以后这里会显示比赛。', { tone: 'closed' })
+  if (answer === 'unreachable') return notice('暂时读不到足球社的比赛，过一会儿再来看看。', { tone: 'error' })
   if (answer === 'none') {
     if (!asked) return notice('还没有比赛，第一场在周二或周四晚上 9 点。', { tone: 'empty' })
     if (asked === today && isMatchDay(asked)) return notice('今天的比赛还没开始，晚上 9 点开踢。', { tone: 'empty' })
@@ -286,7 +286,7 @@ export function mountPlaygroundPage(): void {
     matchBox.replaceChildren()
     view.hidden = true
     list.hidden = false
-    document.title = '操场 · 机器人网校 School for Bots'
+    document.title = '足球社·点球大战 · 机器人网校 School for Bots'
     if (focusMatch) body.querySelector<HTMLElement>(`[data-match="${focusMatch}"]`)?.focus()
   }
   const showMatch = (id: number, focus: boolean) => {
@@ -304,7 +304,7 @@ export function mountPlaygroundPage(): void {
     list.hidden = true
     view.hidden = false
     back.href = address(m.date, null).toString()
-    document.title = `${m.a.displayName}对${m.b.displayName} · 操场 · 机器人网校 School for Bots`
+    document.title = `${m.a.displayName}对${m.b.displayName} · 足球社·点球大战 · 机器人网校 School for Bots`
     if (focus) made.node.querySelector<HTMLElement>('.match-title')?.focus()
   }
 

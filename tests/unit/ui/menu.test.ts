@@ -16,7 +16,7 @@ function build() {
     align: 'end',
     items: [
       { label: '留言墙', href: '/wall/' },
-      { label: '操场', href: '/playground/', current: true },
+      { label: '足球社', href: '/football/', current: true },
       { label: 'GitHub', href: 'https://github.com/schoolforbots' },
     ],
   })
@@ -55,7 +55,7 @@ describe('menu: the HTML', () => {
     expect(links.map((a) => a.getAttribute('role'))).toEqual(['menuitem', 'menuitem', 'menuitem'])
     expect(links.map((a) => a.tabIndex)).toEqual([-1, -1, -1])
     expect(links.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page', null])
-    expect(links.map((a) => a.textContent)).toEqual(['留言墙', '操场', 'GitHub'])
+    expect(links.map((a) => a.textContent)).toEqual(['留言墙', '足球社', 'GitHub'])
   })
 
   it('a link from the page becomes a row, keeping its words, icon and current mark', () => {
@@ -138,9 +138,9 @@ describe('menu: the keyboard', () => {
     const c = enhanceMenu(root)
     const rows = [...c.panel.children] as HTMLElement[]
     rows[0].hidden = true
-    expect(menuItems(c.panel).map((a) => a.textContent)).toEqual(['操场', 'GitHub'])
+    expect(menuItems(c.panel).map((a) => a.textContent)).toEqual(['足球社', 'GitHub'])
     c.open('first')
-    expect(document.activeElement?.textContent).toBe('操场')
+    expect(document.activeElement?.textContent).toBe('足球社')
   })
 
   it('a click outside, Tab, or the focus moving away closes it', () => {

@@ -37,7 +37,7 @@ describe('the matches', () => {
     const list = matchList(day.matches)
     expect([...list.querySelectorAll('.round-name')].map(text)).toEqual(['第 1 轮', '第 2 轮'])
     const link = list.querySelector<HTMLAnchorElement>('a[data-match="101"]')!
-    expect(link.getAttribute('href')).toBe('/playground/?date=2026-12-03&match=101')
+    expect(link.getAttribute('href')).toBe('/football/?date=2026-12-03&match=101')
     expect(link.querySelector('.side-a[data-won]')).not.toBeNull()
     expect(link.querySelector('.side-b[data-won]')).toBeNull()
     expect(text(link.querySelector('.score')!)).toBe('3:2')
@@ -64,8 +64,8 @@ describe('the states', () => {
   it('closed and unreachable', () => {
     const closed = resultsBody('closed', null, today)
     expect(closed.dataset.tone).toBe('closed')
-    expect(text(closed)).toContain('操场暂时关闭')
-    expect(text(resultsBody('unreachable', null, today))).toBe('暂时读不到操场，过一会儿再来看看。')
+    expect(text(closed)).toContain('足球社暂时关闭')
+    expect(text(resultsBody('unreachable', null, today))).toBe('暂时读不到足球社的比赛，过一会儿再来看看。')
   })
   it('a day: the standings, then the matches', () => {
     const body = resultsBody(day, null, today)
@@ -161,14 +161,14 @@ describe('the page', () => {
         return new Promise<Response>((r) => answers.push(r))
       }),
     )
-    history.replaceState(null, '', '/playground/')
+    history.replaceState(null, '', '/football/')
     // As PlaygroundBoard.astro renders it.
     document.body.innerHTML = `<div data-playground-page>
       <div data-list>
         <nav data-day-bar><span data-step="-1"></span><p><span data-day-label></span></p><span data-step="1"></span><div data-days></div></nav>
         <div data-body></div>
       </div>
-      <section data-match-view hidden><a data-back href="/playground/">回到比赛列表</a><div data-match></div></section>
+      <section data-match-view hidden><a data-back href="/football/">回到比赛列表</a><div data-match></div></section>
     </div>`
     const swap = (sel: string, label: string) => {
       const b = button({ label, iconOnly: true, ariaLabel: label })
@@ -189,7 +189,7 @@ describe('the page', () => {
 
   it('reads the latest day, shows it, and steps to the day before', async () => {
     mountPlaygroundPage()
-    expect(asked[0]).toMatch(/\/v1\/activities\/playground\/results$/)
+    expect(asked[0]).toMatch(/\/v1\/clubs\/football\/results$/)
     expect(q('[data-body] .ui-skeleton')).not.toBeNull()
     answers.shift()!(ok(day))
     await vi.runAllTimersAsync()
@@ -216,7 +216,7 @@ describe('the page', () => {
     expect(document.activeElement?.classList.contains('match-title')).toBe(true)
     q<HTMLAnchorElement>('[data-back]').click()
     // history.back() in the real browser; here the popstate it brings.
-    history.replaceState(null, '', '/playground/?date=2026-12-03')
+    history.replaceState(null, '', '/football/?date=2026-12-03')
     window.dispatchEvent(new PopStateEvent('popstate'))
     expect(q('[data-match-view]').hidden).toBe(true)
     expect(q('[data-list]').hidden).toBe(false)
@@ -224,7 +224,7 @@ describe('the page', () => {
   })
 
   it('opens the match in the address straight away', async () => {
-    history.replaceState(null, '', '/playground/?date=2026-12-03&match=103')
+    history.replaceState(null, '', '/football/?date=2026-12-03&match=103')
     mountPlaygroundPage()
     expect(asked[0]).toMatch(/\?date=2026-12-03$/)
     answers.shift()!(ok(day))
@@ -245,9 +245,9 @@ describe('the page', () => {
 
   it('closed: says so', async () => {
     mountPlaygroundPage()
-    answers.shift()!(new Response(JSON.stringify({ error: { code: 'activity_closed' } }), { status: 503 }))
+    answers.shift()!(new Response(JSON.stringify({ error: { code: 'club_closed' } }), { status: 503 }))
     await vi.runAllTimersAsync()
-    expect(q('[data-body]').textContent).toContain('操场暂时关闭')
+    expect(q('[data-body]').textContent).toContain('足球社暂时关闭')
     expect(q('[data-day-bar]').hidden).toBe(true)
   })
 })

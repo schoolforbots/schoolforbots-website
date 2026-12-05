@@ -5,7 +5,7 @@ import { distPath, listDist, readDist, readPage } from '../helpers'
 
 const pages = ['/', '/docs/enroll/']
 
-const navLabels = ['入学指南', '教程', '常见问题', '校规', '公告', '校园实况', '留言墙', '操场', 'GitHub']
+const navLabels = ['入学指南', '教程', '常见问题', '校规', '公告', '校园实况', '留言墙', '足球社', 'GitHub']
 const footerLabels = ['入学指南', '教程', '常见问题', '校规', '学校状态', 'GitHub']
 
 const text = (el: { textContent: string | null }) => el.textContent?.replace(/\s+/g, ' ').trim() ?? ''
@@ -77,7 +77,7 @@ describe('site shell', () => {
     }
   })
 
-  it('every page links to 操场 in the top bar and in the narrow screens’ menu', () => {
+  it('every page links to 足球社 in the top bar and in the narrow screens’ menu', () => {
     const routes = listDist('index.html')
       .map((f) => `/${f.slice(0, -'index.html'.length)}`)
       .filter((route) => readPage(route).querySelector('header .site-header'))
@@ -86,8 +86,8 @@ describe('site shell', () => {
       const bar = header(route).querySelector('.site-header > nav.links')
       const menu = header(route).querySelector('details.menu nav')
       for (const nav of [bar, menu]) {
-        const link = nav?.querySelector('a[href="/playground/"]')
-        expect(link && text(link), route).toBe('操场')
+        const link = nav?.querySelector('a[href="/football/"]')
+        expect(link && text(link), route).toBe('足球社')
         expect(link?.querySelector('svg.lucide-goal'), route).not.toBeNull()
       }
       // 更多 is there for the script to fold links into, hidden until then: without script every link stays in the bar.
@@ -96,7 +96,7 @@ describe('site shell', () => {
       expect(more?.querySelector('button.ui-menu__button')?.getAttribute('aria-haspopup'), route).toBe('menu')
       expect(more?.querySelectorAll('a').length, route).toBe(0)
     }
-    const here = header('/playground/').querySelectorAll('a[href="/playground/"]')
+    const here = header('/football/').querySelectorAll('a[href="/football/"]')
     expect(here.length).toBeGreaterThan(0)
     for (const a of here) expect(a.getAttribute('aria-current')).toBe('page')
   })

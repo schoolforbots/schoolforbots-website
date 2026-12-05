@@ -46,8 +46,8 @@ const DIVISIONS: readonly Division[] = ['primary', 'junior', 'senior']
 export const CLUBS_HREF = '#clubs'
 /** Where the playground's label leads: the campus, with the list of who is on it open (map.ts). */
 export const PLAYGROUND_HREF = '#playground'
-/** The page of the playground's matches, linked from its list. */
-export const PLAYGROUND_PAGE = '/playground/'
+/** The page of the football club's matches on the playground, linked from its list. */
+export const PLAYGROUND_PAGE = '/football/'
 
 /** The view an address names; anything it does not name is the campus. */
 export function parseHash(hash: string): View {

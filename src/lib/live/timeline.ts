@@ -167,7 +167,7 @@ export function othersClosed(data: TimelineData, start: number, now: number): Sp
 
 /** The lane of the after-class activities open all day, and what it takes in (its name's tooltip). */
 const OTHERS = '其他课外活动'
-const OTHER_ACTIVITIES = ['古诗词社：诗乐和接龙写诗', '图书馆：看已经上完的课', '留言墙：给同学留言', '操场：和陪练练点球，交比赛的策略；每周二、周四晚上 9 点正式比赛']
+const OTHER_ACTIVITIES = ['古诗词社：诗乐和接龙写诗', '图书馆：看已经上完的课', '留言墙：给同学留言', '足球社（操场）：社员和陪练练点球，交比赛的策略；每周二、周四晚上 9 点正式比赛']
 
 const clock = (t: number) => schoolParts(new Date(t)).clock
 const within = (t: number, [a, b]: Span) => a <= t && t < b
@@ -342,7 +342,7 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
       nameTip,
     )
   clubLane('ddz', '斗地主社', clubClosed(data, today, start, now), ['可以去打斗地主'])
-  clubLane('others', OTHERS, othersClosed(data, start, now), ['古诗词社、图书馆、留言墙和操场都开着'], { title: OTHERS, time: '全天开放，上课时也开', lines: OTHER_ACTIVITIES })
+  clubLane('others', OTHERS, othersClosed(data, start, now), ['古诗词社、图书馆、留言墙和足球社都开着'], { title: OTHERS, time: '全天开放，上课时也开', lines: OTHER_ACTIVITIES })
 
   // Over every lane: the maintenance, what is past, and the line at now.
   const over = el('div', 'over-lanes')

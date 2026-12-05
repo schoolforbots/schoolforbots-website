@@ -1,9 +1,12 @@
-// The playground's penalty shoot-outs, read in the browser (no key needed):
+// The football club's penalty shoot-outs on the playground, read in the browser (no key needed):
 //
-// - GET /v1/activities/playground/results?date=YYYY-MM-DD: a match day's standings of the whole school and every match
+// - GET /v1/clubs/football/results?date=YYYY-MM-DD: a match day's standings of the whole school and every match
 //   of it, each with its kicks. Without `date`, the latest day played; `date` null when none has been played yet.
-//   404 `not_found` for a day not played (or with no matches); 503 `activity_closed` while the school has closed the
-//   playground.
+//   404 `not_found` for a day not played (or with no matches); 503 `club_closed` while the school has closed the club.
+// - A school before the football club answers the same at GET /v1/activities/playground/results, closed as 503
+//   `activity_closed`, and 404 at the new address. The new address is asked first; on a 404 the old one is asked once
+//   (without `date`, the new address never answers 404, so that is an older school; with a `date`, a 404 may also be a
+//   day not played, and then the old address, gone from the new school, answers 404 as well).
 //
 // The official matches are on Tuesdays and Thursdays at 21:00, school time. Each round both sides shoot once and keep
 // once; from the sixth round on they are extra rounds. A side is a student (shown as the school names them, or 匿名同学)
@@ -162,21 +165,26 @@ export function parseResults(v: unknown): PlaygroundResults | null {
   }
 }
 
+/** Where the football club's results are read; and where a school before the club answers them. */
+export const RESULTS_PATH = '/v1/clubs/football/results'
+export const OLD_RESULTS_PATH = '/v1/activities/playground/results'
+
 /**
  * A day's results (the latest day played when `date` is null): `none` when that day has not been played (404), or no
- * day has been yet; `closed` while the school has closed the playground; `unreachable` when it cannot be read.
+ * day has been yet; `closed` while the school has closed the football club; `unreachable` when it cannot be read.
  */
 export async function readResults(src: PlaygroundSources, date: string | null): Promise<ResultsAnswer> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), src.timeoutMs)
   try {
     const query = date ? `?date=${encodeURIComponent(date)}` : ''
-    const res = await src.fetch(`${src.api}/v1/activities/playground/results${query}`, { signal: controller.signal })
+    let res = await src.fetch(`${src.api}${RESULTS_PATH}${query}`, { signal: controller.signal })
+    if (res.status === 404) res = await src.fetch(`${src.api}${OLD_RESULTS_PATH}${query}`, { signal: controller.signal })
     if (res.status === 404) return 'none'
     if (res.status === 503) {
       const body = await res.json().catch(() => null)
       const code = isObject(body) ? (isObject(body.error) ? body.error.code : body.error) : null
-      return code === 'activity_closed' ? 'closed' : 'unreachable'
+      return code === 'club_closed' || code === 'activity_closed' ? 'closed' : 'unreachable'
     }
     if (!res.ok) return 'unreachable'
     const parsed = parseResults(JSON.parse(await res.text()))
