@@ -7,7 +7,7 @@
 // several.
 import { account, canSignIn, signInHref, sources, type ParentChild, type Sources } from '../parent/account'
 import { badge } from '../ui/badge'
-import { button, setButtonDisabled } from '../ui/button'
+import { button, setButtonDisabled, setButtonLabel } from '../ui/button'
 import { notice } from '../ui/notice'
 import { menu, enhanceMenu } from '../ui/menu'
 import { rowLink } from '../ui/row-link'
@@ -65,6 +65,9 @@ export function replayShapes(): SkeletonNode[] {
 /* --- The states, in words. --- */
 
 export const SIGNED_OUT = '登录后可以看自家孩子的回放。'
+/** The button under a list that loads the next 20, counted as the kind is: classes, games, matches. */
+export const MORE: Record<ReplayKind, string> = { class: '再看 20 节', doudizhu: '再看 20 局', football: '再看 20 场' }
+
 export const EMPTY: Record<ReplayKind, string> = { class: '最近 7 天没有上课回放。', doudizhu: '还没有打过斗地主。', football: '还没有踢过点球大战。' }
 export const NOT_FOUND = '找不到这份回放。'
 export const UNREACHABLE = '暂时读不到回放，过一会儿再来看看。'
@@ -325,6 +328,7 @@ export function mountReplaysPage(): void {
     const mine = ++asked
     const id = student.studentId
     more.hidden = true
+    setButtonLabel(more, MORE[kind])
     const answer = await whileLoading(readList(src, kind, id), { show: () => items.replaceChildren(skeleton(listShapes(), { what: REPLAYS_WHAT })) })
     if (mine !== asked) return
     if (answer.kind === 'signed-out') return signedOut()

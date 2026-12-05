@@ -277,3 +277,103 @@ describe('no hand-made switches or loading lines', () => {
     expect(count(LOADING, `'正在上课'`)).toBe(0)
   })
 })
+
+/*
+ * The `text` button (words in the link colour, no frame) is only for a link to another page. A way back to a list is
+ * the shared back button; an action, opening more in place or loading more is a button that looks like one. So every
+ * `text` one, written in a page (<Button variant="text">) or made in code (button({ variant: 'text' }), and the same
+ * through buttonAttrs()), must have an address, must not be a <summary>, and must not say 回到.
+ */
+type TextUse = { file: string; call: string; words: string }
+
+const TEXT_VARIANT = /variant(?:=|:\s*)["']text["']/g
+const ASTRO_BUTTON = /<Button\b((?:=>|[^>])*?)(?:\/>|>([\s\S]*?)<\/Button>)/g
+const CODE_BUTTON = /\b\w*[bB]utton(?:Attrs)?\(\s*\{/g
+
+/** The object given to a call: from its `{` to the matching `}`. */
+function objectAt(text: string, open: number): string {
+  let depth = 0
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{') depth++
+    else if (text[i] === '}' && --depth === 0) return text.slice(open, i + 1)
+  }
+  return text.slice(open)
+}
+
+/** Every `text` button in one file's text, and how many times `variant` is set to text in it at all. */
+function textUses(file: string, text: string): { uses: TextUse[]; all: number } {
+  const uses: TextUse[] = []
+  for (const m of text.matchAll(ASTRO_BUTTON)) {
+    if (!/variant=["']text["']/.test(m[1])) continue
+    uses.push({ file, call: m[1], words: (m[2] ?? '').replace(/<[^>]*>/g, '').trim() })
+  }
+  for (const m of text.matchAll(CODE_BUTTON)) {
+    const obj = objectAt(text, m.index! + m[0].length - 1)
+    if (!/variant:\s*["']text["']/.test(obj)) continue
+    const label = obj.match(/label:\s*["'`]([^"'`]*)/)
+    uses.push({ file, call: `${m[0]}${obj.slice(1)}`, words: label?.[1] ?? '' })
+  }
+  return { uses, all: text.match(TEXT_VARIANT)?.length ?? 0 }
+}
+
+function textProblems(uses: TextUse[]): string[] {
+  const out: string[] = []
+  for (const u of uses) {
+    const hasHref = /\bhref(?:=|:)/.test(u.call)
+    if (!hasHref) out.push(`${u.file}: a text button without an address (${u.words || u.call.trim()}). Use a button that looks like one: quiet, or the back button.`)
+    if (/\bas=["']summary["']/.test(u.call) || /^buttonAttrs\(/.test(u.call.trim())) out.push(`${u.file}: a text button used for an action (${u.words || u.call.trim()}). Use quiet.`)
+    if (u.words.startsWith('回到')) out.push(`${u.file}: a way back as a text link (${u.words}). Use components/ui/BackButton.astro or backButton() in lib/ui/back-button.ts.`)
+  }
+  return out
+}
+
+describe('text buttons', () => {
+  const files = (readdirSync(ROOT, { recursive: true, encoding: 'utf8' }) as string[])
+    .map((f) => relative(ROOT, join(ROOT, f)).split('\\').join('/'))
+    .filter((rel) => /\.(astro|ts|mjs|js)$/.test(rel))
+
+  it('are only links to other pages: with an address, not an action, not a way back', () => {
+    const problems: string[] = []
+    let found = 0
+    let seen = 0
+    for (const rel of files) {
+      const { uses, all } = textUses(rel, readFileSync(join(ROOT, rel), 'utf8'))
+      problems.push(...textProblems(uses))
+      found += uses.length
+      seen += all
+      // Every `variant` set to text is in a <Button> or a call this test reads, so none gets past it.
+      if (uses.length !== all) problems.push(`${rel}: ${all} text variants, ${uses.length} read. Write it as <Button variant="text" href=…> or button({ variant: 'text', href, … }).`)
+    }
+    expect(problems).toEqual([])
+    expect(found).toBe(seen)
+    expect(found).toBeGreaterThan(0)
+  })
+
+  it('every "load more" under a list has the one look', () => {
+    const problems: string[] = []
+    for (const rel of files) {
+      const text = readFileSync(join(ROOT, rel), 'utf8')
+      // A button whose words are 再看 … or 更早 …, written or made in code, and the wall's (its words from moreLabel()).
+      for (const m of text.matchAll(ASTRO_BUTTON)) if (/^(?:再看|更早)/.test((m[2] ?? '').trim()) && !/LOAD_MORE_LOOK/.test(m[1])) problems.push(`${rel}: <Button>${m[2]}</Button>`)
+      for (const m of text.matchAll(CODE_BUTTON)) {
+        const obj = objectAt(text, m.index! + m[0].length - 1)
+        if (/label:\s*(?:["'`](?:再看|更早)|moreLabel\()/.test(obj) && !/LOAD_MORE_LOOK/.test(obj)) problems.push(`${rel}: ${m[0]}${obj.slice(1)}`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('the patterns find what they are meant to, and leave the rest', () => {
+    const check = (s: string) => textProblems(textUses('x', s).uses).length
+    expect(check(`<Button variant="text" href="/docs/enroll/" iconEnd={ArrowRight}>看怎么报名</Button>`)).toBe(0)
+    expect(check(`<Button variant="text" size="sm" data-resend>重新发送</Button>`)).toBe(1)
+    expect(check(`<Button class="back" variant="text" size="sm" href="/art/" icon={ArrowLeft} data-back>回到画廊</Button>`)).toBe(1)
+    expect(check(`<Button as="summary" variant="text">还有 2 个</Button>`)).toBe(2)
+    expect(check(`button({ variant: 'text', size: 'sm', href: link.href, label: link.label })`)).toBe(0)
+    expect(check(`uiButton({ variant: 'text', size: 'sm', label: words.more, className: 'pg-more' })`)).toBe(1)
+    expect(check(`buttonAttrs({ variant: 'text', size: 'sm', className: 'cr-more' })`)).toBe(2)
+    expect(check(`button({ variant: 'quiet', size: 'sm', label: '回到目录' })`)).toBe(0)
+    expect(textUses('x', `const look = { variant: 'text' }`).uses).toHaveLength(0)
+    expect(textUses('x', `const look = { variant: 'text' }`).all).toBe(1)
+  })
+})

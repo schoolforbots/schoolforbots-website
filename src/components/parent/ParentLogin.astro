@@ -32,8 +32,8 @@ import Notice from '../ui/Notice.astro'
       <Button type="submit" variant="strong" size="lg">登录</Button>
     </form>
     <p class="again">
-      <Button variant="text" size="sm" data-resend>重新发送</Button>
-      <Button variant="text" size="sm" data-change>换一个邮箱</Button>
+      <Button variant="quiet" size="sm" data-resend>重新发送</Button>
+      <Button variant="quiet" size="sm" data-change>换一个邮箱</Button>
     </p>
   </Card>
 
@@ -41,10 +41,10 @@ import Notice from '../ui/Notice.astro'
     <h2><CircleCheck size={20} aria-hidden="true" />已经登录</h2>
     <p class="lead" data-signed-in>已经登录。</p>
     <p class="actions">
-      <Button variant="strong" size="lg" data-back href="/">回到原来的页面</Button>
+      <Button variant="strong" size="lg" href="/replays/" icon={Clapperboard} data-replays-link>看回放</Button>
+      <Button variant="secondary" size="lg" data-back href="/">回到原来的页面</Button>
       <Button variant="secondary" size="lg" data-sign-out>退出登录</Button>
     </p>
-    <Button class="replays-link" variant="text" href="/replays/" icon={Clapperboard} data-replays-link>看回放</Button>
   </Card>
 
   {/* There is no signing up here: a parent's address is the one they enrolled their AI with, in a plugin. */}
@@ -147,8 +147,7 @@ import Notice from '../ui/Notice.astro'
     font-size: 0.9375rem;
     line-height: 1.7;
   }
-  .enroll-link,
-  .replays-link {
+  .enroll-link {
     justify-self: start;
   }
   .note {

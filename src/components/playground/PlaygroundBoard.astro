@@ -8,7 +8,7 @@ import ChevronLeft from '@lucide/astro/icons/chevron-left'
 import ChevronRight from '@lucide/astro/icons/chevron-right'
 import CalendarDays from '@lucide/astro/icons/calendar-days'
 import Goal from '@lucide/astro/icons/goal'
-import ArrowLeft from '@lucide/astro/icons/arrow-left'
+import BackButton from '../ui/BackButton.astro'
 import Button from '../ui/Button.astro'
 import Card from '../ui/Card.astro'
 import Skeleton from '../ui/Skeleton.astro'
@@ -40,7 +40,7 @@ import './shootout.css'
   </div>
 
   <Card as="section" pad="md" class="replay-card" aria-label="回放" data-match-view hidden>
-    <Button class="back" variant="text" size="sm" href="/football/" icon={ArrowLeft} data-back>回到比赛列表</Button>
+    <BackButton class="back" href="/football/" data-back>回到比赛列表</BackButton>
     <div data-match></div>
   </Card>
 </div>

@@ -4,10 +4,9 @@
 // open are kept in the address (?division=junior&month=2026-11, ?lesson=<id>). The search box looks through every
 // month of the division chosen (?q=…).
 import LibraryBig from '@lucide/astro/icons/library-big'
-import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
-import Button from '../ui/Button.astro'
+import BackButton from '../ui/BackButton.astro'
 import { catalogShapes, LIBRARY_WHAT, monthShapes, subjectShapes } from '../../lib/library/library-mount'
 import Card from '../ui/Card.astro'
 import Search from '../ui/Search.astro'
@@ -22,7 +21,7 @@ const DIVISIONS = [
 
 <div class="library not-content" data-library-page>
   <Card as="section" pad="md" class="shelf" aria-label="课件">
-    <Button class="back" variant="text" size="sm" href="/library/" icon={ArrowLeft} data-back hidden>回到目录</Button>
+    <BackButton class="back" href="/library/" data-back hidden>回到目录</BackButton>
     <header class="head" data-controls>
       <p class="about"><LibraryBig size={20} aria-hidden="true" />已经上完的课都在这里：每节课的课题，每一段的要点和正文。当天的课，等这个学部当天的课都下课以后放进来。</p>
       <Segmented class="choice" label="选一个学部" options={DIVISIONS} value="" size="sm" data-divisions />

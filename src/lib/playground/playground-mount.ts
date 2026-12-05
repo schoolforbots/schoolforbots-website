@@ -106,7 +106,7 @@ function moreToggle(rows: HTMLElement[], shown: number, words: { more: string; l
   if (rows.length <= shown) return null
   const extra = rows.slice(shown)
   for (const r of extra) r.hidden = true
-  const b = button({ variant: 'text', size: 'sm', label: words.more, className: 'pg-more' }) as HTMLButtonElement
+  const b = button({ variant: 'quiet', size: 'sm', label: words.more, className: 'pg-more' }) as HTMLButtonElement
   b.setAttribute('aria-expanded', 'false')
   b.setAttribute('aria-controls', controls)
   b.addEventListener('click', () => {

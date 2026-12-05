@@ -15,7 +15,7 @@ function page() {
         <form data-code-form><input type="text" /><button type="submit">登录</button></form>
         <button data-resend>重新发送</button><button data-change>换一个邮箱</button>
       </section>
-      <section data-step="done" hidden><p data-signed-in></p><a data-back href="/">回去</a><button data-sign-out>退出登录</button></section>
+      <section data-step="done" hidden><p data-signed-in></p><a data-replays-link href="/replays/">看回放</a><a data-back href="/">回去</a><button data-sign-out>退出登录</button></section>
       <p data-message hidden></p>
     </div>`
 }
@@ -80,5 +80,20 @@ describe('the sign-in page tells what went wrong by the school’s error code', 
     mountParentLogin()
     await submit('email', 'name@example.com')
     expect(message().textContent).toContain('（something_new）')
+  })
+})
+
+describe('the sign-in page, signed in', () => {
+  beforeEach(page)
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('shows the last step with the keyboard on 看回放, its one next step', async () => {
+    school({ '/v1/parent/login/code': [200, { sent: true }], '/v1/parent/login': [200, { email: 'name@example.com' }] })
+    mountParentLogin()
+    await toCode()
+    await submit('code', '654321')
+    expect(document.querySelector<HTMLElement>('[data-step="done"]')!.hidden).toBe(false)
+    expect(document.activeElement).toBe(document.querySelector('[data-replays-link]'))
+    expect(document.querySelector('[data-back]')!.getAttribute('href')).toBe('/')
   })
 })

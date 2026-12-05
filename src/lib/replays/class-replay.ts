@@ -249,7 +249,7 @@ export function eventBody(step: Pick<ClassStep, 'moment' | 'intro'>, own: number
         // Every other question of the kind, and who asked it, folded under how many there are.
         const fold = el('details', 'cr-askers')
         const summary = el('summary')
-        for (const [k, v] of Object.entries(buttonAttrs({ variant: 'text', size: 'sm', className: 'cr-more' }))) summary.setAttribute(k, v)
+        for (const [k, v] of Object.entries(buttonAttrs({ variant: 'quiet', size: 'sm', className: 'cr-more' }))) summary.setAttribute(k, v)
         summary.textContent = `还有 ${more.length} 个同类的问题`
         const list = el('ol', 'cr-asker-list')
         for (const a of more) {

@@ -7,6 +7,8 @@ import ScrollText from '@lucide/astro/icons/scroll-text'
 import Segmented from '../../components/ui/Segmented.astro'
 import Skeleton from '../../components/ui/Skeleton.astro'
 import Button from '../../components/ui/Button.astro'
+import BackButton from '../../components/ui/BackButton.astro'
+import { LOAD_MORE_LOOK } from '../../lib/ui/button'
 import Card from '../../components/ui/Card.astro'
 import Notice from '../../components/ui/Notice.astro'
 import Badge from '../../components/ui/Badge.astro'
@@ -108,7 +110,6 @@ const games = [
         <Button variant="quiet" size="lg" pill iconOnly icon={ChevronLeft} iconSize={20} label="前一天" />
         <Button variant="secondary" size="lg" pill icon={ArrowLeft} iconSize={20}>返回初中部</Button>
         <Button variant="ghost" size="sm" pill iconOnly icon={X} label="清除" />
-        <Button variant="text" size="sm" icon={ArrowLeft}>回到目录</Button>
       </div>
     </section>
 
@@ -120,6 +121,20 @@ const games = [
           <Button as="summary" variant="quiet">菜单</Button>
           <p class="note">展开的内容</p>
         </details>
+      </div>
+    </section>
+
+    <section>
+      <h3>返回、页面上的操作、原地展开、再看更多（都不用 text）</h3>
+      <div class="row">
+        <BackButton href="#buttons">回到目录</BackButton>
+        <Button variant="quiet" size="sm">重新发送</Button>
+        <Button variant="quiet" size="sm" disabled>58 秒后可以重新发送</Button>
+        <details class="demo-details">
+          <Button as="summary" variant="quiet" size="sm">还有 3 个同类的问题</Button>
+          <p class="note">展开的内容</p>
+        </details>
+        <Button {...LOAD_MORE_LOOK}>再看 20 条</Button>
       </div>
     </section>
 
@@ -524,7 +539,8 @@ const games = [
   import { enhanceSegmented, segmented, type SegmentedController } from '../../lib/ui/segmented'
   import { enhanceSearch, highlight, matchesTerms, search, searchTerms } from '../../lib/ui/search'
   import { skeletonList, whileLoading } from '../../lib/ui/skeleton'
-  import { button, setButtonDisabled } from '../../lib/ui/button'
+  import { button, LOAD_MORE_LOOK, setButtonDisabled } from '../../lib/ui/button'
+  import { backButton } from '../../lib/ui/back-button'
   import { enhanceReplay, replay, type ReplayStep } from '../../lib/ui/replay'
   import { enhanceMenu, menu } from '../../lib/ui/menu'
   import { bubble, markRuns } from '../../lib/ui/bubble'
@@ -648,15 +664,15 @@ const games = [
     t.addEventListener('click', () => t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true')))
   }
   const tsButtons = document.querySelector<HTMLElement>('[data-ts-buttons]')!
-  const more = button({ label: '更早写完的诗', variant: 'quiet', pill: true })
+  const more = button({ ...LOAD_MORE_LOOK, label: '更早写完的诗' })
   const link = button({ label: '下一页', href: '#buttons', variant: 'secondary', size: 'sm' })
-  const flip = button({ label: '让左边两个不能用 / 能用', variant: 'text', size: 'sm' })
+  const flip = button({ label: '让左边两个不能用 / 能用', variant: 'quiet', size: 'sm' })
   flip.addEventListener('click', () => {
     const off = more.hasAttribute('disabled')
     setButtonDisabled(more, !off, '读完了')
     setButtonDisabled(link, !off, '没有下一页')
   })
-  tsButtons.append(more, link, flip)
+  tsButtons.append(backButton({ href: '#buttons', label: '回到目录' }), more, link, flip)
 
   const last = document.querySelector<HTMLOutputElement>('[data-last]')!
   document.addEventListener('change', (e) => {
