@@ -50,6 +50,7 @@ export function viewOf(f: Figure): View {
   if (f.place === 'club') return { kind: 'hall', page: 1 }
   if (f.place === 'poetry') return { kind: 'poetry' }
   if (f.place === 'library') return { kind: 'library' }
+  if (f.place === 'art') return { kind: 'art' }
   // The playground has no picture of its own: the campus, where its avatar (or its "+N") is marked.
   return { kind: 'campus' }
 }

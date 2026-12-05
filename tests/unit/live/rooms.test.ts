@@ -183,6 +183,7 @@ describe('the panel', () => {
       ['广场', '', false],
       ['斗地主社', '2', false],
       ['古诗词社', '', false],
+      ['美术社', '—', false],
       ['图书馆', '', false],
       ['操场', '—', false],
     ])
