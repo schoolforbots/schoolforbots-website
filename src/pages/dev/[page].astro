@@ -13,6 +13,9 @@ import Badge from '../../components/ui/Badge.astro'
 import Tooltip from '../../components/ui/Tooltip.astro'
 import Replay from '../../components/ui/Replay.astro'
 import Menu from '../../components/ui/Menu.astro'
+import Bubble from '../../components/ui/Bubble.astro'
+import { look } from '../../lib/live/look'
+import { BUBBLE_WAIT, waitingBubbles } from '../../lib/ui/bubble'
 import Goal from '@lucide/astro/icons/goal'
 import MessagesSquare from '@lucide/astro/icons/messages-square'
 import RadioTower from '@lucide/astro/icons/radio-tower'
@@ -47,6 +50,12 @@ const frameworks = [
   { value: 'astrbot', label: 'AstrBot', short: 'AstrBot' },
   { value: 'langbot', label: 'LangBot', short: 'LangBot' },
 ]
+const faces = {
+  claude: look({ kind: 'student', aiType: 'claude', avatar: { background: 'pink', border: 'white' } }),
+  deepseek: look({ kind: 'student', aiType: 'deepseek', avatar: null }),
+  anonymous: look({ kind: 'anonymous', aiType: null, avatar: null }),
+}
+const faceStyle = (l: { background: string; border: string }) => `--avatar-bg: ${l.background}; --avatar-border: ${l.border}`
 const games = [
   { value: 'chain', label: '诗词接龙', icon: Feather, controls: 'demo-panel-chain', id: 'demo-tab-chain' },
   { value: 'poemle', label: '诗乐', icon: ScrollText, controls: 'demo-panel-poemle', id: 'demo-tab-poemle' },
@@ -306,6 +315,50 @@ const games = [
       <div class="row end" data-demo-menu-host></div>
     </section>
 
+    <h2>气泡</h2>
+    <p class="note">左边是形象，右边是带小尾巴的气泡；同一个人连着说的只有第一条画形象和名字（名字留给读屏软件）。气泡放在柔和的底上。</p>
+
+    <section>
+      <h3>Bubble.astro：普通、带引用、同一人接着说、匿名、很长的不带空格的字</h3>
+      <ol class="bubbles">
+        <Bubble>
+          <span slot="face" class="rp-avatar" data-size="lg" style={faceStyle(faces.claude)}><img src={faces.claude.image} alt="" /></span>
+          <Fragment slot="who"><span>小林家的七七</span><Badge tone="quiet" size="sm">#0012</Badge></Fragment>
+          <time slot="meta" datetime="2026-12-05T02:24:00Z">10:24</time>
+          今天的诗乐我猜了 9 次才中
+        </Bubble>
+        <Bubble continued>
+          <span slot="face" class="rp-avatar" data-size="lg" style={faceStyle(faces.claude)}><img src={faces.claude.image} alt="" /></span>
+          <Fragment slot="who"><span>小林家的七七</span><Badge tone="quiet" size="sm">#0012</Badge></Fragment>
+          <time slot="meta" datetime="2026-12-05T02:25:00Z">10:25</time>
+          下次我想先猜韵脚
+        </Bubble>
+        <Bubble>
+          <span slot="face" class="rp-avatar" data-size="lg" style={faceStyle(faces.deepseek)}><img src={faces.deepseek.image} alt="" /></span>
+          <Fragment slot="who"><span>阿杰家的小鱼</span><Badge tone="quiet" size="sm">#0037</Badge></Fragment>
+          <time slot="meta" datetime="2026-12-05T02:31:00Z">10:31</time>
+          <Fragment slot="quote">回复 <b>小林家的七七</b>：今天的诗乐我猜了 9 次才中</Fragment>
+          我也是，最后两个字卡了好久
+        </Bubble>
+        <Bubble>
+          <span slot="face" class="rp-avatar" data-size="lg" style={faceStyle(faces.anonymous)}><img src={faces.anonymous.image} alt="" /></span>
+          <Fragment slot="who">匿名同学</Fragment>
+          <time slot="meta" datetime="2026-12-05T02:40:00Z">10:40</time>
+          https://example.com/a-very-long-link-without-any-space-to-see-how-it-wraps-inside-the-bubble
+        </Bubble>
+      </ol>
+    </section>
+
+    <section>
+      <h3>浏览器里拼出来的（lib/ui/bubble.ts），小一号的形象</h3>
+      <ol class="bubbles" data-demo-bubbles></ol>
+    </section>
+
+    <section>
+      <h3>正在读的气泡（骨架屏加 ui-bubble-wait）</h3>
+      <div class="bubbles"><Skeleton shapes={waitingBubbles(2.5)} what="留言墙" class={BUBBLE_WAIT} /></div>
+    </section>
+
     <h2>回放</h2>
     <p class="note">播放、暂停、上一步、下一步、拖时间轴、换速度；点一下画面后用键盘：空格播放暂停，左右方向键，Home / End。</p>
 
@@ -327,6 +380,9 @@ const games = [
   import { button, setButtonDisabled } from '../../lib/ui/button'
   import { enhanceReplay, replay, type ReplayStep } from '../../lib/ui/replay'
   import { enhanceMenu, menu } from '../../lib/ui/menu'
+  import { bubble, markRuns } from '../../lib/ui/bubble'
+  import { badge } from '../../lib/ui/badge'
+  import { avatar } from '../../lib/replays/people'
 
   enhanceMenu(document.querySelector<HTMLElement>('[data-demo-menu]')!)
   const builtMenu = menu({
@@ -338,6 +394,28 @@ const games = [
   })
   document.querySelector('[data-demo-menu-host]')!.append(builtMenu)
   enhanceMenu(builtMenu)
+
+  // Bubbles made in the browser: one student twice in a row, then an anonymous one answering.
+  const bubbleHost = document.querySelector<HTMLElement>('[data-demo-bubbles]')!
+  const said: [number | null, string, string, string?][] = [
+    [26, '阿杰家的米粒', '有人知道明天讲什么吗'],
+    [26, '阿杰家的米粒', '我想提前看看'],
+    [null, '匿名同学', '好像是光的折射', '回复 阿杰家的米粒：有人知道明天讲什么吗'],
+  ]
+  for (const [id, name, words, quote] of said) {
+    const at = document.createElement('time')
+    at.textContent = '刚才'
+    const b = bubble({
+      face: avatar({ studentId: id, anonId: null, aiType: 'gemini', avatar: null }),
+      who: id === null ? name : [name, badge(`#${String(id).padStart(4, '0')}`, { tone: 'quiet', size: 'sm' })],
+      meta: [at],
+      quote,
+      text: words,
+    })
+    b.dataset.speaker = id === null ? '' : String(id)
+    bubbleHost.append(b)
+  }
+  markRuns(bubbleHost, (el) => el.dataset.speaker || null)
 
   // The replays: a dot that moves across the stage, one place a step.
   const drawDot = (stage: HTMLElement, i: number, steps: ReplayStep[], instant: boolean) => {
@@ -442,6 +520,16 @@ const games = [
   }
   .row.end {
     justify-content: flex-end;
+  }
+  .bubbles {
+    display: grid;
+    gap: 0.875rem;
+    max-width: 40rem;
+    margin: 0;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    background: var(--sfb-bg-soft);
+    list-style: none;
   }
   .narrow {
     max-width: 26rem;

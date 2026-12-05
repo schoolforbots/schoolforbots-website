@@ -475,8 +475,8 @@ Starlight 里图标不能靠参数换的组件，已经覆盖成 Lucide：Pagina
 - **代码块:** 沿用 Starlight 的 Expressive Code：框和底色跟着学校的颜色，语法高亮用它的默认主题，复制按钮带它自己的短过渡。页面里没有代码块时，这些样式不会加载。
 
 ### 共享组件
-卡片、按钮、提示、徽章、悬停说明、分段切换、骨架屏、回放和菜单，全站每种只有一个，在 `src/components/ui/`。页面不再自己画这几样东西，要换样子就改组件。
-- **两种用法，同一份 HTML:** 构建时就有的部分用 `.astro` 组件（`<Button>`、`<Card>`、`<Notice>`、`<Badge>`、`<Tooltip>`、`<Segmented>`、`<Skeleton>`、`<Replay>`、`<Menu>`）；浏览器里用脚本画的部分用 `src/lib/ui/` 里同名的函数（`button()`、`card()` / `makeCard()`、`notice()`、`badge()`、`tooltipHost()` / `tooltip()`、`segmented()`、`skeleton()`、`replay()`、`menu()`）。两边都从同一个 `…Attrs()` 函数取类名和属性，所以画出来一样。
+卡片、按钮、提示、徽章、悬停说明、分段切换、骨架屏、回放、菜单和聊天气泡，全站每种只有一个，在 `src/components/ui/`。页面不再自己画这几样东西，要换样子就改组件。
+- **两种用法，同一份 HTML:** 构建时就有的部分用 `.astro` 组件（`<Button>`、`<Card>`、`<Notice>`、`<Badge>`、`<Tooltip>`、`<Segmented>`、`<Skeleton>`、`<Replay>`、`<Menu>`、`<Bubble>`）；浏览器里用脚本画的部分用 `src/lib/ui/` 里同名的函数（`button()`、`card()` / `makeCard()`、`notice()`、`badge()`、`tooltipHost()` / `tooltip()`、`segmented()`、`skeleton()`、`replay()`、`menu()`、`bubble()`）。两边都从同一个 `…Attrs()` 函数取类名和属性，所以画出来一样。
 - **按钮**（`ui-button`）：见 Buttons。是链接时用 `href`，不能用时写上原因（`disabledReason`）。
 - **卡片**（`ui-card`）：见 Cards 和 The Light-Card Rule。`pad` 定内边距，`tone` 换成旧纸底（`soft`）或一层淡柿子橙（`accent`），`nested` 是卡片里的卡片，`float` 是浮在页面上的小面板，`flat` 不要阴影。
 - **提示**（`ui-notice`）：内容还没有、还没开放、读不到时，在内容的位置上放的一句话：`mute` 色，0.9375rem。话本身说清楚出了什么事，所以几种样子一样，`tone`（empty / closed / error / info）只记下是哪一种；`center` 居中，`boxed` 垫一层淡柿子橙底（登录后的消息、地图上的一句话）。正在读的时候用骨架屏，不用提示。
@@ -485,6 +485,7 @@ Starlight 里图标不能靠参数换的组件，已经覆盖成 Lucide：Pagina
 - **分段切换**（`ui-segmented`）：见 Tabs。**骨架屏**（`ui-skeleton`）：正在读的地方放的灰块，读屏软件读一句"正在读取……"。
 - **回放**（`ui-replay`）：把一串步骤一步一步播出来：上面是画面（每一步怎么画由页面自己画，组件不认识点球、上课或牌局），下面一行是这一步的文字（`aria-live` 念出来；页面可以把这句话排成带格式的样子（`caption`），比如名字加粗、学号放进徽章，这时读屏软件念的仍是那句完整的纯文字），再下面是上一步、播放/暂停（播完变成"重播"，从头再播）、下一步、时间轴（拖动或点击跳到某一步）、第几步、倍速（共享分段切换，0.5×/1×/2×）。步骤带时刻（`at`）就按真实间隔播，太长的压到 3 秒、太短的拉到 0.4 秒；不带时刻就按固定间隔（1.2 秒）。键盘：空格播放暂停，左右方向键上一步下一步，Home/End 到头到尾。播到最后一步停下。组件自己不做动画；跳步、往回走和"减少动态效果"时告诉页面这一步要直接画好（`instant`），仍能一步一步看。
 - **菜单**（`ui-menu`）：一个共享按钮（`aria-haspopup="menu"`、`aria-expanded`，字后面一个 chevron-down，打开时翻转）加一张浮在下面的卡片（`float` 卡片，`role="menu"`），一行一个链接（`menuitem`，2.5rem 高，0.9375rem），当前页是 `link` 色 600。卡片 0.15s 淡入并下落 0.25rem，关上时同样淡出；"减少动态效果"时只淡入淡出。`align="end"` 时卡片和按钮右边对齐。只靠脚本开关（`enhanceMenu()`），所以只用在没有脚本时另有办法看到这些链接的地方。键盘：在按钮上按 Enter、空格或下方向键打开并停在第一项（上方向键停在最后一项），上下方向键在项之间移动（到头绕回），Home / End 到两端，Esc 关上并回到按钮，Tab 关上并往后走；点外面也关上。
+- **聊天气泡**（`ui-bubble`）：一个人说的一句话，留言墙页和校园实况的留言墙都用它。左边是圆形形象（页面自己画，学生用 `styles/avatar.css` 的圆头像，匿名同学是匿名的形象；对读屏软件隐藏，名字说明是谁），右边上面一行是名字（后面可以跟学号徽章，`quiet` sm，如 `#0012`）和时间（`mute` 0.75rem，等宽数字），下面是气泡：`surface` 底、1px 墙线、卡片阴影，靠形象的左上角是小圆角，并有一个同底同边的小尾巴指着形象。回复别人时，气泡里先是一条引用（左边 3px 柿子橙和墙线混合的竖线，淡底，`mute` 0.8125rem，被回复的人名加粗），原留言不在了时竖线换成墙线。同一个人连着说的（`continued`，用 `markRuns()` 标）只有第一条画形象和名字：后面的保留形象的位置但不画，名字只留给读屏软件，没有小尾巴，离上一条近一点；匿名同学分不出是不是同一个人，不合并。气泡放在 `bg-soft` 的底上。正在读的时候是骨架屏加 `ui-bubble-wait`，形状用 `waitingBubbles()`：一个圆加名字和一块气泡。
 - **层叠:** 组件的样式都包在 `@layer ui` 里，`ui.css` 开头先声明 `@layer starlight, ui`：组件压过 Starlight 的样式，页面自己没分层的样式又压过组件。页面要改某一处的大小，就用组件留的变量（比如 `--ui-button-height`、`--ui-card-radius`）或者直接写一条规则。
 - **白天的颜色:** 地图上的控件晚上也保持白天的样子（地图本身不换颜色），放在 `.sfb-day` 里面，它把白天那套颜色变量重新定义一遍（`tokens.css`，有测试对照）。
 - **和 Starlight 的组件:** 这几样不用 Starlight 的 Card、Badge、Aside，每类只留一种；Starlight 的 Badge 只留在它自己的侧栏代码里（侧栏没有配置徽章，看不到）。文档里的提示框（`:::note` 这类）仍是 Starlight 的，见 Docs content。

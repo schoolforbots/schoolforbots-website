@@ -25,6 +25,7 @@ import Button from '../ui/Button.astro'
 import { blockNode, cardNode, linesNode, rowNode, stackNode, wordNode } from '../../lib/ui/skeleton'
 import { bubbleShapes } from '../../lib/wall/wall-feed'
 import { WALL_WHAT } from '../../lib/wall/wall-mount'
+import { BUBBLE_WAIT } from '../../lib/ui/bubble'
 import Card from '../ui/Card.astro'
 import Notice from '../ui/Notice.astro'
 import Badge from '../ui/Badge.astro'
@@ -157,7 +158,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
       <p class="wall-about">学生在留言墙上的最新留言，每半分钟更新一次。</p>
       <Segmented label="选一张墙" options={WALLS.map((w) => ({ value: w.id, label: w.name }))} value={WALLS[0].id} size="sm" data-walls />
     </div>
-    <div class="wall-window" data-wall-feed><Skeleton shapes={bubbleShapes()} what={WALL_WHAT} /></div>
+    <div class="wall-window" data-wall-feed><Skeleton shapes={bubbleShapes()} what={WALL_WHAT} class={BUBBLE_WAIT} /></div>
     <p class="wall-more"><Button variant="strong" href="/wall/" iconEnd={ArrowRight} data-wall-link>去留言墙看全部</Button></p>
   </Card>
 
@@ -1852,82 +1853,17 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     background: var(--sfb-bg-soft);
     mask-image: linear-gradient(to bottom, transparent, #000 3rem);
   }
-  /* The placeholder bubbles, shaped as the bubbles are. */
-  .wall-window > :global(.ui-skeleton) {
-    gap: 0.625rem;
-  }
-  .wall-window :global(.ui-skeleton__stack) {
-    justify-self: start;
-    gap: 0.375rem;
-    padding: 0.625rem 0.875rem 0.75rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 1rem 1rem 1rem 0.25rem;
-    background: var(--sfb-surface);
-  }
-  .wall-window :global(.ui-skeleton__stack),
-  .wall-window :global(.ui-skeleton__line) {
-    max-width: 100%;
-  }
-  .wall-window :global(.ui-skeleton__stack > .ui-skeleton__line:first-child) {
-    font-size: 0.8125rem;
-  }
   .wall-window > :global(.ui-notice) {
     margin: auto;
     text-align: center;
   }
+  /* The bubbles themselves are the shared ones (lib/ui/bubble.ts). */
   .wall-window :global(.feed) {
     display: grid;
-    gap: 0.625rem;
+    gap: 0.75rem;
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  .wall-window :global(.note) {
-    display: grid;
-    gap: 0.25rem;
-    justify-self: start;
-    max-width: min(36rem, 100%);
-    margin: 0;
-    padding: 0.5rem 0.875rem 0.625rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 1rem 1rem 1rem 0.25rem;
-    background: var(--sfb-surface);
-    box-shadow: var(--sfb-card-shadow);
-  }
-  .wall-window :global(.note p) {
-    margin: 0;
-  }
-  .wall-window :global(.note-head) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 0.625rem;
-    font-size: 0.8125rem;
-  }
-  .wall-window :global(.note-head .who) {
-    color: var(--sfb-ink);
-    font-weight: 600;
-  }
-  .wall-window :global(.when) {
-    color: var(--sfb-mute);
-    font-size: 0.75rem;
-    font-variant-numeric: tabular-nums;
-  }
-  .wall-window :global(.reply) {
-    padding-left: 0.5rem;
-    border-left: 3px solid var(--sfb-line);
-    color: var(--sfb-mute);
-    font-size: 0.8125rem;
-    overflow-wrap: anywhere;
-  }
-  .wall-window :global(.reply .who) {
-    font-weight: 600;
-  }
-  .wall-window :global(.text) {
-    color: var(--sfb-ink);
-    font-size: 0.9375rem;
-    line-height: 1.55;
-    overflow-wrap: anywhere;
   }
   /* A note coming in pops up from below; the ones above it are moved up by the script. */
   .wall-window :global(.note.enter) {
