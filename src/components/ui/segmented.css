@@ -2,7 +2,7 @@
  * The switch between a few options (lib/ui/segmented.ts, components/ui/Segmented.astro): a sunk tray, the chosen
  * option a raised card on it. Once the script has run (`data-enhanced`) the card is a separate thumb that slides to the
  * option chosen; before that, or without script, the chosen option draws its own card in place. A row too long for its
- * container scrolls sideways, fading at the edge where more is hidden.
+ * container scrolls sideways, fading at the edge where more is hidden. A vertical one stands its options in a column.
  */
 .ui-segmented {
   --ui-segmented-pad: 0.1875rem;
@@ -104,6 +104,21 @@
 }
 .ui-segmented[data-fill][data-tight] .ui-segmented__option {
   min-width: 0;
+}
+/* Vertical (`data-orientation`): one option under another, as wide as the widest, the words at the start; the thumb
+   slides up and down. A column of pills would look like a stack of capsules: the corners are a control's. */
+.ui-segmented[data-orientation='vertical'] {
+  --ui-segmented-radius: var(--sfb-radius-control);
+  overflow-x: visible;
+}
+.ui-segmented[data-orientation='vertical'] .ui-segmented__track {
+  flex-direction: column;
+}
+.ui-segmented[data-orientation='vertical'] .ui-segmented__option {
+  justify-content: flex-start;
+}
+.ui-segmented[data-orientation='vertical'][data-fill] .ui-segmented__option {
+  flex: 0 0 auto;
 }
 /* Short words for an option (lib/ui/segmented.ts): hidden until the full ones do not fit (`data-short`); then the full
    ones are hidden from sight only, still read by screen readers. */

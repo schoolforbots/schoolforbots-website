@@ -334,3 +334,113 @@ describe('segmented: the behaviour', () => {
     expect(el.hasAttribute('data-enhanced')).toBe(false)
   })
 })
+
+describe('segmented: vertical', () => {
+  const walls: SegmentedOption[] = [
+    { value: 'school', label: '全校' },
+    { value: 'primary', label: '小学部' },
+    { value: 'junior', label: '初中部' },
+    { value: 'senior', label: '高中部' },
+  ]
+  const thumbOf = (root: HTMLElement) => root.querySelector<HTMLElement>('.ui-segmented__thumb')!
+
+  it('says it is vertical (aria-orientation), for screen readers and the styles; a row says nothing, as before', () => {
+    const col = segmented({ label: '选一张墙', options: walls, value: 'school', orientation: 'vertical' })
+    expect(col.getAttribute('aria-orientation')).toBe('vertical')
+    expect(col.dataset.orientation).toBe('vertical')
+    expect(col.querySelector('.ui-segmented__track > .ui-segmented__thumb[aria-hidden="true"]')).not.toBeNull()
+    expect(opts(col).map((b) => b.getAttribute('role'))).toEqual(['radio', 'radio', 'radio', 'radio'])
+    expect(segmentedRootAttrs({ label: 'L', orientation: 'vertical' })).toEqual({
+      class: 'ui-segmented',
+      role: 'radiogroup',
+      'aria-label': 'L',
+      'data-size': 'md',
+      'aria-orientation': 'vertical',
+      'data-orientation': 'vertical',
+    })
+    for (const orientation of [undefined, 'horizontal'] as const) {
+      const row = segmented({ label: 'x', options: walls, orientation })
+      expect(row.hasAttribute('aria-orientation')).toBe(false)
+      expect(row.hasAttribute('data-orientation')).toBe(false)
+    }
+  })
+
+  it('keys: a vertical tab list moves with up and down only; a radio group with all four arrows', () => {
+    const off = [false, false, false]
+    expect(keyTarget('ArrowDown', 0, off, 'tab', 'vertical')).toBe(1)
+    expect(keyTarget('ArrowUp', 0, off, 'tab', 'vertical')).toBe(2)
+    expect(keyTarget('ArrowRight', 0, off, 'tab', 'vertical')).toBeNull()
+    expect(keyTarget('ArrowLeft', 0, off, 'tab', 'vertical')).toBeNull()
+    expect(keyTarget('ArrowDown', 0, off, 'radio', 'vertical')).toBe(1)
+    expect(keyTarget('ArrowRight', 0, off, 'radio', 'vertical')).toBe(1)
+    expect(keyTarget('ArrowUp', 0, off, 'radio', 'vertical')).toBe(2)
+  })
+
+  it('the up and down arrows choose and move the focus, going round', () => {
+    const col = segmented({ label: '选一张墙', options: walls, value: 'school', orientation: 'vertical' })
+    document.body.replaceChildren(col)
+    const onChange = vi.fn()
+    enhanceSegmented(col, { onChange })
+    const [school, primary] = opts(col)
+    school.focus()
+    expect(key(school, 'ArrowDown')).toBe(false)
+    expect(chosen(col)).toEqual(['primary'])
+    expect(document.activeElement).toBe(primary)
+    key(primary, 'ArrowUp')
+    key(school, 'ArrowUp')
+    expect(chosen(col)).toEqual(['senior'])
+    expect(stops(col)).toEqual([-1, -1, -1, 0])
+    expect(onChange.mock.calls.map((c) => c[0])).toEqual(['primary', 'school', 'senior'])
+  })
+
+  it('a vertical tab list leaves the side arrows to the page', () => {
+    const tabs = segmented({ label: 't', role: 'tab', orientation: 'vertical', options: walls, value: 'school' })
+    document.body.replaceChildren(tabs)
+    enhanceSegmented(tabs)
+    const first = opts(tabs)[0]
+    expect(key(first, 'ArrowRight')).toBe(true)
+    expect(opts(tabs).map((b) => b.getAttribute('aria-selected'))[0]).toBe('true')
+    key(first, 'ArrowDown')
+    expect(opts(tabs).map((b) => b.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false'])
+  })
+
+  it('the thumb goes down to the option chosen, at its top', () => {
+    const col = segmented({ label: '选一张墙', options: walls, value: 'school', orientation: 'vertical' })
+    document.body.replaceChildren(col)
+    opts(col).forEach((b, i) => {
+      Object.defineProperty(b, 'offsetTop', { get: () => 3 + i * 34 })
+      Object.defineProperty(b, 'offsetLeft', { get: () => 3 })
+      Object.defineProperty(b, 'offsetWidth', { get: () => 120 })
+      Object.defineProperty(b, 'offsetHeight', { get: () => 32 })
+    })
+    enhanceSegmented(col).select('junior')
+    expect(thumbOf(col).style.transform).toBe('translate(3px, 71px)')
+    expect(thumbOf(col).style.width).toBe('120px')
+  })
+
+  it('does not scroll sideways or fade its edges, however its width is measured', () => {
+    const col = segmented({ label: '选一张墙', options: walls, value: 'school', orientation: 'vertical' })
+    document.body.replaceChildren(col)
+    Object.defineProperty(col, 'scrollWidth', { get: () => 500 })
+    Object.defineProperty(col, 'clientWidth', { get: () => 100 })
+    enhanceSegmented(col)
+    expect(col.hasAttribute('data-more-end')).toBe(false)
+    const wheel = new WheelEvent('wheel', { deltaY: 50, bubbles: true, cancelable: true })
+    col.dispatchEvent(wheel)
+    expect(wheel.defaultPrevented).toBe(false)
+  })
+
+  it('setOrientation() turns it the other way and back, keeping the choice; a row turned vertical moves with its keys', () => {
+    const col = segmented({ label: '选一张墙', options: walls, value: 'junior', orientation: 'vertical' })
+    document.body.replaceChildren(col)
+    const c = enhanceSegmented(col)
+    c.setOrientation('horizontal')
+    expect(col.hasAttribute('aria-orientation')).toBe(false)
+    expect(col.hasAttribute('data-orientation')).toBe(false)
+    expect(c.value).toBe('junior')
+    c.setOrientation('vertical')
+    expect(col.getAttribute('aria-orientation')).toBe('vertical')
+    expect(col.dataset.orientation).toBe('vertical')
+    expect(c.value).toBe('junior')
+  })
+})

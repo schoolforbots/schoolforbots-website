@@ -221,6 +221,9 @@ export class WallFeed {
   }
 }
 
+/** Where the live page's wall card is one column (LiveCampus.astro's `.wall-feed`); keep the two the same. */
+export const ONE_COLUMN = '(max-width: 52rem)'
+
 export function mountWallFeed(): void {
   const root = document.querySelector<HTMLElement>('[data-live-wall]')
   if (!root) return
@@ -250,8 +253,8 @@ export function mountWallFeed(): void {
     timer = window.setTimeout(() => void (document.hidden ? undefined : read()), EVERY_MS)
   }
 
-  if (walls)
-    enhanceSegmented(walls, {
+  if (walls) {
+    const choice = enhanceSegmented(walls, {
       onChange: (value) => {
         const next = wallOf(value)
         if (next === id) return
@@ -261,6 +264,13 @@ export function mountWallFeed(): void {
         void read(true)
       },
     })
+    // One under another beside the window; in one column (LiveCampus.astro) the switch is above the window, where a row
+    // takes less height than a column of four.
+    const oneColumn = window.matchMedia?.(ONE_COLUMN)
+    const lay = () => choice.setOrientation(oneColumn?.matches ? 'horizontal' : 'vertical')
+    lay()
+    oneColumn?.addEventListener?.('change', lay)
+  }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void read()
   })
