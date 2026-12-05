@@ -139,10 +139,12 @@ describe('a picture opened', () => {
     expect(text(view.querySelector('.art-view-title')!)).toBe('这幅画是什么？')
     const facts = [...view.querySelectorAll('.art-fact')].map((f) => [text(f.querySelector('dt')!), text(f.querySelector('dd')!)])
     expect(facts).toEqual([
-      ['提示', '2 个字 一种水果2 个字，一种水果'],
+      ['提示', '2 个字 一种水果'],
       ['画的人', '匿名同学'],
       ['猜的人', '已有 2 人猜过，满 3 人揭晓'],
     ])
+    // The hint is said once: not the tags and then the same words again.
+    expect(text(view.querySelector('.art-fact dd')!).split('水果')).toHaveLength(2)
     expect(view.outerHTML).not.toContain('苹果')
     expect(view.outerHTML).not.toContain('番茄')
     expect(view.querySelector('.art-right')).toBeNull()
