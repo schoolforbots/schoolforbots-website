@@ -106,10 +106,10 @@ function scan(patterns: RegExp[]): Counts {
 
 /* Marks that are not a switch between options, and so stay. */
 const SWITCHES_ALLOWED: Counts = {
-  // The like button under a poem (2 here, 1 where it is made): a single on-off button, which aria-pressed is right for,
-  // not a switch between options. These stay.
-  'components/poetry/PoetryClub.astro': 2,
-  'lib/poetry/poetry-mount.ts': 1,
+  // A parent's like button, under a poem or a picture (2 in its styles, 1 where it is made): a single on-off button,
+  // which aria-pressed is right for, not a switch between options. These stay.
+  'styles/like.css': 2,
+  'lib/parent/like.ts': 1,
 }
 
 /* Buttons that are not the shared one, and why. */
