@@ -42,10 +42,16 @@ export const OWN_MARK = '自家孩子'
 /** A student number (`rp-number`, #0012) in a badge. */
 export const numberBadge = (studentId: number): HTMLElement => badge(studentNumber(studentId), { tone: 'quiet', size: 'sm', className: 'rp-number' })
 
-/** A name (`rp-name`) and the student number, with the mark after them when this is the parent's own student. */
+/**
+ * A name (`rp-name`) and the student number, with the mark after them when this is the parent's own student. A long
+ * name is cut short on its line (the page's styles), the number and the mark still shown; all of it is in the tooltip
+ * and read out.
+ */
 export function nameTag(p: Pick<Person, 'studentId' | 'displayName'>, own: number | null): HTMLElement {
   const box = el('span', 'rp-name')
-  box.append(el('span', 'rp-name-text', p.displayName))
+  const name = el('span', 'rp-name-text', p.displayName)
+  name.title = p.displayName
+  box.append(name)
   if (p.studentId !== null) box.append(numberBadge(p.studentId))
   if (own !== null && p.studentId === own) {
     box.dataset.own = ''

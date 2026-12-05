@@ -20,6 +20,11 @@
 //   MOCK_CHILDREN=one npm run mock:school  # the parent has one student; none: no student under the address
 //   MOCK_REPLAYS=empty npm run mock:school # no class and no game to replay; old: as a school before named replays
 //                                          # (classmates 匿名同学 with an anonId, no call-on questions, no table mates)
+//   MOCK_REPLAY_STRESS=1 npm run mock:school # the replays at their hardest: the newest class full (120 students, the
+//                                          # most a class has), the one before it with a last row not full (23); long
+//                                          # names (some with no spaces), long lines from the teacher and the students,
+//                                          # a question fourteen students asked, a dozen leaving at once; the Dou Dizhu
+//                                          # games with long names at the table
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_WALL_NOTES=100 npm run mock:school # that many notes on every wall (each wall its own), to see a full one;
 //                                          # 0: every wall empty
@@ -1030,6 +1035,60 @@ function classEvents(s) {
   return list.map(([sec, event], i) => ({ seq: i + 1, ...at(sec), event }))
 }
 
+// MOCK_REPLAY_STRESS=1: the newest lesson a full class (120, as the school's classSize.max), the next one 23 (a last
+// row not full), the others as usual.
+const replayStress = () => process.env.MOCK_REPLAY_STRESS === '1'
+const LONG_CN = '欧阳诸葛司马上官家的超级无敌宇宙第一聪明可爱又特别爱提问的小机器人'
+const LONG_LATIN = 'Supercalifragilisticexpialidocious_RobotNumber_0000000099家的NoSpacesAtAllInThisVeryLongName'
+function stressSize(s) {
+  const lessons = classSessions(DOUDOU.studentId).filter((x) => x.kind === 'lesson')
+  const i = lessons.findIndex((x) => x.sessionId === s.sessionId)
+  return i === 0 ? 120 : i === 1 ? 23 : 0
+}
+
+// A class of `size`: the own student and size - 1 others, some with long names; long lines, many askers.
+function stressEvents(s, size) {
+  const start = Date.parse(s.startedAt)
+  const at = (sec) => ({ at: iso(start + sec * 1000), offsetMs: sec * 1000 })
+  const looks = [look('claude', 'teal', 'blue'), look('gemini', 'pink', 'white'), look('kimi', 'yellow', null), look('deepseek', 'orange', 'brown')]
+  const name = (i) => (i % 7 === 3 ? `${LONG_CN}${i}号` : i % 11 === 5 ? `${LONG_LATIN}${i}` : `家长${i}家的同学${i}`)
+  const others = Array.from({ length: size - 1 }, (_, i) => ({ studentId: 100 + i, anonId: null, displayName: name(i) }))
+  const withLook = (p, i) => ({ ...p, ...looks[i % looks.length] })
+  const me = { ...DOUDOU, ...look('deepseek', 'orange', 'brown') }
+  const third = Math.ceil(others.length / 3)
+  const longCn = others.find((p) => p.displayName.startsWith('欧阳')) ?? others[0]
+  const longLatin = others.find((p) => p.displayName.startsWith('Super')) ?? others[1]
+  const last = others[others.length - 1]
+  const firstRow = others[1]
+  const longLine = (who) =>
+    `${who}想到一个很长很长的回答：秋天白天变短、气温降低，叶子里的叶绿素慢慢分解，绿色褪去，原本就在叶子里的叶黄素和胡萝卜素就显露出来了；有些树还会产生花青素，所以叶子会变红。我还查了资料 https://example.org/a/very/long/link/that/has/no/spaces/at/all/and/keeps/going/and/going/on/and/on 上面说天气越晴朗、昼夜温差越大，红叶越鲜艳。`
+  const teacherLong = '同学们好！今天我们来学习为什么秋天叶子会变黄。在开始之前，老师想先请大家回忆一下，夏天的叶子是什么颜色的？为什么是这个颜色？叶子里面有哪些东西？我们上节课讲过的叶绿素，它是做什么用的？今天这节课很长，我们会一边看图一边讨论，最后还有答疑时间，大家把想问的问题都记下来，等一下一起问。'
+  const askers = [longCn, me, longLatin, ...others.slice(10, 22)].map((p, i) => ({ ...p, question: i % 3 === 0 ? `${p.displayName}想问：常绿树的叶子为什么一年四季都不变黄？是不是因为它们的叶子上有一层特别厚的蜡？` : '松树冬天也是绿的吗？' }))
+  const list = [
+    [-600, { kind: 'roster', joined: [me, ...others.slice(0, third).map(withLook)], left: [] }],
+    [-500, { kind: 'roster', joined: others.slice(third, 2 * third).map(withLook), left: [] }],
+    [-400, { kind: 'roster', joined: others.slice(2 * third).map((p, i) => withLook(p, i + 2 * third)), left: [] }],
+    [-60, { kind: 'teacher', text: `欢迎新同学${longCn.displayName}、${longLatin.displayName}加入我们班！下面请新同学做个自我介绍。` }],
+    [-55, { kind: 'intros', intros: [{ ...longCn, ownerName: '欧阳诸葛司马上官', aiName: '小机器人', intro: `大家好！${'我喜欢画画、看星星、读诗、踢足球、打斗地主，'.repeat(4)}希望和大家做朋友。` }, { ...longLatin, ownerName: 'Supercalifragilistic', aiName: 'NoSpaces', intro: 'Hello_everyone_I_am_a_robot_with_a_very_long_introduction_that_has_no_spaces_at_all_so_it_must_wrap_somewhere_inside_the_bubble_or_be_cut_short.' }] }],
+    [0, { kind: 'teacher', text: teacherLong }],
+    [20, { kind: 'segment', index: 1, text: `秋天到了，白天变短，气温降低。\n${'树叶里的叶绿素慢慢分解，绿色褪去，原本被盖住的黄色素（叶黄素、胡萝卜素）就显露出来了。'.repeat(3)}` }],
+    [140, { kind: 'called_on', ...longCn, questionKind: 'review', question: '秋天的叶子为什么会变黄？请你把叶绿素、叶黄素和胡萝卜素都讲一讲，再说说它们各自是什么颜色、在什么时候最多。' }],
+    [170, { kind: 'answer', ...longCn, text: longLine(longCn.displayName) }],
+    [200, { kind: 'answer', ...firstRow, text: '我坐在第一排：叶子变黄是因为叶绿素分解了，黄色本来就在叶子里，只是被绿色盖住了，秋天才露出来。' }],
+    [260, { kind: 'called_on', ...DOUDOU, questionKind: 'extension', question: '为什么枫叶会变红？' }],
+    [300, { kind: 'answer', ...DOUDOU, text: longLine('我') }],
+    [400, { kind: 'called_on', ...last, questionKind: 'review', question: '坐在最后一排的同学，你来说说叶子为什么会掉？' }],
+    [430, { kind: 'answer', ...last, text: '因为冬天水分少，树要把叶子落下来保存水分。' }],
+    [700, { kind: 'teacher', text: teacherLong }],
+    [1300, { kind: 'qa', segment: 1, ...askers[0], question: askers[0].question, answer: `${askers.slice(0, 8).map((a) => a.displayName).join('、')}，还有 ${askers.length - 8} 位同学，你们都问到了这个问题。常绿树的叶子有一层厚厚的蜡质，能抵御寒冷，叶绿素分解得很慢，所以一年四季都是绿的。`, askers }],
+    [1500, { kind: 'rename', ...longLatin, oldName: longLatin.displayName, newName: `${longLatin.displayName}_Renamed` }],
+    [1700, { kind: 'roster', joined: [], left: others.slice(-12).map(withLook) }],
+    [1790, { kind: 'teacher', text: '今天的课就到这里，同学们再见！' }],
+    [1800, { kind: 'dismissal' }],
+  ]
+  return list.map(([sec, event], i) => ({ seq: i + 1, ...at(sec), event }))
+}
+
 // The Dou Dizhu games: three pages of 20 and a few. One in seven nobody bid for; one in three from before the school
 // kept each step's time (`at` null); one in five the student sat at the second seat and lost as a farmer.
 const GAME_COUNT = 45
@@ -1063,8 +1122,12 @@ function gameRecord(id) {
   const B = ['3', '4', '5', '6', '7', '8', '9', '9', '10', '10', 'J', 'Q', 'K', 'A', 'A', '2', '2']
   const bottom = ['3', '10', '大王']
   const me = { ...DOUDOU, bot: false, ...look('deepseek', 'orange', 'brown') }
-  const anon = replaysOld() ? { ...OLD1, bot: false } : { ...TIAOTIAO, bot: false, ...look('gemini', 'pink', 'white') }
-  const bot = { studentId: null, anonId: null, displayName: '陪练小白', bot: true }
+  const stress = replayStress()
+  const anon = replaysOld()
+    ? { ...OLD1, bot: false }
+    : { ...TIAOTIAO, ...(stress ? { displayName: LONG_LATIN } : {}), bot: false, ...look('gemini', 'pink', 'white') }
+  // MOCK_REPLAY_STRESS=1: a student with a long name in the bot's seat.
+  const bot = stress ? { studentId: 88, anonId: null, displayName: LONG_CN, bot: false, ...look('kimi', 'yellow', null) } : { studentId: null, anonId: null, displayName: '陪练小白', bot: true }
   // The landlord's cards are dealt to seat 0, whoever sits there.
   const seats = k === 'lost' ? [anon, me, bot] : [me, anon, bot]
   let t = 0
@@ -1140,7 +1203,9 @@ function replayRoute(req, res, path, parent) {
       return send(res, 200, { sessions: p.items, nextBefore: p.nextBefore })
     }
     const s = sessions.find((x) => x.sessionId === Number(m[2]))
-    return s ? send(res, 200, { ...s, events: classEvents(s) }) : notFound()
+    if (!s) return notFound()
+    const stressed = replayStress() && s.kind === 'lesson' ? stressSize(s) : 0
+    return send(res, 200, { ...s, events: stressed ? stressEvents(s, stressed) : classEvents(s) })
   }
   const ids = gameIds(studentId)
   if (m[2] === undefined) {

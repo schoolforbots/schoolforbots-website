@@ -7,6 +7,10 @@
  * cards are left and the hand face up; in the middle what each put down in this round; a bubble by a seat for a bid,
  * the landlord, or a move the school or a bot made. Cards are white with the rank and suit in the corner, the red
  * suits and the big joker red.
+ *
+ * The table keeps its size from step to step: the player keeps the stage as tall as the tallest step, the table fills
+ * it, its top and bottom rows keep their height (a row of cards never wraps: the more cards, the more they overlap; a
+ * seat keeps the line for its marks before it has any) and the middle row takes the rest.
  */
 .replays {
   --ddz-felt: color-mix(in srgb, var(--sfb-live-ink) 85%, var(--sfb-ink));
@@ -39,6 +43,9 @@
   }
 }
 
+.replays .game-replay .ui-replay__stage {
+  display: grid;
+}
 .replays .ddz-table {
   /* The cards' widths: the other two seats' hands (and the bottom), the own hand, what is put down in the middle. */
   --ddz-cw: 1.75rem;
@@ -46,6 +53,7 @@
   --ddz-cwp: 2.5rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: 'top top top' 'left center right' 'bottom bottom bottom';
   gap: 1rem 1.25rem;
   min-height: 26rem;
@@ -121,6 +129,7 @@
 }
 .replays .ddz-plate {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.125rem;
   min-width: 0;
   padding: 0.3125rem 0.625rem;
@@ -135,10 +144,11 @@
 .replays .ddz-plate .rp-name {
   font-size: 0.9375rem;
 }
+/* One line, there before there are any marks (a small badge's height). */
 .replays .ddz-marks {
   display: flex;
-  flex-wrap: wrap;
   gap: 0.25rem;
+  min-height: calc(0.75rem * 1.5 + 0.125rem + 2px);
 }
 .replays .ddz-left {
   margin: 0;
@@ -147,22 +157,34 @@
   opacity: 0.9;
 }
 
-/* Cards in a row overlap by a good part; a hand wraps to a second row when it has to. */
+/*
+ * Cards in a row overlap by a good part, and stay on one line: when there are more (`--n`, set by the script) than fit,
+ * they overlap more, down to a sliver of each card. A hand, and the cards put down in the middle, take their row's width.
+ */
 .replays .ddz-cards,
 .replays .ddz-hand {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
-  row-gap: 0.375rem;
   max-width: 100%;
-  padding-left: calc(var(--ddz-cw) * 0.3);
 }
-.replays .ddz-cards[data-size='md'],
+.replays .ddz-hand,
+.replays .ddz-slot .ddz-cards {
+  box-sizing: border-box;
+  width: 100%;
+}
+/* A card's height, even with no cards left. */
+.replays .ddz-hand {
+  min-height: calc(var(--ddz-cw) * 1.4);
+}
 .replays .ddz-hand[data-size='md'] {
-  padding-left: calc(var(--ddz-cwm) * 0.3);
+  min-height: calc(var(--ddz-cwm) * 1.4);
 }
-.replays .ddz-cards[data-size='lg'] {
-  padding-left: calc(var(--ddz-cwp) * 0.3);
+.replays .ddz-slot[data-place='left'] .ddz-cards {
+  justify-content: flex-start;
+}
+.replays .ddz-slot[data-place='right'] .ddz-cards {
+  justify-content: flex-end;
 }
 .replays .ddz-card {
   --w: var(--ddz-cw);
@@ -173,7 +195,8 @@
   box-sizing: border-box;
   width: var(--w);
   height: calc(var(--w) * 1.4);
-  margin-left: calc(var(--w) * -0.3);
+  /* The overlap: 30% of a card, more when the row would not fit (100% is the row's width), at most 85%. */
+  margin-left: max(calc(var(--w) * -0.85), min(calc(var(--w) * -0.3), calc((100% - var(--n, 1) * var(--w)) / max(var(--n, 1) - 1, 1))));
   padding: calc(var(--w) * 0.07) calc(var(--w) * 0.09);
   border: 1px solid var(--ddz-card-line);
   border-radius: calc(var(--w) * 0.12);
@@ -210,13 +233,13 @@
   letter-spacing: 0.05em;
 }
 .replays .ddz-back {
-  margin-left: calc(var(--w) * -0.55);
+  margin-left: max(calc(var(--w) * -0.85), min(calc(var(--w) * -0.55), calc((100% - var(--n, 1) * var(--w)) / max(var(--n, 1) - 1, 1))));
   border-color: var(--ddz-card);
   background: repeating-linear-gradient(45deg, var(--ddz-back) 0 4px, color-mix(in srgb, var(--ddz-back) 80%, var(--sfb-ink)) 4px 8px);
 }
-/* The first back in a row overlaps no more than a face-up card would, so it does not run into the words beside it. */
-.replays .ddz-back:first-child {
-  margin-left: calc(var(--w) * -0.3);
+/* The first card in a row starts at the row's start. */
+.replays .ddz-card:first-child {
+  margin-left: 0;
 }
 
 /* The middle: each seat's cards (or words) on its own side, the own student's nearest them. */
@@ -336,7 +359,9 @@
   font-size: 0.9375rem;
 }
 .replays .ddz-score-name {
-  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 .replays .ddz-score-role {
   color: var(--sfb-mute);
@@ -387,6 +412,7 @@
     --ddz-cwm: 1.875rem;
     --ddz-cwp: 1.875rem;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas: 'top top' 'left right' 'center center' 'bottom bottom';
     gap: 0.75rem 0.5rem;
     min-height: 0;

@@ -89,7 +89,9 @@ export function tableMates(others: Seat[]): HTMLElement {
   others.forEach((s, i) => {
     if (i) line.append('、')
     const mate = el('span', 'rp-mate')
-    mate.append(s.bot ? avatar({ kind: 'sparring' }, 'sm') : avatar(s, 'sm'), el('span', 'rp-mate-name', s.displayName))
+    const name = el('span', 'rp-mate-name', s.displayName)
+    name.title = s.displayName
+    mate.append(s.bot ? avatar({ kind: 'sparring' }, 'sm') : avatar(s, 'sm'), name)
     if (s.bot) mate.append(badge('陪练', { tone: 'soft', size: 'sm' }))
     else if (s.studentId !== null) mate.append(numberBadge(s.studentId))
     line.append(mate)
@@ -162,6 +164,8 @@ export function classView(r: ClassReplay, own: number, o: { autoplay?: boolean }
     steps,
     render: (stage, i, _s, ctx) => drawClassStep(stage, r, steps, own, i, ctx),
     onStep: (i, _s, ctx) => side.update(i, ctx.instant),
+    // The classroom is a fixed height of its own (class-room.css): only the caption is measured.
+    steadyStage: false,
     autoplay: o.autoplay,
   })
   return { node: box, player }
