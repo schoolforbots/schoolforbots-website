@@ -72,6 +72,7 @@ export default defineConfig({
         './src/components/ui/notice.css',
         './src/components/ui/badge.css',
         './src/components/ui/tooltip.css',
+        './src/components/ui/replay.css',
       ],
       components: {
         Head: './src/components/starlight/Head.astro',

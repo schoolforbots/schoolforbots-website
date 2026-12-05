@@ -1,0 +1,438 @@
+/*
+ * A replay player (`ui-replay`): plays a list of steps one after another, and lets the reader pause, step back and
+ * forth, jump to any step on the timeline and change the speed. Styles: components/ui/replay.css. The same HTML comes
+ * from components/ui/Replay.astro (for pages made when the site is built) and from `replay()` below (for parts made in
+ * the browser); `enhanceReplay()` gives either one its behaviour and its steps.
+ *
+ * It only knows how a list of steps is played, not what a step is: the page draws each step itself, in the stage
+ * (`render`, or `onStep`), and gives each step's words, which screen readers hear (`aria-live`) as the step is shown.
+ * A penalty shoot-out, a lesson or a card game are all lists of steps:
+ *
+ * - steps with a moment (`at`, in ms: an offset from the start, or a time since the epoch; only the differences count)
+ *   are played with their real gaps, a gap longer than `maxMs` cut down to it and one shorter than `minMs` stretched;
+ * - steps without one (`at` left out or null) are played `fixedMs` apart.
+ *
+ * Keys, anywhere in the player: Space plays or pauses, the left and right arrows go a step back or forth, Home and End
+ * to the first and last step. When it reaches the last step it stops there; playing again starts from the first.
+ */
+import { button, buttonAttrs, setButtonLabel } from './button'
+import { enhanceSegmented, segmented, type SegmentedController } from './segmented'
+
+export interface ReplayStep {
+  /** What happens in this step, in words: shown under the stage and read out by screen readers. */
+  label: string
+  /** When it happened, in ms (an offset from the start, or since the epoch); null or left out when not known. */
+  at?: number | null
+}
+
+export interface ReplayTiming {
+  /** The gap after a step without a moment (or before one), in ms at 1×. Default 1200. */
+  fixedMs?: number
+  /** Real gaps shorter than this are stretched to it. Default 400. */
+  minMs?: number
+  /** Real gaps longer than this are cut down to it. Default 3000. */
+  maxMs?: number
+}
+
+export interface ReplayLook {
+  /** What is replayed, for screen readers ("这场比赛的回放"). */
+  label: string
+  /** The speeds offered, in the order shown. Default 0.5×, 1×, 2×. */
+  speeds?: number[]
+  /** The speed chosen at first. Default 1. */
+  speed?: number
+  /** More classes, for its place in the page. */
+  className?: string
+}
+
+export interface StepContext {
+  /** True when the step should be drawn at once, with no movement: a jump, a step back, or reduced motion. */
+  instant: boolean
+  /** Whether the player is playing on by itself. */
+  playing: boolean
+}
+
+export interface ReplayOptions {
+  steps: ReplayStep[]
+  timing?: ReplayTiming
+  /** Draws step `index` in the stage. */
+  render?: (stage: HTMLElement, index: number, step: ReplayStep, ctx: StepContext) => void
+  /** Called after each step is drawn. */
+  onStep?: (index: number, step: ReplayStep, ctx: StepContext) => void
+  /** Called when it starts or stops playing by itself. */
+  onPlayChange?: (playing: boolean) => void
+  /** The step shown first. Default 0. */
+  start?: number
+  /** Start playing at once. Default false. */
+  autoplay?: boolean
+}
+
+export interface ReplayController {
+  readonly root: HTMLElement
+  readonly index: number
+  readonly playing: boolean
+  readonly speed: number
+  play(): void
+  pause(): void
+  toggle(): void
+  next(): void
+  prev(): void
+  /** Shows step `index` (kept within the steps); paused. */
+  goTo(index: number): void
+  setSpeed(speed: number): void
+  /** New steps; the player shows `start` (default 0), paused. */
+  setSteps(steps: ReplayStep[], start?: number): void
+  /** Stops playing and listening; the HTML stays. */
+  destroy(): void
+}
+
+export const DEFAULT_SPEEDS = [0.5, 1, 2]
+export const DEFAULT_TIMING: Required<ReplayTiming> = { fixedMs: 1200, minMs: 400, maxMs: 3000 }
+
+const ROOT = 'ui-replay'
+
+/* --- Pure parts, apart from the page, so they can be tested without one. --- */
+
+/** How long step `i` stays before the next one, in ms at 1×: its real gap (kept within bounds) or the fixed one. */
+export function stepGap(steps: readonly ReplayStep[], i: number, timing: ReplayTiming = {}): number {
+  const t = { ...DEFAULT_TIMING, ...timing }
+  const a = steps[i]?.at
+  const b = steps[i + 1]?.at
+  if (typeof a !== 'number' || typeof b !== 'number' || !Number.isFinite(a) || !Number.isFinite(b)) return t.fixedMs
+  return Math.min(t.maxMs, Math.max(t.minMs, b - a))
+}
+
+/** A speed as written on its option: 0.5×, 1×, 2×. */
+export const speedLabel = (s: number): string => `${s}×`
+
+/** "第 3 步，共 12 步". */
+export const positionText = (index: number, count: number): string => `第 ${index + 1} 步，共 ${count} 步`
+
+/** The step a key goes to from `index` of `count`; null for any other key. */
+export function replayKeyTarget(key: string, index: number, count: number): number | null {
+  if (count < 1) return null
+  if (key === 'ArrowLeft') return Math.max(0, index - 1)
+  if (key === 'ArrowRight') return Math.min(count - 1, index + 1)
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  return null
+}
+
+/* --- The HTML. --- */
+
+/*
+ * The icons, from Lucide (the drawings of @lucide/astro's play, pause, rotate-ccw, step-back and step-forward, the
+ * site's one icon set), as Replay.astro draws them: tests/unit/ui/replay.test.ts checks they are the same.
+ */
+type IconNode = [tag: string, attrs: Record<string, string>][]
+export const REPLAY_ICONS: Record<'play' | 'pause' | 'rotate-ccw' | 'step-back' | 'step-forward', IconNode> = {
+  play: [['path', { d: 'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z' }]],
+  pause: [
+    ['rect', { x: '14', y: '3', width: '5', height: '18', rx: '1' }],
+    ['rect', { x: '5', y: '3', width: '5', height: '18', rx: '1' }],
+  ],
+  'rotate-ccw': [
+    ['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }],
+    ['path', { d: 'M3 3v5h5' }],
+  ],
+  'step-back': [
+    ['path', { d: 'M13.971 4.285A2 2 0 0 1 17 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z' }],
+    ['path', { d: 'M21 20V4' }],
+  ],
+  'step-forward': [
+    ['path', { d: 'M10.029 4.285A2 2 0 0 0 7 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z' }],
+    ['path', { d: 'M3 4v16' }],
+  ],
+}
+
+/** The size the player's icons are drawn at, here and in Replay.astro. */
+export const REPLAY_ICON_SIZE = 16
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+/** An icon as @lucide/astro draws it. */
+function icon(doc: Document, name: keyof typeof REPLAY_ICONS, extra: Record<string, string> = {}): SVGSVGElement {
+  const svg = doc.createElementNS(SVG_NS, 'svg')
+  const attrs: Record<string, string> = {
+    xmlns: SVG_NS,
+    width: String(REPLAY_ICON_SIZE),
+    height: String(REPLAY_ICON_SIZE),
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    class: `lucide lucide-${name}`,
+    'aria-hidden': 'true',
+    ...extra,
+  }
+  for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v)
+  for (const [tag, a] of REPLAY_ICONS[name]) {
+    const child = doc.createElementNS(SVG_NS, tag)
+    for (const [k, v] of Object.entries(a)) child.setAttribute(k, v)
+    svg.append(child)
+  }
+  return svg
+}
+
+/** The attributes of the player itself; Replay.astro spreads the same. */
+export function replayRootAttrs(p: Pick<ReplayLook, 'label' | 'className'>): Record<string, string> {
+  return { class: [ROOT, p.className ?? ''].filter(Boolean).join(' '), role: 'group', 'aria-label': p.label, 'data-state': 'paused' }
+}
+
+/** The look of the play button (the button's class and data attributes); Replay.astro uses the same. */
+export const playButtonAttrs = (): Record<string, string> => buttonAttrs({ variant: 'secondary', size: 'sm', pill: true, className: 'ui-replay__play' })
+
+/** The speed switch's options. */
+export const speedOptions = (speeds: number[] = DEFAULT_SPEEDS) => speeds.map((s) => ({ value: String(s), label: speedLabel(s), ariaLabel: `${s} 倍速` }))
+
+/** Builds the player, the same HTML as Replay.astro. Give it its steps and behaviour with `enhanceReplay()`. */
+export function replay(p: ReplayLook, doc: Document = document): HTMLElement {
+  const root = doc.createElement('div')
+  for (const [k, v] of Object.entries(replayRootAttrs(p))) root.setAttribute(k, v)
+
+  const stage = doc.createElement('div')
+  stage.className = 'ui-replay__stage'
+  stage.tabIndex = 0
+  stage.setAttribute('aria-label', '回放画面；空格播放或暂停，左右方向键上一步、下一步')
+
+  const caption = doc.createElement('p')
+  caption.className = 'ui-replay__caption'
+  caption.setAttribute('aria-live', 'polite')
+
+  const controls = doc.createElement('div')
+  controls.className = 'ui-replay__controls'
+
+  const prev = button({ variant: 'quiet', size: 'sm', pill: true, iconOnly: true, ariaLabel: '上一步', icon: icon(doc, 'step-back'), className: 'ui-replay__prev' }, doc)
+  const icons = doc.createDocumentFragment()
+  icons.append(icon(doc, 'play', { 'data-show': 'paused' }), icon(doc, 'pause', { 'data-show': 'playing' }), icon(doc, 'rotate-ccw', { 'data-show': 'ended' }))
+  const play = doc.createElement('button')
+  play.type = 'button'
+  for (const [k, v] of Object.entries(playButtonAttrs())) play.setAttribute(k, v)
+  play.append(icons)
+  setButtonLabel(play, '播放')
+  const next = button({ variant: 'quiet', size: 'sm', pill: true, iconOnly: true, ariaLabel: '下一步', icon: icon(doc, 'step-forward'), className: 'ui-replay__next' }, doc)
+
+  const scrubber = doc.createElement('input')
+  scrubber.type = 'range'
+  scrubber.className = 'ui-replay__scrubber'
+  scrubber.min = '0'
+  scrubber.max = '0'
+  scrubber.step = '1'
+  scrubber.value = '0'
+  scrubber.setAttribute('aria-label', '跳到某一步')
+
+  const count = doc.createElement('span')
+  count.className = 'ui-replay__count'
+  count.setAttribute('aria-hidden', 'true')
+
+  const speeds = p.speeds ?? DEFAULT_SPEEDS
+  const speed = segmented({ label: '播放速度', options: speedOptions(speeds), value: String(p.speed ?? 1), size: 'sm' }, doc)
+  speed.classList.add('ui-replay__speed')
+
+  const buttons = doc.createElement('div')
+  buttons.className = 'ui-replay__buttons'
+  buttons.append(prev, play, next)
+  controls.append(buttons, scrubber, count, speed)
+  root.append(stage, caption, controls)
+  return root
+}
+
+/* --- Behaviour. --- */
+
+const reducedMotion = (win: Window | null): boolean => !!win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+const controllers = new WeakMap<HTMLElement, ReplayController>()
+
+/**
+ * Gives a player (from Replay.astro or `replay()`) its steps and behaviour, and shows the first step (or `start`).
+ * Calling it again on the same player gives it the new steps and returns the same controller.
+ */
+export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayController {
+  const known = controllers.get(root)
+  if (known) {
+    known.destroy()
+  }
+  const doc = root.ownerDocument
+  const win = doc.defaultView
+  const stage = root.querySelector<HTMLElement>('.ui-replay__stage')!
+  const caption = root.querySelector<HTMLElement>('.ui-replay__caption')!
+  const prevButton = root.querySelector<HTMLButtonElement>('.ui-replay__prev')!
+  const playButton = root.querySelector<HTMLButtonElement>('.ui-replay__play')!
+  const nextButton = root.querySelector<HTMLButtonElement>('.ui-replay__next')!
+  const scrubber = root.querySelector<HTMLInputElement>('.ui-replay__scrubber')!
+  const count = root.querySelector<HTMLElement>('.ui-replay__count')!
+  const speedRow = root.querySelector<HTMLElement>('.ui-replay__speed')
+
+  let steps = opts.steps
+  let index = 0
+  let playing = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let speedSwitch: SegmentedController | null = null
+  let speed = Number(speedRow?.querySelector('[aria-checked="true"]')?.getAttribute('data-value') ?? 1) || 1
+
+  const last = () => Math.max(0, steps.length - 1)
+  const ended = () => !playing && steps.length > 0 && index === last() && steps.length > 1
+
+  const paint = () => {
+    const state = playing ? 'playing' : ended() ? 'ended' : 'paused'
+    root.dataset.state = state
+    setButtonLabel(playButton, state === 'playing' ? '暂停' : state === 'ended' ? '重播' : '播放')
+    prevButton.disabled = index <= 0
+    nextButton.disabled = index >= last()
+    playButton.disabled = steps.length < 2
+    scrubber.max = String(last())
+    scrubber.value = String(index)
+    scrubber.disabled = steps.length < 2
+    const where = steps.length ? positionText(index, steps.length) : ''
+    scrubber.setAttribute('aria-valuetext', where)
+    count.textContent = steps.length ? `${index + 1} / ${steps.length}` : ''
+    // How far along, for the timeline's filled part (replay.css).
+    root.style.setProperty('--ui-replay-progress', steps.length > 1 ? String(index / last()) : '0')
+  }
+
+  const show = (i: number, instant: boolean) => {
+    if (!steps.length) {
+      stage.replaceChildren()
+      caption.textContent = ''
+      paint()
+      return
+    }
+    index = Math.max(0, Math.min(last(), i))
+    const step = steps[index]
+    const ctx: StepContext = { instant: instant || reducedMotion(win), playing }
+    opts.render?.(stage, index, step, ctx)
+    caption.textContent = step.label
+    paint()
+    opts.onStep?.(index, step, ctx)
+  }
+
+  const clear = () => {
+    if (timer !== null) clearTimeout(timer)
+    timer = null
+  }
+
+  const schedule = () => {
+    clear()
+    if (!playing) return
+    if (index >= last()) {
+      setPlaying(false)
+      return
+    }
+    timer = setTimeout(() => {
+      timer = null
+      if (!playing) return
+      show(index + 1, false)
+      schedule()
+    }, stepGap(steps, index, opts.timing) / speed)
+  }
+
+  const setPlaying = (on: boolean) => {
+    if (on === playing) return paint()
+    playing = on
+    if (!on) clear()
+    paint()
+    opts.onPlayChange?.(on)
+  }
+
+  const play = () => {
+    if (steps.length < 2) return
+    // From the end: again from the start.
+    if (index >= last()) show(0, true)
+    setPlaying(true)
+    schedule()
+  }
+  const pause = () => setPlaying(false)
+  const toggle = () => (playing ? pause() : play())
+  const goTo = (i: number, instant = true) => {
+    setPlaying(false)
+    show(i, instant)
+  }
+  const next = () => goTo(index + 1, false)
+  const prev = () => goTo(index - 1, true)
+
+  const onPlay = () => toggle()
+  const onPrev = () => prev()
+  const onNext = () => next()
+  const onScrub = () => goTo(Number(scrubber.value))
+  const onKey = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    const target = e.target as Element | null
+    // The speed switch has its own arrow keys, and so has the timeline (it moves a step, through onScrub).
+    const own = target?.closest('.ui-segmented, input')
+    if (e.key === ' ' || e.key === 'Spacebar') {
+      // A button pressed with Space does its own thing; anywhere else Space plays or pauses.
+      if (target?.closest('button, a, .ui-segmented')) return
+      e.preventDefault()
+      toggle()
+      return
+    }
+    if (own) return
+    const to = replayKeyTarget(e.key, index, steps.length)
+    if (to === null) return
+    e.preventDefault()
+    if (e.key === 'ArrowRight' && to === index + 1) next()
+    else goTo(to)
+  }
+
+  playButton.addEventListener('click', onPlay)
+  prevButton.addEventListener('click', onPrev)
+  nextButton.addEventListener('click', onNext)
+  scrubber.addEventListener('input', onScrub)
+  root.addEventListener('keydown', onKey)
+  if (speedRow) {
+    speedSwitch = enhanceSegmented(speedRow, {
+      onChange: (v) => controller.setSpeed(Number(v)),
+    })
+  }
+
+  root.setAttribute('data-enhanced', '')
+
+  const controller: ReplayController = {
+    root,
+    get index() {
+      return index
+    },
+    get playing() {
+      return playing
+    },
+    get speed() {
+      return speed
+    },
+    play,
+    pause,
+    toggle,
+    next,
+    prev,
+    goTo: (i) => goTo(i),
+    setSpeed(s) {
+      if (!(s > 0)) return
+      speed = s
+      speedSwitch?.select(String(s), { silent: true })
+      // The step shown now waits again, at the new speed.
+      if (playing) schedule()
+    },
+    setSteps(list, start = 0) {
+      setPlaying(false)
+      steps = list
+      show(start, true)
+    },
+    destroy() {
+      clear()
+      playing = false
+      playButton.removeEventListener('click', onPlay)
+      prevButton.removeEventListener('click', onPrev)
+      nextButton.removeEventListener('click', onNext)
+      scrubber.removeEventListener('input', onScrub)
+      root.removeEventListener('keydown', onKey)
+      root.removeAttribute('data-enhanced')
+      controllers.delete(root)
+    },
+  }
+  controllers.set(root, controller)
+
+  show(opts.start ?? 0, true)
+  if (opts.autoplay) play()
+  return controller
+}
