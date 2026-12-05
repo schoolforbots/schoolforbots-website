@@ -118,6 +118,11 @@ describe('activity page: one width for the pages', () => {
     }
   })
 
+  it('the poetry club keeps its one column no wider than the page, so nothing in it widens a phone', () => {
+    const src = readFileSync(join(SRC, 'components/poetry/PoetryClub.astro'), 'utf8')
+    expect(src.match(/\n {2}\.poetry \{([^}]*)\}/)![1]).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/)
+  })
+
   it('the two widths are tokens', () => {
     const css = readFileSync(join(SRC, 'styles/ui.css'), 'utf8')
     expect(css).toMatch(/--sfb-activity-width:\s*\d+rem;/)

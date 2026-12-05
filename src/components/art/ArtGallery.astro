@@ -43,6 +43,8 @@ const STATES = [
   .art {
     /* The picture on a revealed card. */
     --art-thumb: 6.5rem;
+    /* The narrowest a waiting card is on a wide screen. */
+    --art-card-min: 13rem;
     display: grid;
     gap: 1.25rem;
     padding: 1rem 0 4rem;
@@ -82,10 +84,11 @@ const STATES = [
     font-size: 0.875rem;
   }
 
-  /* The grid: as many columns as fit, two on a phone. The placeholder is laid out the same. */
+  /* The grid: as many columns as fit, each wide enough for a name of the usual length with its number (阿杰家的小鱼
+     #0037) in full, two on a phone. The placeholder is laid out the same. */
   .art :global(.art-grid) {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(11rem, calc(50% - 0.5rem)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--art-card-min), calc(50% - 0.5rem)), 1fr));
     gap: 1rem;
     margin: 0;
     padding: 0;

@@ -77,6 +77,8 @@ const SORTS = [
 <style>
   .poetry {
     display: grid;
+    /* No wider than the page: a part wider than a phone (the day's row, the switch) scrolls or wraps inside it. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
     padding: 1rem 0 4rem;
   }
@@ -141,9 +143,10 @@ const SORTS = [
      its tab is. The viewport is as tall as the one shown, and grows or shrinks to the next. */
   .viewport {
     /* Clipped both ways: the game waiting aside would otherwise widen the page on a phone. A little past the edge is
-       kept, for the card's shadow under the pointer; the game aside, faded out, shows nothing there. */
+       kept, for the card's shadow under the pointer; the game aside, faded out, shows nothing there. No more than the
+       page's own margin at the side, or the game aside would still reach past the window on a phone. */
     overflow: clip;
-    overflow-clip-margin: 1.5rem;
+    overflow-clip-margin: min(1.5rem, var(--sl-content-pad-x, 1rem));
     touch-action: pan-y;
     transition: height 0.42s cubic-bezier(0.22, 1, 0.36, 1);
   }
