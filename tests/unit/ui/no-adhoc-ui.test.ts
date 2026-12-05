@@ -4,13 +4,20 @@ import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /*
- * The site has one switch between options (components/ui/Segmented.astro, lib/ui/segmented.ts) and one loading
- * placeholder (components/ui/Skeleton.astro, lib/ui/skeleton.ts). Outside those, this test finds switches and loading
- * lines made by hand, so a new one is not added:
+ * The site has one of each of these, in components/ui/ (for pages) and lib/ui/ (for what scripts make): a switch
+ * between options (Segmented), a loading placeholder (Skeleton), a button (Button), a card (Card), a sentence standing
+ * in for content (Notice), a badge (Badge) and a tooltip (Tooltip). Outside those, this test finds ones made by hand,
+ * so a new one is not added:
  *
  * - a switch: `aria-pressed`, a tab list or radio group by role (`role="tab"`, `tablist`, `radio`, `radiogroup`,
  *   also as a selector or set from code), a native radio input, or the old `sfb-segmented` class;
- * - a loading line: words such as 正在读 / 正在查 / 加载中, or `aria-busy` set by hand.
+ * - a loading line: words such as 正在读 / 正在查 / 加载中, or `aria-busy` set by hand;
+ * - a button: a `<button>` written out or made in code;
+ * - a card: the classes cards had before (`sfb-card`, `lift`);
+ * - a notice: a p, li or div made with one of the classes such sentences had before (quiet, empty, state, …);
+ * - a badge: a CSS rule with a pill's radius, a font size and a ground;
+ * - a tooltip: `role="tooltip"` written out, or a CSS rule for a card the pointer passes through, with a ground and a
+ *   shadow.
  *
  * The ones there were before the components are listed below, file by file, with how many each has. A file not listed,
  * or with more than listed, fails; so does one with fewer (then lower its number, or take it off the list).
@@ -64,6 +71,11 @@ function scanRules(declarations: RegExp[]): Counts {
   }
   return out
 }
+
+// A tooltip made by hand: the role written outside the shared one, or a card floating over the page that the pointer
+// passes through (pointer-events: none) with a ground and a shadow.
+const TOOLTIP_ROLE = [/\brole=["']tooltip["']/g, /\brole:\s*["']tooltip["']/g, /setAttribute\(\s*["']role["']\s*,\s*["']tooltip["']/g]
+const FLOATING = [/pointer-events:\s*none/, /\bbox-shadow:/, /\bbackground(?:-color)?:/]
 
 // A badge made by hand: words (a font size) on a ground (a background) in a pill.
 const PILL = [/border-radius:\s*(?:999px|var\(--sfb-radius-pill\))/, /\bfont-size:/, /\bbackground(?:-color)?:/]
@@ -149,6 +161,15 @@ describe('no hand-made switches or loading lines', () => {
     expect(compare(scanRules(PILL), allowed, 'hand-made badges', 'components/ui/Badge.astro or lib/ui/badge.ts')).toEqual([])
   })
 
+  it('tooltips use the shared one', () => {
+    // The glossary's terms in the docs are built as HTML trees at build time, where no component runs: the same
+    // attributes as tooltipAttrs(), with its class.
+    expect(compare(scan(TOOLTIP_ROLE), { 'lib/glossary/hast-terms.mjs': 1 }, 'hand-made tooltip roles', 'components/ui/Tooltip.astro or lib/ui/tooltip.ts')).toEqual([])
+    // Drawn on the map, not tooltips: the note at its foot, a student's card beside the avatar, the room's title, a
+    // tossed card in a game.
+    expect(compare(scanRules(FLOATING), { 'components/live/LiveCampus.astro': 4 }, 'hand-made floating cards', 'components/ui/Tooltip.astro or lib/ui/tooltip.ts')).toEqual([])
+  })
+
   it('loading states use the shared placeholder', () => {
     expect(compare(scan(LOADING), LOADING_ALLOWED, 'hand-made loading marks', 'components/ui/Skeleton.astro or lib/ui/skeleton.ts')).toEqual([])
   })
@@ -176,6 +197,9 @@ describe('no hand-made switches or loading lines', () => {
     expect(count(OLD_NOTICE, `return el('p', 'quiet', '现在没有人。')`)).toBe(1)
     expect(count(OLD_NOTICE, `<p class="unreachable">暂时取不到</p>`)).toBe(1)
     expect(count(OLD_NOTICE, `el('span', 'note', '已下课')`)).toBe(0)
+    expect(count(TOOLTIP_ROLE, `<span role="tooltip" id="t">`)).toBe(1)
+    expect(count(TOOLTIP_ROLE, `tip.setAttribute('role', 'tooltip')`)).toBe(1)
+    expect(count(TOOLTIP_ROLE, `// its role is tooltip`)).toBe(0)
     const pill = (css: string) => PILL.every((d) => d.test(css))
     expect(pill('padding: 0 0.5rem; border-radius: 999px; background: var(--sfb-bg-soft); font-size: 0.75rem;')).toBe(true)
     expect(pill('height: 0.5rem; border-radius: 999px; background: var(--sfb-bg-soft);')).toBe(false)

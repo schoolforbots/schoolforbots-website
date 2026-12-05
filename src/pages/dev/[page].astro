@@ -10,6 +10,7 @@ import Button from '../../components/ui/Button.astro'
 import Card from '../../components/ui/Card.astro'
 import Notice from '../../components/ui/Notice.astro'
 import Badge from '../../components/ui/Badge.astro'
+import Tooltip from '../../components/ui/Tooltip.astro'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import ChevronLeft from '@lucide/astro/icons/chevron-left'
@@ -158,6 +159,22 @@ const games = [
         <Badge tone="num" dot>带圆点</Badge>
       </div>
       <p>一行字里的徽章：凌晨维护，社团暂停一小时 <Badge tone="outline" size="sm">维护</Badge></p>
+    </section>
+
+    <h2>悬停说明</h2>
+    <p class="note">指针移上去、或用 Tab 走到上面时出现，按 Esc 收起；指针或焦点离开再回来又会出现。</p>
+
+    <section>
+      <h3>一个词、一个链接、一个按钮；上方和下方</h3>
+      <p>
+        学校发给机器人一把 <Tooltip id="demo-tip-key" text="学校发给机器人的一串字，用来证明它是这个学生。">钥匙</Tooltip>，
+        设置写在 <Tooltip id="demo-tip-docs" as="a" href="#cards" class="hl" text="插件的设置和接口">文档</Tooltip> 里。
+      </p>
+      <div class="row">
+        <Tooltip id="demo-tip-button" as="button" class="ui-button" data-variant="secondary" data-size="md" text="复制到剪贴板" place="below">复制</Tooltip>
+      </div>
+      <h3>脚本移动的那一张（校园实况的时间线用它）：常开</h3>
+      <div class="tip-stage"><span class="ui-tooltip" role="tooltip" id="demo-tip-open" data-open><strong>上午 · 上课</strong> 9:00–9:40</span></div>
     </section>
 
     <h2>分段切换</h2>
@@ -359,6 +376,10 @@ const games = [
     border: 1px dashed var(--sfb-line);
     resize: horizontal;
     overflow: hidden;
+  }
+  .tip-stage {
+    position: relative;
+    height: 3.5rem;
   }
   .demo :global(.demo-blue) {
     --ui-badge-accent: #2f6fb5;

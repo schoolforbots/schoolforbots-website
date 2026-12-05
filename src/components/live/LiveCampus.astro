@@ -1673,7 +1673,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     height: 0.625rem;
     border-radius: 0.125rem;
   }
-  /* A block under the pointer (or tapped) rises a little, over its neighbours, and its tooltip shows. */
+  /* A block under the pointer (or tapped, or with the keyboard's focus) rises a little, over its neighbours, and its tooltip shows. */
   .day {
     position: relative;
   }
@@ -1694,34 +1694,22 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .day :global(.closed[data-active]) {
     background: color-mix(in srgb, var(--sfb-mute) 22%, var(--sfb-bg-soft));
   }
+  .day :global([data-key]:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
   .day :global(.over-lanes .maintenance) {
     pointer-events: auto;
   }
   /*
-   * As wide as its longest line, up to 26rem and never past the timeline's box: placed by its left edge, it would
-   * otherwise shrink to the room left of it on the right and run a lesson's topics into a tall column. Its top is set
-   * where it fits in the box (lib/live/timeline.ts).
+   * The shared tooltip (components/ui/tooltip.css). As wide as its longest line, up to 26rem and never past the
+   * timeline's box: placed by its left edge, it would otherwise shrink to the room left of it on the right and run a
+   * lesson's topics into a tall column. Its top and left are set where it fits in the box (lib/live/timeline.ts).
    */
   .day :global(.tip) {
-    position: absolute;
     top: 0;
     left: 0;
-    z-index: 5;
-    box-sizing: border-box;
-    width: max-content;
     max-width: min(26rem, calc(100% - 0.5rem));
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.625rem;
-    background: var(--sfb-surface);
-    box-shadow: 0 0.5rem 1.5rem -0.375rem rgb(0 0 0 / 0.35);
-    color: var(--sfb-ink);
-    font-size: 0.8125rem;
-    line-height: 1.5;
-    pointer-events: none;
-  }
-  .day :global(.tip[hidden]) {
-    display: none;
   }
   .day :global(.tip p) {
     margin: 0;

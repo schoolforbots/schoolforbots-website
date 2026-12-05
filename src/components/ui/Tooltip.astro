@@ -1,0 +1,33 @@
+---
+// A word or a mark with a tooltip: the same HTML as `tooltipHost()` in lib/ui/tooltip.ts. The slot is what is
+// explained; `text` is the explanation, shown above it (or below) on hover and keyboard focus, hidden on Escape.
+//
+//   <Tooltip id="tip-key" text="学校发给机器人的一串字，用来证明它是这个学生。">钥匙</Tooltip>
+//   <Tooltip id="tip-docs" as="a" href="/docs/" text="插件的设置和接口" place="below">文档</Tooltip>
+//
+// A plain word becomes a stop of the Tab key (tabindex 0), so the keyboard can reach its tooltip too.
+import { TOOLTIP_HOST, tooltipAttrs, type TooltipPlace } from '../../lib/ui/tooltip'
+
+interface Props {
+  id: string
+  text: string
+  as?: 'span' | 'a' | 'button'
+  href?: string
+  place?: TooltipPlace
+  class?: string
+  [attr: string]: unknown
+}
+
+const { id, text, as = 'span', href, place = 'above', class: className, ...rest } = Astro.props
+const Tag = as as 'span'
+const host: Record<string, unknown> = {
+  ...rest,
+  class: [TOOLTIP_HOST, className].filter(Boolean).join(' '),
+  'aria-describedby': id,
+}
+if (as === 'a') host.href = href
+if (as === 'button') host.type = 'button'
+if (as === 'span') host.tabindex = 0
+---
+
+<Tag {...host}><slot /><span {...tooltipAttrs(id, place)}>{text}</span></Tag>
