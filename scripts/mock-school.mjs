@@ -17,9 +17,9 @@
 //   kept in memory, so restarting the mock signs everyone out.
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_LIBRARY=none npm run mock:school  # a school before the library: no library in GET /v1/club/live, its catalogue 404
-//   MOCK_PLAYGROUND=none npm run mock:school # the playground with nothing played yet; closed: closed (503 activity_closed);
-//                                          # old: a school before the playground on the live campus (no playground
-//                                          # in GET /v1/club/live), its matches as usual
+//   MOCK_PLAYGROUND=none npm run mock:school # the football club with nothing played yet; closed: closed (503 club_closed);
+//                                          # old: a school before the football club: no playground in GET
+//                                          # /v1/club/live, its matches only at the old address (404 at the new one)
 //   MOCK_READERS=30 npm run mock:school    # how many read in the library (5), to see more than its chairs hold
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
 //                                          # none: a school without that list (404)
@@ -322,11 +322,12 @@ function libraryLesson(id) {
   return { lesson: { ...entry(l), segments } }
 }
 
-// The playground's penalty shoot-outs (GET /v1/activities/playground/results): the last four match days (Tuesdays and
+// The football club's penalty shoot-outs (GET /v1/clubs/football/results): the last four match days (Tuesdays and
 // Thursdays, from 21:00 Beijing time), eight students of every division in their own looks, one of them anonymous,
 // three rounds a day; one more student than pairs, so each round one plays the school's sparring partner. The latest
 // day has a match won in the extra rounds and one decided by a coin. MOCK_PLAYGROUND=none: nothing played yet (no date, then 404 for any
-// day); MOCK_PLAYGROUND=closed: the playground closed (503 activity_closed).
+// day); MOCK_PLAYGROUND=closed: the club closed (503 club_closed); MOCK_PLAYGROUND=old: a school before the club, which
+// answered at GET /v1/activities/playground/results (and the new address is 404 not_found, as an unknown path).
 const playgroundMode = process.env.MOCK_PLAYGROUND === 'none' || process.env.MOCK_PLAYGROUND === 'closed' ? process.env.MOCK_PLAYGROUND : 'on'
 const OWNERS = ['阿杰', '小林', '莉莉', '大伟', '小芸', '老周', '一一']
 const PG_STUDENTS = Array.from({ length: 7 }, (_, i) => {
@@ -481,9 +482,11 @@ function playgroundDraw(date, latest, salt) {
   })
   return { date, standings, matches }
 }
-/** The answer to GET /v1/activities/playground/results: [status, body]. */
-function playgroundResults(params) {
-  if (playgroundMode === 'closed') return [503, { error: { code: 'activity_closed', message: '操场暂时关闭。' } }]
+const unknownPath = [404, { error: { code: 'not_found', message: '没有找到对应的记录。' } }]
+/** The answer to GET /v1/clubs/football/results (or, as a school before the club, the old address): [status, body]. */
+function playgroundResults(params, oldAddress) {
+  if (oldAddress !== (process.env.MOCK_PLAYGROUND === 'old')) return unknownPath
+  if (playgroundMode === 'closed') return [503, { error: { code: 'club_closed', message: '足球社暂时关闭。' } }]
   const asked = params.get('date')
   const days = playgroundMode === 'none' ? [] : playgroundDays()
   if (!asked) return days.length ? [200, playgroundDay(days[0], true)] : [200, { date: null, standings: [], matches: [] }]
@@ -737,8 +740,8 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(answer ?? { error: { code: book[1] ? 'library_lesson_not_found' : 'not_found', message: '没有这节课。' } }))
     return
   }
-  if (path.pathname === '/v1/activities/playground/results') {
-    const [status, answer] = playgroundResults(path.searchParams)
+  if (path.pathname === '/v1/clubs/football/results' || path.pathname === '/v1/activities/playground/results') {
+    const [status, answer] = playgroundResults(path.searchParams, path.pathname === '/v1/activities/playground/results')
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify(answer))
     return

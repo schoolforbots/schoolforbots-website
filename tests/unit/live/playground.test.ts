@@ -112,11 +112,11 @@ describe('the list of who is on the playground', () => {
     const root = frame()
     const people = new People(root, avatar)
     const s = scene(clubWith({ students: [named(1)] }))
-    people.openList(() => ({ title: '操场 · 1 名', figures: s.figures.filter((f) => f.place === 'playground'), link: { href: '/playground/', label: '看比赛结果' } }), null)
+    people.openList(() => ({ title: '操场 · 1 名', figures: s.figures.filter((f) => f.place === 'playground'), link: { href: '/football/', label: '看比赛结果' } }), null)
     const foot = root.querySelector<HTMLElement>('[data-list-foot]')!
     expect(foot.hidden).toBe(false)
     const a = foot.querySelector('a')!
-    expect(a.getAttribute('href')).toBe('/playground/')
+    expect(a.getAttribute('href')).toBe('/football/')
     expect(a.textContent).toBe('看比赛结果')
     expect(a.className).toContain('ui-button')
     people.openList(() => ({ title: '宿舍楼', figures: [] }), null)

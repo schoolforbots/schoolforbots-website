@@ -79,16 +79,39 @@ describe('reading a day', () => {
   it('asks for the latest day without a date, and for a day with one', async () => {
     const s = src(json(day))
     await readResults(s, null)
-    expect(s.fetch).toHaveBeenCalledWith('https://api.example/v1/activities/playground/results', expect.anything())
+    expect(s.fetch).toHaveBeenCalledWith('https://api.example/v1/clubs/football/results', expect.anything())
     const t = src(json(day))
     expect(await readResults(t, '2026-12-01')).toEqual(day)
-    expect(t.fetch).toHaveBeenCalledWith('https://api.example/v1/activities/playground/results?date=2026-12-01', expect.anything())
+    expect(t.fetch).toHaveBeenCalledWith('https://api.example/v1/clubs/football/results?date=2026-12-01', expect.anything())
   })
 
-  it('nothing played yet (date null) or a day not played (404) is none; closed is 503 activity_closed', async () => {
+  it('nothing played yet (date null) or a day not played (404) is none; closed is 503 club_closed', async () => {
     expect(await readResults(src(json({ date: null, standings: [], matches: [] })), null)).toBe('none')
     expect(await readResults(src(json({ error: { code: 'not_found' } }, 404)), '2026-12-01')).toBe('none')
-    expect(await readResults(src(json({ error: { code: 'activity_closed', message: '' } }, 503)), null)).toBe('closed')
+    expect(await readResults(src(json({ error: { code: 'club_closed', message: '' } }, 503)), null)).toBe('closed')
+  })
+
+  it('a school before the football club: the old address once after a 404, closed there as 503 activity_closed', async () => {
+    const answers = (...res: Response[]) => {
+      const fetch = vi.fn(() => Promise.resolve(res.shift()!)) as unknown as typeof globalThis.fetch
+      return { api: 'https://api.example', timeoutMs: 1000, fetch }
+    }
+    const old = answers(json({ error: { code: 'not_found' } }, 404), json(day))
+    expect(await readResults(old, null)).toEqual(day)
+    expect(old.fetch).toHaveBeenNthCalledWith(1, 'https://api.example/v1/clubs/football/results', expect.anything())
+    expect(old.fetch).toHaveBeenNthCalledWith(2, 'https://api.example/v1/activities/playground/results', expect.anything())
+    const dated = answers(json({ error: { code: 'not_found' } }, 404), json(day))
+    expect(await readResults(dated, '2026-12-01')).toEqual(day)
+    expect(dated.fetch).toHaveBeenNthCalledWith(2, 'https://api.example/v1/activities/playground/results?date=2026-12-01', expect.anything())
+    // The new school: a day not played is 404 at the new address, and the old one is gone (404 too).
+    const notPlayed = answers(json({ error: { code: 'not_found' } }, 404), json({ error: { code: 'not_found' } }, 404))
+    expect(await readResults(notPlayed, '2026-12-02')).toBe('none')
+    expect(notPlayed.fetch).toHaveBeenCalledTimes(2)
+    expect(await readResults(answers(json({ error: { code: 'not_found' } }, 404), json({ error: { code: 'activity_closed' } }, 503)), null)).toBe('closed')
+    // Asked once only: anything but a 404 at the new address is its answer.
+    const closed = answers(json({ error: { code: 'club_closed' } }, 503))
+    expect(await readResults(closed, null)).toBe('closed')
+    expect(closed.fetch).toHaveBeenCalledTimes(1)
   })
 
   it('anything else is unreachable', async () => {

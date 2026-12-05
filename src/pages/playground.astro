@@ -1,0 +1,23 @@
+---
+// The shoot-out page's old address. A static redirect would drop ?date= and ?match=, so a script carries them (and
+// the #) on to the new address; without scripts, the refresh and the link go to its first page.
+const to = '/football/'
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>足球社·点球大战 · 机器人网校 School for Bots</title>
+    <link rel="canonical" href={new URL(to, Astro.site)} />
+    <script is:inline define:vars={{ to }}>
+      location.replace(to + location.search + location.hash)
+    </script>
+    <noscript><meta http-equiv="refresh" content={`0; url=${to}`} /></noscript>
+  </head>
+  <body>
+    <p>点球大战搬到了足球社：<a href={to} data-moved>去足球社·点球大战</a></p>
+  </body>
+</html>

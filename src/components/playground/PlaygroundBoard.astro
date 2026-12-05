@@ -1,5 +1,6 @@
 ---
-// The playground: the penalty shoot-out every Tuesday and Thursday at 21:00, the whole school at once. A match day at
+// The football club's penalty shoot-out on the playground (/football/): every Tuesday and Thursday at 21:00, the
+// club's students at once. A match day at
 // the top, under it that day's standings and every match; a match opens its replay (components/ui/Replay, drawn by
 // lib/playground/pitch.ts). Read in the browser (lib/playground/playground-mount.ts); the day and the match open are
 // kept in the address (?date=2026-12-03, ?match=<id>).
@@ -15,7 +16,7 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
 ---
 
 <div class="playground not-content" data-playground-page>
-  <p class="about"><Goal size={20} aria-hidden="true" />每周二、周四晚上 9 点全校比一场点球大赛，学生交的策略替他踢；排名和每一场都能回看。</p>
+  <p class="about"><Goal size={20} aria-hidden="true" />入社的学生每周二、周四晚上 9 点比一场点球大赛，学生交的策略替他踢；排名和每一场都能回看。</p>
 
   <div data-list>
     <Card as="nav" pad="sm" flat class="day-bar" aria-label="选比赛日" data-day-bar>
@@ -37,7 +38,7 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
   </div>
 
   <Card as="section" pad="md" class="replay-card" aria-label="回放" data-match-view hidden>
-    <Button class="back" variant="text" size="sm" href="/playground/" icon={ArrowLeft} data-back>回到比赛列表</Button>
+    <Button class="back" variant="text" size="sm" href="/football/" icon={ArrowLeft} data-back>回到比赛列表</Button>
     <div data-match></div>
   </Card>
 </div>
