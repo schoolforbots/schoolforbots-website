@@ -496,10 +496,22 @@ import { pageShapes, REPLAYS_WHAT } from '../../lib/replays/replays-mount'
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
   }
-  .replay-card :global(.ddz-said) {
+  .replay-card :global(.ddz-said),
+  .replay-card :global(.ddz-hand-row) {
     display: flex;
     align-items: center;
+    gap: 0.375rem;
     min-height: 1.75rem;
+  }
+  .replay-card :global(.ddz-hand-row) {
+    align-items: flex-start;
+    padding-top: 0.375rem;
+    border-top: 1px solid var(--sfb-line);
+  }
+  .replay-card :global(.ddz-hand-row > .ddz-label),
+  .replay-card :global(.ddz-said > .ddz-label) {
+    flex: none;
+    padding-top: 0.125rem;
   }
   .replay-card :global(.ddz-word) {
     color: var(--sfb-mute);
@@ -678,9 +690,15 @@ import { pageShapes, REPLAYS_WHAT } from '../../lib/replays/replays-mount'
     .items :global(.rp-link .rp-watch) {
       display: none;
     }
+    /* On a phone the seats one under another, so each hand keeps a wide row. */
     .replay-card :global(.ddz-table) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'left' 'right' 'center' 'bottom';
       gap: 0.5rem;
       padding: 0.5rem;
+    }
+    .replay-card :global(.ddz-center) {
+      min-height: 6rem;
     }
     .replay-card :global(.ddz-seat) {
       padding: 0.375rem 0.5rem;

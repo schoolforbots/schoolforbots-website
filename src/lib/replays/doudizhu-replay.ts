@@ -196,7 +196,7 @@ function saidEl(said: Said | null): HTMLElement {
   const box = el('div', 'ddz-said')
   if (!said) return box
   box.dataset.kind = said.kind
-  if (said.kind === 'play') box.append(cardsEl(said.cards, 'sm'))
+  if (said.kind === 'play') box.append(el('span', 'ddz-label', '出了'), cardsEl(said.cards, 'sm'))
   else box.append(el('span', 'ddz-word', said.kind === 'bid' ? bidWords(said.bid) : '不出'))
   return box
 }
@@ -225,8 +225,15 @@ function seatEl(r: GameRecord, i: number, place: string, t: TableState, own: num
   if (t.known[i]) marks.append(el('span', 'ddz-count', `剩 ${t.hands[i].length} 张`))
   info.append(name, marks)
   who.append(face, info)
-  box.append(who, saidEl(t.phase === 'end' ? null : t.said[i]))
-  if (t.known[i]) box.append(cardsEl(t.hands[i], place === 'bottom' ? 'md' : 'sm', 'ddz-hand'))
+  box.append(who)
+  // At the end nothing more is said: only what was left in the hands (nothing for the one who went out).
+  if (t.phase !== 'end') box.append(saidEl(t.said[i]))
+  if (t.known[i] && (t.phase !== 'end' || t.hands[i].length > 0)) {
+    // The cards still held, apart from what was just played.
+    const hand = el('div', 'ddz-hand-row')
+    hand.append(el('span', 'ddz-label', t.phase === 'end' ? '剩下' : '手牌'), cardsEl(t.hands[i], place === 'bottom' ? 'md' : 'sm', 'ddz-hand'))
+    box.append(hand)
+  }
   return box
 }
 
