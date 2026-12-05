@@ -12,6 +12,10 @@
 // The record has no suits (the game does not need them), but a card without one looks odd, so each card is given one
 // the way the plugin does: always the same for the same record, each rank's four dealt ♠ ♥ ♣ ♦ in turn, to seat 0, 1
 // and 2 and then the bottom; a card played keeps its suit from the hand.
+//
+// The table keeps its size from step to step: the player keeps it as tall as its tallest step, a row of cards never
+// wraps (the cards overlap more when there are many, `--n` in card-table.css), and a seat keeps the line for its marks
+// (地主, 农民, 托管中) when it has none yet.
 import { schoolDateTime } from '../school/time'
 import { badge } from '../ui/badge'
 import { makeCard } from '../ui/card'
@@ -263,6 +267,8 @@ export function cardEl(c: HeldCard, size: 'sm' | 'md' | 'lg' = 'md'): HTMLElemen
 export function cardsEl(cards: HeldCard[], size: 'sm' | 'md' | 'lg' = 'md', className = 'ddz-cards'): HTMLElement {
   const box = el('span', className)
   box.dataset.size = size
+  // How many, for how much they overlap to stay on one line (card-table.css).
+  box.style.setProperty('--n', String(cards.length))
   for (const c of cards) box.append(cardEl(c, size))
   return box
 }
@@ -271,6 +277,7 @@ export function cardsEl(cards: HeldCard[], size: 'sm' | 'md' | 'lg' = 'md', clas
 export function backsEl(n: number, size: 'sm' | 'md' = 'sm', className = 'ddz-cards'): HTMLElement {
   const box = el('span', className)
   box.dataset.size = size
+  box.style.setProperty('--n', String(n))
   for (let i = 0; i < n; i++) {
     const back = el('span', 'ddz-card ddz-back sfb-day')
     back.dataset.size = size
@@ -311,20 +318,24 @@ function seatEl(r: GameRecord, i: number, place: Place, t: TableState, own: numb
   const face = seat.bot ? avatar({ kind: 'sparring' }, 'lg') : avatar(seat, 'lg')
   if (box.hasAttribute('data-own')) face.dataset.own = ''
   const plate = el('div', 'ddz-plate')
-  const name = seat.bot ? el('span', 'rp-name', seat.displayName) : nameTag(seat, own)
+  const name = seat.bot ? nameTag({ studentId: null, displayName: seat.displayName }, null) : nameTag(seat, own)
   const marks = el('span', 'ddz-marks')
   if (t.landlord === i) marks.append(badge('地主', { tone: 'num', size: 'sm' }))
   else if (t.landlord !== null) marks.append(badge('农民', { tone: 'quiet', size: 'sm' }))
   if (seat.bot) marks.append(badge('陪练', { tone: 'soft', size: 'sm' }))
   if (t.trustee[i] && t.phase !== 'end') marks.append(badge('托管中', { tone: 'soft', size: 'sm' }))
-  plate.append(name)
-  if (marks.childElementCount) plate.append(marks)
+  // The line for the marks is there before there are any, so the seat does not grow when the landlord is known.
+  plate.append(name, marks)
   ident.append(face, plate)
   box.append(ident)
   box.append(el('p', 'ddz-left', t.phase === 'end' && t.counts[i] === 0 ? '出完了' : `剩 ${t.counts[i]} 张`))
-  if (t.counts[i] > 0) {
-    const size = place === 'bottom' ? 'md' : 'sm'
-    box.append(t.known[i] ? cardsEl(t.hands[i], size, 'ddz-hand') : backsEl(t.counts[i], size, 'ddz-hand'))
+  const size = place === 'bottom' ? 'md' : 'sm'
+  if (t.counts[i] > 0) box.append(t.known[i] ? cardsEl(t.hands[i], size, 'ddz-hand') : backsEl(t.counts[i], size, 'ddz-hand'))
+  else {
+    // No cards left: the row stays, empty, so the seat keeps its height.
+    const none = el('span', 'ddz-hand')
+    none.dataset.size = size
+    box.append(none)
   }
   return box
 }
@@ -362,7 +373,10 @@ export function endEl(r: GameRecord, own: number | null): HTMLElement {
       const li = el('li', 'ddz-score')
       const won = seatWon(res.outcome, res.landlord, i)
       if (won) li.dataset.won = ''
-      const name = el('span', 'ddz-score-name', seatName(s))
+      const name = el('span', 'ddz-score-name')
+      const words = el('span', 'rp-name-text', seatName(s))
+      words.title = seatName(s)
+      name.append(words)
       if (own !== null && s.studentId === own) {
         li.dataset.own = ''
         name.append(' ', badge(OWN_MARK, { tone: 'outline', size: 'sm' }))

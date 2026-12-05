@@ -10,10 +10,16 @@
 // themselves walks up beside the teacher, leaving their seat empty; a student not in the room is faded. Beside the
 // picture (under it on a phone) is the class's record: the time and who is in the room, the parts of the class to
 // jump to, and every event, the one shown marked and kept in view, each with its time to jump to it.
+//
+// The picture keeps its size from step to step (class-room.css): the classroom is a fixed height, the row with the
+// teacher too, and what anyone says is cut to a few lines there (all of it is in the record). A full class has its
+// seats smaller (`CROWD`) and scrolls under the blackboard; whoever speaks or is called on is scrolled into view, and
+// the own student (in the first seat) when nobody is. A question many asked lights up the first few who asked
+// (`LIT_ASKERS`), the rest as +N; the record lists them all, folded.
 import { schoolDateWeekday, schoolParts } from '../school/time'
 import { divisionNames, slotNames } from '../school/next-school-day'
 import { badge } from '../ui/badge'
-import { button } from '../ui/button'
+import { button, buttonAttrs } from '../ui/button'
 import type { ReplayStep, StepContext } from '../ui/replay'
 import { avatar, el, nameTag } from './people'
 import { personKey, type ClassEvent, type ClassMoment, type ClassReplay, type ClassSession, type Intro, type Person, type RosterPerson } from './replays'
@@ -31,6 +37,26 @@ export function names(people: Person[], max = 3): string {
 }
 
 const questionKinds = { review: '复习题', extension: '拓展题' } as const
+
+/** From this many seats on, the seats are drawn smaller (class-room.css), so more of a full class is in view. */
+export const CROWD = 30
+
+/** How many of the others who asked a question are marked in the classroom; the rest are counted (+N). */
+export const LIT_ASKERS = 3
+
+/** The others who asked the same question as the first one: each student once, in the order they asked. */
+export function otherAskers(e: Extract<ClassEvent, { kind: 'qa' }>): Person[] {
+  const first = personKey(e.who)
+  const seen = new Set([first])
+  const out: Person[] = []
+  for (const a of e.askers) {
+    const k = personKey(a)
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(a)
+  }
+  return out
+}
 
 /** What happens in an event, in one line. */
 export function eventLabel(e: ClassEvent): string {
@@ -217,8 +243,24 @@ export function eventBody(step: Pick<ClassStep, 'moment' | 'intro'>, own: number
       const who = el('p', 'cr-asker')
       who.append(nameTag(e.who, own), ' 问：')
       asked.append(who, el('p', 'cr-text', e.question))
-      const more = e.askers.length - 1
-      if (more > 0) asked.append(el('p', 'cr-more', `还有 ${more} 个同类的问题`))
+      const more = e.askers.slice(1)
+      if (more.length) {
+        // Every other question of the kind, and who asked it, folded under how many there are.
+        const fold = el('details', 'cr-askers')
+        const summary = el('summary')
+        for (const [k, v] of Object.entries(buttonAttrs({ variant: 'text', size: 'sm', className: 'cr-more' }))) summary.setAttribute(k, v)
+        summary.textContent = `还有 ${more.length} 个同类的问题`
+        const list = el('ol', 'cr-asker-list')
+        for (const a of more) {
+          const li = el('li', 'cr-asker-item')
+          const who = el('p', 'cr-asker')
+          who.append(nameTag(a, own), ' 问：')
+          li.append(who, el('p', 'cr-text', a.question))
+          list.append(li)
+        }
+        fold.append(summary, list)
+        asked.append(fold)
+      }
       const answer = el('div', 'cr-answer')
       answer.append(...said(avatar({ kind: 'teacher' }, 'sm'), teacher(), e.answer))
       return [head, asked, answer]
@@ -239,7 +281,7 @@ export function eventBody(step: Pick<ClassStep, 'moment' | 'intro'>, own: number
         const p = el('p', 'cr-roster-line')
         const faces = el('span', 'cr-faces')
         for (const x of people.slice(0, 6)) faces.append(avatar(x, 'sm'))
-        p.append(faces, `${names(people)} ${words}`)
+        p.append(faces, el('span', 'cr-roster-words', `${names(people)} ${words}`))
         line.append(p)
       }
       group(e.joined, '进了教室')
@@ -399,11 +441,18 @@ export function keepInView(log: HTMLElement, item: HTMLElement, instant: boolean
 
 /* --- The classroom (the picture). --- */
 
-/** A speech bubble (`cr-bubble`): a small line over the words when there is one. */
-function bubble(text: string, tag = '', kind = ''): HTMLElement {
+/**
+ * A speech bubble (`cr-bubble`): a small line over the words when there is one (and `more` at its end, +N). The words
+ * are cut to a few lines for the eye (class-room.css); screen readers, and the record, have all of them.
+ */
+function bubble(text: string, tag = '', kind = '', more: Node | null = null): HTMLElement {
   const b = el('div', 'cr-bubble')
   if (kind) b.dataset.kind = kind
-  if (tag) b.append(el('span', 'cr-bubble-tag', tag))
+  if (tag || more) {
+    const line = el('span', 'cr-bubble-tag', tag)
+    if (more) line.append(more)
+    b.append(line)
+  }
   b.append(el('span', 'cr-bubble-text', text))
   return b
 }
@@ -414,14 +463,16 @@ export interface Scene {
   student: { key: string; text: string; tag: string } | null
   /** A new student introducing themselves, beside the teacher. */
   guest: Intro | null
-  /** Students marked: called on, just come into the room. */
+  /** Students marked: called on, just come into the room, the first few others who asked. */
   targets: string[]
+  /** How many more asked the question than are marked. */
+  moreAskers: number
   notice: string | null
 }
 
 export function sceneOf(step: ClassStep): Scene {
   const e = step.moment.event
-  const s: Scene = { teacher: null, student: null, guest: null, targets: [], notice: null }
+  const s: Scene = { teacher: null, student: null, guest: null, targets: [], moreAskers: 0, notice: null }
   switch (e.kind) {
     case 'teacher':
       s.teacher = { text: e.text, tag: '' }
@@ -442,7 +493,9 @@ export function sceneOf(step: ClassStep): Scene {
       const more = e.askers.length - 1
       s.student = { key: personKey(e.who), text: e.question, tag: more > 0 ? `提问 · 还有 ${more} 个同类的问题` : '提问' }
       s.teacher = { text: e.answer, tag: '答疑' }
-      s.targets = e.askers.map(personKey).filter((k) => k !== personKey(e.who))
+      const others = otherAskers(e)
+      s.targets = others.slice(0, LIT_ASKERS).map(personKey)
+      s.moreAskers = others.length - s.targets.length
       break
     }
     case 'intros':
@@ -480,11 +533,12 @@ export function drawClassStep(stage: HTMLElement, r: ClassReplay, steps: ClassSt
     board.append(el('p', 'cr-board-title', sessionTitle(r)), el('p', 'cr-board-sub', `${r.className} · ${sessionHours(r)}`))
     const row = el('div', 'cr-stagerow')
     const teacher = el('div', 'cr-teacher')
-    teacher.append(avatar({ kind: 'teacher' }, 'lg'), el('span', 'cr-podium'), el('span', 'cr-person-name', '老师'))
+    teacher.append(avatar({ kind: 'teacher' }, 'lg'), el('span', 'cr-podium'), personName('老师'))
     row.append(teacher, el('div', 'cr-talk'))
     front.append(board, row)
     const seats = el('ul', 'cr-seats')
     seats.setAttribute('aria-label', '同学们的座位')
+    if (mates.length >= CROWD) seats.dataset.crowd = ''
     for (const c of mates) {
       const seat = el('li', 'cr-seat')
       seat.dataset.key = c.key
@@ -511,20 +565,25 @@ export function drawClassStep(stage: HTMLElement, r: ClassReplay, steps: ClassSt
   teacher.toggleAttribute('data-speaking', !!scene.teacher)
 
   let focus: HTMLElement | null = null
+  let ownSeat: HTMLElement | null = null
   for (const seat of room.querySelectorAll<HTMLElement>('.cr-seat')) {
     const key = seat.dataset.key!
     const mate = mates.find((c) => c.key === key)!
     seat.toggleAttribute('data-offline', !present.has(key))
     seat.toggleAttribute('data-away', scene.guest !== null && personKey(scene.guest) === key)
     seat.toggleAttribute('data-target', scene.targets.includes(key))
+    if (seat.hasAttribute('data-own')) ownSeat = seat
     const speaking = scene.student?.key === key
     seat.toggleAttribute('data-speaking', speaking)
     const name = seat.querySelector<HTMLElement>('.cr-seat-name')!
     name.replaceChildren(nameTag({ ...mate.person, displayName: nameNow.get(key) ?? mate.person.displayName }, own))
     if (speaking && scene.student) {
-      const b = bubble(scene.student.text, scene.student.tag, 'student')
+      const more = scene.moreAskers > 0 ? badge(`+${scene.moreAskers}`, { tone: 'soft', size: 'sm', className: 'cr-more-askers' }) : null
+      if (more) more.title = `另外还有 ${scene.moreAskers} 位同学问了`
+      const b = bubble(scene.student.text, scene.student.tag, 'student', more)
       if (fresh) b.dataset.fresh = ''
       seat.append(b)
+      placeBubble(room, seat, b)
       keepInside(room, b)
       focus = seat
     }
@@ -541,7 +600,7 @@ export function drawClassStep(stage: HTMLElement, r: ClassReplay, steps: ClassSt
     const mate = mates.find((c) => c.key === key)
     const face = mate?.look ? avatar(mate.look, 'lg') : studentAvatar(g, looks, 'lg')
     if (guest.hasAttribute('data-own')) face.dataset.own = ''
-    guest.append(face, el('span', 'cr-person-name', g.displayName))
+    guest.append(face, personName(g.displayName))
     const b = bubble(g.intro, '新同学自我介绍', 'guest')
     if (fresh) b.dataset.fresh = ''
     talk.append(guest, b)
@@ -556,15 +615,36 @@ export function drawClassStep(stage: HTMLElement, r: ClassReplay, steps: ClassSt
   }
 
   if (index === 0) room.scrollTop = 0
-  if (focus) follow(room, focus, ctx.instant)
+  // Whoever speaks or is called on; when nobody is, the own student (their seat is the first).
+  const shown = focus ?? ownSeat
+  if (shown) follow(room, shown, ctx.instant)
+}
+
+/** A name under the teacher or a new student at the front: on one line, cut short (all of it in the tooltip). */
+function personName(name: string): HTMLElement {
+  const n = el('span', 'cr-person-name', name)
+  n.title = name
+  return n
+}
+
+/**
+ * Puts a student's bubble under their seat when there is no room for it over the seat (the first row, under the
+ * blackboard): so it is never hidden under the blackboard or cut off at the top of the classroom.
+ */
+export function placeBubble(room: HTMLElement, seat: HTMLElement, b: HTMLElement): void {
+  const height = b.offsetHeight
+  if (!height) return
+  const front = room.querySelector<HTMLElement>('.cr-front')?.offsetHeight ?? 0
+  if (seat.offsetTop - height - 8 < front) b.dataset.place = 'below'
 }
 
 /** Scrolls the classroom so a seat (and the bubble over it) is in view under the blackboard kept at the top. */
 export function follow(room: HTMLElement, seat: HTMLElement, instant: boolean): void {
   const front = room.querySelector<HTMLElement>('.cr-front')
   const b = seat.querySelector<HTMLElement>('.cr-bubble')
-  const top = seat.offsetTop - (b?.offsetHeight ?? 0) - 12
-  const bottom = seat.offsetTop + seat.offsetHeight + 8
+  const below = b?.dataset.place === 'below'
+  const top = seat.offsetTop - (b && !below ? b.offsetHeight : 0) - 12
+  const bottom = seat.offsetTop + seat.offsetHeight + (b && below ? b.offsetHeight : 0) + 8
   const visibleTop = room.scrollTop + (front?.offsetHeight ?? 0)
   const visibleBottom = room.scrollTop + room.clientHeight
   let to: number | null = null
