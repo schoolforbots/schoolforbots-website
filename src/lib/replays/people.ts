@@ -2,7 +2,8 @@
 // (lib/live/look.ts) and the name with the student number, the parent's own student marked.
 import { look } from '../live/look'
 import { badge } from '../ui/badge'
-import { studentNumber, type AvatarColors } from '../live/live'
+import type { AvatarColors } from '../live/live'
+import { studentName, studentNameText, type StudentNameInput } from '../ui/student-name'
 import type { Person } from './replays'
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -39,20 +40,28 @@ export function avatar(w: Wearer, size: 'sm' | 'md' | 'lg' = 'md'): HTMLElement 
 /** The words that mark the parent's own student. */
 export const OWN_MARK = '自家孩子'
 
-/** A student number (`rp-number`, #0012) in a badge. */
-export const numberBadge = (studentId: number): HTMLElement => badge(studentNumber(studentId), { tone: 'quiet', size: 'sm', className: 'rp-number' })
+/**
+ * Someone in a replay for the shared student name (lib/ui/student-name.ts): a student by name and number; a sparring
+ * bot (`bot`), and one an older school sent without a number, by name alone.
+ */
+export const personInput = (p: Pick<Person, 'studentId' | 'displayName'> & { bot?: boolean }, more: { className?: string } = {}): StudentNameInput => ({
+  name: p.displayName,
+  studentId: p.bot ? null : p.studentId,
+  anonymous: !!p.bot || p.studentId === null,
+  ...more,
+})
+
+/** Someone's name as plain words, for a label or a sentence: 阿杰家的小鱼 #0037. */
+export const personText = (p: Pick<Person, 'studentId' | 'displayName'> & { bot?: boolean }): string => studentNameText(personInput(p))
 
 /**
- * A name (`rp-name`) and the student number, with the mark after them when this is the parent's own student. A long
- * name is cut short on its line (the page's styles), the number and the mark still shown; all of it is in the tooltip
- * and read out.
+ * A name and the student number (the shared student name, `rp-name-text`) in `rp-name`, with the mark after them when
+ * this is the parent's own student. A long name is cut short on its line, the number and the mark still shown; all of
+ * it is in the tooltip and read out.
  */
-export function nameTag(p: Pick<Person, 'studentId' | 'displayName'>, own: number | null): HTMLElement {
+export function nameTag(p: Pick<Person, 'studentId' | 'displayName'> & { bot?: boolean }, own: number | null): HTMLElement {
   const box = el('span', 'rp-name')
-  const name = el('span', 'rp-name-text', p.displayName)
-  name.title = p.displayName
-  box.append(name)
-  if (p.studentId !== null) box.append(numberBadge(p.studentId))
+  box.append(studentName(personInput(p, { className: 'rp-name-text' })))
   if (own !== null && p.studentId === own) {
     box.dataset.own = ''
     box.append(badge(OWN_MARK, { tone: 'outline', size: 'sm' }))

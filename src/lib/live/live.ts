@@ -420,8 +420,6 @@ export interface Scene {
   generatedAt: string | null
 }
 
-/** Still imported by name in lib/replays/people.ts; it is formatStudentNumber() (lib/ui/student-name.ts). */
-export { formatStudentNumber as studentNumber }
 
 export const slotNames: Record<Slot, string> = { morning: '上午班', afternoon: '下午班', evening: '晚班' }
 export const divisionNames: Record<Division, string> = { primary: '小学部', junior: '初中部', senior: '高中部' }

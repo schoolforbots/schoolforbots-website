@@ -155,6 +155,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A new student's name and number (the shared student name): it cuts a long name itself, the number kept. */
+.replays .cr-person-name.ui-student-name {
+  overflow: visible;
+}
 .replays .cr-talk {
   display: flex;
   flex: 1 1 0;

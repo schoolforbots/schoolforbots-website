@@ -11,7 +11,8 @@ import { enhanceSegmented, segmented, type SegmentedController } from '../ui/seg
 import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, blockNode, segmentedNode, type SkeletonNode } from '../ui/skeleton'
 import { classSide, classSteps, drawClassStep, sessionHours, sessionMeta, sessionTitle } from './class-replay'
 import { drawGameStep, gameLine, gameSteps, gameWhen, signed } from './doudizhu-replay'
-import { avatar, el, numberBadge } from './people'
+import { avatar, el, personInput } from './people'
+import { studentName, studentNameText } from '../ui/student-name'
 import {
   chooseChild,
   readClassList,
@@ -89,11 +90,8 @@ export function tableMates(others: Seat[]): HTMLElement {
   others.forEach((s, i) => {
     if (i) line.append('、')
     const mate = el('span', 'rp-mate')
-    const name = el('span', 'rp-mate-name', s.displayName)
-    name.title = s.displayName
-    mate.append(s.bot ? avatar({ kind: 'sparring' }, 'sm') : avatar(s, 'sm'), name)
+    mate.append(s.bot ? avatar({ kind: 'sparring' }, 'sm') : avatar(s, 'sm'), studentName(personInput(s, { className: 'rp-mate-name' })))
     if (s.bot) mate.append(badge('陪练', { tone: 'soft', size: 'sm' }))
-    else if (s.studentId !== null) mate.append(numberBadge(s.studentId))
     line.append(mate)
   })
   line.append(' 同桌')
@@ -313,12 +311,12 @@ export function mountReplaysPage(): void {
   const drawChildren = () => {
     if (children.length === 1) {
       const one = el('p', 'child-one')
-      one.append(el('span', 'child-name', children[0].displayName))
+      one.append(studentName({ name: children[0].displayName, studentId: children[0].studentId, className: 'child-name' }))
       if (children[0].divisionName) one.append(badge(children[0].divisionName, { tone: 'outline', size: 'sm' }))
       childrenBox.replaceChildren(one)
       return
     }
-    const row = segmented({ label: '选孩子', options: children.map((c) => ({ value: String(c.studentId), label: c.displayName })), value: String(student!.studentId) })
+    const row = segmented({ label: '选孩子', options: children.map((c) => ({ value: String(c.studentId), label: studentNameText({ name: c.displayName, studentId: c.studentId }) })), value: String(student!.studentId) })
     childrenBox.replaceChildren(row)
     enhanceSegmented(row, {
       onChange: (v) => {

@@ -23,8 +23,15 @@ import { avatar, nameTag } from '../../../src/lib/replays/people'
 import { stepGap } from '../../../src/lib/ui/replay'
 import { DOUDOU, OLD1, OLD2, TIAOTIAO, XINGXING, classReplay, children, gameRecord, games, session, study } from './fixtures'
 
-const text = (n: Element) => n.textContent?.replace(/\s+/g, ' ').trim()
+const text = (n: Element) => seen(n).textContent?.replace(/\s+/g, ' ').trim()
 const now = new Date('2026-12-05T04:00:00Z')
+
+// What the eye reads: a student name's sentence for screen readers left out.
+function seen<T extends Node>(n: T): T {
+  const c = n.cloneNode(true) as Element
+  c.querySelectorAll?.('.ui-student-name .sr-only').forEach((x) => x.remove())
+  return c as unknown as T
+}
 
 describe("a parent's students", () => {
   it('reads them from /v1/parent/me, leaving out what cannot be read', () => {
@@ -67,8 +74,9 @@ describe('the address', () => {
 describe('classmates', () => {
   it('are shown by name and student number, in their own look', () => {
     const tag = nameTag(TIAOTIAO, 12)
-    expect(text(tag.querySelector('.rp-name-text')!)).toBe('阿杰家的跳跳')
-    expect(text(tag.querySelector('.rp-number')!)).toBe('#0026')
+    expect(text(tag.querySelector('.rp-name-text .ui-student-name__name')!)).toBe('阿杰家的跳跳')
+    expect(text(tag.querySelector('.rp-name-text .ui-student-name__number')!)).toBe('#0026')
+    expect(text(tag.querySelector('.rp-name-text')!)).toBe('阿杰家的跳跳#0026')
     expect(tag.hasAttribute('data-own')).toBe(false)
     const mine = nameTag(DOUDOU, 12)
     expect(text(mine)).toBe('莉莉家的豆豆#0012自家孩子')
@@ -160,7 +168,9 @@ describe('the lists', () => {
     const [lost, won] = games.map((g) => gameItem(parseGameSummary(g)!, 12, now))
     const mates = lost.querySelector('.rp-with')!
     expect(text(mates)).toBe('和 阿杰家的跳跳#0026、陪练小白陪练 同桌')
-    expect([...mates.querySelectorAll('.rp-mate')].map((m) => text(m.querySelector('.rp-mate-name')!))).toEqual(['阿杰家的跳跳', '陪练小白'])
+    expect([...mates.querySelectorAll('.rp-mate')].map((m) => text(m.querySelector('.rp-mate-name')!))).toEqual(['阿杰家的跳跳#0026', '陪练小白'])
+    // The sparring bot: no number, only its 陪练 mark.
+    expect(mates.querySelectorAll('.ui-student-name__number').length).toBe(1)
     expect(mates.querySelectorAll('.rp-avatar[data-size="sm"]').length).toBe(2)
     expect(mates.querySelector('.rp-avatar img')!.getAttribute('src')).toContain('gemini')
     expect(text(mates.querySelectorAll('.rp-mate')[1].querySelector('.ui-badge')!)).toBe('陪练')
@@ -211,16 +221,16 @@ describe("a class's replay", () => {
   it('a step an event, at its offset; the minutes before the start played from the top', () => {
     const steps = classSteps(r)
     expect(steps.map((s) => s.label)).toEqual([
-      '莉莉家的豆豆、阿杰家的跳跳 进了教室',
-      '新同学的自我介绍：阿杰家的跳跳',
+      '莉莉家的豆豆 #0012、阿杰家的跳跳 #0026 进了教室',
+      '新同学的自我介绍：阿杰家的跳跳 #0026',
       '老师：同学们好！',
       '第 1 段：叶绿素分解。 黄色显露。',
-      '老师点名 莉莉家的豆豆：秋天的叶子为什么会变黄？',
-      '莉莉家的豆豆：因为叶绿素分解了。',
-      '老师点名 阿杰家的跳跳 回答拓展题',
+      '老师点名 莉莉家的豆豆 #0012：秋天的叶子为什么会变黄？',
+      '莉莉家的豆豆 #0012：因为叶绿素分解了。',
+      '老师点名 阿杰家的跳跳 #0026 回答拓展题',
       '老师答疑：常绿树为什么不变黄？',
       '阿杰家的跳跳 改名叫 阿杰家的蹦蹦',
-      '阿杰家的蹦蹦 离开了教室',
+      '阿杰家的蹦蹦 #0026 离开了教室',
       '下课了',
     ])
     expect(steps[0].at).toBe(-600_000)
@@ -253,8 +263,8 @@ describe("a class's replay", () => {
     })!
     const steps = classSteps(two)
     expect(steps.map((s) => [s.label, s.eventIndex, s.intro?.intro])).toEqual([
-      ['新同学的自我介绍：阿杰家的跳跳', 0, '大家好。'],
-      ['新同学的自我介绍：莉莉家的豆豆', 0, '我是豆豆。'],
+      ['新同学的自我介绍：阿杰家的跳跳 #0026', 0, '大家好。'],
+      ['新同学的自我介绍：莉莉家的豆豆 #0012', 0, '我是豆豆。'],
     ])
   })
 
@@ -294,17 +304,17 @@ describe("a class's replay", () => {
     // Called on: the teacher says so, the student is marked; last step's bubble is gone.
     draw(4)
     expect(stage.querySelectorAll('.cr-bubble').length).toBe(1)
-    expect(text(stage.querySelector('.cr-talk .cr-bubble')!)).toBe('点名 · 复习题请 莉莉家的豆豆 回答：秋天的叶子为什么会变黄？')
+    expect(text(stage.querySelector('.cr-talk .cr-bubble')!)).toBe('点名 · 复习题请 莉莉家的豆豆 #0012 回答：秋天的叶子为什么会变黄？')
     expect(stage.querySelector('.cr-teacher')!.hasAttribute('data-speaking')).toBe(true)
     expect(mine.hasAttribute('data-target')).toBe(true)
     // Called on with no question: as before.
     draw(6)
-    expect(text(stage.querySelector('.cr-talk .cr-bubble')!)).toBe('点名请 阿杰家的跳跳 回答拓展题。')
+    expect(text(stage.querySelector('.cr-talk .cr-bubble')!)).toBe('点名请 阿杰家的跳跳 #0026 回答拓展题。')
     expect(stage.querySelector('.cr-seat[data-key="s26"]')!.hasAttribute('data-target')).toBe(true)
 
     // A new student up beside the teacher, their seat left empty.
     draw(1)
-    expect(text(stage.querySelector('.cr-guest .cr-person-name')!)).toBe('阿杰家的跳跳')
+    expect(text(stage.querySelector('.cr-guest .cr-person-name')!)).toBe('阿杰家的跳跳#0026')
     expect(text(stage.querySelector('.cr-talk .cr-bubble-text')!)).toBe('大家好。')
     expect(stage.querySelector('.cr-seat[data-key="s26"]')!.hasAttribute('data-away')).toBe(true)
 
@@ -318,7 +328,7 @@ describe("a class's replay", () => {
     // Gone from the room: faded; the end: the school's notice.
     draw(9)
     expect(stage.querySelector('.cr-seat[data-key="s26"]')!.hasAttribute('data-offline')).toBe(true)
-    expect(text(stage.querySelector('.cr-notice')!)).toBe('阿杰家的蹦蹦 离开了教室')
+    expect(text(stage.querySelector('.cr-notice')!)).toBe('阿杰家的蹦蹦 #0026 离开了教室')
     draw(10)
     expect(text(stage.querySelector('.cr-notice')!)).toBe('下课了')
     expect(stage.querySelectorAll('.cr-bubble').length).toBe(0)
@@ -376,7 +386,7 @@ describe("a class's replay", () => {
     node.querySelectorAll<HTMLButtonElement>('.cr-log .cr-jump')[6].click()
     expect(player!.index).toBe(6)
     expect(player!.playing).toBe(false)
-    expect(text(root.querySelector('.ui-replay__caption')!)).toBe('老师点名 阿杰家的跳跳 回答拓展题')
+    expect(text(root.querySelector('.ui-replay__caption')!)).toBe('老师点名 阿杰家的跳跳 #0026 回答拓展题')
     expect(node.querySelector('.cr-log > li[data-current]')!.getAttribute('data-step')).toBe('6')
     player!.destroy()
   })
@@ -406,19 +416,19 @@ describe("a Dou Dizhu game's replay", () => {
     const steps = gameSteps(r, 12)
     expect(steps.map((s) => s.label)).toEqual([
       '发牌：每家 17 张，留 3 张底牌',
-      '阿杰家的跳跳 不叫',
+      '阿杰家的跳跳 #0026 不叫',
       '陪练小白 叫 2 分',
-      '莉莉家的豆豆 叫 3 分',
-      '莉莉家的豆豆 当地主，拿走底牌 3 10 大王',
-      '莉莉家的豆豆 出 顺子：3 4 5 6 7 8 9 10 J Q K A',
-      '阿杰家的跳跳 不出',
+      '莉莉家的豆豆 #0012 叫 3 分',
+      '莉莉家的豆豆 #0012 当地主，拿走底牌 3 10 大王',
+      '莉莉家的豆豆 #0012 出 顺子：3 4 5 6 7 8 9 10 J Q K A',
+      '阿杰家的跳跳 #0026 不出',
       '陪练小白 不出',
-      '莉莉家的豆豆 出 对子：3 3',
-      '阿杰家的跳跳 出 对子：4 4（超时，自动）',
+      '莉莉家的豆豆 #0012 出 对子：3 3',
+      '阿杰家的跳跳 #0026 出 对子：4 4（超时，自动）',
       '陪练小白 不出',
-      '莉莉家的豆豆 不出',
-      '阿杰家的跳跳 出 单张：5',
-      '农民赢了；莉莉家的豆豆输了，-12 分',
+      '莉莉家的豆豆 #0012 不出',
+      '阿杰家的跳跳 #0026 出 单张：5',
+      '农民赢了；莉莉家的豆豆 #0012输了，-12 分',
     ])
     // Played at the real pace (the steps 9 seconds apart, the deal at the start).
     expect(stepGap(steps, 1)).toBe(3000)
@@ -572,7 +582,7 @@ describe("a Dou Dizhu game's replay", () => {
     expect(root.querySelector('.ui-replay__controls .ui-replay__play')).not.toBeNull()
     expect(root.querySelector('.ui-replay__stage .ddz-table')).not.toBeNull()
     player.goTo(13)
-    expect(text(root.querySelector('.ui-replay__caption')!)).toBe('农民赢了；莉莉家的豆豆输了，-12 分')
+    expect(text(root.querySelector('.ui-replay__caption')!)).toBe('农民赢了；莉莉家的豆豆 #0012输了，-12 分')
     expect(root.querySelector('.ddz-end')).not.toBeNull()
     root.querySelector<HTMLButtonElement>('.ui-replay__prev')!.click()
     expect(player.index).toBe(12)
@@ -589,6 +599,6 @@ describe("a Dou Dizhu game's replay", () => {
     const steps = gameSteps(nobody, 12)
     expect(steps.some((s) => s.kind === 'landlord')).toBe(false)
     expect(endLabel(nobody, 12)).toBe('没人叫地主，这局没打')
-    expect(actionLabel(nobody.actions[2], nobody.seats)).toBe('莉莉家的豆豆 不叫（超时，自动）')
+    expect(actionLabel(nobody.actions[2], nobody.seats)).toBe('莉莉家的豆豆 #0012 不叫（超时，自动）')
   })
 })

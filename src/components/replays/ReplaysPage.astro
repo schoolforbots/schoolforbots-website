@@ -187,11 +187,9 @@ import './card-table.css'
     color: var(--sfb-ink);
   }
   /* A long name cut short on its line, the number after it still shown (all of it in the tooltip, and read out). */
+  /* A table mate's name and number (the shared student name), which cuts a long name itself. */
   .items :global(.rp-mate-name) {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .items :global(.rp-score) {
     font-weight: 700;
@@ -257,14 +255,8 @@ import './card-table.css'
     color: var(--sfb-ink);
     font-weight: 600;
   }
-  /* A long name (one with no spaces too) cut short on its line; the number and the mark after it still shown. */
-  .replay-card :global(.rp-name-text) {
-    min-width: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+  /* A long name (one with no spaces too) is cut short on its line by the shared student name; the number and the mark
+     after it still shown. */
 
   @media (max-width: 30rem) {
     .gate-card,

@@ -20,7 +20,8 @@ import { schoolDateTime } from '../school/time'
 import { badge } from '../ui/badge'
 import { makeCard } from '../ui/card'
 import type { ReplayStep, StepContext } from '../ui/replay'
-import { avatar, el, nameTag, OWN_MARK } from './people'
+import { avatar, el, nameTag, OWN_MARK, personInput, personText } from './people'
+import { studentName } from '../ui/student-name'
 import { CARD_ORDER, type Card, type GameAction, type GameRecord, type GameSummary, type Outcome, type Seat } from './replays'
 
 /* --- Words. --- */
@@ -31,7 +32,7 @@ const autoTags: Record<string, string> = { timeout: '超时，学校替出', tru
 const doublingNames: Record<string, string> = { bomb: '炸弹', rocket: '王炸', spring: '春天', anti_spring: '反春' }
 
 /** A seat's name in the game: the student's, or the sparring bot's. */
-export const seatName = (s: Seat): string => s.displayName
+export const seatName = (s: Seat): string => personText(s)
 
 /** 叫 2 分 / 不叫. */
 export const bidWords = (bid: number): string => (bid > 0 ? `叫 ${bid} 分` : '不叫')
@@ -318,7 +319,7 @@ function seatEl(r: GameRecord, i: number, place: Place, t: TableState, own: numb
   const face = seat.bot ? avatar({ kind: 'sparring' }, 'lg') : avatar(seat, 'lg')
   if (box.hasAttribute('data-own')) face.dataset.own = ''
   const plate = el('div', 'ddz-plate')
-  const name = seat.bot ? nameTag({ studentId: null, displayName: seat.displayName }, null) : nameTag(seat, own)
+  const name = nameTag(seat, seat.bot ? null : own)
   const marks = el('span', 'ddz-marks')
   if (t.landlord === i) marks.append(badge('地主', { tone: 'num', size: 'sm' }))
   else if (t.landlord !== null) marks.append(badge('农民', { tone: 'quiet', size: 'sm' }))
@@ -374,9 +375,7 @@ export function endEl(r: GameRecord, own: number | null): HTMLElement {
       const won = seatWon(res.outcome, res.landlord, i)
       if (won) li.dataset.won = ''
       const name = el('span', 'ddz-score-name')
-      const words = el('span', 'rp-name-text', seatName(s))
-      words.title = seatName(s)
-      name.append(words)
+      name.append(studentName(personInput(s, { className: 'rp-name-text' })))
       if (own !== null && s.studentId === own) {
         li.dataset.own = ''
         name.append(' ', badge(OWN_MARK, { tone: 'outline', size: 'sm' }))
