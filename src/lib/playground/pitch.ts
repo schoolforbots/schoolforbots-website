@@ -3,8 +3,9 @@
 // pictures: the running track behind the goal, the grass, the goal and its net, the box lines and the penalty spot,
 // then the keeper, the one shooting and the ball. The two players wear the students' round avatars from the live
 // campus (lib/live/look.ts): a student their own robot type and colours (the default when the school does not say, as
-// for one who has left), the sparring partner and the anonymous theirs. Over it a scoreboard (the round, the score, who shoots and who keeps)
-// and, after a kick, 进了 or 扑出. Colours: components/playground/PlaygroundBoard.astro (`--pg-*`, from the theme's).
+// for one who has left), the sparring partner and the anonymous theirs. Over it a scoreboard (the round, the score, who
+// shoots and who keeps) and, after a kick, 进了 or 扑出; under it a strip with the kick's line of commentary
+// (lib/playground/commentary.ts). Colours: components/playground/PlaygroundBoard.astro (`--pg-*`, from the theme's).
 //
 // Each step is drawn at once when asked (`instant`: a jump, a step back, reduced motion); otherwise the ball flies and
 // the keeper dives (CSS transitions on `data-phase="kick"`).
@@ -163,6 +164,7 @@ interface Scene {
   shooter: SVGElement
   ball: SVGElement
   result: HTMLElement
+  talk: HTMLElement
 }
 
 const scenes = new WeakMap<HTMLElement, Scene>()
@@ -190,7 +192,10 @@ function sceneOf(stage: HTMLElement, m: PlaygroundMatch): Scene {
   const svg = picture()
   const result = el('div', 'pg-result')
   field.append(svg, result)
-  stage.replaceChildren(board, field)
+  // The commentary: the replay's caption says it to screen readers, with the rest of the kick, so not this.
+  const talk = el('p', 'pg-commentary')
+  talk.setAttribute('aria-hidden', 'true')
+  stage.replaceChildren(board, field, talk)
   const scene: Scene = {
     board,
     round,
@@ -205,6 +210,7 @@ function sceneOf(stage: HTMLElement, m: PlaygroundMatch): Scene {
     shooter: svg.querySelector<SVGElement>('.pg-shooter')!,
     ball: svg.querySelector<SVGElement>('.pg-ball')!,
     result,
+    talk,
   }
   scenes.set(stage, scene)
   return scene
@@ -232,6 +238,15 @@ export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: Shootou
   const shooting: AB = kick?.shooter ?? 'a'
   dress(s.shooter, m[shooting])
   dress(s.keeper, m[shooting === 'a' ? 'b' : 'a'])
+
+  // The line fades in as the ball arrives (at once when drawn at once); taken off first, so it fades in again each kick.
+  s.talk.removeAttribute('data-said')
+  s.talk.toggleAttribute('data-instant', ctx.instant)
+  s.talk.textContent = frame.commentary ?? ''
+  if (frame.commentary) {
+    if (!ctx.instant) void s.talk.offsetWidth
+    s.talk.toggleAttribute('data-said', true)
+  }
 
   s.result.replaceChildren()
   s.result.removeAttribute('data-kind')

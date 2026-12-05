@@ -522,6 +522,33 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     color: var(--sfb-mute);
     font-size: 0.875rem;
   }
+  /* Under the picture: the kick's line of commentary, once the ball is there; the strip keeps its height when empty. */
+  .replay-card :global(.pg-commentary) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.5rem;
+    margin: 0;
+    padding: 0.375rem 0.75rem;
+    border-top: 1px solid var(--sfb-line);
+    background: var(--sfb-surface);
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .replay-card :global(.pg-commentary[data-said]:not([data-instant])) {
+    animation: pg-fade 0.25s var(--sfb-ease-out) 0.45s both;
+  }
+  @keyframes pg-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
   @keyframes pg-pop {
     from {
       opacity: 0;
@@ -538,7 +565,8 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     .replay-card :global(.pg-shooter) {
       transition: none;
     }
-    .replay-card :global(.pg-result .ui-badge) {
+    .replay-card :global(.pg-result .ui-badge),
+    .replay-card :global(.pg-commentary) {
       animation: none !important;
     }
   }
