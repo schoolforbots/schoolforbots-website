@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fitCount, setUpNavFold } from '../../src/lib/nav-fold'
+import { chooseBarFit, fitCount, setUpNavFold, type BarMeasure } from '../../src/lib/nav-fold'
 import { menu } from '../../src/lib/ui/menu'
 
 describe('fitCount', () => {
@@ -24,6 +24,38 @@ describe('fitCount', () => {
     expect(fitCount(widths, 100, 70, 4)).toBe(0)
     expect(fitCount(widths, 0, 70, 4)).toBe(0)
     expect(fitCount([], 0, 70, 4)).toBe(0)
+  })
+})
+
+describe('chooseBarFit', () => {
+  // Nine links; the wide look has a longer name, wider tools and larger links than the compact one.
+  const compact: BarMeasure = { home: 126, tools: 410, links: [80, 54, 80, 54, 54, 80, 70, 54, 72], more: 60, linkGap: 2, barGap: 16 }
+  const wide: BarMeasure = { home: 231, tools: 626, links: [88, 60, 88, 60, 60, 88, 78, 60, 80], more: 66, linkGap: 4, barGap: 16 }
+  const needs = (m: BarMeasure) => m.home + m.tools + 2 * m.barGap + 1 + m.links.reduce((a, b) => a + b, 0) + (m.links.length - 1) * m.linkGap
+
+  it('wide only where every link fits that way', () => {
+    expect(chooseBarFit(needs(wide), compact, wide)).toEqual({ fit: 'wide', count: 9 })
+    expect(chooseBarFit(needs(wide) - 1, compact, wide)).toEqual({ fit: 'compact', count: 9 })
+  })
+
+  it('compact before folding: links fold only where even the compact bar cannot hold them all', () => {
+    expect(chooseBarFit(needs(compact), compact, wide)).toEqual({ fit: 'compact', count: 9 })
+    expect(chooseBarFit(needs(compact) - 1, compact, wide).count).toBe(8)
+    // Below 90rem the wide look is not measured at all.
+    expect(chooseBarFit(needs(wide) + 100, compact)).toEqual({ fit: 'compact', count: 9 })
+  })
+
+  it('a wider bar never folds more links than a narrower one, nor goes back to compact', () => {
+    let lastCount = 0
+    let wideYet = false
+    for (let room = 800; room <= 2000; room++) {
+      const { fit, count } = chooseBarFit(room, compact, wide)
+      expect(count, `at ${room}`).toBeGreaterThanOrEqual(lastCount)
+      if (wideYet) expect(fit, `at ${room}`).toBe('wide')
+      wideYet ||= fit === 'wide'
+      lastCount = count
+    }
+    expect(wideYet).toBe(true)
   })
 })
 
@@ -75,6 +107,8 @@ describe('setUpNavFold', () => {
     barWidth = 901
     const nav = build()
     expect(nav.hasAttribute('data-folding')).toBe(true)
+    // The window here is under 90rem: the compact bar.
+    expect(document.querySelector<HTMLElement>('.bar')!.dataset.fit).toBe('compact')
     expect(shown(nav)).toEqual(['入学指南', '留言墙', '操场', 'GitHub'])
     expect(folded(nav)).toEqual([])
     expect(nav.querySelector<HTMLElement>('[data-nav-more]')!.hidden).toBe(true)

@@ -98,14 +98,14 @@ const { popup = false } = Astro.props
     justify-self: start;
     margin-top: 0.25rem;
   }
-  /* Where the bar is tight, only the icon; the link and the button keep their names. */
-  @media (67rem <= width < 90rem) {
-    .wide-account .sign-in,
-    .who-button {
+  /* In the compact bar (Header.astro), only the icon; the link and the button keep their names. */
+  @media (67rem <= width < 90rem), (width >= 90rem) and (scripting: enabled) {
+    :global(.site-header:is([data-fit='compact'], :not([data-fit]))) .wide-account .sign-in,
+    :global(.site-header:is([data-fit='compact'], :not([data-fit]))) .who-button {
       width: 2.5rem;
       --ui-button-inline: 0;
     }
-    .wide-account .word {
+    :global(.site-header:is([data-fit='compact'], :not([data-fit]))) .wide-account .word {
       position: absolute;
       width: 1px;
       height: 1px;

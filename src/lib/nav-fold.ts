@@ -1,11 +1,17 @@
 /*
- * The top bar's links fold into a 更多 menu when they do not all fit (components/starlight/Header.astro). The bar
- * measures what it has, rather than guessing from the window's width: the room between the name and the tools on the
- * right, and each link as wide as it is drawn now (its font loaded or not). The links that do not fit go into the
- * menu from the right, GitHub first. It measures again whenever the bar, the name or the tools change size, and once
+ * The top bar fits its links by measuring (components/starlight/Header.astro), rather than guessing from the window's
+ * width: the room between the name and the tools on the right, and each link as wide as it is drawn now (its font
+ * loaded or not). The bar has two looks, said in its data-fit:
+ * - `wide` (only from 90rem): the English name, the search box with its words, QQ 群 in words, larger links. Used only
+ *   where every link fits with all of that.
+ * - `compact`: all of those smaller. Where even this does not fit every link, the ones that do not go into a 更多
+ *   menu from the right, GitHub first.
+ * So a wider window never folds more links than a narrower one. Both looks are measured and the bar set in one go, in
+ * the same frame, so nothing flickers; it measures again whenever the bar, the name or the tools change size, and once
  * the fonts have loaded.
  *
- * Without script nothing folds: every link stays in the bar, which scrolls sideways if it has to.
+ * Without script nothing folds: every link stays in the bar, which scrolls sideways if it has to; the look goes by
+ * the width (wide from 90rem).
  */
 
 import { enhanceMenu, menuItem } from './ui/menu'
@@ -23,7 +29,36 @@ export function fitCount(widths: number[], available: number, moreWidth: number,
   return 0
 }
 
+/** One look of the bar, measured: the name, the tools, each link, 更多, the gap between links and around the links. */
+export interface BarMeasure {
+  home: number
+  tools: number
+  links: number[]
+  more: number
+  linkGap: number
+  barGap: number
+}
+
+export type BarFit = 'wide' | 'compact'
+
+/** Room left for the links between the name and the tools (a pixel kept spare for rounding). */
+function roomForLinks(room: number, m: BarMeasure): number {
+  return room - m.home - m.tools - 2 * m.barGap - 1
+}
+
+/**
+ * Which look the bar takes in `room`, and how many links stay in it: wide (if measured, i.e. from 90rem) only when every
+ * link fits that way; otherwise compact, with as many links as fit.
+ */
+export function chooseBarFit(room: number, compact: BarMeasure, wide?: BarMeasure): { fit: BarFit; count: number } {
+  if (wide && fitCount(wide.links, roomForLinks(room, wide), wide.more, wide.linkGap) === wide.links.length) {
+    return { fit: 'wide', count: wide.links.length }
+  }
+  return { fit: 'compact', count: fitCount(compact.links, roomForLinks(room, compact), compact.more, compact.linkGap) }
+}
+
 const px = (value: string) => parseFloat(value) || 0
+const WIDE_FROM = '(min-width: 90rem)'
 
 /**
  * Folds the links of `nav` (each `[data-nav-item]`, a link in it) into the menu in its `[data-nav-more]`, as the bar
@@ -61,16 +96,34 @@ export function setUpNavFold(nav: HTMLElement): void {
   })
   nav.setAttribute('data-folding', '')
 
+  const measure = (fit: BarFit): BarMeasure => {
+    bar.dataset.fit = fit
+    return {
+      home: home.getBoundingClientRect().width,
+      tools: tools.getBoundingClientRect().width,
+      links: items.map((item) => item.getBoundingClientRect().width),
+      more: more.getBoundingClientRect().width,
+      linkGap: px(getComputedStyle(list).columnGap),
+      barGap: px(getComputedStyle(bar).columnGap),
+    }
+  }
+
   const layout = () => {
+    const wideAllowed = matchMedia(WIDE_FROM).matches
     // The narrow screens' layout hides the bar's links: they are in the 菜单 there.
-    if (getComputedStyle(nav).display === 'none') return
+    if (getComputedStyle(nav).display === 'none') {
+      bar.dataset.fit = wideAllowed ? 'wide' : 'compact'
+      return
+    }
+    // Everything shown while measuring; the bar is set again below before the browser draws it.
     for (const item of items) item.hidden = false
     more.hidden = false
     const style = getComputedStyle(bar)
     const room = bar.clientWidth - px(style.paddingLeft) - px(style.paddingRight)
-    const available = room - home.getBoundingClientRect().width - tools.getBoundingClientRect().width - 2 * px(style.columnGap) - 1
-    const widths = items.map((item) => item.getBoundingClientRect().width)
-    const n = fitCount(widths, available, more.getBoundingClientRect().width, px(getComputedStyle(list).columnGap))
+    const wide = wideAllowed ? measure('wide') : undefined
+    const compact = measure('compact')
+    const { fit, count: n } = chooseBarFit(room, compact, wide)
+    bar.dataset.fit = fit
     items.forEach((item, i) => (item.hidden = i >= n))
     rows.forEach((row, i) => (row.hidden = i < n))
     more.hidden = n === items.length

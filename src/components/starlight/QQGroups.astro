@@ -100,13 +100,13 @@ const groups = site.qqGroups
   .feedback-button {
     --ui-button-inline: 0.75rem;
   }
-  /* Where the bar is tight, only the icon; the button keeps its name. */
-  @media (67rem <= width < 90rem) {
-    .feedback-button {
+  /* In the compact bar (Header.astro), only the icon; the button keeps its name. */
+  @media (67rem <= width < 90rem), (width >= 90rem) and (scripting: enabled) {
+    :global(.site-header:is([data-fit='compact'], :not([data-fit]))) .feedback-button {
       width: 2.5rem;
       --ui-button-inline: 0;
     }
-    .feedback .word {
+    :global(.site-header:is([data-fit='compact'], :not([data-fit]))) .feedback .word {
       display: none;
     }
   }

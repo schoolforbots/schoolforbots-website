@@ -20,7 +20,7 @@ const here = Astro.url.pathname
 const current = (href: string) => (href === here ? 'page' : undefined)
 ---
 
-<div class="site-header">
+<div class="site-header" data-bar>
   <a class="home" href="/" aria-current={current('/')} data-bar-home><Wordmark /></a>
 
   <nav class="links" aria-label="网站导航" data-nav-fold>
@@ -84,6 +84,11 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     </details>
   </div>
 </div>
+
+<script is:inline>
+  // Wide or compact from the width until lib/nav-fold.ts has measured, before the bar is first drawn.
+  for (const bar of document.querySelectorAll('[data-bar]')) bar.dataset.fit = matchMedia('(min-width: 90rem)').matches ? 'wide' : 'compact'
+</script>
 
 <script>
   import { setUpNavFold } from '../../lib/nav-fold'
@@ -317,12 +322,17 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     --ui-button-font: 0.9375rem;
   }
 
-  /* Below 90rem the bar is full: drop the English name and the search label. */
-  @media (width < 90rem) {
-    .home :global(.en) {
+  /*
+   * The compact bar. Without script it is used below 90rem, and the wide one (the English name, the search box with
+   * its words, QQ 群 in words, larger links) above. With script the bar measures (lib/nav-fold.ts) and says which in
+   * data-fit: wide only where every link fits with all of that, otherwise compact, and only then do links fold into
+   * 更多. A script on the page before it runs sets data-fit from the width, so the bar does not change on loading.
+   */
+  @media (width < 90rem), (width >= 90rem) and (scripting: enabled) {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .home :global(.en) {
       display: none;
     }
-    .tools :global(button[data-open-modal]) {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .tools :global(button[data-open-modal]) {
       width: 2.5rem;
       padding: 0;
       justify-content: center;
@@ -331,20 +341,20 @@ const current = (href: string) => (href === here ? 'page' : undefined)
       color: var(--sfb-ink);
       font-size: 1rem;
     }
-    .tools :global(button[data-open-modal]:hover) {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .tools :global(button[data-open-modal]:hover) {
       border-color: var(--sfb-mute);
     }
-    .tools :global(button[data-open-modal] > :not(svg)) {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .tools :global(button[data-open-modal] > :not(svg)) {
       display: none;
     }
-    .magnifier {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .magnifier {
       justify-self: center;
       width: 1rem;
       height: 1rem;
       margin: 0;
     }
-    .magnifier,
-    .search:hover .magnifier {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .magnifier,
+    .site-header:is([data-fit='compact'], :not([data-fit])) .search:hover .magnifier {
       color: var(--sfb-ink);
     }
   }
@@ -363,24 +373,24 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     }
   }
 
-  /* Mid widths: tighten the links and buttons so they all fit. */
-  @media (67rem <= width < 90rem) {
-    .links ul {
+  /* The compact bar beside the links (not the narrow screens'): tighter links and buttons. */
+  @media (67rem <= width < 90rem), (width >= 90rem) and (scripting: enabled) {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .links ul {
       gap: 0.125rem;
     }
-    .links a {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .links a {
       padding-inline: 0.4rem;
       font-size: 0.875rem;
     }
-    .more :global(.ui-menu__button) {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .more :global(.ui-menu__button) {
       --ui-button-inline: 0.4rem;
       --ui-button-font: 0.875rem;
     }
-    .tools,
-    .wide {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .tools,
+    .site-header:is([data-fit='compact'], :not([data-fit])) .wide {
       gap: 0.5rem;
     }
-    .cta {
+    .site-header:is([data-fit='compact'], :not([data-fit])) .cta {
       --ui-button-inline: 0.85rem;
     }
   }
@@ -410,9 +420,13 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     }
   }
 
-  /* Just above the narrow layout the 晚自习 switch shows only its track. Its words are only hidden from sight: they are its name. */
+  /*
+   * Without script, just above the narrow layout the 晚自习 switch shows only its track. Its words are only hidden from
+   * sight: they are its name. With script the switch keeps its words and links fold instead, so that a wider window
+   * never shows fewer links.
+   */
   @media (67rem <= width < 70rem) {
-    .wide :global(.label) {
+    .site-header:not([data-fit]) .wide :global(.label) {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -420,7 +434,7 @@ const current = (href: string) => (href === here ? 'page' : undefined)
       clip-path: inset(50%);
       white-space: nowrap;
     }
-    .wide :global(.toggle) {
+    .site-header:not([data-fit]) .wide :global(.toggle) {
       --ui-button-inline: 0.65rem;
     }
   }
