@@ -117,6 +117,23 @@ describe('the picture', () => {
     expect(stage.querySelectorAll('.pg-pitch')).toHaveLength(1)
   })
 
+  it('shows each kick’s line of commentary in a strip under the picture (the caption says it to screen readers)', () => {
+    const stage = document.createElement('div')
+    const frames = shootoutFrames(extra)
+    const sixth = frames.findIndex((f) => f.round === 6)
+    drawFrame(stage, extra, frames[sixth], { instant: true })
+    const strip = stage.querySelector('.pg-commentary')!
+    expect(strip.previousElementSibling!.classList.contains('pg-field-box')).toBe(true)
+    expect(strip.getAttribute('aria-hidden')).toBe('true')
+    expect(['进入加赛！', '还没分出胜负，加赛！', '加赛开始！']).toContain(text(strip))
+    expect(frames[sixth].label.endsWith(text(strip))).toBe(true)
+    expect(strip.hasAttribute('data-said')).toBe(true)
+    // None before the first kick: empty, the strip kept.
+    drawFrame(stage, extra, frames[0], { instant: true })
+    expect(text(stage.querySelector('.pg-commentary')!)).toBe('')
+    expect(stage.querySelector('.pg-commentary')!.hasAttribute('data-said')).toBe(false)
+  })
+
   it('a match’s view: the heading and the shared replay player, a step a kick', () => {
     const { node, player } = matchView(coin)
     expect(text(node.querySelector('.match-meta')!)).toBe('12 月 3 日 周四 · 第 2 轮')

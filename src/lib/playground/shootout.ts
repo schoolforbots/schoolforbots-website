@@ -1,7 +1,9 @@
 // A match as the steps of its replay (components/ui/Replay): the moment before the first kick, then each kick (who
-// shot, where to, where the keeper dived, in or saved, the score after it), then how it ended. Plain data, so it can be
+// shot, where to, where the keeper dived, in or saved, the score after it, and a line of commentary when there is one:
+// lib/playground/commentary.ts), then how it ended. Plain data, so it can be
 // tested apart from the page; lib/playground/pitch.ts draws each step.
 import type { ReplayStep } from '../ui/replay'
+import { commentary } from './commentary'
 import { REGULAR_ROUNDS, type AB, type PenaltyKick, type PlaygroundMatch, type Side } from './playground'
 
 export interface ShootoutFrame extends ReplayStep {
@@ -15,6 +17,8 @@ export interface ShootoutFrame extends ReplayStep {
   /** The score after this step. */
   goalsA: number
   goalsB: number
+  /** The kick's line of commentary (`kick` only, and not every one has one). */
+  commentary: string | null
 }
 
 /** Where a shot or a dive went, as the shooter sees the goal. */
@@ -32,20 +36,24 @@ export function shootoutFrames(m: PlaygroundMatch): ShootoutFrame[] {
   const name = (s: AB) => m[s].displayName
   const score = (a: number, b: number) => `比分 ${name('a')} ${a}:${b} ${name('b')}`
   const frames: ShootoutFrame[] = [
-    { kind: 'start', round: 1, extra: false, kick: null, goalsA: 0, goalsB: 0, label: `${name('a')}对${name('b')}，开始前 0:0。第 1 轮${name('a')}先罚。` },
+    { kind: 'start', round: 1, extra: false, kick: null, goalsA: 0, goalsB: 0, commentary: null, label: `${name('a')}对${name('b')}，开始前 0:0。第 1 轮${name('a')}先罚。` },
   ]
   let a = 0
   let b = 0
-  for (const k of m.kicks) {
+  const talk = { seed: m.id, sparring: { a: m.a.sparring, b: m.b.sparring } }
+  m.kicks.forEach((k, i) => {
     if (k.goal) {
       if (k.shooter === 'a') a++
       else b++
     }
     const what = `${roundName(k.round)}：${name(k.shooter)}罚球，射向${SIDE_WORDS[k.shot]}；${name(other(k.shooter))}扑向${SIDE_WORDS[k.dive]}，${k.goal ? '进了' : '扑出'}。`
-    frames.push({ kind: 'kick', round: k.round, extra: k.round > REGULAR_ROUNDS, kick: k, goalsA: a, goalsB: b, label: `${what}${score(a, b)}。` })
-  }
+    const line = commentary(m.kicks, i, talk)
+    // The line after the sentence, for screen readers too (the strip that shows it is hidden from them).
+    const said = line ? (/[！？]$/.test(line) ? line : `${line}。`) : ''
+    frames.push({ kind: 'kick', round: k.round, extra: k.round > REGULAR_ROUNDS, kick: k, goalsA: a, goalsB: b, commentary: line, label: `${what}${score(a, b)}。${said}` })
+  })
   const lastRound = m.kicks.at(-1)?.round ?? 1
-  frames.push({ kind: 'end', round: lastRound, extra: lastRound > REGULAR_ROUNDS, kick: null, goalsA: m.goalsA, goalsB: m.goalsB, label: `比赛结束：${endText(m)}。` })
+  frames.push({ kind: 'end', round: lastRound, extra: lastRound > REGULAR_ROUNDS, kick: null, goalsA: m.goalsA, goalsB: m.goalsB, commentary: null, label: `比赛结束：${endText(m)}。` })
   return frames
 }
 
