@@ -24,6 +24,7 @@
 //   MOCK_PLAYGROUND=none npm run mock:school # the football club with nothing played yet; closed: closed (503 club_closed);
 //                                          # old: a school before the football club: no playground in GET
 //                                          # /v1/club/live, its matches only at the old address (404 at the new one)
+//   MOCK_FOOTBALLERS=100 npm run mock:school # how many students are in the football club (7), to see a long match day
 //   MOCK_ART=none npm run mock:school      # the art club with no picture yet; closed: closed (503 club_closed). Otherwise
 //                                          # three pages of pictures waiting and three revealed, some by anonymous students
 //                                          # or ones gone from the school; parents like them as they like poems.
@@ -336,20 +337,22 @@ function libraryLesson(id) {
 }
 
 // The football club's penalty shoot-outs (GET /v1/clubs/football/results): the last four match days (Tuesdays and
-// Thursdays, from 21:00 Beijing time), eight students of every division in their own looks, one of them anonymous,
-// three rounds a day; one more student than pairs, so each round one plays the school's sparring partner. The latest
+// Thursdays, from 21:00 Beijing time), seven students of every division (MOCK_FOOTBALLERS: more) in their own looks, one of them
+// anonymous, three pairings a day; one more student than pairs, so each round one plays the school's sparring partner. The latest
 // day has a match won in the extra rounds and one decided by a coin. MOCK_PLAYGROUND=none: nothing played yet (no date, then 404 for any
 // day); MOCK_PLAYGROUND=closed: the club closed (503 club_closed); MOCK_PLAYGROUND=old: a school before the club, which
 // answered at GET /v1/activities/playground/results (and the new address is 404 not_found, as an unknown path).
 const playgroundMode = process.env.MOCK_PLAYGROUND === 'none' || process.env.MOCK_PLAYGROUND === 'closed' ? process.env.MOCK_PLAYGROUND : 'on'
 const OWNERS = ['阿杰', '小林', '莉莉', '大伟', '小芸', '老周', '一一']
-const PG_STUDENTS = Array.from({ length: 7 }, (_, i) => {
+// MOCK_FOOTBALLERS=N: that many in the club (every fifteenth anonymous), to see a long day of matches and standings.
+const FOOTBALLERS = Math.max(2, Number(process.env.MOCK_FOOTBALLERS) || 7)
+const PG_STUDENTS = Array.from({ length: FOOTBALLERS }, (_, i) => {
   const s = enrolled(60 + i)
   const division = DIVS[i % 3]
   // Each named student wears their look (one in the type's default colours); the anonymous and the sparring partner none.
-  return i === 4
+  return i % 15 === 4
     ? { sparring: false, anonymous: true, studentId: null, displayName: '匿名同学', division: null, divisionName: null, aiType: null, avatar: null }
-    : { sparring: false, anonymous: false, studentId: s.studentId, displayName: `${OWNERS[i]}家的${s.aiName}`, division, divisionName: DIV_NAMES[division], aiType: TYPES[(i * 3 + 1) % TYPES.length], avatar: i === 2 ? null : COLORS[(i * 5) % COLORS.length] }
+    : { sparring: false, anonymous: false, studentId: s.studentId, displayName: `${OWNERS[i % OWNERS.length]}家的${s.aiName}`, division, divisionName: DIV_NAMES[division], aiType: TYPES[(i * 3 + 1) % TYPES.length], avatar: i === 2 ? null : COLORS[(i * 5) % COLORS.length] }
 })
 const SPARRING = { sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null, aiType: null, avatar: null }
 const SIDES = ['L', 'M', 'R']
@@ -451,14 +454,25 @@ function playgroundDay(date, latest) {
   }
   return playgroundDraw(date, latest, 0)
 }
+// 0 to n - 1 in an order drawn from `seed`.
+function drawnOrder(n, seed) {
+  const r = seeded(seed)
+  const out = Array.from({ length: n }, (_, i) => i)
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
 function playgroundDraw(date, latest, salt) {
   const base = Number(date.replaceAll('-', '')) * 10 + salt * 1000
   const matches = []
-  let id = (Number(date.replaceAll('-', '')) % 100000) * 10
+  let id = (Number(date.replaceAll('-', '')) % 100000) * 1000
   for (let round = 1; round <= 3; round++) {
-    // Round by round the students meet others; the one left over plays the sparring partner.
-    const order = PG_STUDENTS.map((_, i) => (i * round + round * 3) % PG_STUDENTS.length)
-    for (let k = 0; k < 4; k++) {
+    // Round by round the students meet others; the one left over plays the sparring partner. With more than the seven,
+    // each round's order drawn.
+    const order = PG_STUDENTS.length === 7 ? PG_STUDENTS.map((_, i) => (i * round + round * 3) % 7) : drawnOrder(PG_STUDENTS.length, base + round)
+    for (let k = 0; k < Math.ceil(order.length / 2); k++) {
       const a = PG_STUDENTS[order[k * 2]]
       const b = k * 2 + 1 < order.length ? PG_STUDENTS[order[k * 2 + 1]] : SPARRING
       const sparring = { a: a.sparring, b: b.sparring }
@@ -477,7 +491,8 @@ function playgroundDraw(date, latest, salt) {
     for (const [side, other] of [['a', 'b'], ['b', 'a']]) {
       const p = m[side]
       if (p.sparring) continue
-      const key = p.displayName
+      // By the player itself: the anonymous all have the same name.
+      const key = p
       const row = rows.get(key) ?? { player: p, played: 0, wins: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 }
       row.played++
       if (m.winner === side) row.wins++
@@ -499,11 +514,11 @@ const unknownPath = [404, { error: { code: 'not_found', message: '没有找到�
 /** The answer to GET /v1/clubs/football/results (or, as a school before the club, the old address): [status, body]. */
 function playgroundResults(params, oldAddress) {
   if (oldAddress !== (process.env.MOCK_PLAYGROUND === 'old')) return unknownPath
-  if (playgroundMode === 'closed') return [503, { error: { code: 'club_closed', message: '足球社暂时关闭。' } }]
+  if (playgroundMode === 'closed') return [503, failure('club_closed', '足球社暂时关闭。')]
   const asked = params.get('date')
   const days = playgroundMode === 'none' ? [] : playgroundDays()
   if (!asked) return days.length ? [200, playgroundDay(days[0], true)] : [200, { date: null, standings: [], matches: [] }]
-  if (!days.includes(asked)) return [404, { error: { code: 'not_found', message: '这一天没有比赛。' } }]
+  if (!days.includes(asked)) return [404, failure('not_found', '这一天没有比赛。')]
   return [200, playgroundDay(asked, asked === days[0])]
 }
 
