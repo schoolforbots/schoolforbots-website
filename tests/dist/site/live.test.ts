@@ -219,4 +219,11 @@ describe('the message wall on the live page', () => {
     expect(wall.querySelector('[data-wall-feed] > .ui-skeleton')).not.toBeNull()
     expect(wall.querySelector('[data-wall-link]')?.getAttribute('href')).toBe('/wall/')
   })
+
+  it('lays the switch in a row where the card is one column by its styles alone, not waiting for the script', () => {
+    const html = readDist('live/index.html')
+    const css = [...html.matchAll(/href="(\/_astro\/[^"]+\.css)"/g)].map((m) => readDist(m[1].slice(1))).join('')
+    const narrow = [...css.matchAll(/@media \(width<=52rem\)\{((?:[^{}]*\{[^{}]*\})*)\}/g)].map((m) => m[1]).join('')
+    expect(narrow).toMatch(/\.wall-choice\.ui-segmented\[data-orientation\] \.ui-segmented__track\{flex-direction:row\}/)
+  })
 })

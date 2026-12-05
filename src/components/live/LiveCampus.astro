@@ -1780,6 +1780,20 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
       display: flex;
       justify-content: flex-end;
     }
+    /*
+     * The switch over the walls in a row above the window, from the first paint: the page is built with it vertical,
+     * and the script (lib/wall/wall-feed.ts) only says so to screen readers (aria-orientation) and places the thumb.
+     */
+    .wall-side :global(.wall-choice.ui-segmented[data-orientation]) {
+      --ui-segmented-radius: var(--sfb-radius-pill);
+    }
+    .wall-side :global(.wall-choice.ui-segmented[data-orientation] .ui-segmented__track) {
+      flex-direction: row;
+    }
+    .wall-side :global(.wall-choice.ui-segmented[data-orientation] .ui-segmented__option) {
+      flex: 1 1 0;
+      justify-content: center;
+    }
   }
   @media (max-width: 40rem) {
     .wall-feed {
