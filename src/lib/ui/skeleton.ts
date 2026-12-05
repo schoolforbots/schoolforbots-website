@@ -79,7 +79,31 @@ export function stackNode(...children: SkeletonNode[]): SkeletonNode {
   return node('span', { class: 'ui-skeleton__stack', 'aria-hidden': 'true' }, children)
 }
 
+/**
+ * A heading: one line `width` long (in %), as tall as a heading's letters; `level` 1 for a page's title, 2 for a
+ * section's.
+ */
+export function headingNode(width = 40, level: 1 | 2 = 2): SkeletonNode {
+  return node('span', { class: 'ui-skeleton__heading', 'aria-hidden': 'true', 'data-level': String(level) }, [
+    hidden('ui-skeleton__line', `--ui-skeleton-w: ${clampPercent(width)}%`),
+  ])
+}
+
 /* --- Shapes like some kinds of content. --- */
+
+/**
+ * A page of text (a guide, say): its title, a paragraph, then `sections` sections, each a heading and a paragraph or
+ * two. Shown in place of a page while the next one comes.
+ */
+export function documentNode(o: { sections?: number } = {}): SkeletonNode[] {
+  const sections = Math.max(0, Math.floor(o.sections ?? 2))
+  const out: SkeletonNode[] = [headingNode(45, 1), linesNode(3, { widths: [100, 100, 70] })]
+  for (let i = 0; i < sections; i++) {
+    // A little variety from one section to the next, as in a real page.
+    out.push(headingNode(i % 2 ? 25 : 35), linesNode(i % 2 ? 2 : 4, { widths: i % 2 ? [100, 55] : [100, 100, 100, 40] }))
+  }
+  return out
+}
 
 /** A list of `n` items (notices, lessons, notes), each a line or two; with `avatar`, a circle before each. */
 export function listNode(n: number, o: { avatar?: boolean; lines?: number } = {}): SkeletonNode[] {
@@ -171,6 +195,11 @@ export function skeletonCards(n: number, o: { lines?: number } & SkeletonOptions
     o,
     doc,
   )
+}
+
+/** A page of text (documentNode), in its container. */
+export function skeletonDocument(o: { sections?: number } & SkeletonOptions = {}, doc: Document = document): HTMLElement {
+  return skeleton(documentNode(o), o, doc)
 }
 
 /** The same, as HTML (for Skeleton.astro). */

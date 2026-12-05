@@ -8,15 +8,16 @@
 //   <Skeleton shape="block" height="12rem" />        a block (a map, a picture)
 //   <Skeleton shape="circle" size="3rem" />          a circle (an avatar)
 //   <Skeleton shape="word" width="2em" inline />     a word or a number in a line of text (in a <p> or a <span>)
+//   <Skeleton shape="document" count={2} />          a page of text: its title, a paragraph, then two sections
 //   <Skeleton shapes={catalogShapes()} />            shapes put together from lib/ui/skeleton.ts's parts by a page's
 //                                                    own script, which shows the same ones when it reads again
-import { blockNode, cardNode, circleNode, linesNode, listNode, skeletonHtml, wordNode, type SkeletonNode } from '../../lib/ui/skeleton'
+import { blockNode, cardNode, circleNode, documentNode, linesNode, listNode, skeletonHtml, wordNode, type SkeletonNode } from '../../lib/ui/skeleton'
 
 interface Props {
-  shape?: 'lines' | 'block' | 'circle' | 'list' | 'cards' | 'word'
+  shape?: 'lines' | 'block' | 'circle' | 'list' | 'cards' | 'word' | 'document'
   /** Shapes made from lib/ui/skeleton.ts's parts, instead of `shape`. */
   shapes?: SkeletonNode[]
-  /** Lines for `lines`, items for `list`, cards for `cards`. */
+  /** Lines for `lines`, items for `list`, cards for `cards`, sections for `document`. */
   count?: number
   /** Widths of the lines, in %, for `lines`. */
   widths?: number[]
@@ -49,7 +50,9 @@ const shapes: SkeletonNode[] = given
           ? [circleNode(size)]
           : shape === 'list'
             ? listNode(count, { avatar, lines })
-            : Array.from({ length: Math.max(1, count) }, () => cardNode(lines))
+            : shape === 'document'
+              ? documentNode({ sections: count })
+              : Array.from({ length: Math.max(1, count) }, () => cardNode(lines))
 ---
 
 {/* One element with one class attribute, written whole: the classes given join the component's own. */}

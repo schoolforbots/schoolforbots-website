@@ -43,6 +43,15 @@
   flex: none;
   margin-block: 0;
 }
+/* A heading: its line as tall as the letters of a page title (level 1) or a section's heading (level 2). */
+.ui-skeleton__heading {
+  display: block;
+  font-size: var(--sl-text-h2);
+  line-height: var(--sl-line-height-headings);
+}
+.ui-skeleton__heading[data-level='1'] {
+  font-size: var(--sl-text-h1);
+}
 .ui-skeleton__stack {
   display: grid;
   gap: 0.5rem;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { readDist, readPage } from '../helpers'
+import { distPath, listDist, readDist, readPage } from '../helpers'
+import { readFileSync } from 'node:fs'
+import { posix } from 'node:path'
 import { LIBRARY_WHAT } from '../../../src/lib/library/library-mount'
 import { WALL_WHAT } from '../../../src/lib/wall/wall-mount'
 
@@ -91,5 +93,41 @@ describe('loading placeholders', () => {
       .filter(([, , body]) => /display:\s*none/.test(body))
       .flatMap(([, list]) => list.split(',').map((s) => s.trim()))
     expect(hidden).toContain('html .ui-skeleton')
+  })
+})
+
+/*
+ * Moving between pages (lib/page-placeholder.ts): every page loads the script that puts a placeholder in place of the
+ * page's content while a slow next page comes, and the rule that hides the content meanwhile.
+ */
+describe('a placeholder while the next page comes', () => {
+  const pages = listDist('.html').filter((f) => !f.startsWith('dev/') && !f.startsWith('pagefind/'))
+  // The page's own scripts and stylesheets, and every file those scripts import by relative path.
+  function loaded(file: string): string[] {
+    const doc = readPage(`/${file}`)
+    const refs = [
+      ...[...doc.querySelectorAll('script[type="module"][src]')].map((el) => el.getAttribute('src') ?? ''),
+      ...[...doc.querySelectorAll('link[rel="stylesheet"][href]')].map((el) => el.getAttribute('href') ?? ''),
+    ].filter((r) => r.startsWith('/'))
+    const seen = new Set<string>()
+    const queue = [...refs]
+    while (queue.length) {
+      const ref = queue.shift()!
+      if (seen.has(ref)) continue
+      seen.add(ref)
+      if (!ref.endsWith('.js')) continue
+      for (const [, spec] of readFileSync(distPath(ref.slice(1)), 'utf8').matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)) {
+        queue.push(posix.join(posix.dirname(ref), spec))
+      }
+    }
+    return [...seen].map((ref) => readFileSync(distPath(ref.slice(1)), 'utf8'))
+  }
+
+  it('there are pages to check', () => expect(pages.length).toBeGreaterThan(20))
+
+  it.each(pages)('%s has the script and the rule', (file) => {
+    const files = loaded(file)
+    expect(files.some((text) => text.includes('data-page-placeholder') && text.includes('data-leaving'))).toBe(true)
+    expect(files.some((text) => /main\[data-leaving\]>:not\(\[data-page-placeholder\]\)\{display:none\}/.test(text))).toBe(true)
   })
 })
