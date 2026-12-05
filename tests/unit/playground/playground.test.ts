@@ -41,6 +41,20 @@ describe('reading a day', () => {
     expect(parseResults(raw)!.standings[0].player).toMatchObject({ division: null, divisionName: null })
   })
 
+  it('reads a named student’s look; the sparring partner and the anonymous have none, and a look it cannot read is the default', () => {
+    const raw = JSON.parse(JSON.stringify(day))
+    expect(parseResults(raw)!.standings[0].player).toMatchObject({ aiType: 'claude', avatar: { background: 'blue', border: null } })
+    raw.standings[0].player.avatar = 'blue'
+    raw.standings[0].player.aiType = 7
+    expect(parseResults(raw)!.standings[0].player).toMatchObject({ aiType: null, avatar: null })
+    raw.standings[0].player = { ...raw.standings[0].player, anonymous: true, aiType: 'claude', avatar: { background: 'red', border: 'red' } }
+    expect(parseResults(raw)!.standings[0].player).toMatchObject({ aiType: null, avatar: null })
+    // A school before the looks: no fields, the default.
+    delete raw.matches[0].a.aiType
+    delete raw.matches[0].a.avatar
+    expect(parseResults(raw)!.matches[0].a).toMatchObject({ aiType: null, avatar: null })
+  })
+
   it('is not results without the three fields', () => {
     expect(parseResults({ date: '2026-12-03', standings: [] })).toBeNull()
     expect(parseResults({ date: 'yesterday', standings: [], matches: [] })).toBeNull()

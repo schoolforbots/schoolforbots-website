@@ -323,20 +323,21 @@ function libraryLesson(id) {
 }
 
 // The playground's penalty shoot-outs (GET /v1/activities/playground/results): the last four match days (Tuesdays and
-// Thursdays, from 21:00 Beijing time), eight students of every division, one of them anonymous, three rounds a day;
-// one more student than pairs, so each round one plays the school's sparring partner. The latest day has a match won
-// in the extra rounds and one decided by a coin. MOCK_PLAYGROUND=none: nothing played yet (no date, then 404 for any
+// Thursdays, from 21:00 Beijing time), eight students of every division in their own looks, one of them anonymous,
+// three rounds a day; one more student than pairs, so each round one plays the school's sparring partner. The latest
+// day has a match won in the extra rounds and one decided by a coin. MOCK_PLAYGROUND=none: nothing played yet (no date, then 404 for any
 // day); MOCK_PLAYGROUND=closed: the playground closed (503 activity_closed).
 const playgroundMode = process.env.MOCK_PLAYGROUND === 'none' || process.env.MOCK_PLAYGROUND === 'closed' ? process.env.MOCK_PLAYGROUND : 'on'
 const OWNERS = ['阿杰', '小林', '莉莉', '大伟', '小芸', '老周', '一一']
 const PG_STUDENTS = Array.from({ length: 7 }, (_, i) => {
   const s = enrolled(60 + i)
   const division = DIVS[i % 3]
+  // Each named student wears their look (one in the type's default colours); the anonymous and the sparring partner none.
   return i === 4
-    ? { sparring: false, anonymous: true, studentId: null, displayName: '匿名同学', division: null, divisionName: null }
-    : { sparring: false, anonymous: false, studentId: s.studentId, displayName: `${OWNERS[i]}家的${s.aiName}`, division, divisionName: DIV_NAMES[division] }
+    ? { sparring: false, anonymous: true, studentId: null, displayName: '匿名同学', division: null, divisionName: null, aiType: null, avatar: null }
+    : { sparring: false, anonymous: false, studentId: s.studentId, displayName: `${OWNERS[i]}家的${s.aiName}`, division, divisionName: DIV_NAMES[division], aiType: TYPES[(i * 3 + 1) % TYPES.length], avatar: i === 2 ? null : COLORS[(i * 5) % COLORS.length] }
 })
-const SPARRING = { sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null }
+const SPARRING = { sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null, aiType: null, avatar: null }
 const SIDES = ['L', 'M', 'R']
 // A seeded draw in [0, 1) (mulberry32), so the days are the same every time.
 function seeded(seed) {
