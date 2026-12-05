@@ -129,6 +129,46 @@
     overflow-wrap: anywhere;
   }
 
+  /*
+   * Said in a picture (`data-point`), beside the one saying it: no face, a smaller bubble with all its corners round,
+   * its tail on the side they are (left or right: at the foot of that side; up: in the middle of the top). The page
+   * places it, and can set --ui-bubble-text-size.
+   */
+  .ui-bubble[data-point],
+  .ui-bubble[data-point] .ui-bubble__main {
+    display: block;
+  }
+  .ui-bubble[data-point] .ui-bubble__body {
+    max-width: 100%;
+    padding: 0.3125rem 0.75rem 0.375rem;
+    border-radius: var(--ui-bubble-radius);
+  }
+  .ui-bubble[data-point] .ui-bubble__text {
+    font-size: var(--ui-bubble-text-size, 0.875rem);
+    font-weight: 600;
+    line-height: 1.45;
+  }
+  .ui-bubble[data-point='left'] .ui-bubble__body::before {
+    top: auto;
+    bottom: 0.5rem;
+  }
+  .ui-bubble[data-point='right'] .ui-bubble__body::before {
+    top: auto;
+    right: -0.3125rem;
+    bottom: 0.5rem;
+    left: auto;
+    border: 0;
+    border-top: 1px solid var(--sfb-line);
+    border-right: 1px solid var(--sfb-line);
+  }
+  .ui-bubble[data-point='up'] .ui-bubble__body::before {
+    top: -0.3125rem;
+    left: calc(50% - 0.25rem);
+    border: 0;
+    border-top: 1px solid var(--sfb-line);
+    border-left: 1px solid var(--sfb-line);
+  }
+
   @media (forced-colors: active) {
     .ui-bubble__body,
     .ui-bubble__body::before {

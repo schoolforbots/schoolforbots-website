@@ -121,7 +121,7 @@ export function parsePlayer(v: unknown): PlaygroundPlayer | null {
   }
 }
 
-/** A kick's source; null when it is not one (it is only for the commentary, so the kick stays). */
+/** A kick's source; null when it is not one (it only lights the parent's strategy, so the kick stays). */
 export function parseSource(v: unknown): KickSource | null {
   if (!isObject(v)) return null
   if (isCount(v.rule) && v.rule >= 1) return { rule: v.rule }

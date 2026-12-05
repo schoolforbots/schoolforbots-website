@@ -6,8 +6,7 @@
 
 .match-view {
   /* The pitch's colours, from the theme's: mown grass in two greens, white lines, a red running track behind the
-     goal, the keeper in persimmon and the one shooting in the ink colour. At night they are set again below: a dark
-     grass with pale lines, not the day's colours turned over. */
+     goal. At night they are set again below: a dark grass with pale lines, not the day's colours turned over. */
   --pg-grass: color-mix(in srgb, var(--sfb-live-bg) 62%, var(--sfb-ok));
   --pg-stripe: color-mix(in srgb, var(--pg-grass) 88%, var(--sfb-ok));
   --pg-line: var(--sfb-surface);
@@ -15,9 +14,6 @@
   --pg-lane: color-mix(in srgb, var(--sfb-surface) 70%, var(--pg-track));
   --pg-net: color-mix(in srgb, var(--sfb-surface) 55%, var(--pg-grass));
   --pg-post: var(--sfb-surface);
-  --pg-keeper: var(--sfb-highlight);
-  --pg-shooter: var(--sfb-link);
-  --pg-skin: var(--sfb-ink);
   --pg-ball: var(--sfb-surface);
   --pg-ball-ink: var(--sfb-ink);
 }
@@ -29,7 +25,6 @@
   --pg-lane: color-mix(in srgb, var(--sfb-ink) 40%, var(--pg-track));
   --pg-net: color-mix(in srgb, var(--sfb-ink) 35%, var(--pg-grass));
   --pg-post: var(--sfb-ink);
-  --pg-skin: var(--sfb-ink);
   --pg-ball: var(--sfb-ink);
   --pg-ball-ink: var(--sfb-bg);
 }
@@ -43,7 +38,6 @@
     --pg-lane: color-mix(in srgb, var(--sfb-ink) 40%, var(--pg-track));
     --pg-net: color-mix(in srgb, var(--sfb-ink) 35%, var(--pg-grass));
     --pg-post: var(--sfb-ink);
-    --pg-skin: var(--sfb-ink);
     --pg-ball: var(--sfb-ink);
     --pg-ball-ink: var(--sfb-bg);
   }
@@ -169,9 +163,11 @@
   justify-self: end;
 }
 .match-view .pg-role {
-  min-height: 1.2em;
+  /* Its line kept when empty (before the first kick, at the end), so the picture under the scoreboard stays put. */
+  min-height: 1.5em;
   color: var(--sfb-mute);
   font-size: 0.75rem;
+  line-height: 1.5;
 }
 /* As the players change places, who shoots and who keeps turn over. */
 .match-view .pg-scene[data-phase='walk'] .pg-role {
@@ -246,21 +242,9 @@
   stroke-width: 3.5;
   stroke-linejoin: round;
 }
-.match-view .pg-legs {
-  fill: none;
-  stroke: var(--pg-skin);
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-.match-view .pg-keeper .pg-kit {
-  fill: var(--pg-keeper);
-}
-.match-view .pg-shooter .pg-kit {
-  fill: var(--pg-shooter);
-}
+/* The players' round avatars: the colours are the student's own (set by lib/playground/pitch.ts). */
 .match-view .pg-avatar-ring {
   fill: none;
-  stroke-width: 1.5;
 }
 .match-view .pg-ball circle {
   fill: var(--pg-ball);
@@ -271,15 +255,14 @@
   fill: var(--pg-ball-ink);
 }
 /* A kick's phases (lib/playground/pitch.ts, `data-phase` on the scene; how long each takes in --pg-*-ms). The two
-   players and the ball move by Web Animations, from these origins; the rest fades in and out here. */
-.match-view .pg-keeper,
-.match-view .pg-ball,
-.match-view .pg-shooter,
-.match-view .pg-pose {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
+   avatars and the ball move by Web Animations; the rest fades in and out here. An avatar's transform places it from
+   the picture's top left (its centre at its own 0 0); the ball moves from the spot, about its middle. */
+.match-view .pg-figure {
+  transform-box: view-box;
+  transform-origin: 0 0;
 }
 .match-view .pg-ball {
+  transform-box: fill-box;
   transform-origin: 50% 50%;
 }
 /* Paused: everything stops where it is. */
@@ -287,16 +270,52 @@
 .match-view .pg-scene[data-paused] * {
   animation-play-state: paused !important;
 }
-/* The ball is put on the spot once the one shooting is there. */
+/* The ball is put back on the spot once the players are at their places (the first kick: it is there already). */
 .match-view .pg-scene:is([data-phase='extra'], [data-phase='walk']) .pg-ball {
   opacity: 0;
 }
-.match-view .pg-scene[data-phase='ready'] .pg-ball {
+.match-view .pg-scene[data-walked][data-phase='ready'] .pg-ball {
   animation: pg-fade var(--pg-fade-ms) var(--sfb-ease-out) both;
 }
-/* The keeper on his line, left and right, waiting. */
-.match-view .pg-scene[data-phase='ready'] .pg-keeper .pg-pose {
-  animation: pg-sway calc(var(--pg-ready-ms) * 0.8) var(--sfb-ease-in-out) both;
+
+/*
+ * What a player says: the shared bubble (lib/ui/bubble.ts, `point`) beside their avatar, placed from where its tail
+ * points (--pg-said-x, --pg-said-y, in the picture's 320 × 200 units). The one shooting has it on their left, the
+ * keeper under him, between the goal and the ball. Out of the flow, so the picture keeps its height; a long line wraps,
+ * and is cut after five lines.
+ */
+.match-view .pg-said {
+  --pg-said-left: calc(var(--pg-said-x) / 320 * 100%);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.match-view .pg-said .ui-bubble {
+  --ui-bubble-text-size: 0.875rem;
+  position: absolute;
+  animation: pg-fade var(--pg-fade-ms) var(--sfb-ease-out) both;
+}
+/* Its time over (the run-up): it fades out where it is. */
+.match-view .pg-said .ui-bubble[data-gone] {
+  animation: pg-fade-out var(--pg-fade-ms) var(--sfb-ease-out) both;
+}
+.match-view .pg-said[data-who='shooter'] .ui-bubble {
+  /* Its tail, at the foot of its right side, at the avatar's middle. */
+  right: calc(100% - var(--pg-said-left));
+  bottom: calc(100% - var(--pg-said-y) / 200 * 100% - 0.75rem);
+  max-width: min(15rem, calc(var(--pg-said-left) - 0.5rem));
+}
+.match-view .pg-said[data-who='keeper'] .ui-bubble {
+  top: calc(var(--pg-said-y) / 200 * 100% + 0.375rem);
+  left: var(--pg-said-left);
+  max-width: min(15rem, 70%);
+  transform: translateX(-50%);
+}
+.match-view .pg-said .ui-bubble__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
 }
 
 /* Over the picture as the players get ready: the round, who shoots and who keeps. */
@@ -413,35 +432,20 @@
   color: var(--sfb-mute);
   font-size: 0.875rem;
 }
-/* Under the picture: the kick's line of commentary, once the ball is there; the strip keeps its height when empty. */
-.match-view .pg-commentary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.5rem;
-  margin: 0;
-  padding: 0.375rem 0.75rem;
-  border-top: 1px solid var(--sfb-line);
-  background: var(--sfb-surface);
-  color: var(--sfb-ink);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-/* Said with the result; the words are there all along, unseen, so the strip keeps its height. */
-.match-view .pg-commentary:not([data-said]) .pg-commentary-text {
-  visibility: hidden;
-}
-.match-view .pg-scene[data-phase='result'] .pg-commentary[data-said] .pg-commentary-text {
-  animation: pg-fade var(--pg-fade-ms) var(--sfb-ease-out) both;
-}
 @keyframes pg-fade {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+@keyframes pg-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 @keyframes pg-pop {
@@ -482,23 +486,8 @@
     transform: none;
   }
 }
-@keyframes pg-sway {
-  25% {
-    transform: translateX(-6px);
-  }
-  50% {
-    transform: translateX(5px);
-  }
-  75% {
-    transform: translateX(-3px);
-  }
-  to {
-    transform: none;
-  }
-}
 /* Reduced motion: nothing moves; each phase fades in where it ends, and is said in words at the foot of the picture. */
 @media (prefers-reduced-motion: reduce) {
-  .match-view .pg-scene .pg-pose,
   .match-view .pg-scene .pg-role,
   .match-view .pg-scene .pg-score [data-scored] {
     animation: none !important;
@@ -572,5 +561,12 @@
   .match-view .pg-pitch {
     width: 130%;
     margin-left: -15%;
+  }
+  /* The bubbles go by the picture as it is cut. */
+  .match-view .pg-said {
+    --pg-said-left: calc((var(--pg-said-x) / 320 * 1.3 - 0.15) * 100%);
+  }
+  .match-view .pg-said .ui-bubble {
+    --ui-bubble-text-size: 0.75rem;
   }
 }

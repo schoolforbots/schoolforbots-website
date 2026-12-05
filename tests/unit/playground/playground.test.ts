@@ -218,12 +218,27 @@ describe('a match as replay steps', () => {
     const f = shootoutFrames(plain)
     expect(f[1].label).toBe('第 1 轮罚球：阿杰家的小鱼 #0012罚球，射向左边；莉莉家的豆豆 #0034扑向右边，进了。比分 阿杰家的小鱼 1:0 莉莉家的豆豆。')
     expect(f[7].label).toContain('扑向左边，扑出')
-    expect(f[0].label).toContain('第 1 轮罚球由阿杰家的小鱼 #0012先罚')
+    expect(f[0].label).toBe('阿杰家的小鱼 #0012对莉莉家的豆豆 #0034，比分 0:0。')
     // The parts for the eye say the same as the sentence.
     expect(f[1].label.startsWith(captionText(plain, f[1].caption))).toBe(true)
     expect(f[1].caption).toContainEqual({ who: 'a' })
     expect(f[1].caption).toContainEqual({ side: 'L', after: 'shot' })
     expect(f[1].caption).toContainEqual({ goal: true, after: 'result' })
+  })
+
+  it('says who plays whom and 0:0 before the first kick, and the round and who shoots and who keeps only at the first kick', () => {
+    for (const m of [plain, extra, draw]) {
+      const [start, first] = shootoutFrames(m)
+      const startWords = captionText(m, start.caption)
+      expect(startWords).toContain('比分 0:0')
+      // Not the round, nor who shoots first: the first kick says that.
+      for (const said of [start.label, startWords]) expect(said).not.toMatch(/第 1 轮|先罚|罚球|守门/)
+      expect(first.label).toMatch(/^第 1 轮罚球：/)
+      expect(first.label).not.toMatch(/对|0:0。|先罚/)
+      // No sentence said twice, one step after the other.
+      const sentences = (l: string) => l.split('。').filter(Boolean)
+      for (const x of sentences(start.label)) expect(sentences(first.label)).not.toContain(x)
+    }
   })
 
   it('says when both went down the middle, in or saved, so an in does not look like a mistake', () => {
@@ -234,7 +249,7 @@ describe('a match as replay steps', () => {
       const f = shootoutFrames(m)[3]
       expect(f.caption.at(-1)).toEqual({ text: BOTH_MIDDLE_NOTE, after: 'result' })
       expect(f.label).toContain(`${goal ? '进了' : '扑出'}${BOTH_MIDDLE_NOTE}。`)
-      expect(f.commentary).toMatch(goal ? /中路.*进/ : /中路.*(扑住|守住)/)
+      expect(f.said!.result.group).toBe(goal ? 'bothMiddle.goal' : 'bothMiddle.saved')
       // Only then.
       expect(shootoutFrames(m)[2].label).not.toContain(BOTH_MIDDLE_NOTE)
     }
@@ -245,26 +260,28 @@ describe('a match as replay steps', () => {
     const order = f[2].phases.map((p) => p.phase)
     expect(order).toEqual(['walk', 'ready', 'runup', 'shot', 'dive', 'result'])
     const at = Object.fromEntries(f[2].phases.map((p) => [p.phase, p.at]))
-    // A moment to get ready, once the two are in their places.
-    expect(at.runup - at.ready).toBeGreaterThanOrEqual(800)
-    expect(at.runup - at.ready).toBeLessThanOrEqual(1200)
+    // A moment to get ready (and read a line), once the two are in their places.
+    expect(at.runup - at.ready).toBeGreaterThanOrEqual(1500)
+    expect(at.runup - at.ready).toBeLessThanOrEqual(2000)
     // The dive after the shot, but before the ball is there.
     expect(at.dive - at.shot).toBeGreaterThan(0)
     expect(at.dive - at.shot).toBeLessThan(400)
-    // The result stays long enough to read.
-    expect(stepMs('kick') - at.result).toBeGreaterThanOrEqual(1200)
-    expect(stepMs('kick') - at.result).toBeLessThanOrEqual(1500)
-    // A kick takes 3 to 4 seconds at 1×.
-    expect(stepMs('kick')).toBeGreaterThanOrEqual(3000)
-    expect(stepMs('kick')).toBeLessThanOrEqual(4000)
-    // The players come on before the first kick; the end has no phases.
+    // The result stays long enough to read, a line with it.
+    expect(stepMs('kick') - at.result).toBeGreaterThanOrEqual(1500)
+    expect(stepMs('kick') - at.result).toBeLessThanOrEqual(2500)
+    // A kick takes 4.5 to 6 seconds at 1×.
+    expect(stepMs('kick')).toBeGreaterThanOrEqual(4500)
+    expect(stepMs('kick')).toBeLessThanOrEqual(6000)
+    // The players come on before the first kick; the first kick goes on from there, no walk; the end has no phases.
     expect(f[0].phases.map((p) => p.phase)).toEqual(['walk', 'ready'])
+    expect(f[1].phases.map((p) => p.phase)).toEqual(['ready', 'runup', 'shot', 'dive', 'result'])
+    expect(stepMs('kick', false, true)).toBe(stepMs('kick') - PHASE_MS.walk)
     expect(f.at(-1)!.phases).toEqual([])
   })
 
   it('times each step by its phases, so the replay waits for the whole kick and no more', () => {
     const f = shootoutFrames(extra)
-    for (let i = 0; i < f.length - 1; i++) expect(stepGap(f, i, SHOOTOUT_TIMING)).toBe(stepMs(f[i].kind, f[i].firstExtra))
+    for (let i = 0; i < f.length - 1; i++) expect(stepGap(f, i, SHOOTOUT_TIMING)).toBe(stepMs(f[i].kind, f[i].firstExtra, i === 1))
   })
 
   it('changes sides when the other one shoots, and keeps the score of before the kick for its run-up', () => {
