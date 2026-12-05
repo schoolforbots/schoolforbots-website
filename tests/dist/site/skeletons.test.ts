@@ -5,6 +5,7 @@ import { posix } from 'node:path'
 import { LIBRARY_WHAT } from '../../../src/lib/library/library-mount'
 import { WALL_WHAT } from '../../../src/lib/wall/wall-mount'
 import { PLAYGROUND_WHAT } from '../../../src/lib/playground/playground-mount'
+import { REPLAYS_WHAT } from '../../../src/lib/replays/replays-mount'
 
 /*
  * Every place the site reads from the school in the browser shows the shared placeholder (components/ui/Skeleton.astro)
@@ -21,6 +22,7 @@ const PLACES: [route: string, selector: string][] = [
   ['/library/', '[data-library-page] [data-body]'],
   ['/wall/', '[data-wall-page] [data-body]'],
   ['/football/', '[data-playground-page] [data-body]'],
+  ['/replays/', '[data-replays-page] [data-body]'],
   ['/poetry/', '[data-chain] [data-body]'],
   ['/poetry/', '[data-poemle] [data-body]'],
   ['/live/', '[data-live-count]'],
@@ -69,6 +71,7 @@ describe('loading placeholders', () => {
     expect(said('/library/', '[data-subjects]')).toBe(`正在读取${LIBRARY_WHAT.subjects}`)
     expect(said('/wall/', '[data-wall-page] [data-body]')).toBe(`正在读取${WALL_WHAT}`)
     expect(said('/football/', '[data-playground-page] [data-body]')).toBe(`正在读取${PLAYGROUND_WHAT}`)
+    expect(said('/replays/', '[data-replays-page] [data-body]')).toBe(`正在读取${REPLAYS_WHAT}`)
     expect(said('/live/', '[data-wall-feed]')).toBe(`正在读取${WALL_WHAT}`)
   })
 

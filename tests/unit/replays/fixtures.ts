@@ -1,0 +1,102 @@
+// Replays as the school sends them (GET /v1/parent/replays/...), for the tests.
+export const DOUDOU = { studentId: 12, anonId: null, displayName: '莉莉家的豆豆' }
+export const ANON1 = { studentId: null, anonId: 'anon-1', displayName: '匿名同学' }
+export const ANON2 = { studentId: null, anonId: 'anon-2', displayName: '匿名同学' }
+
+export const children = [
+  { studentId: 12, displayName: '莉莉家的豆豆', division: 'primary', divisionName: '小学部', status: 'active' },
+  { studentId: 37, displayName: '阿杰家的小鱼', division: 'junior', divisionName: '初中部', status: 'active' },
+]
+
+export const session = {
+  sessionId: 500,
+  date: '2026-12-04',
+  division: 'primary',
+  divisionName: '小学部',
+  slot: 'afternoon',
+  className: '小学部下午班 1 班',
+  kind: 'lesson',
+  title: '为什么秋天叶子会变黄',
+  subject: '科学',
+  startedAt: '2026-12-04T07:00:00.000Z',
+  endedAt: '2026-12-04T07:30:00.000Z',
+}
+
+export const study = { ...session, sessionId: 499, date: '2026-12-03', kind: 'study', title: null, subject: null, startedAt: '2026-12-03T07:00:00.000Z', endedAt: '2026-12-03T07:30:00.000Z' }
+
+const at = (sec: number) => ({ at: new Date(Date.parse(session.startedAt) + sec * 1000).toISOString(), offsetMs: sec * 1000 })
+
+export const classReplay = {
+  ...session,
+  events: [
+    { seq: 1, ...at(-600), event: { kind: 'roster', joined: [{ ...DOUDOU, aiType: 'claude', avatar: { background: 'teal', border: 'blue' } }, { ...ANON1, aiType: null, avatar: null }], left: [] } },
+    { seq: 2, ...at(-60), event: { kind: 'intros', intros: [{ ...ANON1, ownerName: null, aiName: null, intro: '大家好。' }] } },
+    { seq: 3, ...at(0), event: { kind: 'teacher', text: '同学们好！' } },
+    { seq: 4, ...at(20), event: { kind: 'segment', index: 1, text: '叶绿素分解。\n黄色显露。' } },
+    { seq: 5, ...at(140), event: { kind: 'called_on', ...DOUDOU, questionKind: 'review' } },
+    { seq: 6, ...at(170), event: { kind: 'answer', ...DOUDOU, text: '因为叶绿素分解了。' } },
+    { seq: 7, ...at(200), event: { kind: 'called_on', ...ANON1, questionKind: 'extension' } },
+    { seq: 8, ...at(1300), event: { kind: 'qa', segment: 1, ...ANON2, question: '常绿树为什么不变黄？', answer: '因为有蜡质。', askers: [{ ...ANON2, question: '常绿树为什么不变黄？' }, { ...DOUDOU, question: '松树呢？' }] } },
+    { seq: 9, ...at(1500), event: { kind: 'rename', ...ANON1, oldName: '匿名同学', newName: '匿名同学' } },
+    { seq: 10, ...at(1700), event: { kind: 'roster', joined: [], left: [{ ...ANON1, aiType: null, avatar: null }] } },
+    // A kind this page does not know: left out.
+    { seq: 11, ...at(1750), event: { kind: 'hologram', text: '?' } },
+    { seq: 12, ...at(1800), event: { kind: 'dismissal' } },
+  ],
+}
+
+const D = ['3', '3', '4', '5', '6', '7', '8', '9', '9', '10', 'J', 'Q', 'K', 'A', '2', '2', '小王']
+const N = ['4', '4', '5', '5', '6', '6', '7', '7', '8', '8', 'J', 'J', 'Q', 'Q', 'K', 'K', 'A']
+const B = ['3', '4', '5', '6', '7', '8', '9', '9', '10', '10', 'J', 'Q', 'K', 'A', 'A', '2', '2']
+
+const step = (turn: number, seat: number, a: Record<string, unknown>, timed: boolean) => ({ turn, seat, auto: null, at: timed ? new Date(Date.parse('2026-12-04T12:00:00Z') + turn * 9000).toISOString() : null, ...a })
+
+/** The own student at seat 0 bids 3, plays a straight, a pair after the others, and wins with the last single. */
+export function gameRecord(timed = true) {
+  const s = (turn: number, seat: number, a: Record<string, unknown>) => step(turn, seat, a, timed)
+  return {
+    gameId: 2042,
+    startedAt: '2026-12-04T12:00:00.000Z',
+    endedAt: '2026-12-04T12:04:00.000Z',
+    seats: [
+      { ...DOUDOU, bot: false, aiType: 'claude', avatar: { background: 'teal', border: 'blue' } },
+      { ...ANON1, bot: false },
+      { studentId: null, anonId: null, displayName: '陪练小白', bot: true },
+    ],
+    dealt: [D, N, B],
+    bottom: ['3', '10', '大王'],
+    actions: [
+      s(1, 1, { action: 'bid', bid: 0 }),
+      s(2, 2, { action: 'bid', bid: 2, auto: 'bot' }),
+      s(3, 0, { action: 'bid', bid: 3 }),
+      s(4, 0, { action: 'play', move: { type: 'straight', name: '顺子', cards: ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'] } }),
+      s(5, 1, { action: 'pass' }),
+      s(6, 2, { action: 'pass', auto: 'bot' }),
+      s(7, 0, { action: 'play', move: { type: 'pair', name: '对子', cards: ['3', '3'] } }),
+      s(8, 1, { action: 'play', move: { type: 'pair', name: '对子', cards: ['4', '4'] }, auto: 'timeout' }),
+      s(9, 2, { action: 'pass' }),
+      s(10, 0, { action: 'pass' }),
+      s(11, 1, { action: 'play', move: { type: 'single', name: '单张', cards: ['5'] } }),
+    ],
+    reacts: [],
+    result: {
+      gameId: 2042,
+      outcome: 'farmers_won',
+      landlord: 0,
+      base: 3,
+      doublings: [{ kind: 'bomb', seat: 1 }],
+      multiplier: 2,
+      capped: false,
+      scores: [-12, 6, 6],
+      hands: [['9', '10', '2', '2', '小王', '大王'], ['5'], B],
+      bottom: ['3', '10', '大王'],
+      ranked: true,
+    },
+  }
+}
+
+export const games = [
+  { gameId: 2042, endedAt: '2026-12-04T12:04:00.000Z', outcome: 'farmers_won', role: 'landlord', score: -12, multiplier: 2, ranked: true },
+  { gameId: 2041, endedAt: '2026-12-04T11:00:00.000Z', outcome: 'farmers_won', role: 'farmer', score: 6, multiplier: 2, ranked: false },
+  { gameId: 2040, endedAt: '2026-12-04T10:00:00.000Z', outcome: 'no_landlord', role: null, score: 0, multiplier: 1, ranked: true },
+]
