@@ -5,7 +5,17 @@ import { distPath, listDist, readDist, readPage } from '../helpers'
 
 const pages = ['/', '/docs/enroll/']
 
-const navLabels = ['入学指南', '教程', '常见问题', '校规', '公告', '校园实况', '留言墙', '足球社', '美术社', 'GitHub']
+// The bar's items; the third-last is a group, whose links are these.
+const navLabels = ['入学指南', '教程', '常见问题', '校规', '公告', '校园实况', '课外活动', 'GitHub']
+const activityLinks = [
+  ['留言墙', '/wall/', 'lucide-messages-square'],
+  ['古诗词社', '/poetry/', 'lucide-feather'],
+  ['足球社', '/football/', 'lucide-goal'],
+  ['美术社', '/art/', 'lucide-palette'],
+  ['图书馆', '/library/', 'lucide-library-big'],
+  ['回放', '/replays/', 'lucide-clapperboard'],
+]
+const flatLabels = [...navLabels.slice(0, 6), ...activityLinks.map(([label]) => label), 'GitHub']
 const footerLabels = ['入学指南', '教程', '常见问题', '校规', '学校状态', 'GitHub']
 
 const text = (el: { textContent: string | null }) => el.textContent?.replace(/\s+/g, ' ').trim() ?? ''
@@ -65,10 +75,14 @@ function rules(css: string): { selector: string; body: string }[] {
 describe('site shell', () => {
   it('both pages share the same top nav', () => {
     for (const route of pages) {
-      const navs = [...header(route).querySelectorAll('nav')]
-      expect(navs.length, route).toBeGreaterThan(0)
-      for (const nav of navs) {
-        expect([...nav.querySelectorAll('a')].map(text), route).toEqual(navLabels)
+      const bar = header(route).querySelector('.site-header > nav.links')!
+      const items = [...bar.querySelectorAll(':scope > ul > [data-nav-item]')]
+      expect(items.map((li) => text(li.querySelector(':scope > a, :scope > .ui-menu > .ui-menu__button')!)), route).toEqual(navLabels)
+      // The narrow screens' menu has every link, the group's under its name.
+      const menu = header(route).querySelector('details.menu nav')!
+      expect([...menu.querySelectorAll('a')].map((a) => text(a.querySelector('.panel-label') ?? a)), route).toEqual(flatLabels)
+      expect(text(menu.querySelector('.panel-group-title')!), route).toBe('课外活动')
+      for (const nav of [bar, menu]) {
         expect(nav.querySelector('a[href^="https://github.com"]')?.getAttribute('href')).toBe(site.repos.org)
       }
       const cta = [...header(route).querySelectorAll('a')].filter((a) => text(a) === '让机器人去上学')
@@ -77,36 +91,66 @@ describe('site shell', () => {
     }
   })
 
-  it('every page links to 足球社 and 美术社 in the top bar and in the narrow screens’ menu', () => {
+  it('every page has the 课外活动 menu in the top bar and its links in the narrow screens’ menu', () => {
     const routes = listDist('index.html')
       .map((f) => `/${f.slice(0, -'index.html'.length)}`)
       .filter((route) => readPage(route).querySelector('header .site-header'))
     expect(routes.length).toBeGreaterThan(5)
     for (const route of routes) {
-      const bar = header(route).querySelector('.site-header > nav.links')
-      const menu = header(route).querySelector('details.menu nav')
-      for (const nav of [bar, menu]) {
-        const link = nav?.querySelector('a[href="/football/"]')
-        expect(link && text(link), route).toBe('足球社')
-        expect(link?.querySelector('svg.lucide-goal'), route).not.toBeNull()
-        // The art club right after it.
-        const art = nav?.querySelector('a[href="/art/"]')
-        expect(art && text(art), route).toBe('美术社')
-        expect(art?.querySelector('svg.lucide-palette'), route).not.toBeNull()
-        expect(art?.closest('li')?.previousElementSibling?.querySelector('a')?.getAttribute('href'), route).toBe('/football/')
+      const bar = header(route).querySelector('.site-header > nav.links')!
+      const group = bar.querySelector('[data-nav-item][data-nav-group]')
+      const button = group?.querySelector('.ui-menu__button')
+      expect(button && text(button), route).toBe('课外活动')
+      expect(button?.getAttribute('aria-haspopup'), route).toBe('menu')
+      expect(button?.getAttribute('aria-expanded'), route).toBe('false')
+      expect(button?.querySelector('svg.lucide-shapes'), route).not.toBeNull()
+      const panel = group?.querySelector('.ui-menu__panel')
+      expect(panel?.getAttribute('role'), route).toBe('menu')
+      const rows = [...(panel?.querySelectorAll('.ui-menu__item') ?? [])]
+      expect(rows.map((a) => [text(a.querySelector('.ui-menu__label')!), a.getAttribute('href')]), route).toEqual(activityLinks.map(([l, h]) => [l, h]))
+      rows.forEach((a, i) => {
+        expect(a.querySelector(`svg.${activityLinks[i][2]}`), `${route} ${activityLinks[i][0]}`).not.toBeNull()
+        expect(text(a.querySelector('.ui-menu__note')!).length, route).toBeGreaterThan(0)
+      })
+      // A line before 回放.
+      expect(rows[5].closest('li')?.previousElementSibling?.getAttribute('role'), route).toBe('separator')
+      expect(text(rows[5].querySelector('.ui-menu__note')!)).toBe('家长登录后看孩子的上课和牌局')
+      // Without script the menu cannot open: the same links stand in the bar instead (hidden with script by CSS).
+      expect([...(group?.querySelectorAll('.group-links a') ?? [])].map((a) => a.getAttribute('href')), route).toEqual(activityLinks.map(([, h]) => h))
+      // The narrow screens' menu.
+      const menu = header(route).querySelector('details.menu nav')!
+      for (const [label, href, icon] of activityLinks) {
+        const link = menu.querySelector(`.panel-group a[href="${href}"]`)
+        expect(link && text(link).startsWith(label), route).toBe(true)
+        expect(link?.querySelector(`svg.${icon}`), route).not.toBeNull()
       }
-      // 更多 is there for the script to fold links into, hidden until then: without script every link stays in the bar.
-      const more = bar?.querySelector('[data-nav-more]')
+      // 更多 is there for the script to fold items into, hidden until then: without script everything stays in the bar.
+      const more = bar.querySelector('[data-nav-more]')
       expect(more?.hasAttribute('hidden'), route).toBe(true)
       expect(more?.querySelector('button.ui-menu__button')?.getAttribute('aria-haspopup'), route).toBe('menu')
       expect(more?.querySelectorAll('a').length, route).toBe(0)
     }
-    const here = header('/football/').querySelectorAll('a[href="/football/"]')
-    expect(here.length).toBeGreaterThan(0)
-    for (const a of here) expect(a.getAttribute('aria-current')).toBe('page')
-    const art = header('/art/').querySelectorAll('a[href="/art/"]')
-    expect(art.length).toBeGreaterThan(0)
-    for (const a of art) expect(a.getAttribute('aria-current')).toBe('page')
+  })
+
+  it('on a page in the group, the group’s button is marked as current, and the page in its menu', () => {
+    for (const [, href] of activityLinks) {
+      const head = header(href)
+      const group = head.querySelector('[data-nav-group] .ui-menu')!
+      expect(group.hasAttribute('data-current'), href).toBe(true)
+      const here = [...head.querySelectorAll(`a[href="${href}"]:not([data-account-replays])`)]
+      expect(here.length, href).toBe(3)
+      for (const a of here) expect(a.getAttribute('aria-current'), href).toBe('page')
+      expect(head.querySelectorAll('[aria-current="page"]').length, href).toBe(3)
+    }
+    expect(header('/live/').querySelector('[data-nav-group] .ui-menu')!.hasAttribute('data-current')).toBe(false)
+    expect(header('/').querySelector('[data-nav-group] .ui-menu')!.hasAttribute('data-current')).toBe(false)
+  })
+
+  it('a menu’s card is shown at once on opening, so the arrows can move the focus into it', () => {
+    const css = listDist('.css').map(readDist).join('\n')
+    const open = rules(css).filter((r) => /^\.ui-menu__panel\[data-open\]$/.test(r.selector))
+    expect(open.length).toBeGreaterThan(0)
+    expect(open.map((r) => r.body).join(';')).toMatch(/transition-property:\s*opacity,\s*transform/)
   })
 
   it('the theme toggle names the theme that is on and what pressing it does', () => {

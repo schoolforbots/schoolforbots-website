@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readPage } from '../helpers'
-import { navLinks } from '../../../src/config/nav'
+import { activities } from '../../../src/config/nav'
 
 /*
- * The replays page (/replays/): only for signed-in parents, so kept out of search and out of the top bar's links; a
+ * The replays page (/replays/): only for signed-in parents, so kept out of search and last in the top bar's 课外活动, saying so; a
  * placeholder until the sign-in is read, the list and the replay hidden until then, and the ways to it for a parent
  * who is signed in.
  */
@@ -34,10 +34,10 @@ describe('the replays page', () => {
     ])
   })
 
-  it('is not among the top bar’s links, but in the signed-in parent’s card and on the sign-in page', () => {
-    expect(JSON.stringify(navLinks)).not.toContain('/replays/')
+  it('is last in the top bar’s 课外活动, saying it is for parents, and in the signed-in parent’s card and on the sign-in page', () => {
+    expect(activities.sections.at(-1)).toEqual([{ label: '回放', href: '/replays/', note: '家长登录后看孩子的上课和牌局' }])
     const home = readPage('/')
-    expect(home.querySelector('header a[href="/replays/"]:not([data-account-replays])')).toBeNull()
+    expect(home.querySelector('header [data-nav-group] .ui-menu__panel a[href="/replays/"]')).not.toBeNull()
     const cards = [...home.querySelectorAll('[data-parent-account] [data-account-in]')]
     expect(cards).toHaveLength(2)
     for (const c of cards) expect(c.querySelector('a[data-account-replays]')?.getAttribute('href')).toBe('/replays/')

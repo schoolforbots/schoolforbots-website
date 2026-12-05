@@ -1,11 +1,11 @@
 ---
 import Wordmark from './Wordmark.astro'
-import { navLinks } from '../config/nav'
+import { isNavGroup, navItems, type NavLink } from '../config/nav'
 import { site } from '../config/site'
 
 // 入学指南、教程、常见问题、校规 from the top nav, then the school's status and GitHub.
 const links = [
-  ...navLinks.slice(0, 4),
+  ...navItems.filter((item): item is NavLink => !isNavGroup(item)).slice(0, 4),
   { label: '学校状态', href: site.statusFile },
   { label: 'GitHub', href: site.repos.org },
 ]

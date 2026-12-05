@@ -10,11 +10,14 @@
  * the same frame, so nothing flickers; it measures again whenever the bar, the name or the tools change size, and once
  * the fonts have loaded.
  *
+ * A group of links (`[data-nav-group]`, a shared menu in the bar) folds as one: in 更多 it becomes a part with the
+ * group's name as its title and its links under it, apart from the rows around it by lines, never a menu in a menu.
+ *
  * Without script nothing folds: every link stays in the bar, which scrolls sideways if it has to; the look goes by
  * the width (wide from 90rem).
  */
 
-import { enhanceMenu, menuItem } from './ui/menu'
+import { enhanceMenu, menuGroup, menuItem, menuSeparator, MENU_BUTTON, MENU_PANEL, type MenuController } from './ui/menu'
 
 /**
  * How many links, from the left, stay in the bar: all of them if they fit in `available`; otherwise as many as fit
@@ -60,11 +63,46 @@ export function chooseBarFit(room: number, compact: BarMeasure, wide?: BarMeasur
 const px = (value: string) => parseFloat(value) || 0
 const WIDE_FROM = '(min-width: 90rem)'
 
+/** One item of the bar in 更多: its row, and for a group the lines before and after it, and the bar's own menu. */
+interface FoldRow {
+  row: HTMLLIElement
+  lines?: [HTMLLIElement, HTMLLIElement]
+  groupMenu?: MenuController
+}
+
 /**
- * Folds the links of `nav` (each `[data-nav-item]`, a link in it) into the menu in its `[data-nav-more]`, as the bar
- * around it (`nav`'s parent, with `[data-bar-home]` and `[data-bar-tools]` beside it) has room. Each link has a copy
- * in the menu, shown only while the link is folded away; the 更多 button is marked `data-current` while the page that
- * is open is among them.
+ * The row in 更多 for one item of the bar: a copy of its link, or, for a group (`[data-nav-group]`), its name as a
+ * title over copies of its menu's rows.
+ */
+function foldRow(item: HTMLElement, doc: Document): FoldRow {
+  const groupRoot = item.hasAttribute('data-nav-group') ? item.querySelector<HTMLElement>('.ui-menu') : null
+  if (groupRoot) {
+    const groupMenu = enhanceMenu(groupRoot)
+    const title = groupRoot.querySelector(`.${MENU_BUTTON}`)?.textContent?.trim() ?? ''
+    const panel = groupRoot.querySelector<HTMLElement>(`.${MENU_PANEL}`)!
+    const rows = [...panel.children].map((li) => li.cloneNode(true))
+    const row = menuGroup({ title, id: `${panel.id}-folded` }, rows, doc)
+    return { row, groupMenu, lines: [menuSeparator(doc), menuSeparator(doc)] }
+  }
+  const link = item.querySelector('a')!
+  const icon = link.querySelector('svg')?.cloneNode(true)
+  const row = menuItem(
+    {
+      label: link.textContent?.trim() ?? '',
+      href: link.getAttribute('href') ?? '',
+      current: link.getAttribute('aria-current') === 'page',
+      icon,
+    },
+    doc,
+  )
+  return { row }
+}
+
+/**
+ * Folds the items of `nav` (each `[data-nav-item]`: a link, or a group of them) into the menu in its `[data-nav-more]`,
+ * as the bar around it (`nav`'s parent, with `[data-bar-home]` and `[data-bar-tools]` beside it) has room. Each item
+ * has a copy in the menu, shown only while the item is folded away; the 更多 button is marked `data-current` while the
+ * page that is open is among them.
  */
 export function setUpNavFold(nav: HTMLElement): void {
   const bar = nav.parentElement
@@ -78,22 +116,16 @@ export function setUpNavFold(nav: HTMLElement): void {
   const menu = enhanceMenu(menuRoot)
   const doc = nav.ownerDocument
 
-  const rows = items.map((item) => {
-    const link = item.querySelector('a')!
-    const icon = link.querySelector('svg')?.cloneNode(true)
-    const row = menuItem(
-      {
-        label: link.textContent?.trim() ?? '',
-        href: link.getAttribute('href') ?? '',
-        current: link.getAttribute('aria-current') === 'page',
-        icon,
-      },
-      doc,
-    )
-    row.hidden = true
-    menu.panel.append(row)
-    return row
+  const folds = items.map((item) => {
+    const fold = foldRow(item, doc)
+    fold.row.hidden = true
+    if (fold.lines) {
+      for (const line of fold.lines) line.hidden = true
+      menu.panel.append(fold.lines[0], fold.row, fold.lines[1])
+    } else menu.panel.append(fold.row)
+    return fold
   })
+  const rows = folds.map((fold) => fold.row)
   nav.setAttribute('data-folding', '')
 
   const measure = (fit: BarFit): BarMeasure => {
@@ -126,6 +158,13 @@ export function setUpNavFold(nav: HTMLElement): void {
     bar.dataset.fit = fit
     items.forEach((item, i) => (item.hidden = i >= n))
     rows.forEach((row, i) => (row.hidden = i < n))
+    // A group folded away: a line before it if a row is shown before it, and after it if one is after it.
+    folds.forEach(({ row, lines, groupMenu }, i) => {
+      if (!lines) return
+      lines[0].hidden = row.hidden || !rows.slice(0, i).some((r) => !r.hidden)
+      lines[1].hidden = row.hidden || !rows.slice(i + 1).some((r) => !r.hidden)
+      if (row.hidden === false) groupMenu?.close()
+    })
     more.hidden = n === items.length
     if (more.hidden) menu.close()
     menuRoot.toggleAttribute('data-current', rows.some((row) => !row.hidden && row.querySelector('[aria-current="page"]')))
