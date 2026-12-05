@@ -24,6 +24,8 @@ describe('replay: the HTML', () => {
     expect(q(root, '.ui-replay__prev').getAttribute('aria-label')).toBe('上一步')
     expect(q(root, '.ui-replay__next').getAttribute('aria-label')).toBe('下一步')
     expect(q(root, '.ui-replay__play').textContent).toBe('播放')
+    // The words after the icons (one shown at a time), as in Replay.astro.
+    expect([...q(root, '.ui-replay__play').children].map((c) => c.getAttribute('data-show') ?? c.className)).toEqual(['paused', 'playing', 'ended', 'ui-button__label'])
     expect(q<HTMLInputElement>(root, '.ui-replay__scrubber').type).toBe('range')
     const speed = q(root, '.ui-replay__speed')
     expect(speed.classList.contains('ui-segmented')).toBe(true)
