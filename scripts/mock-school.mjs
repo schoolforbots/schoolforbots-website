@@ -17,6 +17,7 @@
 //   kept in memory, so restarting the mock signs everyone out.
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_LIBRARY=none npm run mock:school  # a school before the library: no library in GET /v1/club/live, its catalogue 404
+//   MOCK_PLAYGROUND=none npm run mock:school # the playground with nothing played yet; closed: closed (503 activity_closed)
 //   MOCK_READERS=30 npm run mock:school    # how many read in the library (5), to see more than its chairs hold
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
 //                                          # none: a school without that list (404)
@@ -270,7 +271,9 @@ function clubLive() {
   const sq = clubSquare()
   const squared = new Set((sq.square?.students ?? []).map((p) => p.studentId ?? p.anonId))
   const lobby = free.slice(7).map(person).filter((p) => !squared.has(p.studentId ?? p.anonId))
-  return { generatedAt: iso(now), open: true, lobby, tables, ...poetry, ...library, ...sq }
+  // The playground: a few who used its keyed routes lately (none while it is closed).
+  const playground = { playground: { students: playgroundMode === 'closed' ? [] : [50, 51, 52, 53].map(enrolled).map(person) } }
+  return { generatedAt: iso(now), open: true, lobby, tables, ...poetry, ...library, ...playground, ...sq }
 }
 
 // The library's past lessons (GET /v1/activities/library...): each school day of the last six weeks but today, a lesson
@@ -315,6 +318,129 @@ function libraryLesson(id) {
     { text: '最后，我们把今天学到的放回生活里。下次再遇到它的时候，你就能说出它背后的道理了。https://example.com/a-very-long-link-without-any-space-to-see-how-it-wraps', gist: '回到生活：说出背后的道理' },
   ]
   return { lesson: { ...entry(l), segments } }
+}
+
+// The playground's penalty shoot-outs (GET /v1/activities/playground/results): the last four match days (Tuesdays and
+// Thursdays, from 21:00 Beijing time), eight students of every division, one of them anonymous, three rounds a day;
+// one more student than pairs, so each round one plays the school's sparring partner. The latest day has a match won
+// in the extra rounds and one decided by a coin. MOCK_PLAYGROUND=none: nothing played yet (no date, then 404 for any
+// day); MOCK_PLAYGROUND=closed: the playground closed (503 activity_closed).
+const playgroundMode = process.env.MOCK_PLAYGROUND === 'none' || process.env.MOCK_PLAYGROUND === 'closed' ? process.env.MOCK_PLAYGROUND : 'on'
+const OWNERS = ['阿杰', '小林', '莉莉', '大伟', '小芸', '老周', '一一']
+const PG_STUDENTS = Array.from({ length: 7 }, (_, i) => {
+  const s = enrolled(60 + i)
+  const division = DIVS[i % 3]
+  return i === 4
+    ? { sparring: false, anonymous: true, studentId: null, displayName: '匿名同学', division: null, divisionName: null }
+    : { sparring: false, anonymous: false, studentId: s.studentId, displayName: `${OWNERS[i]}家的${s.aiName}`, division, divisionName: DIV_NAMES[division] }
+})
+const SPARRING = { sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null }
+const SIDES = ['L', 'M', 'R']
+// A seeded draw in [0, 1) (mulberry32), so the days are the same every time.
+function seeded(seed) {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+// One match by the school's rules, its directions drawn from `seed`.
+function shootout(seed) {
+  const r = seeded(seed)
+  const kicks = []
+  const goals = { a: 0, b: 0 }
+  const kick = (round, shooter) => {
+    const shot = SIDES[Math.floor(r() * 3)]
+    const dive = SIDES[Math.floor(r() * 3)]
+    const goal = shot === 'M' && dive === 'M' ? r() < 0.5 : shot !== dive
+    if (goal) goals[shooter]++
+    kicks.push({ round, shooter, shot, dive, goal })
+  }
+  let round = 1
+  for (; round <= 10; round++) {
+    const order = round % 2 ? ['a', 'b'] : ['b', 'a']
+    for (const s of order) kick(round, s)
+    if (round >= 5 && goals.a !== goals.b) break
+  }
+  const level = goals.a === goals.b
+  return { goalsA: goals.a, goalsB: goals.b, winner: level ? (r() < 0.5 ? 'a' : 'b') : goals.a > goals.b ? 'a' : 'b', decidedBy: level ? 'coin' : 'kicks', kicks }
+}
+const extraRounds = (m) => m.kicks.some((k) => k.round > 5)
+// The first seed from `from` whose match is of a kind.
+function seedFor(from, test) {
+  for (let s = from; ; s++) if (test(shootout(s))) return s
+}
+function playgroundDays() {
+  const now = Date.now()
+  const out = []
+  for (let back = 0; out.length < 4 && back < 30; back++) {
+    const date = day(now - back * 24 * HOUR)
+    const weekday = new Date(`${date}T12:00:00+08:00`).getUTCDay()
+    if (weekday !== 2 && weekday !== 4) continue
+    if (Date.parse(`${date}T21:00:00+08:00`) > now) continue
+    out.push(date)
+  }
+  return out
+}
+// A day's matches and standings; the first draw (`salt`) whose standings have two students level, to show a shared rank.
+function playgroundDay(date, latest) {
+  for (let salt = 0; salt < 40; salt++) {
+    const d = playgroundDraw(date, latest, salt)
+    if (new Set(d.standings.map((r) => r.rank)).size < d.standings.length) return d
+  }
+  return playgroundDraw(date, latest, 0)
+}
+function playgroundDraw(date, latest, salt) {
+  const base = Number(date.replaceAll('-', '')) * 10 + salt * 1000
+  const matches = []
+  let id = (Number(date.replaceAll('-', '')) % 100000) * 10
+  for (let round = 1; round <= 3; round++) {
+    // Round by round the students meet others; the one left over plays the sparring partner.
+    const order = PG_STUDENTS.map((_, i) => (i * round + round * 3) % PG_STUDENTS.length)
+    for (let k = 0; k < 4; k++) {
+      const a = PG_STUDENTS[order[k * 2]]
+      const b = k * 2 + 1 < order.length ? PG_STUDENTS[order[k * 2 + 1]] : SPARRING
+      let seed = base + round * 10 + k
+      if (latest && round === 1 && k === 0) seed = seedFor(seed, (m) => m.decidedBy === 'coin')
+      if (latest && round === 1 && k === 1) seed = seedFor(seed, (m) => m.decidedBy === 'kicks' && extraRounds(m))
+      matches.push({ id: ++id, date, round, a, b, ...shootout(seed) })
+    }
+  }
+  // The standings: every student (not the sparring partner), by wins, goal difference, goals scored; ties share a rank.
+  const rows = new Map()
+  for (const m of matches) {
+    for (const [side, other] of [['a', 'b'], ['b', 'a']]) {
+      const p = m[side]
+      if (p.sparring) continue
+      const key = p.displayName
+      const row = rows.get(key) ?? { player: p, played: 0, wins: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 }
+      row.played++
+      if (m.winner === side) row.wins++
+      else row.losses++
+      row.goalsFor += side === 'a' ? m.goalsA : m.goalsB
+      row.goalsAgainst += other === 'a' ? m.goalsA : m.goalsB
+      rows.set(key, row)
+    }
+  }
+  const list = [...rows.values()].map((r) => ({ ...r, goalDifference: r.goalsFor - r.goalsAgainst }))
+  list.sort((x, y) => y.wins - x.wins || y.goalDifference - x.goalDifference || y.goalsFor - x.goalsFor)
+  const standings = list.map((r, i) => {
+    const same = list.findIndex((o) => o.wins === r.wins && o.goalDifference === r.goalDifference && o.goalsFor === r.goalsFor)
+    return { rank: (same === -1 ? i : same) + 1, ...r }
+  })
+  return { date, standings, matches }
+}
+/** The answer to GET /v1/activities/playground/results: [status, body]. */
+function playgroundResults(params) {
+  if (playgroundMode === 'closed') return [503, { error: { code: 'activity_closed', message: '操场暂时关闭。' } }]
+  const asked = params.get('date')
+  const days = playgroundMode === 'none' ? [] : playgroundDays()
+  if (!asked) return days.length ? [200, playgroundDay(days[0], true)] : [200, { date: null, standings: [], matches: [] }]
+  if (!days.includes(asked)) return [404, { error: { code: 'not_found', message: '这一天没有比赛。' } }]
+  return [200, playgroundDay(asked, asked === days[0])]
 }
 
 // Everyone enrolled (GET /v1/school/residents): the pool above, and others who never leave the dorm. Like the school's,
@@ -561,6 +687,12 @@ createServer(async (req, res) => {
     const answer = process.env.MOCK_LIBRARY === 'none' ? null : book[1] ? libraryLesson(decodeURIComponent(book[1])) : libraryCatalog(path.searchParams)
     res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify(answer ?? { error: { code: book[1] ? 'library_lesson_not_found' : 'not_found', message: '没有这节课。' } }))
+    return
+  }
+  if (path.pathname === '/v1/activities/playground/results') {
+    const [status, answer] = playgroundResults(path.searchParams)
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+    res.end(JSON.stringify(answer))
     return
   }
   const wall = path.pathname.match(/^\/v1\/activities\/walls\/([a-z]+)$/)

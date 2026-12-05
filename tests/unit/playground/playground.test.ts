@@ -1,0 +1,131 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  isMatchDay,
+  matchDayAfter,
+  matchDayBefore,
+  matchDayName,
+  parseResults,
+  readResults,
+  recentMatchDays,
+  wentToExtraRounds,
+} from '../../../src/lib/playground/playground'
+import { endText, roundName, shootoutFrames } from '../../../src/lib/playground/shootout'
+import { coin, day, extra, plain } from './fixtures'
+
+const src = (res: Response | Error) => ({
+  api: 'https://api.example',
+  timeoutMs: 1000,
+  fetch: vi.fn(() => (res instanceof Error ? Promise.reject(res) : Promise.resolve(res))) as unknown as typeof fetch,
+})
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+describe('reading a day', () => {
+  it('reads every field of PublicPlaygroundResults', () => {
+    expect(parseResults(JSON.parse(JSON.stringify(day)))).toEqual(day)
+  })
+
+  it('leaves out rows it cannot read, a match with a bad kick whole, and the sparring partner from the standings', () => {
+    const raw = JSON.parse(JSON.stringify(day))
+    raw.matches[0].kicks[0].shot = 'X'
+    raw.matches.push({ id: 'x' })
+    raw.standings.push({ ...raw.standings[0], player: { ...raw.standings[0].player, sparring: true, displayName: '陪练' } })
+    raw.standings.push({ rank: 0 })
+    const parsed = parseResults(raw)!
+    expect(parsed.matches.map((m) => m.id)).toEqual([102, 103])
+    expect(parsed.standings).toHaveLength(3)
+  })
+
+  it('a division unknown to the page is no division', () => {
+    const raw = JSON.parse(JSON.stringify(day))
+    raw.standings[0].player.division = 'college'
+    expect(parseResults(raw)!.standings[0].player).toMatchObject({ division: null, divisionName: null })
+  })
+
+  it('is not results without the three fields', () => {
+    expect(parseResults({ date: '2026-12-03', standings: [] })).toBeNull()
+    expect(parseResults({ date: 'yesterday', standings: [], matches: [] })).toBeNull()
+  })
+
+  it('asks for the latest day without a date, and for a day with one', async () => {
+    const s = src(json(day))
+    await readResults(s, null)
+    expect(s.fetch).toHaveBeenCalledWith('https://api.example/v1/activities/playground/results', expect.anything())
+    const t = src(json(day))
+    expect(await readResults(t, '2026-12-01')).toEqual(day)
+    expect(t.fetch).toHaveBeenCalledWith('https://api.example/v1/activities/playground/results?date=2026-12-01', expect.anything())
+  })
+
+  it('nothing played yet (date null) or a day not played (404) is none; closed is 503 activity_closed', async () => {
+    expect(await readResults(src(json({ date: null, standings: [], matches: [] })), null)).toBe('none')
+    expect(await readResults(src(json({ error: { code: 'not_found' } }, 404)), '2026-12-01')).toBe('none')
+    expect(await readResults(src(json({ error: { code: 'activity_closed', message: '' } }, 503)), null)).toBe('closed')
+  })
+
+  it('anything else is unreachable', async () => {
+    expect(await readResults(src(json({ error: { code: 'unavailable' } }, 503)), null)).toBe('unreachable')
+    expect(await readResults(src(json({}, 500)), null)).toBe('unreachable')
+    expect(await readResults(src(new Response('not json')), null)).toBe('unreachable')
+    expect(await readResults(src(new Error('offline')), null)).toBe('unreachable')
+  })
+})
+
+describe('match days', () => {
+  it('are Tuesdays and Thursdays', () => {
+    expect(isMatchDay('2026-12-01')).toBe(true)
+    expect(isMatchDay('2026-12-03')).toBe(true)
+    expect(isMatchDay('2026-12-05')).toBe(false)
+    expect(matchDayBefore('2026-12-03')).toBe('2026-12-01')
+    expect(matchDayBefore('2026-12-01')).toBe('2026-11-26')
+    expect(matchDayAfter('2026-12-03')).toBe('2026-12-08')
+    expect(matchDayAfter('2026-12-05')).toBe('2026-12-08')
+  })
+
+  it('the recent ones end today when today is one, or the last one before', () => {
+    expect(recentMatchDays('2026-12-05', 3)).toEqual(['2026-11-26', '2026-12-01', '2026-12-03'])
+    expect(recentMatchDays('2026-12-03', 2)).toEqual(['2026-12-01', '2026-12-03'])
+  })
+
+  it('are named with their weekday', () => {
+    expect(matchDayName('2026-12-03')).toBe('12 月 3 日 周四')
+  })
+})
+
+describe('a match as replay steps', () => {
+  it('a start, every kick, an end', () => {
+    const f = shootoutFrames(plain)
+    expect(f).toHaveLength(plain.kicks.length + 2)
+    expect(f[0]).toMatchObject({ kind: 'start', goalsA: 0, goalsB: 0, kick: null })
+    expect(f.at(-1)).toMatchObject({ kind: 'end', goalsA: 3, goalsB: 2 })
+    expect(f.slice(1, -1).every((x) => x.kind === 'kick')).toBe(true)
+  })
+
+  it('adds up the score kick by kick', () => {
+    const f = shootoutFrames(plain)
+    expect(f.map((x) => `${x.goalsA}:${x.goalsB}`)).toEqual(['0:0', '1:0', '1:1', '1:2', '2:2', '3:2', '3:2', '3:2', '3:2', '3:2', '3:2', '3:2'])
+  })
+
+  it('says who shot where, where the keeper dived, in or saved, and the score', () => {
+    const f = shootoutFrames(plain)
+    expect(f[1].label).toBe('第 1 轮：阿杰家的小鱼罚球，射向左边；莉莉家的豆豆扑向右边，进了。比分 阿杰家的小鱼 1:0 莉莉家的豆豆。')
+    expect(f[7].label).toContain('扑向左边，扑出')
+    expect(f[0].label).toContain('第 1 轮阿杰家的小鱼先罚')
+  })
+
+  it('marks the extra rounds from the sixth on, and never says sudden death', () => {
+    const f = shootoutFrames(extra)
+    expect(f.filter((x) => x.kind === 'kick' && x.extra).map((x) => x.round)).toEqual([6, 6, 7, 7])
+    expect(f.find((x) => x.round === 6)!.label).toContain('加赛第 1 轮（第 6 轮）')
+    expect(roundName(5)).toBe('第 5 轮')
+    expect(roundName(7)).toBe('加赛第 2 轮（第 7 轮）')
+    expect(wentToExtraRounds(extra)).toBe(true)
+    expect(wentToExtraRounds(plain)).toBe(false)
+    for (const m of [plain, extra, coin]) for (const x of shootoutFrames(m)) expect(x.label).not.toMatch(/突然死亡|sudden/i)
+  })
+
+  it('ends with who won, and how', () => {
+    expect(endText(plain)).toBe('阿杰家的小鱼赢，3:2')
+    expect(endText(extra)).toBe('阿杰家的小鱼赢，3:4，在加赛里分出胜负')
+    expect(endText(coin)).toBe('10:10 踢平，加赛后还是平，抛硬币决定莉莉家的豆豆赢')
+    expect(shootoutFrames(coin).at(-1)!.label).toBe('比赛结束：10:10 踢平，加赛后还是平，抛硬币决定莉莉家的豆豆赢。')
+  })
+})

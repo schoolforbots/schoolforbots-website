@@ -19,42 +19,13 @@ import { People } from './people'
 import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
 import { button } from '../ui/button'
 import { badge } from '../ui/badge'
+import { look } from './look'
 
 export { capacity, slots } from './rooms'
+export { look } from './look'
 
-const palette = manifest.palette as Record<string, string>
-const ASSETS = '/school-assets/'
 const locations = manifest.campus.locations as unknown as Record<string, { label: string; labelAt: Point; reserved?: boolean }>
 const PANEL_KEY = 'sfb-live-panel'
-
-interface Look {
-  image: string
-  background: string
-  border: string
-}
-
-type Character = { avatars: { image: string }[]; colors: { background: string; border: string } }
-type AiTypeLook = { avatars: { image: string }[]; default: { background: string; border: string } }
-
-/**
- * A figure's picture and colours. Teachers, sparring bots and anonymous students wear their fixed character; a named
- * student wears their robot type's first avatar (an unknown type the fallback type's), in the colours their owner
- * chose, each one the page does not know falling back to the type's default.
- */
-export function look(f: Pick<Figure, 'kind' | 'aiType' | 'avatar'>): Look {
-  if (f.kind !== 'student') {
-    const c = (manifest.characters as Record<string, Character>)[f.kind]
-    return { image: ASSETS + c.avatars[0].image, background: palette[c.colors.background], border: palette[c.colors.border] }
-  }
-  const types = manifest.aiTypes as Record<string, AiTypeLook>
-  const t = types[f.aiType ?? ''] ?? types[manifest.fallbackAiType]
-  const color = (chosen: string | null | undefined, fallback: string) => palette[chosen ?? ''] ?? palette[fallback]
-  return {
-    image: ASSETS + t.avatars[0].image,
-    background: color(f.avatar?.background, t.default.background),
-    border: color(f.avatar?.border, t.default.border),
-  }
-}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
