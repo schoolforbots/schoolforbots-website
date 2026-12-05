@@ -15,6 +15,8 @@
  *
  * Keys, anywhere in the player: Space plays or pauses, the left and right arrows go a step back or forth, Home and End
  * to the first and last step. When it reaches the last step it stops there; playing again starts from the first.
+ * Paused in the middle of a step, playing again waits only what was left of it; so does a new speed. A page whose step
+ * moves (`onPlayChange`, `onSpeedChange`) can stop and speed its movement the same way.
  *
  * Nothing in the player moves from step to step: the caption keeps the height of the tallest step's words (at most
  * three lines, the rest cut short for the eye; screen readers hear all of it), and the stage the height of the tallest
@@ -82,6 +84,8 @@ export interface ReplayOptions {
   onStep?: (index: number, step: ReplayStep, ctx: StepContext) => void
   /** Called when it starts or stops playing by itself. */
   onPlayChange?: (playing: boolean) => void
+  /** Called when the speed changes. */
+  onSpeedChange?: (speed: number) => void
   /** The step shown first. Default 0. */
   start?: number
   /** Start playing at once. Default false. */
@@ -99,6 +103,7 @@ export interface ReplayController {
   readonly playing: boolean
   readonly speed: number
   play(): void
+  /** Stops where it is: playing again, the step shown waits only what was left of it. */
   pause(): void
   toggle(): void
   next(): void
@@ -349,6 +354,7 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
       return
     }
     index = Math.max(0, Math.min(last(), i))
+    waited = 0
     const step = steps[index]
     const still = reducedMotion(win)
     const ctx: StepContext = { instant: instant || still, playing, jump: instant, reducedMotion: still, speed }
@@ -415,6 +421,14 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
     if (alive && measuredWidth > 0) measure()
   })
 
+  // How long the step shown has been waited on, in ms at 1×, so a pause or a new speed carries on from there.
+  let waited = 0
+  let waitFrom = 0
+  const stopWaiting = () => {
+    if (timer !== null) waited += (Date.now() - waitFrom) * speed
+    clear()
+  }
+
   const schedule = () => {
     clear()
     if (!playing) return
@@ -422,18 +436,19 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
       setPlaying(false)
       return
     }
+    waitFrom = Date.now()
     timer = setTimeout(() => {
       timer = null
       if (!playing) return
       show(index + 1, false)
       schedule()
-    }, stepGap(steps, index, opts.timing) / speed)
+    }, Math.max(0, stepGap(steps, index, opts.timing) - waited) / speed)
   }
 
   const setPlaying = (on: boolean) => {
     if (on === playing) return paint()
     playing = on
-    if (!on) clear()
+    if (!on) stopWaiting()
     paint()
     opts.onPlayChange?.(on)
   }
@@ -510,9 +525,11 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
     goTo: (i) => goTo(i),
     setSpeed(s) {
       if (!(s > 0)) return
+      // What is left of the step shown now is waited at the new speed.
+      if (playing) stopWaiting()
       speed = s
       speedSwitch?.select(String(s), { silent: true })
-      // The step shown now waits again, at the new speed.
+      opts.onSpeedChange?.(s)
       if (playing) schedule()
     },
     setSteps(list, start = 0) {

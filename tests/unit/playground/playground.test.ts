@@ -21,7 +21,7 @@ import {
   recordText,
   wentToExtraRounds,
 } from '../../../src/lib/playground/playground'
-import { captionText, endText, PHASE_MS, roundName, SHOOTOUT_TIMING, shootoutFrames, stepMs } from '../../../src/lib/playground/shootout'
+import { BOTH_MIDDLE_NOTE, captionText, endText, PHASE_MS, roundName, SHOOTOUT_TIMING, shootoutFrames, stepMs } from '../../../src/lib/playground/shootout'
 import { stepGap } from '../../../src/lib/ui/replay'
 import { anon, bean, day, draw, extra, fish, kicks, plain, sparring } from './fixtures'
 
@@ -224,6 +224,20 @@ describe('a match as replay steps', () => {
     expect(f[1].caption).toContainEqual({ who: 'a' })
     expect(f[1].caption).toContainEqual({ side: 'L', after: 'shot' })
     expect(f[1].caption).toContainEqual({ goal: true, after: 'result' })
+  })
+
+  it('says when both went down the middle, in or saved, so an in does not look like a mistake', () => {
+    for (const goal of [true, false]) {
+      const ks = kicks(5, () => true)
+      ks[2] = { ...ks[2], shot: 'M', dive: 'M', goal }
+      const m = { ...plain, kicks: ks, goalsA: ks.filter((x) => x.goal && x.shooter === 'a').length, goalsB: ks.filter((x) => x.goal && x.shooter === 'b').length }
+      const f = shootoutFrames(m)[3]
+      expect(f.caption.at(-1)).toEqual({ text: BOTH_MIDDLE_NOTE, after: 'result' })
+      expect(f.label).toContain(`${goal ? '进了' : '扑出'}${BOTH_MIDDLE_NOTE}。`)
+      expect(f.commentary).toMatch(goal ? /中路.*进/ : /中路.*(扑住|守住)/)
+      // Only then.
+      expect(shootoutFrames(m)[2].label).not.toContain(BOTH_MIDDLE_NOTE)
+    }
   })
 
   it('plays each kick in phases: ready, run-up and shot, the dive half a beat after, then the result', () => {

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { matchItem, matchList, matchView, mountPlaygroundPage, resultsBody, resultsShapes, revealMatch, standingsTable } from '../../../src/lib/playground/playground-mount'
-import { ballTarget, diveTransform, drawFrame, playerLook, SWAP_FROM } from '../../../src/lib/playground/pitch'
+import { ballTarget, diveTransform, drawFrame, pauseFrame, playerLook, resumeFrame, setFrameSpeed, SWAP_FROM } from '../../../src/lib/playground/pitch'
 import { PLAYGROUND_ICONS } from '../../../src/lib/playground/icons'
 import type { PlaygroundMatch, PlaygroundResults, PlaygroundStanding } from '../../../src/lib/playground/playground'
 import { PHASE_MS, shootoutFrames, stepMs } from '../../../src/lib/playground/shootout'
@@ -323,9 +323,12 @@ describe('the picture', () => {
 
   describe('a kick in phases', () => {
     beforeEach(() => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     })
-    afterEach(() => vi.useRealTimers())
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
 
     const phaseOf = (stage: HTMLElement) => stage.querySelector('.pg-scene')!.getAttribute('data-phase')
     /** The phases a step goes through, and when each starts, at the speed given. */
@@ -476,6 +479,87 @@ describe('the picture', () => {
       vi.advanceTimersByTime(10_000)
       expect(phaseOf(stage)).toBe('done')
       expect(text(stage.querySelector('.pg-score')!)).toBe(`${frames[3].goalsA}:${frames[3].goalsB}`)
+    })
+
+    it('a pause stops the kick in the phase it is in, the players mid-move; playing again goes on from there', () => {
+      const moves: { pause: ReturnType<typeof vi.fn>; play: ReturnType<typeof vi.fn>; playbackRate: number }[] = []
+      vi.spyOn(Element.prototype, 'animate').mockImplementation(() => {
+        const a = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn(), playbackRate: 1, addEventListener: () => {}, finished: Promise.resolve() }
+        moves.push(a)
+        return a as unknown as Animation
+      })
+      const stage = document.createElement('div')
+      const f = shootoutFrames(plain)[2]
+      const at = (phase: string) => f.phases.find((p) => p.phase === phase)!.at
+      drawFrame(stage, plain, f, { instant: false, speed: 1 })
+      // The two walking: a movement each.
+      expect(moves).toHaveLength(2)
+      vi.advanceTimersByTime(at('walk') + 300)
+      pauseFrame(stage)
+      expect(moves.every((a) => a.pause.mock.calls.length === 1)).toBe(true)
+      expect(stage.querySelector('.pg-scene')!.hasAttribute('data-paused')).toBe(true)
+      vi.advanceTimersByTime(60_000)
+      expect(phaseOf(stage)).toBe('walk')
+      resumeFrame(stage)
+      expect(moves.every((a) => a.play.mock.calls.length === 1)).toBe(true)
+      expect(stage.querySelector('.pg-scene')!.hasAttribute('data-paused')).toBe(false)
+      // What was left of the walk, no more.
+      vi.advanceTimersByTime(at('ready') - 300 - 1)
+      expect(phaseOf(stage)).toBe('walk')
+      vi.advanceTimersByTime(1)
+      expect(phaseOf(stage)).toBe('ready')
+    })
+
+    it('a new speed takes hold at once, for the rest of the kick and the movements under way', () => {
+      const moves: { playbackRate: number }[] = []
+      vi.spyOn(Element.prototype, 'animate').mockImplementation(() => {
+        const a = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn(), playbackRate: 1, addEventListener: () => {}, finished: Promise.resolve() }
+        moves.push(a)
+        return a as unknown as Animation
+      })
+      const stage = document.createElement('div')
+      const f = shootoutFrames(plain)[2]
+      const at = (phase: string) => f.phases.find((p) => p.phase === phase)!.at
+      drawFrame(stage, plain, f, { instant: false, speed: 1 })
+      vi.advanceTimersByTime(at('ready') + 100)
+      setFrameSpeed(stage, 2)
+      expect(moves.every((a) => a.playbackRate === 2)).toBe(true)
+      expect(stage.querySelector<HTMLElement>('.pg-scene')!.style.getPropertyValue('--pg-ready-ms')).toBe(`${PHASE_MS.ready / 2}ms`)
+      const left = (at('runup') - at('ready') - 100) / 2
+      vi.advanceTimersByTime(left - 1)
+      expect(phaseOf(stage)).toBe('ready')
+      vi.advanceTimersByTime(1)
+      expect(phaseOf(stage)).toBe('runup')
+      // The movement started now is at the new speed too.
+      expect(moves.at(-1)!.playbackRate).toBe(2)
+    })
+
+    it('the player’s pause stops the kick, and play goes on from where it stopped, the next kick on time', () => {
+      const { node, player } = matchView(plain)
+      const stage = node.querySelector<HTMLElement>('.ui-replay > .ui-replay__stage')!
+      const f = shootoutFrames(plain)[1]
+      const at = (phase: string) => f.phases.find((p) => p.phase === phase)!.at
+      player.play()
+      vi.advanceTimersByTime(stepMs('start') + at('runup') + 100)
+      expect(player.index).toBe(1)
+      expect(phaseOf(stage)).toBe('runup')
+      player.pause()
+      vi.advanceTimersByTime(60_000)
+      expect(player.index).toBe(1)
+      expect(phaseOf(stage)).toBe('runup')
+      player.play()
+      vi.advanceTimersByTime(at('shot') - at('runup') - 100)
+      expect(phaseOf(stage)).toBe('shot')
+      // The rest of the kick, then the next one.
+      vi.advanceTimersByTime(stepMs('kick') - at('shot') - 1)
+      expect(player.index).toBe(1)
+      vi.advanceTimersByTime(1)
+      expect(player.index).toBe(2)
+      // A new speed, at once.
+      player.setSpeed(2)
+      vi.advanceTimersByTime(stepMs('kick') / 2)
+      expect(player.index).toBe(3)
+      player.destroy()
     })
 
     it('the player steps a kick at a time, the words of what comes later shown as it happens', () => {

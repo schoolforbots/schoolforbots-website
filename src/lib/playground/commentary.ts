@@ -9,12 +9,14 @@
 // 3. extra       the first kick of the extra rounds (round 6).
 // 4. notTwice    a save on the side this shooter last scored on against this keeper.
 // 5. repeat      a rule the shooter (or the keeper) used before chose this shot (or this dive) again.
-// 6. middle      a shot down the middle, in or saved.
-// 7. wall        the keeper's second save (or more) in a row.
-// 8. bothSaved   a save straight after the other side's kick was saved.
-// 9. streak      the shooter's third goal (or more) in a row.
-// 10. ruleFirst  a rule of the shooter (or the keeper) chose for the first time.
-// 11. sparring   the sparring partner shooting by its list.
+// 6. bothMiddle  a shot down the middle and the keeper staying there: in or saved by luck, half and half by the
+//                school's rules, so it is said, lest an in look like a mistake.
+// 7. middle      a shot down the middle, in or saved.
+// 8. wall        the keeper's second save (or more) in a row.
+// 9. bothSaved   a save straight after the other side's kick was saved.
+// 10. streak     the shooter's third goal (or more) in a row.
+// 11. ruleFirst  a rule of the shooter (or the keeper) chose for the first time.
+// 12. sparring   the sparring partner shooting by its list.
 //
 // Only `decider` says the match was won (绝杀, 定了胜负); a draw's last kick gets its own line.
 //
@@ -29,6 +31,7 @@ export type CommentaryKind =
   | 'extra'
   | 'notTwice'
   | 'repeat'
+  | 'bothMiddle'
   | 'middle'
   | 'wall'
   | 'bothSaved'
@@ -58,6 +61,10 @@ export const LINES = {
   extra: () => ['进入加赛！', '还没分出胜负，加赛！', '加赛开始！'],
   notTwice: () => ['同样的招式骗不了我第二次！', '门将记住这一边了！', '同一个地方，不会再丢了！'],
   repeat: () => ['故技重施！', '又是这一招！', '熟悉的套路又来了'],
+  bothMiddle: {
+    goal: () => ['都选了中路，这球靠运气，进了！', '两边都选中路，运气站在罚球这边，进了！', '中路对中路，碰运气碰进了！'],
+    saved: () => ['都选了中路，门将运气好，扑住了！', '两边都选中路，这回运气归门将，扑住了！', '中路对中路，门将运气好，守住了！'],
+  },
   middle: {
     goal: () => ['中门一脚，好胆量！', '大胆射向正中间！', '直挂中路，进了！'],
     saved: () => ['中门一脚，门将稳住了', '门将站在中间，接住了！', '中路一脚，被守住了'],
@@ -133,27 +140,30 @@ function find(kicks: readonly PenaltyKick[], i: number, o: CommentaryOptions): S
   const usedDive = diveRule !== null && before.some((x) => x.shooter === k.shooter && ruleOf(x.diveBy) === diveRule)
   if (usedShot || usedDive) return { kind: 'repeat', lines: LINES.repeat() }
 
-  // 6. Down the middle.
+  // 6. Both down the middle: in or saved by luck.
+  if (k.shot === 'M' && k.dive === 'M') return { kind: 'bothMiddle', lines: k.goal ? LINES.bothMiddle.goal() : LINES.bothMiddle.saved() }
+
+  // 7. Down the middle.
   if (k.shot === 'M') return { kind: 'middle', lines: k.goal ? LINES.middle.goal() : LINES.middle.saved() }
 
   if (!k.goal) {
-    // 7. The keeper's saves in a row.
+    // 8. The keeper's saves in a row.
     const saves = run(kicks, i, k.shooter, false)
     if (saves >= 2) return { kind: 'wall', lines: LINES.wall(saves) }
-    // 8. Both keepers, one after the other.
+    // 9. Both keepers, one after the other.
     const prev = kicks[i - 1]
     if (prev && prev.shooter === keeper && !prev.goal) return { kind: 'bothSaved', lines: LINES.bothSaved() }
   } else {
-    // 9. The shooter's goals in a row.
+    // 10. The shooter's goals in a row.
     const goals = run(kicks, i, k.shooter, true)
     if (goals >= 3) return { kind: 'streak', lines: LINES.streak(goals) }
   }
 
-  // 10. A rule at work for the first time (the ones used before were said in 5).
+  // 11. A rule at work for the first time (the ones used before were said in 5).
   if (shotRule !== null) return { kind: 'ruleFirst', lines: LINES.ruleFirst.shot(shotRule) }
   if (diveRule !== null) return { kind: 'ruleFirst', lines: LINES.ruleFirst.dive(diveRule) }
 
-  // 11. The sparring partner, by its list.
+  // 12. The sparring partner, by its list.
   if (o.sparring?.[k.shooter] && k.shotBy && 'list' in k.shotBy) return { kind: 'sparring', lines: LINES.sparring() }
 
   return null
