@@ -41,6 +41,8 @@ const STATES = [
 
 <style>
   .art {
+    /* The picture on a revealed card. */
+    --art-thumb: 6.5rem;
     display: grid;
     gap: 1.25rem;
     max-width: 64rem;
@@ -91,6 +93,10 @@ const STATES = [
     padding: 0;
     list-style: none;
   }
+  /* The revealed ones: larger cards, three a row on a wide screen, two at 1024, one on a phone. */
+  .art :global(.art-grid-revealed) {
+    grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  }
   .art :global(.art-wait .ui-skeleton__block) {
     height: auto;
     aspect-ratio: 1;
@@ -99,6 +105,9 @@ const STATES = [
     padding: 1rem;
     border: 1px solid var(--sfb-line);
     border-radius: var(--sfb-radius-container);
+  }
+  .art :global(.art-grid-revealed.art-wait .ui-skeleton__row:first-child .ui-skeleton__block) {
+    flex: 0 0 var(--art-thumb);
   }
 
   /* A picture: its cells drawn sharp, on a hairline frame. */
@@ -113,10 +122,13 @@ const STATES = [
     overflow: hidden;
   }
 
-  /* A card in the grid. */
+  /*
+   * A card in the grid: as tall as the others of its row, its last row (when, how many guessed, the like button) at
+   * the bottom, so the like buttons of a row are in line whatever is written above them. Long words are cut short.
+   */
   .art :global(.art-card) {
-    display: grid;
-    align-content: start;
+    display: flex;
+    flex-direction: column;
     gap: 0.5rem;
     min-width: 0;
   }
@@ -133,25 +145,41 @@ const STATES = [
   }
   .art :global(.art-word),
   .art :global(.art-hint),
-  .art :global(.art-by) {
+  .art :global(.art-by),
+  .art :global(.art-result-label),
+  .art :global(.art-result-none) {
     margin: 0;
     min-width: 0;
     overflow-wrap: anywhere;
   }
   .art :global(.art-word) {
     display: flex;
-    flex-wrap: wrap;
     align-items: baseline;
     gap: 0.375rem;
     color: var(--sfb-ink);
-    font-size: 1.0625rem;
+    font-size: 1.25rem;
+    line-height: 1.35;
+  }
+  .art :global(.art-word-text) {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   .art :global(.art-label) {
+    flex: none;
     color: var(--sfb-mute);
     font-size: 0.8125rem;
     font-weight: 400;
   }
   .art :global(.art-hint) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     color: var(--sfb-ink);
     font-size: 0.9375rem;
   }
@@ -160,6 +188,7 @@ const STATES = [
     align-items: center;
     gap: 0.375rem;
     min-width: 0;
+    max-width: 100%;
     color: var(--sfb-ink);
     font-size: 0.875rem;
     font-weight: 600;
@@ -168,22 +197,147 @@ const STATES = [
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  /* On a card, a name is one line. */
+  .art :global(.art-card .art-who-name) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .art :global(.art-by) {
+    display: flex;
+  }
+
+  /* A revealed card: the picture beside the answer, the hint and the painter. */
+  .art :global(.art-card-top) {
+    display: grid;
+    grid-template-columns: var(--art-thumb) minmax(0, 1fr);
+    align-items: start;
+    gap: 0.875rem;
+  }
+  .art :global(.art-card-head) {
+    display: grid;
+    gap: 0.375rem;
+    min-width: 0;
+  }
+  /* Who guessed it right, and the other words: a small heading over each. */
+  .art :global(.art-result) {
+    display: grid;
+    gap: 0.375rem;
+    min-width: 0;
+    padding-top: 0.625rem;
+    border-top: 1px solid var(--sfb-line);
+  }
+  .art :global(.art-result-label) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .art :global(.art-result-none) {
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  .art :global(.art-right-few) {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .art :global(.art-right-few > li) {
+    display: flex;
+    min-width: 0;
+  }
+  .art :global(.art-others-few) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .art :global(.art-others-few > li) {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .art :global(.art-guess) {
+    display: block;
+    min-width: 0;
+    max-width: 9em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .art :global(.art-more-mark) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * The last row, at the bottom of the card: when and how many guessed (at most two lines) on the left, the like
+   * button at the bottom right; on a card too narrow for both (two a row on a phone), the words above the button. Why a like did not go through floats over the row, so the card does not grow.
+   */
   .art :global(.art-foot) {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
-    gap: 0.25rem 0.5rem;
+    gap: 0.5rem;
+    margin-top: auto;
+    padding-top: 0.25rem;
   }
   .art :global(.art-meta) {
+    display: -webkit-box;
+    flex: 1 1 6.5rem;
+    min-width: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     color: var(--sfb-mute);
     font-size: 0.8125rem;
     font-variant-numeric: tabular-nums;
+  }
+  .art :global(.art-foot .like-box) {
+    position: relative;
+    flex: none;
+    margin-left: auto;
+  }
+  .art :global(.art-foot .like-note) {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 0.375rem);
+    z-index: 1;
+    width: max-content;
+    max-width: 14rem;
+    margin: 0;
+    padding: 0.375rem 0.625rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-surface);
+    box-shadow: var(--sfb-card-shadow);
   }
 
   /* A picture opened: big beside what is known of it; one above the other on a narrow screen. */
   .back {
     margin-bottom: 1rem;
+  }
+  .picture-card :global(.art-view-head) {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+  }
+  .picture-card :global(.art-view-heading) {
+    min-width: 0;
+  }
+  .picture-card :global(.art-view-like) {
+    flex: none;
+    max-width: 12rem;
+    text-align: end;
   }
   .picture-card :global(.art-view-meta) {
     margin: 0;

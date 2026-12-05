@@ -5,6 +5,11 @@
 .like {
   font-variant-numeric: tabular-nums;
 }
+/* Room for "999+" whatever the count, the count in the middle of it: liking (0 → 1, 9 → 10) never changes the width. */
+.like .like-count {
+  justify-content: center;
+  min-width: 4.5ch;
+}
 .like svg {
   width: 1rem;
   height: 1rem;
