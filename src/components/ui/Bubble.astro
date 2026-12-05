@@ -9,24 +9,31 @@
 //     <Fragment slot="quote">回复 小林家的七七：今天的诗乐好难</Fragment>
 //     我也觉得
 //   </Bubble>
-import { bubbleAttrs } from '../../lib/ui/bubble'
+//
+// Said in a picture, beside the one saying it (`point`: on which side of the bubble they are): no face, and the line
+// over the bubble only when a name is given.
+//
+//   <Bubble as="div" point="right">看我的！</Bubble>
+import { bubbleAttrs, type BubblePoint } from '../../lib/ui/bubble'
 
 interface Props {
   as?: 'li' | 'div' | 'article'
   continued?: boolean
+  point?: BubblePoint
   class?: string
   [attr: string]: unknown
 }
 
-const { as = 'li', continued, class: className, ...rest } = Astro.props
+const { as = 'li', continued, point, class: className, ...rest } = Astro.props
 const Tag = as as 'li'
 const hasQuote = Astro.slots.has('quote')
+const hasHead = !point || Astro.slots.has('who')
 ---
 
-<Tag {...rest} {...bubbleAttrs({ continued, className })}>
-  <span class="ui-bubble__face" aria-hidden="true"><slot name="face" /></span>
+<Tag {...rest} {...bubbleAttrs({ continued, point, className })}>
+  {!point && <span class="ui-bubble__face" aria-hidden="true"><slot name="face" /></span>}
   <div class="ui-bubble__main">
-    <p class="ui-bubble__head"><span class="ui-bubble__who"><slot name="who" /></span><slot name="meta" /></p>
+    {hasHead && <p class="ui-bubble__head"><span class="ui-bubble__who"><slot name="who" /></span><slot name="meta" /></p>}
     <div class="ui-bubble__body">
       {hasQuote && <p class="ui-bubble__quote"><slot name="quote" /></p>}
       <p class="ui-bubble__text"><slot /></p>

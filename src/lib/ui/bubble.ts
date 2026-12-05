@@ -17,6 +17,11 @@
  * screen readers, the bubble has no tail and sits closer to the one before. A list whose bubbles change sets it again
  * with `markRuns()`.
  *
+ * `point`: words said in a picture, the bubble placed beside the one saying them, who is drawn there (an avatar in a
+ * replay): no face, no line over the bubble unless a name is given, a smaller bubble with its tail on that side
+ * (`left`, `right`: at the foot of the side, `up`: in the middle of the top) pointing at them (`data-point`). The page
+ * places it.
+ *
  * While the bubbles are read: a skeleton (lib/ui/skeleton.ts) with the class BUBBLE_WAIT and the shapes of
  * `waitingBubbles()`, each a face beside a name over a bubble.
  */
@@ -26,9 +31,14 @@ import { circleNode, rowNode, stackNode, wordNode, type SkeletonNode } from './s
 export interface BubbleLook {
   /** The same one as the bubble before speaks again. */
   continued?: boolean
+  /** Said in a picture, by one drawn on this side of the bubble: the tail points there, no face. */
+  point?: BubblePoint
   /** More classes, for its place in the page. */
   className?: string
 }
+
+/** Where the one saying a bubble in a picture is, from the bubble. */
+export type BubblePoint = 'left' | 'right' | 'up'
 
 const ROOT = 'ui-bubble'
 
@@ -36,6 +46,7 @@ const ROOT = 'ui-bubble'
 export function bubbleAttrs(p: BubbleLook = {}): Record<string, string> {
   const a: Record<string, string> = { class: [ROOT, p.className ?? ''].filter(Boolean).join(' ') }
   if (p.continued) a['data-continued'] = ''
+  if (p.point) a['data-point'] = p.point
   return a
 }
 
@@ -46,8 +57,8 @@ export interface BubbleProps extends BubbleLook {
   as?: 'li' | 'div' | 'article'
   /** The round face, drawn by the page (a student's avatar); hidden from screen readers, the name says who. */
   face?: Node
-  /** The name, first on the line over the bubble, and what goes with it. */
-  who: Content | Content[]
+  /** The name, first on the line over the bubble, and what goes with it (left out only for a bubble that points). */
+  who?: Content | Content[]
   /** The rest of that line, after the name: the time. */
   meta?: Content[]
   /** What the words answer, quoted at the top of the bubble. */
@@ -67,16 +78,23 @@ function part<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, clas
 export function bubble(p: BubbleProps, doc: Document = document): HTMLElement {
   const root = doc.createElement(p.as ?? 'li')
   for (const [k, v] of Object.entries(bubbleAttrs(p))) root.setAttribute(k, v)
-  const face = part(doc, 'span', 'ui-bubble__face', p.face)
-  face.setAttribute('aria-hidden', 'true')
   const main = part(doc, 'div', 'ui-bubble__main')
-  const head = part(doc, 'p', 'ui-bubble__head', part(doc, 'span', 'ui-bubble__who', p.who))
-  if (p.meta) head.append(...p.meta)
+  // A bubble that points has no face (the one saying it is drawn beside it), and a line over it only with a name.
+  if (!p.point || p.who !== undefined) {
+    const head = part(doc, 'p', 'ui-bubble__head', part(doc, 'span', 'ui-bubble__who', p.who ?? ''))
+    if (p.meta) head.append(...p.meta)
+    main.append(head)
+  }
   const body = part(doc, 'div', 'ui-bubble__body')
   if (p.quote !== undefined) body.append(part(doc, 'p', 'ui-bubble__quote', p.quote))
   body.append(part(doc, 'p', 'ui-bubble__text', p.text))
-  main.append(head, body)
-  root.append(face, main)
+  main.append(body)
+  if (!p.point) {
+    const face = part(doc, 'span', 'ui-bubble__face', p.face)
+    face.setAttribute('aria-hidden', 'true')
+    root.append(face)
+  }
+  root.append(main)
   return root
 }
 

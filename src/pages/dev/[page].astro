@@ -516,6 +516,15 @@ const games = [
     </section>
 
     <section>
+      <h3>画面里说的话（point）：没有形象和名字行，尾巴指向说话的人（左、右、上）</h3>
+      <div class="bubbles-said">
+        <Bubble as="div" point="left">尾巴在左边</Bubble>
+        <Bubble as="div" point="right">尾巴在右边，长一点的话会换行</Bubble>
+        <Bubble as="div" point="up">尾巴在上面</Bubble>
+      </div>
+    </section>
+
+    <section>
       <h3>正在读的气泡（骨架屏加 ui-bubble-wait）</h3>
       <div class="bubbles"><Skeleton shapes={waitingBubbles(2.5)} what="留言墙" class={BUBBLE_WAIT} /></div>
     </section>
@@ -807,6 +816,19 @@ const games = [
     border-radius: 0.75rem;
     background: var(--sfb-bg-soft);
     list-style: none;
+  }
+  .bubbles-said {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1.25rem;
+    max-width: 40rem;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    background: var(--sfb-bg-soft);
+  }
+  .bubbles-said > :global(.ui-bubble) {
+    max-width: 12rem;
   }
   .narrow {
     max-width: 26rem;

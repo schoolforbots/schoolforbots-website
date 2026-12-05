@@ -42,6 +42,19 @@ describe('bubble', () => {
     expect(text(b.querySelector('.ui-bubble__text'))).toBe('<b>hi</b>')
   })
 
+  it('said in a picture (point): no face and no line over it, the tail on the side of the one saying it', () => {
+    expect(bubbleAttrs({ point: 'up' })).toEqual({ class: 'ui-bubble', 'data-point': 'up' })
+    const b = bubble({ as: 'div', point: 'right', text: '看我的！', className: 'pg-bubble' })
+    expect(b.getAttribute('class')).toBe('ui-bubble pg-bubble')
+    expect(b.getAttribute('data-point')).toBe('right')
+    expect(b.querySelector('.ui-bubble__face')).toBeNull()
+    expect(b.querySelector('.ui-bubble__head')).toBeNull()
+    expect([...b.children].map((c) => c.className)).toEqual(['ui-bubble__main'])
+    expect(text(b.querySelector('.ui-bubble__body > .ui-bubble__text'))).toBe('看我的！')
+    // A name, when given, still goes over it.
+    expect(text(bubble({ point: 'left', who: '匿名同学', text: '…' }).querySelector('.ui-bubble__who'))).toBe('匿名同学')
+  })
+
   it('runs the same speaker’s bubbles together, never those who cannot be told apart', () => {
     const list = document.createElement('ol')
     const who = ['a', 'a', 'b', '', '', 'b', 'b', 'b']

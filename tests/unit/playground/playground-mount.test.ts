@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { matchItem, matchList, matchView, mountPlaygroundPage, resultsBody, resultsShapes, revealMatch, standingsTable } from '../../../src/lib/playground/playground-mount'
-import { ballTarget, diveTransform, drawFrame, pauseFrame, playerLook, resumeFrame, setFrameSpeed, SWAP_FROM } from '../../../src/lib/playground/pitch'
+import { ballTarget, divePose, diveTransform, drawFrame, framePoses, pauseFrame, PLACES, playerLook, resumeFrame, setFrameSpeed, shootingSide } from '../../../src/lib/playground/pitch'
 import { PLAYGROUND_ICONS } from '../../../src/lib/playground/icons'
 import type { PlaygroundMatch, PlaygroundResults, PlaygroundStanding } from '../../../src/lib/playground/playground'
 import { PHASE_MS, shootoutFrames, stepMs } from '../../../src/lib/playground/shootout'
@@ -267,10 +267,68 @@ describe('the picture', () => {
     expect(ballTarget('L', 'R', true).x).toBeLessThan(160)
     expect(ballTarget('R', 'L', true).x).toBeGreaterThan(160)
     expect(ballTarget('M', 'M', true).x).toBe(160)
-    expect(diveTransform('L')).toMatch(/translate\(-/)
-    expect(diveTransform('R')).toMatch(/translate\(42px/)
-    // Saved: in front of the keeper, on the side he dived to.
-    expect(ballTarget('L', 'L', false).x).toBeLessThan(160)
+    expect(divePose('L').x).toBeLessThan(160)
+    expect(divePose('R').x).toBeGreaterThan(160)
+    // Leaning into the dive.
+    expect(divePose('L').turn).toBeLessThan(0)
+    expect(divePose('R').turn).toBeGreaterThan(0)
+    // Saved: in the keeper's hands, on the side he dived to.
+    expect(ballTarget('L', 'L', false).x).toBeLessThan(divePose('L').x)
+    expect(ballTarget('R', 'R', false).x).toBeGreaterThan(divePose('R').x)
+  })
+
+  it('draws the two as their round avatars alone, no body: the shared look, for a student, the anonymous and the sparring partner', () => {
+    for (const m of [plain, extra, draw]) {
+      const stage = document.createElement('div')
+      const frames = shootoutFrames(m)
+      drawFrame(stage, m, frames[1], { instant: true })
+      for (const cls of ['pg-shooter', 'pg-keeper']) {
+        const fig = stage.querySelector(`.${cls}`)!
+        // A ground, the picture clipped round, a ring: nothing else drawn.
+        expect([...fig.children].map((c) => c.tagName.toLowerCase())).toEqual(['clippath', 'circle', 'image', 'circle'])
+        expect(fig.querySelector('path, rect, line, polygon')).toBeNull()
+      }
+      const shooting = shootingSide(frames[1])
+      const keeping = shooting === 'a' ? 'b' : 'a'
+      for (const [cls, side] of [['pg-shooter', shooting], ['pg-keeper', keeping]] as const) {
+        const l = playerLook(m[side])
+        const fig = stage.querySelector(`.${cls}`)!
+        expect(fig.querySelector('image')!.getAttribute('href')).toBe(l.image)
+        expect(fig.querySelector<SVGElement>('.pg-avatar-bg')!.style.fill).toBe(l.background)
+        expect(fig.querySelector<SVGElement>('.pg-avatar-ring')!.style.stroke).toBe(l.border)
+      }
+    }
+    // The anonymous (extra's side A) and the sparring partner (draw's side B) among them.
+    expect(extra.a.anonymous && draw.b.sparring).toBe(true)
+  })
+
+  it('starts each step where the one before ended, each player where they were (the sides changing, the first kick, the end)', () => {
+    for (const m of [plain, extra, draw]) {
+      const frames = shootoutFrames(m)
+      /** Where each side is, by their role in the step. */
+      const bySide = (f: (typeof frames)[number], at: 'start' | 'end') => {
+        const p = framePoses(f, at)
+        const shooting = shootingSide(f)
+        return shooting === 'a' ? { a: p.shooter, b: p.keeper } : { a: p.keeper, b: p.shooter }
+      }
+      for (let i = 1; i < frames.length; i++) expect(bySide(frames[i], 'start'), `step ${i}`).toEqual(bySide(frames[i - 1], 'end'))
+      // The first kick from the places the two came on to.
+      expect(framePoses(frames[1], 'start')).toEqual(PLACES)
+    }
+    // And on the page: a step played after another is drawn from where that one ended.
+    const stage = document.createElement('div')
+    const frames = shootoutFrames(plain)
+    for (let i = 1; i < frames.length - 1; i++) {
+      drawFrame(stage, plain, frames[i - 1], { instant: true })
+      const watcher = new MutationObserver(() => {})
+      watcher.observe(stage.querySelector('.pg-shooter')!, { attributes: true, attributeFilter: ['style'], attributeOldValue: true })
+      drawFrame(stage, plain, frames[i], { instant: false, speed: 1 })
+      // Each place it was put at, the last one still on it.
+      const places = [...watcher.takeRecords().map((r) => r.oldValue ?? ''), stage.querySelector('.pg-shooter')!.getAttribute('style') ?? '']
+      watcher.disconnect()
+      expect(places[0], `step ${i}`).toContain(framePoses(frames[i - 1], 'end').shooter)
+      expect(places.slice(1).join() || places[0], `step ${i}`).toContain(framePoses(frames[i], 'start').shooter)
+    }
   })
 
   it('wears the live campus’s avatars: the student’s own, the default one, the sparring partner’s and the anonymous one’s', () => {
@@ -308,21 +366,29 @@ describe('the picture', () => {
     expect(stage.querySelectorAll('.pg-pitch')).toHaveLength(1)
   })
 
-  it('shows each kick’s line of commentary in a strip under the picture (the caption says it to screen readers)', () => {
+  it('shows a kick’s line in the shared bubble beside the one saying it, over the picture and hidden from screen readers', () => {
     const stage = document.createElement('div')
     const frames = shootoutFrames(extra)
     const sixth = frames.findIndex((f) => f.round === 6)
     drawFrame(stage, extra, frames[sixth], { instant: true })
-    const strip = stage.querySelector('.pg-commentary')!
-    expect(strip.previousElementSibling!.classList.contains('pg-field-box')).toBe(true)
-    expect(strip.getAttribute('aria-hidden')).toBe('true')
-    expect(['进入加赛！', '还没分出胜负，加赛！', '加赛开始！']).toContain(text(strip))
-    expect(frames[sixth].label.endsWith(text(strip))).toBe(true)
-    expect(strip.hasAttribute('data-said')).toBe(true)
-    // None before the first kick: empty, the strip kept.
+    const said = stage.querySelector<HTMLElement>('.pg-field-box > .pg-said')!
+    expect(said.getAttribute('aria-hidden')).toBe('true')
+    // Drawn at once: the line of the result, beside the one who said it.
+    const line = frames[sixth].said!.result
+    expect(said.dataset.who).toBe(line.who)
+    const b = said.querySelector('.ui-bubble')!
+    expect(b.getAttribute('data-point')).toBe(line.who === 'keeper' ? 'up' : 'right')
+    expect(b.querySelector('.ui-bubble__face, .ui-bubble__head')).toBeNull()
+    expect(text(b.querySelector('.ui-bubble__text')!)).toBe(line.text)
+    expect(Number(said.style.getPropertyValue('--pg-said-x'))).toBeGreaterThan(0)
+    // No strip under the picture any more, and the line is not in the step's sentence.
+    expect(stage.querySelector('.pg-commentary')).toBeNull()
+    expect(frames[sixth].label).not.toContain(line.text)
+    // None before the first kick, nor at the end.
     drawFrame(stage, extra, frames[0], { instant: true })
-    expect(text(stage.querySelector('.pg-commentary')!)).toBe('')
-    expect(stage.querySelector('.pg-commentary')!.hasAttribute('data-said')).toBe(false)
+    expect(stage.querySelector('.pg-said .ui-bubble')).toBeNull()
+    drawFrame(stage, extra, frames.at(-1)!, { instant: true })
+    expect(stage.querySelector('.pg-said .ui-bubble')).toBeNull()
   })
 
   describe('a kick in phases', () => {
@@ -380,16 +446,32 @@ describe('the picture', () => {
       expect(stage.querySelector('.pg-score')!.lastElementChild!.hasAttribute('data-scored')).toBe(true)
     })
 
-    it('shows the commentary only with the result, its words there all along so the strip keeps its height', () => {
+    it('one line at a time: as they get ready, gone at the run-up, then the result’s, beside whoever says each', () => {
       const stage = document.createElement('div')
-      const frames = shootoutFrames(extra)
-      const sixth = frames.findIndex((x) => x.firstExtra)
-      drawFrame(stage, extra, frames[sixth], { instant: false, speed: 1 })
-      const strip = stage.querySelector('.pg-commentary')!
-      expect(text(strip)).not.toBe('')
-      expect(strip.hasAttribute('data-said')).toBe(false)
-      vi.advanceTimersByTime(stepMs('kick', true))
-      expect(strip.hasAttribute('data-said')).toBe(true)
+      const frames = shootoutFrames(plain)
+      const f = frames[2]
+      const at = (phase: string) => f.phases.find((p) => p.phase === phase)!.at
+      const bubbles = () => stage.querySelectorAll('.pg-said .ui-bubble')
+      const said = () => stage.querySelector<HTMLElement>('.pg-said')!
+      drawFrame(stage, plain, f, { instant: false, speed: 1 })
+      // Walking to their places: nothing said.
+      expect(bubbles()).toHaveLength(0)
+      vi.advanceTimersByTime(at('ready'))
+      expect(bubbles()).toHaveLength(1)
+      expect(text(bubbles()[0])).toBe(f.said!.ready.text)
+      expect(said().dataset.who).toBe(f.said!.ready.who)
+      // The run-up: it fades out, no other line yet.
+      vi.advanceTimersByTime(at('runup') - at('ready'))
+      expect(bubbles()).toHaveLength(1)
+      expect(bubbles()[0].hasAttribute('data-gone')).toBe(true)
+      vi.advanceTimersByTime(at('result') - at('runup'))
+      expect(bubbles()).toHaveLength(1)
+      expect(bubbles()[0].hasAttribute('data-gone')).toBe(false)
+      expect(text(bubbles()[0])).toBe(f.said!.result.text)
+      expect(said().dataset.who).toBe(f.said!.result.who)
+      // The next kick takes it away.
+      drawFrame(stage, plain, frames[3], { instant: false, speed: 1 })
+      expect(bubbles()).toHaveLength(0)
     })
 
     it('changes sides between kicks: who shoots and who keeps, and the avatars, turn over', () => {
@@ -409,7 +491,7 @@ describe('the picture', () => {
       expect([shooterImage(), keeperImage()]).toEqual([before[1], before[0]])
     })
 
-    it('moves the two from each other’s place as they change sides (CSS transitions from there to their own)', () => {
+    it('moves the two from where the kick before left them as they change sides: the one to shoot from where they dived', () => {
       const stage = document.createElement('div')
       const frames = shootoutFrames(plain)
       drawFrame(stage, plain, frames[1], { instant: true })
@@ -418,9 +500,32 @@ describe('the picture', () => {
       drawFrame(stage, plain, frames[2], { instant: false, speed: 1 })
       const was = watcher.takeRecords().map((r) => r.oldValue ?? '')
       watcher.disconnect()
-      // From the keeper's place, then to its own (the transition runs from one to the other).
-      expect(was.some((v) => v.includes(SWAP_FROM.shooter))).toBe(true)
-      expect(stage.querySelector<SVGElement>('.pg-shooter')!.style.transform).toBe('')
+      // From where they dived as the keeper, then to the place behind the ball.
+      expect(was.some((v) => v.includes(diveTransform(frames[1].kick!.dive)))).toBe(true)
+      expect(stage.querySelector<SVGElement>('.pg-shooter')!.style.transform).toBe(PLACES.shooter)
+    })
+
+    it('the first kick goes on from where the two came on: no walk, nothing moving as it starts, the ball left on the spot', () => {
+      const moves: unknown[] = []
+      vi.spyOn(Element.prototype, 'animate').mockImplementation(() => {
+        const a = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn(), playbackRate: 1, addEventListener: () => {}, finished: Promise.resolve() }
+        moves.push(a)
+        return a as unknown as Animation
+      })
+      const stage = document.createElement('div')
+      const frames = shootoutFrames(plain)
+      drawFrame(stage, plain, frames[0], { instant: false, speed: 1 })
+      vi.advanceTimersByTime(stepMs('start'))
+      const end = [stage.querySelector<SVGElement>('.pg-shooter')!.style.transform, stage.querySelector<SVGElement>('.pg-keeper')!.style.transform]
+      moves.length = 0
+      drawFrame(stage, plain, frames[1], { instant: false, speed: 1 })
+      expect(phaseOf(stage)).toBe('ready')
+      expect([stage.querySelector<SVGElement>('.pg-shooter')!.style.transform, stage.querySelector<SVGElement>('.pg-keeper')!.style.transform]).toEqual(end)
+      expect(moves).toHaveLength(0)
+      // The ball is not put back (and faded in) again: only after a walk.
+      expect(stage.querySelector('.pg-scene')!.hasAttribute('data-walked')).toBe(false)
+      drawFrame(stage, plain, frames[2], { instant: false, speed: 1 })
+      expect(stage.querySelector('.pg-scene')!.hasAttribute('data-walked')).toBe(true)
     })
 
     it('puts a 加赛 card before the first kick of the extra rounds', () => {
@@ -442,7 +547,9 @@ describe('the picture', () => {
       const frames = shootoutFrames(plain)
       drawFrame(stage, plain, frames[0], { instant: false, speed: 1 })
       expect(phaseOf(stage)).toBe('walk')
-      expect(text(stage.querySelector('.pg-banner')!)).toBe('比赛开始·阿杰家的小鱼#0012先罚/莉莉家的豆豆#0034守门')
+      // Who plays whom: who shoots and who keeps are the first kick's to say.
+      expect(text(stage.querySelector('.pg-banner')!)).toBe('比赛开始·阿杰家的小鱼#0012对莉莉家的豆豆#0034')
+      expect(text(stage.querySelector('.pg-round')!)).toBe('比赛开始')
       expect(text(stage.querySelector('.pg-score')!)).toBe('0:0')
       vi.advanceTimersByTime(stepMs('start'))
       expect(phaseOf(stage)).toBe('ready')
@@ -555,7 +662,7 @@ describe('the picture', () => {
       vi.advanceTimersByTime(at('shot') - at('runup') - 100)
       expect(phaseOf(stage)).toBe('shot')
       // The rest of the kick, then the next one.
-      vi.advanceTimersByTime(stepMs('kick') - at('shot') - 1)
+      vi.advanceTimersByTime(stepMs('kick', false, true) - at('shot') - 1)
       expect(player.index).toBe(1)
       vi.advanceTimersByTime(1)
       expect(player.index).toBe(2)
@@ -571,7 +678,8 @@ describe('the picture', () => {
       const root = node.querySelector<HTMLElement>('.ui-replay')!
       player.next()
       expect(player.index).toBe(1)
-      expect(root.dataset.pgPhase).toBe('walk')
+      // The first kick: no walk, the two are at their places already.
+      expect(root.dataset.pgPhase).toBe('ready')
       const later = [...root.querySelectorAll<HTMLElement>('.ui-replay__caption .pg-cap-later')].map((n) => n.dataset.after)
       expect(later).toEqual(['shot', 'shot', 'dive', 'dive', 'dive', 'dive', 'result', 'result'])
       vi.advanceTimersByTime(stepMs('kick'))
@@ -603,9 +711,10 @@ describe('the picture', () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../src/components/playground/shootout.css'), 'utf8')
     for (const cls of ['pg-banner', 'pg-extra', 'pg-result']) expect(css, cls).toMatch(new RegExp(`\\.match-view \\.${cls} \\{[^}]*position: absolute`))
     expect(css).toMatch(/\.pg-cue:not\(:empty\) \{[^}]*position: absolute/)
-    // The caption's later words and the commentary are hidden, not taken out.
+    // The caption's later words are hidden, not taken out; the players' bubbles are laid over the picture.
     expect(css).toMatch(/\.pg-cap-later[^{]*\{\s*visibility: hidden/)
-    expect(css).toMatch(/\.pg-commentary-text \{\s*visibility: hidden/)
+    expect(css).toMatch(/\.match-view \.pg-said \{[^}]*position: absolute/)
+    expect(css).toMatch(/\.match-view \.pg-said \.ui-bubble \{[^}]*position: absolute/)
   })
 
   it('a match’s view: the heading and the shared replay player, a step a kick', () => {
