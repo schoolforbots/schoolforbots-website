@@ -595,13 +595,13 @@ describe('the picture', () => {
     })
   })
 
-  it('keeps everything laid over the picture out of the flow, so no phase changes its height (PlaygroundBoard.astro)', () => {
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../src/components/playground/PlaygroundBoard.astro'), 'utf8')
-    for (const cls of ['pg-banner', 'pg-extra', 'pg-result']) expect(css, cls).toMatch(new RegExp(`:global\\(\\.${cls}\\) \\{[^}]*position: absolute`))
-    expect(css).toMatch(/\.pg-cue:not\(:empty\)\) \{[^}]*position: absolute/)
+  it('keeps everything laid over the picture out of the flow, so no phase changes its height (shootout.css)', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../src/components/playground/shootout.css'), 'utf8')
+    for (const cls of ['pg-banner', 'pg-extra', 'pg-result']) expect(css, cls).toMatch(new RegExp(`\\.match-view \\.${cls} \\{[^}]*position: absolute`))
+    expect(css).toMatch(/\.pg-cue:not\(:empty\) \{[^}]*position: absolute/)
     // The caption's later words and the commentary are hidden, not taken out.
     expect(css).toMatch(/\.pg-cap-later[^{]*\{\s*visibility: hidden/)
-    expect(css).toMatch(/\.pg-commentary-text\) \{\s*visibility: hidden/)
+    expect(css).toMatch(/\.pg-commentary-text \{\s*visibility: hidden/)
   })
 
   it('a match’s view: the heading and the shared replay player, a step a kick', () => {

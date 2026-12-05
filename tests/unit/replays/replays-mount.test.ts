@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ParentChild } from '../../../src/lib/parent/account'
-import { children, classReplay, gameRecord, games, session, study } from './fixtures'
+import { children, classReplay, footballMatches, footballReplay, gameRecord, games, session, study } from './fixtures'
 
 /*
  * The replays page in the browser: who is signed in decides what it shows; the student and the kind are kept in the
@@ -45,6 +45,7 @@ describe('the replays page', () => {
           <div class="ui-segmented" role="radiogroup" aria-label="回放的类别"><div class="ui-segmented__track">
             <button type="button" class="ui-segmented__option" role="radio" data-value="class" aria-checked="true" tabindex="0"><span class="ui-segmented__label">上课</span></button>
             <button type="button" class="ui-segmented__option" role="radio" data-value="doudizhu" aria-checked="false" tabindex="-1"><span class="ui-segmented__label">斗地主</span></button>
+            <button type="button" class="ui-segmented__option" role="radio" data-value="football" aria-checked="false" tabindex="-1"><span class="ui-segmented__label">点球大战</span></button>
           </div></div>
         </div></nav>
         <section><div data-items></div><p><button type="button" class="ui-button" data-more hidden><span class="ui-button__label">再看 20 条</span></button></p></section>
@@ -71,7 +72,7 @@ describe('the replays page', () => {
     await mount()
     expect(q('[data-body]').hidden).toBe(false)
     expect(q('[data-list]').hidden).toBe(true)
-    expect(text('[data-body] .ui-notice')).toBe('登录后可以看自家孩子最近的上课和斗地主回放。')
+    expect(text('[data-body] .ui-notice')).toBe('登录后可以看自家孩子的上课、斗地主和点球大战回放。')
     expect(q('[data-body] a').getAttribute('href')).toBe('/login/?next=%2Freplays%2F%3Fkind%3Ddoudizhu')
   })
 
@@ -134,6 +135,58 @@ describe('the replays page', () => {
     expect(q('[data-back]').getAttribute('href')).toBe('/replays/?student=12&kind=doudizhu')
   })
 
+  it('the football matches: chosen on the switch, 20 more by the last one’s id, a match opened with the student’s side marked', async () => {
+    me()
+    routes['/v1/parent/replays/classes?studentId=12'] = json(200, { sessions: [], nextBefore: null })
+    routes['/v1/parent/replays/football?studentId=12'] = json(200, { matches: footballMatches.slice(0, 2), nextBefore: 9099 })
+    routes['/v1/parent/replays/football?studentId=12&before=9099'] = json(200, { matches: footballMatches.slice(2), nextBefore: null })
+    routes['/v1/parent/replays/football/9100?studentId=12'] = json(200, footballReplay)
+    await mount()
+    q<HTMLElement>('[data-kinds] [data-value="football"]').click()
+    await settle()
+    expect(location.search).toBe('?student=12&kind=football')
+    expect(q('[data-items] .rp-list').getAttribute('aria-label')).toBe('点球大战回放')
+    expect([...document.querySelectorAll('[data-items] .rp-title')].map((n) => n.textContent)).toEqual(['赢了', '平局'])
+    q('[data-more]').click()
+    await settle()
+    expect(asked).toContain('/v1/parent/replays/football?studentId=12&before=9099')
+    expect([...document.querySelectorAll('[data-items] .rp-title')].map((n) => n.textContent)).toEqual(['赢了', '平局', '输了'])
+    expect(q('[data-more]').hidden).toBe(true)
+
+    q<HTMLElement>('[data-items] a[data-open="match:9100"]').click()
+    await settle()
+    expect(location.search).toBe('?student=12&match=9100')
+    expect(q('[data-list]').hidden).toBe(true)
+    expect(q('[data-replay] .match-view .shootout')).not.toBeNull()
+    expect(text('[data-replay] .match-title .pg-own')).toBe('自家孩子')
+    expect(q('[data-replay] .pg-plan')).not.toBeNull()
+    // Whose replay, for a parent with several students; the heading has the focus.
+    expect(text('[data-replay] .rv-who')).toBe('莉莉家的豆豆#0012的回放')
+    expect(document.activeElement).toBe(q('[data-replay] .match-title'))
+    expect(document.title).toBe('点球大战的回放 · 回放 · 机器人网校 School for Bots')
+    expect(q('[data-back]').getAttribute('href')).toBe('/replays/?student=12&kind=football')
+  })
+
+  it('the football matches: none yet, not found, and the school not reachable', async () => {
+    me(children.slice(0, 1))
+    routes['/v1/parent/replays/football?studentId=12'] = json(200, { matches: [], nextBefore: null })
+    history.replaceState(null, '', '/replays/?kind=football')
+    await mount()
+    expect(text('[data-items] .ui-notice')).toBe('还没有踢过点球大战。')
+
+    vi.resetModules()
+    routes['/v1/parent/replays/football/5?studentId=12'] = json(404, { error: { code: 'not_found' } })
+    history.replaceState(null, '', '/replays/?student=12&match=5')
+    await mount()
+    expect(text('[data-replay] .ui-notice')).toBe('找不到这份回放。')
+
+    vi.resetModules()
+    routes['/v1/parent/replays/football/6?studentId=12'] = json(500, {})
+    history.replaceState(null, '', '/replays/?student=12&match=6')
+    await mount()
+    expect(text('[data-replay] .ui-notice')).toBe('暂时读不到回放，过一会儿再来看看。')
+  })
+
   it('a replay from the address: a class; one not theirs or too old: not found; the sign-in run out: signed out', async () => {
     me()
     routes['/v1/parent/replays/classes/500?studentId=12'] = json(200, classReplay)
@@ -154,7 +207,7 @@ describe('the replays page', () => {
     history.replaceState(null, '', '/replays/?student=12&game=7')
     await mount()
     expect(q('[data-replay-view]').hidden).toBe(true)
-    expect(text('[data-body] .ui-notice')).toBe('登录后可以看自家孩子最近的上课和斗地主回放。')
+    expect(text('[data-body] .ui-notice')).toBe('登录后可以看自家孩子的上课、斗地主和点球大战回放。')
   })
   // Many students: the parent's 5 (one with a long name, one with no spaces), as the mock school's MOCK_CHILDREN=5.
   const LONG = '阿杰家的一个名字特别特别长长到一行放不下的小机器人'

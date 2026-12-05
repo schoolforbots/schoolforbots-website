@@ -1,9 +1,11 @@
 ---
-// A signed-in parent's replays of their own students: their classes of the last days and their Dou Dizhu games. The
-// student and the kind at the top, the list under them; a replay opens in the page (components/ui/Replay, drawn by
-// lib/replays/class-replay.ts and lib/replays/doudizhu-replay.ts). Read in the browser (lib/replays/replays-mount.ts);
-// the student, the kind and the replay open are kept in the address (?student=, ?kind=, ?session= or ?game=). The
-// classroom and the card table have their own styles (class-room.css, card-table.css).
+// A signed-in parent's replays of their own students: their classes of the last days, their Dou Dizhu games and their
+// matches of the football club's penalty shoot-out. The student and the kind at the top, the list under them; a replay
+// opens in the page (components/ui/Replay, drawn by lib/replays/class-replay.ts, lib/replays/doudizhu-replay.ts and,
+// for a match, the football club's own replay with lib/replays/football-replay.ts). Read in the browser
+// (lib/replays/replays-mount.ts); the student, the kind and the replay open are kept in the address (?student=, ?kind=,
+// ?session=, ?game= or ?match=). The classroom, the card table and the match have their own styles (class-room.css,
+// card-table.css, ../playground/shootout.css and football.css).
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import Clapperboard from '@lucide/astro/icons/clapperboard'
 import Button from '../ui/Button.astro'
@@ -14,10 +16,12 @@ import Skeleton from '../ui/Skeleton.astro'
 import { pageShapes, REPLAYS_WHAT } from '../../lib/replays/replays-mount'
 import './class-room.css'
 import './card-table.css'
+import '../playground/shootout.css'
+import './football.css'
 ---
 
 <div class="replays not-content" data-replays-page>
-  <p class="about"><Clapperboard size={20} aria-hidden="true" />自家孩子最近 7 天上过的课和打过的斗地主，都能一步一步回看。只有登录的家长看得到。</p>
+  <p class="about"><Clapperboard size={20} aria-hidden="true" />自家孩子最近 7 天的课，和以往每一局斗地主、每一场点球大战，都能一步一步回看。只有登录的家长看得到。</p>
 
   <Card as="section" pad="md" class="gate-card" aria-label="回放" data-body aria-live="polite">
     <Skeleton shapes={pageShapes()} what={REPLAYS_WHAT} />
@@ -33,6 +37,7 @@ import './card-table.css'
           options={[
             { value: 'class', label: '上课' },
             { value: 'doudizhu', label: '斗地主' },
+            { value: 'football', label: '点球大战' },
           ]}
           value="class"
         />
@@ -179,14 +184,25 @@ import './card-table.css'
     color: var(--sfb-mute);
     font-size: 0.8125rem;
   }
+  /* Who else was there (people.ts `withLine`): the tag (同桌, 对手) first, then each of them, side by side when there is
+     room, each on a line of its own when not; the tag stays at the top of the first. */
   .items :global(.rp-with) {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem;
-    margin-top: 0.125rem;
-    color: var(--sfb-mute);
+    align-items: flex-start;
+    gap: 0.375rem;
+    min-width: 0;
+    margin-top: 0.25rem;
     font-size: 0.8125rem;
+  }
+  .items :global(.rp-with-tag) {
+    flex: none;
+    margin-top: 0.125rem;
+  }
+  .items :global(.rp-mates) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.875rem;
+    min-width: 0;
   }
   .items :global(.rp-mate) {
     display: inline-flex;

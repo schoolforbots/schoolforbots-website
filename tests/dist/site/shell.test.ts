@@ -114,7 +114,7 @@ describe('site shell', () => {
       })
       // A line before 回放.
       expect(rows[5].closest('li')?.previousElementSibling?.getAttribute('role'), route).toBe('separator')
-      expect(text(rows[5].querySelector('.ui-menu__note')!)).toBe('家长登录后看孩子的上课和牌局')
+      expect(text(rows[5].querySelector('.ui-menu__note')!)).toBe('家长登录后看孩子的课、牌局和比赛')
       // Without script the menu cannot open: the same links stand in the bar instead (hidden with script by CSS).
       expect([...(group?.querySelectorAll('.group-links a') ?? [])].map((a) => a.getAttribute('href')), route).toEqual(activityLinks.map(([, h]) => h))
       // The narrow screens' menu.

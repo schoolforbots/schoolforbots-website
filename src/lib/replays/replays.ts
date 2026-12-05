@@ -1,10 +1,13 @@
-// A signed-in parent's replays of their own students: the classes a student attended in the last days, and the Dou
-// Dizhu games they played. Read in the browser with the parent's cookie (lib/parent/account.ts `ask`):
+// A signed-in parent's replays of their own students: the classes a student attended in the last days, the Dou
+// Dizhu games they played, and their matches of the football club's penalty shoot-out. Read in the browser with the
+// parent's cookie (lib/parent/account.ts `ask`):
 //
 //   GET /v1/parent/replays/classes?studentId=&before=              → { sessions, nextBefore }
 //   GET /v1/parent/replays/classes/{sessionId}?studentId=          → the session, and its `events`
 //   GET /v1/parent/replays/doudizhu?studentId=&before=             → { games, nextBefore }
 //   GET /v1/parent/replays/doudizhu/{gameId}?studentId=            → the game's record
+//   GET /v1/parent/replays/football?studentId=&before=             → { matches, nextBefore }
+//   GET /v1/parent/replays/football/{matchId}?studentId=           → the match, the student's `side` and `strategy`
 //
 // Signed out (or the sign-in run out): 401 `not_logged_in`. Anything not the parent's to see (another family's
 // student, a class the student did not attend or that is too old, a game they did not play): 404 `not_found`, the
@@ -13,12 +16,15 @@
 //
 // Classmates and the other players are shown as the student saw them in class and at the table: by name, student
 // number and avatar. `anonId` is always null now; a school from before that may still send a student with no number
-// and an anonId: they are shown by the name sent, in the anonymous avatar, and told apart from each other by it.
+// and an anonId: they are shown by the name sent, in the anonymous avatar, and told apart from each other by it. In a
+// football match both sides are shown as they are now (name, number and look), as on the football club's page but
+// never anonymous; one gone from the school as 已离校的同学.
 import { ask, type Answer, type Sources } from '../parent/account'
 import { parseLook, type AvatarColors } from '../live/live'
 import type { Division, Kind, Slot } from '../school/next-school-day'
+import { parseMatch, parsePlayer, type AB, type PlaygroundMatch, type PlaygroundPlayer, type Side } from '../playground/playground'
 
-export type ReplayKind = 'class' | 'doudizhu'
+export type ReplayKind = 'class' | 'doudizhu' | 'football'
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1
@@ -120,7 +126,7 @@ export function parseGameSummary(v: unknown): GameSummary | null {
 }
 
 /** A page of a list; null when it is not one. Items that cannot be read are left out. */
-export function parsePage<T>(v: unknown, field: 'sessions' | 'games', item: (x: unknown) => T | null): Page<T> | null {
+export function parsePage<T>(v: unknown, field: 'sessions' | 'games' | 'matches', item: (x: unknown) => T | null): Page<T> | null {
   if (!isObject(v) || !Array.isArray(v[field])) return null
   return {
     items: (v[field] as unknown[]).map(item).filter((x): x is T => x !== null),
@@ -333,6 +339,87 @@ export function parseGameRecord(v: unknown): GameRecord | null {
   }
 }
 
+/* --- A football match. --- */
+
+/** How a match ended for the student: from their side. */
+export type MatchResult = 'won' | 'drawn' | 'lost'
+
+/** A match in the list, from the student's side: the score theirs first, the opponent the other side. */
+export interface FootballSummary {
+  matchId: number
+  date: string
+  /** Which of the day's pairings (第 N 场). */
+  round: number
+  side: AB
+  opponent: PlaygroundPlayer
+  goalsFor: number
+  goalsAgainst: number
+  result: MatchResult
+}
+
+const isAB = (v: unknown): v is AB => v === 'a' || v === 'b'
+const isCount = (v: unknown): v is number => isInt(v) && v >= 0
+
+/** A draw has no winner; otherwise the student won when the winner is their side. */
+export const resultOf = (side: AB, winner: AB | null): MatchResult => (winner === null ? 'drawn' : winner === side ? 'won' : 'lost')
+
+export function parseFootballSummary(v: unknown): FootballSummary | null {
+  if (!isObject(v) || !isId(v.matchId) || !isDate(v.date) || !isId(v.round) || !isAB(v.side) || !isCount(v.goalsFor) || !isCount(v.goalsAgainst)) return null
+  const opponent = parsePlayer(v.opponent)
+  if (!opponent || !(v.winner === null || isAB(v.winner))) return null
+  return { matchId: v.matchId, date: v.date, round: v.round, side: v.side, opponent, goalsFor: v.goalsFor, goalsAgainst: v.goalsAgainst, result: resultOf(v.side, v.winner) }
+}
+
+/**
+ * One of a strategy's rules, numbered from 1 in its order (the shooting and the keeping ones together): when it holds
+ * (`opponentLastShot` and `opponentLastSave` with the side seen, `is`), and the side it shoots or dives to. `unknown`
+ * for a rule this page cannot read (a newer school's): kept, so the others keep their numbers.
+ */
+export type StrategyRule =
+  | { kind: 'rule'; when: 'opponentLastShot' | 'opponentLastSave'; is: Side; role: 'shoot' | 'save'; side: Side }
+  | { kind: 'rule'; when: 'behind' | 'ahead' | 'level' | 'extraRounds'; is: null; role: 'shoot' | 'save'; side: Side }
+  | { kind: 'unknown' }
+
+/** The strategy a student played a match with: five shots, five dives, and its rules (read before them). */
+export interface Strategy {
+  shots: Side[]
+  saves: Side[]
+  rules: StrategyRule[]
+}
+
+const isSide = (v: unknown): v is Side => v === 'L' || v === 'M' || v === 'R'
+const SEEN: readonly string[] = ['opponentLastShot', 'opponentLastSave']
+const STATES: readonly string[] = ['behind', 'ahead', 'level', 'extraRounds']
+
+export function parseRule(v: unknown): StrategyRule {
+  if (!isObject(v)) return { kind: 'unknown' }
+  const role = isSide(v.shoot) && v.save === undefined ? 'shoot' : isSide(v.save) && v.shoot === undefined ? 'save' : null
+  if (!role) return { kind: 'unknown' }
+  const side = (role === 'shoot' ? v.shoot : v.save) as Side
+  if (SEEN.includes(v.when as string) && isSide(v.is)) return { kind: 'rule', when: v.when as 'opponentLastShot' | 'opponentLastSave', is: v.is, role, side }
+  if (STATES.includes(v.when as string)) return { kind: 'rule', when: v.when as 'behind' | 'ahead' | 'level' | 'extraRounds', is: null, role, side }
+  return { kind: 'unknown' }
+}
+
+/** A strategy; null when it is not one (then it is not shown). */
+export function parseStrategy(v: unknown): Strategy | null {
+  if (!isObject(v) || !Array.isArray(v.shots) || !Array.isArray(v.saves)) return null
+  if (!v.shots.length || !v.saves.length || !v.shots.every(isSide) || !v.saves.every(isSide)) return null
+  return { shots: v.shots as Side[], saves: v.saves as Side[], rules: Array.isArray(v.rules) ? v.rules.map(parseRule) : [] }
+}
+
+/** A match whole, with the student's side and the strategy they played it with (null when not sent or not readable). */
+export interface FootballReplay extends PlaygroundMatch {
+  side: AB
+  strategy: Strategy | null
+}
+
+export function parseFootballReplay(v: unknown): FootballReplay | null {
+  const m = parseMatch(v)
+  if (!m || !isObject(v) || !isAB(v.side)) return null
+  return { ...m, side: v.side, strategy: parseStrategy(v.strategy) }
+}
+
 /* --- Reading. --- */
 
 /** What reading comes to: the thing, or why not. */
@@ -360,12 +447,20 @@ export async function readGameList(src: Sources, studentId: number, before: numb
   return readOf(await ask(src, 'GET', `/v1/parent/replays/doudizhu${query(studentId, before)}`), (b) => parsePage(b, 'games', parseGameSummary))
 }
 
+export async function readFootballList(src: Sources, studentId: number, before: number | null = null): Promise<Read<Page<FootballSummary>>> {
+  return readOf(await ask(src, 'GET', `/v1/parent/replays/football${query(studentId, before)}`), (b) => parsePage(b, 'matches', parseFootballSummary))
+}
+
 export async function readClassReplay(src: Sources, studentId: number, sessionId: number): Promise<Read<ClassReplay>> {
   return readOf(await ask(src, 'GET', `/v1/parent/replays/classes/${sessionId}${query(studentId)}`), parseClassReplay)
 }
 
 export async function readGameRecord(src: Sources, studentId: number, gameId: number): Promise<Read<GameRecord>> {
   return readOf(await ask(src, 'GET', `/v1/parent/replays/doudizhu/${gameId}${query(studentId)}`), parseGameRecord)
+}
+
+export async function readFootballReplay(src: Sources, studentId: number, matchId: number): Promise<Read<FootballReplay>> {
+  return readOf(await ask(src, 'GET', `/v1/parent/replays/football/${matchId}${query(studentId)}`), parseFootballReplay)
 }
 
 /* --- The page's address. --- */
@@ -375,6 +470,7 @@ export interface Wanted {
   kind: ReplayKind
   session: number | null
   game: number | null
+  match: number | null
 }
 
 const positive = (s: string | null): number | null => {
@@ -383,22 +479,27 @@ const positive = (s: string | null): number | null => {
   return n >= 1 && n <= 2_147_483_647 ? n : null
 }
 
-/** What the address asks for: ?student=, ?kind=class|doudizhu, and ?session= or ?game= for one replay. */
+const KINDS: readonly string[] = ['class', 'doudizhu', 'football']
+
+/** What the address asks for: ?student=, ?kind=class|doudizhu|football, and ?session=, ?game= or ?match= for one replay. */
 export function wantedFrom(search: string): Wanted {
   const p = new URLSearchParams(search)
-  const game = positive(p.get('game'))
-  const session = game === null ? positive(p.get('session')) : null
-  const kind: ReplayKind = game !== null ? 'doudizhu' : session !== null ? 'class' : p.get('kind') === 'doudizhu' ? 'doudizhu' : 'class'
-  return { student: positive(p.get('student')), kind, session, game }
+  const match = positive(p.get('match'))
+  const game = match === null ? positive(p.get('game')) : null
+  const session = match === null && game === null ? positive(p.get('session')) : null
+  const asked = p.get('kind') ?? ''
+  const kind: ReplayKind = match !== null ? 'football' : game !== null ? 'doudizhu' : session !== null ? 'class' : KINDS.includes(asked) ? (asked as ReplayKind) : 'class'
+  return { student: positive(p.get('student')), kind, session, game, match }
 }
 
 /** The address of the list, or of one replay in it. */
 export function replaysHref(w: Partial<Wanted> & { student: number | null }): string {
   const p = new URLSearchParams()
   if (w.student) p.set('student', String(w.student))
-  if (w.game) p.set('game', String(w.game))
+  if (w.match) p.set('match', String(w.match))
+  else if (w.game) p.set('game', String(w.game))
   else if (w.session) p.set('session', String(w.session))
-  else if (w.kind === 'doudizhu') p.set('kind', 'doudizhu')
+  else if (w.kind === 'doudizhu' || w.kind === 'football') p.set('kind', w.kind)
   const q = p.toString()
   return `/replays/${q ? `?${q}` : ''}`
 }

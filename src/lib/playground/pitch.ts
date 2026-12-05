@@ -5,19 +5,20 @@
 // campus (lib/live/look.ts): a student their own robot type and colours (the default when the school does not say, as
 // for one who has left), the sparring partner and the anonymous theirs. Over it a scoreboard (the round, the score, who
 // shoots and who keeps) and, after a kick, 进了 or 扑出; under it a strip with the kick's line of commentary
-// (lib/playground/commentary.ts). Colours: components/playground/PlaygroundBoard.astro (`--pg-*`, from the theme's).
+// (lib/playground/commentary.ts). Colours: components/playground/shootout.css (`--pg-*`, from the theme's).
 //
 // A kick plays in phases (lib/playground/shootout.ts): over the picture the round and who shoots and who keeps, the two
 // walking to their places (changing places when the other side shoots now), the keeper swaying on his line, the
 // run-up and the shot, the dive half a beat later, then 进了 or 扑出, the commentary and the score. Each phase is a
-// `data-phase` on the scene (for what PlaygroundBoard.astro shows and fades, as long as `--pg-*-ms` say); the players and
-// the ball move by Web Animations. A pause stops it all where it is (`pauseFrame`), playing again goes on from there
+// `data-phase` on the scene (for what components/playground/shootout.css shows and fades, as long as `--pg-*-ms`
+// say); the players and the ball move by Web Animations. A pause stops it all where it is (`pauseFrame`), playing again goes on from there
 // (`resumeFrame`), and a new speed takes hold at once (`setFrameSpeed`). A step drawn at once (a jump, a step back)
 // shows its end; with reduced motion the phases still follow each other, nothing moving, each said in words.
 import type { StepContext } from '../ui/replay'
 import { badge } from '../ui/badge'
 import { look, type Look } from '../live/look'
 import { studentName } from '../ui/student-name'
+import { OWN_MARK } from '../replays/people'
 import { endTitle, kickRoundName, playerName, type AB, type PlaygroundMatch, type PlaygroundPlayer, type Side } from './playground'
 import { endText, PHASE_MS, roundName, SIDE_WORDS, START_MS, type CaptionPart, type KickPhase, type PhaseAt, type ShootoutFrame } from './shootout'
 
@@ -202,8 +203,8 @@ interface Clock {
 
 const scenes = new WeakMap<HTMLElement, Scene>()
 
-/** The scoreboard and the picture, made once in a stage. */
-function sceneOf(stage: HTMLElement, m: PlaygroundMatch): Scene {
+/** The scoreboard and the picture, made once in a stage; `own` the side marked 自家孩子 by its name. */
+function sceneOf(stage: HTMLElement, m: PlaygroundMatch, own: AB | null = null): Scene {
   const known = scenes.get(stage)
   if (known && stage.contains(known.board)) return known
   const root = el('div', 'pg-scene')
@@ -214,7 +215,13 @@ function sceneOf(stage: HTMLElement, m: PlaygroundMatch): Scene {
     // On a phone the scoreboard is narrow: a long name runs on to the next line rather than being cut.
     const name = studentName(playerName(m[s], { className: 'pg-name', wrap: true }))
     const role = el('span', 'pg-role')
-    box.append(name, role)
+    if (s === own) {
+      // The mark beside the name, on the same line when there is room.
+      const line = el('span', 'pg-name-line')
+      line.append(name, badge(OWN_MARK, { tone: 'outline', size: 'sm', className: 'pg-own' }))
+      box.dataset.own = ''
+      box.append(line, role)
+    } else box.append(name, role)
     return { box, name, role }
   }
   const a = side('a')
@@ -362,8 +369,14 @@ function durations(frame: ShootoutFrame): Record<string, number> {
  * of the step; otherwise its phases play one after another (`frame.phases`, at `ctx.speed`), with no movement when
  * the reader asked for reduced motion: the players and the ball are just there, the phases said in words.
  */
-export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: ShootoutFrame, ctx: Pick<StepContext, 'instant'> & Partial<StepContext>): void {
-  const s = sceneOf(stage, m)
+export function drawFrame(
+  stage: HTMLElement,
+  m: PlaygroundMatch,
+  frame: ShootoutFrame,
+  ctx: Pick<StepContext, 'instant'> & Partial<StepContext>,
+  o: { own?: AB | null } = {},
+): void {
+  const s = sceneOf(stage, m, o.own ?? null)
   // From the sixth round on, a 加赛 badge before the round's number.
   const extraRound = frame.extra && frame.kind !== 'end'
   s.round.replaceChildren(document.createTextNode(frame.kind === 'end' ? '比赛结束' : kickRoundName(frame.round, { extra: false })))

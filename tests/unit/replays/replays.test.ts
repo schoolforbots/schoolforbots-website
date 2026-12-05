@@ -54,12 +54,14 @@ describe("a parent's students", () => {
 
 describe('the address', () => {
   it('names the student, the kind, and one replay', () => {
-    expect(wantedFrom('?student=37&kind=doudizhu')).toEqual({ student: 37, kind: 'doudizhu', session: null, game: null })
-    expect(wantedFrom('')).toEqual({ student: null, kind: 'class', session: null, game: null })
-    expect(wantedFrom('?student=12&session=500')).toEqual({ student: 12, kind: 'class', session: 500, game: null })
+    expect(wantedFrom('?student=37&kind=doudizhu')).toEqual({ student: 37, kind: 'doudizhu', session: null, game: null, match: null })
+    expect(wantedFrom('')).toEqual({ student: null, kind: 'class', session: null, game: null, match: null })
+    expect(wantedFrom('?student=12&session=500')).toEqual({ student: 12, kind: 'class', session: 500, game: null, match: null })
     expect(wantedFrom('?student=12&game=2042&kind=class')).toMatchObject({ kind: 'doudizhu', game: 2042, session: null })
+    expect(wantedFrom('?student=12&kind=football')).toEqual({ student: 12, kind: 'football', session: null, game: null, match: null })
+    expect(wantedFrom('?student=12&match=9100&game=2042')).toEqual({ student: 12, kind: 'football', session: null, game: null, match: 9100 })
     // Not a number, or not a positive one: as if not there.
-    expect(wantedFrom('?student=abc&session=-1&kind=chess')).toEqual({ student: null, kind: 'class', session: null, game: null })
+    expect(wantedFrom('?student=abc&session=-1&match=0&kind=chess')).toEqual({ student: null, kind: 'class', session: null, game: null, match: null })
   })
 
   it('is written back the same way', () => {
@@ -67,6 +69,8 @@ describe('the address', () => {
     expect(replaysHref({ student: 12, kind: 'doudizhu' })).toBe('/replays/?student=12&kind=doudizhu')
     expect(replaysHref({ student: 12, session: 500 })).toBe('/replays/?student=12&session=500')
     expect(replaysHref({ student: 12, game: 2042 })).toBe('/replays/?student=12&game=2042')
+    expect(replaysHref({ student: 12, kind: 'football' })).toBe('/replays/?student=12&kind=football')
+    expect(replaysHref({ student: 12, match: 9100 })).toBe('/replays/?student=12&match=9100')
     expect(replaysHref({ student: null })).toBe('/replays/')
   })
 })
@@ -175,7 +179,16 @@ describe('the lists', () => {
   it('a game: who else was at the table, with their avatars and numbers, a sparring bot marked; a school that does not say: nothing', () => {
     const [lost, won] = games.map((g) => gameItem(parseGameSummary(g)!, 12, now))
     const mates = lost.querySelector('.rp-with')!
-    expect(text(mates)).toBe('和 阿杰家的跳跳#0026、陪练小白陪练 同桌')
+    // The tag first, then the two of them, each a block of its own (side by side, or one under the other on a phone):
+    // no words between them to break apart.
+    expect(text(mates)).toBe('同桌阿杰家的跳跳#0026陪练小白陪练')
+    expect(text(mates.firstElementChild!)).toBe('同桌')
+    expect(mates.firstElementChild!.matches('.ui-badge.rp-with-tag')).toBe(true)
+    const group = mates.querySelector('.rp-mates')!
+    expect([...group.childNodes].every((n) => n instanceof HTMLElement && n.classList.contains('rp-mate'))).toBe(true)
+    expect([...mates.childNodes].map((n) => (n as Element).className)).toEqual(['ui-badge rp-with-tag', 'rp-mates'])
+    // The row's name still says it whole.
+    expect(lost.querySelector('a')!.getAttribute('aria-label')).toContain('和 阿杰家的跳跳 #0026、陪练小白（陪练） 同桌')
     expect([...mates.querySelectorAll('.rp-mate')].map((m) => text(m.querySelector('.rp-mate-name')!))).toEqual(['阿杰家的跳跳#0026', '陪练小白'])
     // The sparring bot: no number, only its 陪练 mark.
     expect(mates.querySelectorAll('.ui-student-name__number').length).toBe(1)

@@ -68,3 +68,16 @@ export function nameTag(p: Pick<Person, 'studentId' | 'displayName'> & { bot?: b
   }
   return box
 }
+
+/**
+ * Who else was in a row of the list (`rp-with`): a small tag first (同桌, 对手), then each of them (`rp-mates`), side by
+ * side when there is room, each on a line of its own when not, a long name cut short on its line. The words around
+ * them are left to the row's name for screen readers.
+ */
+export function withLine(tag: string, people: HTMLElement[]): HTMLElement {
+  const line = el('span', 'rp-with')
+  const mates = el('span', 'rp-mates')
+  mates.append(...people)
+  line.append(badge(tag, { tone: 'quiet', size: 'sm', className: 'rp-with-tag' }), mates)
+  return line
+}

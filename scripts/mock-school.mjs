@@ -15,13 +15,13 @@
 //   MOCK_MAINTENANCE=on npm run mock:school # the school calendar says the school is under maintenance
 //   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
 //   kept in memory, so restarting the mock signs everyone out. A parent has two students: the first with a week of
-//   classes and three pages of Dou Dizhu games to replay (a class from the doors opening, old games without the time
-//   of each step), the second with none.
+//   classes, three pages of Dou Dizhu games and two pages of football matches to replay (a class from the doors
+//   opening, old games without the time of each step), the second with none.
 //   MOCK_CHILDREN=one npm run mock:school  # the parent has one student; none: no student under the address; a number
 //                                          # (MOCK_CHILDREN=8): that many, the ones after the first two with no
-//                                          # each with their own classes and games, some with long names (one with
+//                                          # each with their own classes, games and matches, some with long names (one with
 //                                          # no spaces)
-//   MOCK_REPLAYS=empty npm run mock:school # no class and no game to replay; old: as a school before named replays
+//   MOCK_REPLAYS=empty npm run mock:school # no class, game or football match to replay; old: as a school before named replays
 //                                          # (classmates 匿名同学 with an anonId, no call-on questions, no table mates)
 //   MOCK_REPLAY_STRESS=1 npm run mock:school # the replays at their hardest: the newest class full (120 students, the
 //                                          # most a class has), the one before it with a last row not full (23); long
@@ -404,7 +404,10 @@ function strategy(r, sparring) {
   const saves = Array.from({ length: 5 }, pick)
   const rules = []
   if (!sparring) {
-    if (r() < 0.7) rules.push({ when: 'opponentLastShot', is: pick() })
+    if (r() < 0.7) {
+      const is = pick()
+      rules.push({ when: 'opponentLastShot', is, save: is })
+    }
     if (r() < 0.6) rules.push({ when: 'behind', shoot: pick() })
     if (r() < 0.5) rules.reverse()
   }
@@ -412,7 +415,9 @@ function strategy(r, sparring) {
 }
 // One match by the school's rules, its strategies drawn from `seed`; each kick says what chose its shot and its dive
 // (`shotBy`, `diveBy`). `sparring`: the sides that are the sparring partner (no rules, always its lists).
-function shootout(seed, sparring = { a: false, b: false }) {
+const shootout = (seed, sparring) => playShootout(seed, sparring).match
+// The same, with the two strategies it was played with (`plans`, as the school keeps them).
+function playShootout(seed, sparring = { a: false, b: false }) {
   const r = seeded(seed)
   const plans = { a: strategy(r, sparring.a), b: strategy(r, sparring.b) }
   const used = { a: { shots: 0, saves: 0 }, b: { shots: 0, saves: 0 } }
@@ -457,8 +462,8 @@ function shootout(seed, sparring = { a: false, b: false }) {
   }
   const level = goals.a === goals.b
   // Still level after the extra rounds: a draw. A school before draws named a winner anyway, with its own word for how.
-  if (level && playgroundOld) return { goalsA: goals.a, goalsB: goals.b, winner: r() < 0.5 ? 'a' : 'b', decidedBy: 'coin', kicks }
-  return { goalsA: goals.a, goalsB: goals.b, winner: level ? null : goals.a > goals.b ? 'a' : 'b', decidedBy: level ? 'draw' : 'kicks', kicks }
+  if (level && playgroundOld) return { plans, match: { goalsA: goals.a, goalsB: goals.b, winner: r() < 0.5 ? 'a' : 'b', decidedBy: 'coin', kicks } }
+  return { plans, match: { goalsA: goals.a, goalsB: goals.b, winner: level ? null : goals.a > goals.b ? 'a' : 'b', decidedBy: level ? 'draw' : 'kicks', kicks } }
 }
 const extraRounds = (m) => m.kicks.some((k) => k.round > 5)
 // The first seed from `from` whose match is of a kind.
@@ -957,7 +962,7 @@ function artRoute(req, path, params) {
 // table mates come by name and number (anonId null); a call-on with the teacher's question (one without: null); each
 // game in the list with the other two at the table. MOCK_CHILDREN=one: only the first; none: no student under the
 // address; a number: that many (more made up after the first two, some with long names), each with their own week
-// of classes and games (the own student in them is that child). MOCK_REPLAYS=empty: no class and no game for anyone; old: two classmates as a school before named replays
+// of classes, games and football matches (the own student in them is that child). MOCK_REPLAYS=empty: none of them for anyone; old: two classmates as a school before named replays
 // sent them (匿名同学 with an anonId and no look), no questions, no table mates in the list.
 const CHILDREN = [
   { studentId: 12, displayName: '莉莉家的豆豆', division: 'primary', divisionName: '小学部', status: 'active' },
@@ -1309,6 +1314,56 @@ function gameRecord(id, own = DOUDOU) {
   }
 }
 
+// The football club's matches a student played (GET /v1/parent/replays/football...): two pages of the match days'
+// official matches, three a match day, newest first. Won, lost and drawn ones; some against the sparring partner, one
+// in five against a student with a long name (one with no spaces); the student on side a or b by turns. Each with
+// the student's own strategy (`strategy`), the newest one with a kick chosen by one of its rules. Every opponent in
+// their name and number and their look now, as parents see them.
+const FOOTBALL_COUNT = 26
+const FOOTBALL_KINDS = ['won', 'lost', 'draw', 'won', 'lost', 'won', 'draw']
+const footballIds = (studentId) => (!hasReplays(studentId) ? [] : Array.from({ length: FOOTBALL_COUNT }, (_, i) => 9100 - i))
+// The match days before today, newest first (Tuesdays and Thursdays from 21:00).
+function pastMatchDays(n) {
+  const out = []
+  const now = Date.now()
+  for (let back = 0; out.length < n; back++) {
+    const date = day(now - back * 24 * HOUR)
+    const weekday = new Date(`${date}T12:00:00+08:00`).getUTCDay()
+    if ((weekday === 2 || weekday === 4) && Date.parse(`${date}T21:00:00+08:00`) <= now) out.push(date)
+  }
+  return out
+}
+function footballOpponent(i) {
+  if (i % 4 === 3) return SPARRING
+  const s = enrolled(80 + i)
+  const division = DIVS[i % 3]
+  const displayName = i % 5 === 4 ? (i % 10 === 4 ? LONG_CN : LONG_LATIN) : `${OWNERS[i % OWNERS.length]}家的${s.aiName}`
+  return { sparring: false, anonymous: false, studentId: s.studentId, displayName, division, divisionName: DIV_NAMES[division], aiType: TYPES[(i * 3 + 2) % TYPES.length], avatar: COLORS[(i * 2) % COLORS.length] }
+}
+// Match `id` of student `studentId`, whole, with the side they played and their strategy.
+function footballReplay(id, studentId) {
+  const i = 9100 - id
+  const c = childrenOf().find((x) => x.studentId === studentId) ?? CHILDREN[0]
+  const me = { sparring: false, anonymous: false, studentId: c.studentId, displayName: c.displayName, division: c.division, divisionName: c.divisionName, aiType: 'deepseek', avatar: { background: 'orange', border: 'brown' } }
+  const opponent = footballOpponent(i)
+  const side = i % 2 ? 'b' : 'a'
+  const other = side === 'a' ? 'b' : 'a'
+  const sparring = { [side]: false, [other]: opponent.sparring }
+  const kind = FOOTBALL_KINDS[i % FOOTBALL_KINDS.length]
+  const mine = (m) => (m.winner === null ? 'draw' : m.winner === side ? 'won' : 'lost')
+  const ruled = (m) => m.kicks.some((k) => (k.shooter === side ? k.shotBy : k.diveBy)?.rule)
+  const seed = seedFor(id * 31 + studentId, (m) => mine(m) === kind && (i > 0 || ruled(m)), sparring)
+  const { match, plans } = playShootout(seed, sparring)
+  const days = pastMatchDays(Math.ceil(FOOTBALL_COUNT / 3))
+  return { id, date: days[Math.floor(i / 3)], round: 3 - (i % 3), a: side === 'a' ? me : opponent, b: side === 'b' ? me : opponent, ...match, side, strategy: plans[side] }
+}
+function footballSummary(id, studentId) {
+  const r = footballReplay(id, studentId)
+  const goals = { a: r.goalsA, b: r.goalsB }
+  const other = r.side === 'a' ? 'b' : 'a'
+  return { matchId: id, date: r.date, round: r.round, side: r.side, opponent: r[other], goalsFor: goals[r.side], goalsAgainst: goals[other], winner: r.winner, decidedBy: r.decidedBy }
+}
+
 const PAGE = 20
 function page(items, idOf, before) {
   const from = before === null ? 0 : items.findIndex((x) => idOf(x) < before)
@@ -1317,9 +1372,9 @@ function page(items, idOf, before) {
   return { items: out, nextBefore: from + PAGE < items.length ? idOf(out[out.length - 1]) : null }
 }
 
-// The four replay paths, for a signed-in parent and their own students only.
+// The six replay paths, for a signed-in parent and their own students only.
 function replayRoute(req, res, path, parent) {
-  const m = path.match(/^\/v1\/parent\/replays\/(classes|doudizhu)(?:\/([^/]+))?$/)
+  const m = path.match(/^\/v1\/parent\/replays\/(classes|doudizhu|football)(?:\/([^/]+))?$/)
   if (!m || req.method !== 'GET') return false
   if (!parent) return send(res, 401, failure('not_logged_in', '请先登录。'))
   const q = new URL(req.url ?? '/', 'http://localhost').searchParams
@@ -1340,6 +1395,14 @@ function replayRoute(req, res, path, parent) {
     const stressed = replayStress() && s.kind === 'lesson' ? stressSize(s) : 0
     const own = ownOf(studentId)
     return send(res, 200, { ...s, events: stressed ? stressEvents(s, stressed, own) : classEvents(s, own) })
+  }
+  if (m[1] === 'football') {
+    const ids = footballIds(studentId)
+    if (m[2] === undefined) {
+      const p = page(ids, (id) => id, before)
+      return send(res, 200, { matches: p.items.map((id) => footballSummary(id, studentId)), nextBefore: p.nextBefore })
+    }
+    return ids.includes(Number(m[2])) ? send(res, 200, footballReplay(Number(m[2]), studentId)) : notFound()
   }
   const ids = gameIds(studentId)
   if (m[2] === undefined) {

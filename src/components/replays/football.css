@@ -1,0 +1,118 @@
+/*
+ * A parent's replay of a football match: beside the football club's replay (../playground/shootout.css), the strategy
+ * the student played it with (lib/replays/football-replay.ts `strategyPanel`): a line for the kick shown, the rules
+ * numbered, the two lists, and what chose the student's part of the kick lit (`aria-current`).
+ */
+
+.replays .pg-plan {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.875rem;
+  border: 1px solid var(--sfb-line);
+  border-radius: var(--sfb-radius-container);
+  background: var(--sfb-surface);
+  font-size: 0.875rem;
+}
+.replays .pg-plan-title {
+  margin: 0;
+  color: var(--sfb-ink);
+  font-size: 1rem;
+  line-height: 1.4;
+}
+/* The kick shown: two lines high, so the panel does not move as it changes. */
+.replays .pg-plan-now {
+  min-height: 2.8em;
+  margin: 0;
+  color: var(--sfb-mute);
+  line-height: 1.4;
+}
+.replays .pg-plan-rules {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.replays .pg-plan-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--sfb-line);
+  border-radius: var(--sfb-radius-control);
+  color: var(--sfb-ink);
+  transition:
+    background-color var(--sfb-duration-base) var(--sfb-ease-out),
+    border-color var(--sfb-duration-base) var(--sfb-ease-out);
+}
+.replays .pg-plan-num {
+  flex: none;
+  color: var(--sfb-mute);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.replays .pg-plan-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.replays .pg-plan-empty,
+.replays .pg-plan-how {
+  margin: 0;
+  color: var(--sfb-mute);
+}
+.replays .pg-plan-how {
+  font-size: 0.8125rem;
+}
+.replays .pg-plan-lists {
+  display: grid;
+  gap: 0.5rem;
+}
+.replays .pg-plan-list-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+}
+.replays .pg-plan-list-name {
+  flex: none;
+  color: var(--sfb-mute);
+  font-weight: 600;
+}
+.replays .pg-plan-list {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.replays .pg-plan-item {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--sfb-line);
+  border-radius: var(--sfb-radius-control);
+  color: var(--sfb-ink);
+  font-weight: 600;
+  transition:
+    background-color var(--sfb-duration-base) var(--sfb-ease-out),
+    border-color var(--sfb-duration-base) var(--sfb-ease-out);
+}
+/* What chose the student's part of the kick shown. */
+.replays .pg-plan-rule[aria-current],
+.replays .pg-plan-item[aria-current] {
+  border-color: var(--sfb-highlight);
+  background: color-mix(in srgb, var(--sfb-mark) 60%, var(--sfb-surface));
+}
+.replays .pg-plan-rule[aria-current] .pg-plan-num {
+  color: var(--sfb-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .replays .pg-plan-rule,
+  .replays .pg-plan-item {
+    transition: none;
+  }
+}
