@@ -11,6 +11,7 @@ import Feather from '@lucide/astro/icons/feather'
 import CalendarDays from '@lucide/astro/icons/calendar-days'
 import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
+import Button from '../ui/Button.astro'
 import { linesNode, listNode } from '../../lib/ui/skeleton'
 
 const GAMES = [
@@ -26,12 +27,12 @@ const SORTS = [
 <div class="poetry not-content" data-poetry-page>
   <nav class="day-bar" aria-label="选日期" data-day-bar>
     <div class="day-head">
-      <button type="button" class="step" data-step="-1" aria-label="前一天"><ChevronLeft size={20} aria-hidden="true" /></button>
+      <Button variant="quiet" size="lg" pill iconOnly icon={ChevronLeft} iconSize={20} label="前一天" data-step="-1" />
       <p class="day" aria-live="polite">
         <CalendarDays size={20} aria-hidden="true" />
         <span data-day-label>今天</span>
       </p>
-      <button type="button" class="step" data-step="1" aria-label="后一天"><ChevronRight size={20} aria-hidden="true" /></button>
+      <Button variant="quiet" size="lg" pill iconOnly icon={ChevronRight} iconSize={20} label="后一天" data-step="1" />
     </div>
     {/* The last seven days, a switch made in the browser (lib/poetry/poetry-mount.ts). */}
     <div class="week" data-week></div>
@@ -114,24 +115,6 @@ const SORTS = [
   }
   .day :global(svg) {
     color: var(--sfb-highlight);
-  }
-  .step {
-    display: grid;
-    place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 999px;
-    background: var(--sfb-bg);
-    color: var(--sfb-ink);
-    cursor: pointer;
-  }
-  .step:hover:not(:disabled) {
-    border-color: var(--sfb-mute);
-  }
-  .step:disabled {
-    opacity: 0.35;
-    cursor: default;
   }
   /* A day in the week: its weekday over its date. */
   .week :global(.week-day) {
@@ -320,19 +303,7 @@ const SORTS = [
     margin-top: 0.75rem;
   }
   .body :global(.like) {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    min-height: 2.25rem;
-    padding: 0 0.875rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 999px;
-    background: var(--sfb-surface);
-    color: var(--sfb-ink);
-    font: inherit;
-    font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
-    cursor: pointer;
   }
   .body :global(.like svg) {
     width: 1rem;
@@ -342,7 +313,8 @@ const SORTS = [
     stroke-width: 2;
     transition: transform 0.2s;
   }
-  .body :global(.like[aria-pressed='true']) {
+  /* Liked: red, over the shared button's own pressed look. */
+  .body :global(.like.ui-button[aria-pressed='true']) {
     border-color: color-mix(in srgb, #d14b4b 50%, var(--sfb-line));
     background: color-mix(in srgb, #d14b4b 10%, var(--sfb-surface));
   }
@@ -386,10 +358,6 @@ const SORTS = [
       animation: none !important;
       transition: none;
     }
-  }
-  .body :global(.like:disabled) {
-    color: var(--sfb-mute);
-    cursor: default;
   }
   .body :global(.like:disabled svg) {
     stroke: var(--sfb-mute);
@@ -438,16 +406,9 @@ const SORTS = [
     font-size: 0.8125rem;
   }
   .body :global(.more) {
-    display: block;
+    display: flex;
+    width: fit-content;
     margin: 1rem auto 0;
-    min-height: 2.5rem;
-    padding: 0 1.25rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 999px;
-    background: var(--sfb-bg);
-    color: var(--sfb-ink);
-    font: inherit;
-    cursor: pointer;
   }
 
   /* 诗乐: the answer, then the ten. */

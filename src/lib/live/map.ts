@@ -17,6 +17,7 @@ import { placeNames, placeSummary, placeTag, PLACES, type Figure, type PlaceKey,
 import { Camera } from './camera'
 import { People } from './people'
 import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
+import { button } from '../ui/button'
 
 export { capacity, slots } from './rooms'
 
@@ -570,15 +571,10 @@ export class LiveMap {
   private pager(p: NonNullable<Panel['pager']>): HTMLElement {
     const nav = el('nav', 'pager')
     nav.setAttribute('aria-label', '翻页')
+    // A page there is not: the same button, not usable, and out of the way of screen readers.
     const step = (href: string | null, text: string, label: string) => {
-      if (!href) {
-        const off = el('span', 'button off', text)
-        off.setAttribute('aria-hidden', 'true')
-        return off
-      }
-      const a = el('a', 'button', text)
-      a.href = href
-      a.setAttribute('aria-label', label)
+      const a = button({ variant: 'secondary', size: 'sm', iconOnly: true, label: text, href: href ?? '', ariaLabel: label, disabled: !href })
+      if (!href) a.setAttribute('aria-hidden', 'true')
       return a
     }
     nav.append(step(p.prev, '‹', '上一页'), el('span', 'page', `${p.page} / ${p.pages}`), step(p.next, '›', '下一页'))

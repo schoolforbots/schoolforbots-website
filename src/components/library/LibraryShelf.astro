@@ -6,6 +6,7 @@ import LibraryBig from '@lucide/astro/icons/library-big'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
+import Button from '../ui/Button.astro'
 import { catalogShapes, LIBRARY_WHAT, monthShapes, subjectShapes } from '../../lib/library/library-mount'
 
 const DIVISIONS = [
@@ -18,7 +19,7 @@ const DIVISIONS = [
 
 <div class="library not-content" data-library-page>
   <section class="shelf sfb-card" aria-label="课件">
-    <a class="back" href="/library/" data-back hidden><ArrowLeft size={16} aria-hidden="true" />回到目录</a>
+    <Button class="back" variant="text" size="sm" href="/library/" icon={ArrowLeft} data-back hidden>回到目录</Button>
     <header class="head" data-controls>
       <p class="about"><LibraryBig size={20} aria-hidden="true" />已经上完的课都在这里：每节课的课题，每一段的要点和正文。当天的课，等这个学部当天的课都下课以后放进来。</p>
       <Segmented class="choice" label="选一个学部" options={DIVISIONS} value="" size="sm" data-divisions />
@@ -80,17 +81,7 @@ const DIVISIONS = [
     justify-self: start;
   }
   .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
     margin-bottom: 1rem;
-    color: var(--sfb-link);
-    font-size: 0.875rem;
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .back:hover {
-    text-decoration: underline;
   }
 
   /* The placeholders, spaced as what they stand for: the catalogue's days and lessons, a lesson's topic and segments. */

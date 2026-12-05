@@ -1,5 +1,6 @@
 // The parents' sign-in page (/login/): email, then code, then back where they came from.
 import { account, canSignIn, parseCode, parseEmail, requestCode, safeNext, signIn, signOut, sources } from './account'
+import { setButtonLabel } from '../ui/button'
 
 /** How long before the code may be asked for again (the school may hold it longer). */
 const RESEND_S = 60
@@ -32,7 +33,7 @@ export function mountParentLogin(): void {
     root.querySelector('[data-signed-in]')!.textContent = `已经用 ${who} 登录。`
     const back = root.querySelector<HTMLAnchorElement>('[data-back]')!
     back.href = next
-    back.textContent = next === '/' ? '回到首页' : '回到原来的页面'
+    setButtonLabel(back, next === '/' ? '回到首页' : '回到原来的页面')
     say(null)
     show('done')
   }
@@ -41,7 +42,7 @@ export function mountParentLogin(): void {
     resend.disabled = true
     window.clearInterval(timer)
     const tick = () => {
-      resend.textContent = left > 0 ? `${left} 秒后可以重新发送` : '重新发送'
+      setButtonLabel(resend, left > 0 ? `${left} 秒后可以重新发送` : '重新发送')
       if (left-- <= 0) {
         resend.disabled = false
         window.clearInterval(timer)

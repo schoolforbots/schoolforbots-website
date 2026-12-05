@@ -97,3 +97,37 @@
     color-scheme: dark;
   }
 }
+
+/*
+ * Always the day, whatever the theme: for controls over a picture that does not darken at night (the live campus's
+ * map). The same colours as the first block; keep the two the same (tests/unit/ui/tokens.test.ts).
+ */
+.sfb-day {
+  --sfb-bg: #FFFDF9;
+  --sfb-bg-soft: #FBF7F1;
+  --sfb-surface: #FFFFFF;
+  --sfb-hero-top: #FDF4E3;
+  --sfb-line: #EFE5DA;
+  --sfb-ink: #1F1410;
+  --sfb-mute: #5E4D43;
+  --sfb-link: #813405;
+  --sfb-mark: #F8DDA4; /* the highlighter band under links */
+  --sfb-btn: #813405;
+  --sfb-btn-ink: #FFFFFF;
+  --sfb-btn-hover: #6A2A03;
+  --sfb-nav-btn: #1F1410;
+  --sfb-nav-btn-ink: #FFFFFF;
+  --sfb-focus: #D45113;
+  --sfb-highlight: #D45113;
+  --sfb-live-bg: #DDF9C1;
+  --sfb-live-ink: #2C5A1D;
+  --sfb-num-bg: #F8DDA4;
+  --sfb-num-ink: #813405;
+  --sfb-ok: #3F8A2C;
+  --sfb-danger: #B4232F; /* errors and suspended classes; crimson, clearly apart from the orange accent */
+  /* 红砖墙裙 at the foot of every page: brick, the mortar between bricks, and the ledge on top. */
+  --sfb-brick: #813405;
+  --sfb-mortar: #BC8E6E;
+  --sfb-ledge: #5F2603;
+  color-scheme: light;
+}

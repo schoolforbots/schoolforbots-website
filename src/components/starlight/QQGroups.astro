@@ -5,6 +5,7 @@
 import BrandIcon from '../BrandIcon.astro'
 import Copy from '@lucide/astro/icons/copy'
 import { site } from '../../config/site'
+import Button from '../ui/Button.astro'
 
 interface Props {
   popup?: boolean
@@ -16,10 +17,10 @@ const groups = site.qqGroups
 {
   popup ? (
     <details class="feedback" data-feedback>
-      <summary aria-label={`QQ 群：${groups.map((g) => `${g.name} ${g.number}`).join('，')}`}>
+      <Button as="summary" class="feedback-button" variant="quiet" label={`QQ 群：${groups.map((g) => `${g.name} ${g.number}`).join('，')}`}>
         <BrandIcon name="qq" size={16} class="qq-icon" />
         <span class="word">QQ 群</span>
-      </summary>
+      </Button>
       <div class="card" data-feedback-card>
         {groups.map((g) => (
           <div class="group">
@@ -28,10 +29,9 @@ const groups = site.qqGroups
               <span class="number" translate="no">
                 {g.number}
               </span>
-              <button type="button" class="copy" data-copy={g.number} hidden>
-                <Copy size={14} aria-hidden="true" />
+              <Button class="copy" variant="quiet" size="sm" icon={Copy} data-copy={g.number} hidden>
                 <span data-copy-label>复制</span>
-              </button>
+              </Button>
             </p>
             <p class="note">{g.note}</p>
           </div>
@@ -49,10 +49,9 @@ const groups = site.qqGroups
               {g.number}
             </span>
           </span>
-          <button type="button" class="copy" data-copy={g.number} hidden>
-            <Copy size={14} aria-hidden="true" />
+          <Button class="copy" variant="quiet" size="sm" icon={Copy} data-copy={g.number} hidden>
             <span data-copy-label>复制</span>
-          </button>
+          </Button>
         </div>
       ))}
     </div>
@@ -97,38 +96,14 @@ const groups = site.qqGroups
     flex: none;
     color: var(--sfb-ink);
   }
-  .feedback summary {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    min-height: 2.5rem;
-    padding: 0 0.75rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.5rem;
-    color: var(--sfb-ink);
-    font-size: 0.875rem;
-    white-space: nowrap;
-    list-style: none;
-    cursor: pointer;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .feedback summary::-webkit-details-marker {
-    display: none;
-  }
-  .feedback summary:hover,
-  .feedback[open] summary {
-    border-color: var(--sfb-mute);
-  }
-  .feedback[open] summary {
-    background: var(--sfb-bg-soft);
+  .feedback-button {
+    --ui-button-inline: 0.75rem;
   }
   /* Where the bar is tight, only the icon; the button keeps its name. */
   @media (67rem <= width < 90rem) {
-    .feedback summary {
+    .feedback-button {
       width: 2.5rem;
-      padding: 0;
-      justify-content: center;
+      --ui-button-inline: 0;
     }
     .feedback .word {
       display: none;
@@ -182,26 +157,6 @@ const groups = site.qqGroups
     line-height: 1.5;
   }
 
-  .copy {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    min-height: 2rem;
-    padding: 0 0.6rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.375rem;
-    background: var(--sfb-bg);
-    color: var(--sfb-ink);
-    font-size: 0.8125rem;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .copy:hover {
-    border-color: var(--sfb-mute);
-  }
-  .copy[hidden] {
-    display: none;
-  }
 
   .feedback-line {
     display: flex;

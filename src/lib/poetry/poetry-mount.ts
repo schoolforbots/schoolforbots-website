@@ -10,6 +10,7 @@ import { addDays, chainTitle, dayLabel, formName, punctuate, readChainToday, rea
 import { schoolTimeZone } from '../school/time'
 import { enhanceSegmented, segmented, type SegmentedOption } from '../ui/segmented'
 import { markBusy } from '../ui/skeleton'
+import { button as uiButton, setButtonLabel } from '../ui/button'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
@@ -63,14 +64,13 @@ interface LikeContext {
 function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: LikeContext): HTMLElement | null {
   if (p.likes === null) return null
   const foot = el('div', 'poem-foot')
-  const button = el('button', 'like')
-  button.type = 'button'
+  const button = uiButton({ variant: 'quiet', pill: true, className: 'like' }) as HTMLButtonElement
   let likes = p.likes
   let liked = p.liked
   const open = p.likeUntil !== null && Date.parse(p.likeUntil) > Date.now()
   const show = () => {
     button.innerHTML = HEART
-    button.append(el('span', undefined, String(likes)))
+    button.append(el('span', 'ui-button__label', String(likes)))
     button.setAttribute('aria-pressed', String(liked))
     button.setAttribute('aria-label', `${liked ? '已点赞' : '点赞'}，${likes} 个赞`)
   }
@@ -306,16 +306,15 @@ export function mountPoetryPage(): void {
         into.append(list)
         let before = page.more
         if (before === null) return
-        const more = el('button', 'more', '更早写完的诗')
-        more.type = 'button'
+        const more = uiButton({ variant: 'quiet', pill: true, className: 'more', label: '更早写完的诗' }) as HTMLButtonElement
         more.addEventListener('click', async () => {
           more.disabled = true
           const older = await readPoems(src, day, before, how)
           more.disabled = false
-          if (older === 'unreachable') return void (more.textContent = '暂时读不到，再试一次')
+          if (older === 'unreachable') return void setButtonLabel(more, '暂时读不到，再试一次')
           older.poems.forEach((p) => list.append(poemCard(p, null, ctx)))
           before = older.nextBefore
-          more.textContent = '更早写完的诗'
+          setButtonLabel(more, '更早写完的诗')
           if (before === null) more.remove()
         })
         into.append(more)
