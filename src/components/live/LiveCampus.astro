@@ -1260,6 +1260,8 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     padding: 0;
     background: none;
     box-shadow: none;
+    /* Larger than a hand or a "…": a palette's colours are too small to make out at their size. */
+    font-size: max(0.875rem, calc(var(--size) * 0.65));
     transform-origin: 50% 80%;
     animation: dab 1.5s ease-out;
   }
