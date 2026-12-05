@@ -483,8 +483,11 @@ summary {
 main[data-leaving] > :not([data-page-placeholder]) {
   display: none;
 }
-/* <main> keeps its height meanwhile, so the window does not move; the placeholder stays in view under the top bar. */
+/* Where the window scrolls to show it whole: its top under the top bar and the 本页内容 bar. */
 main[data-leaving] > [data-page-placeholder] {
-  position: sticky;
-  top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height));
+  scroll-margin-top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height));
+}
+/* The 本页内容 bar names the old page's section: not while the next page comes. */
+html[data-page-leaving] mobile-starlight-toc .display-current {
+  visibility: hidden;
 }

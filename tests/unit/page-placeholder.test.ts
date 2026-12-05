@@ -124,20 +124,55 @@ describe('page placeholder: in place of the content, and back', () => {
     expect(main().innerHTML).toBe('<p>x</p>')
   })
 
-  it('the window not scrolled, <main> its height kept meanwhile; the focus back on the link', () => {
+  // happy-dom lays nothing out: where the placeholder is in the window, and how far down the window is, as told.
+  const place = (top: number, scrollY: number, margin = '64px') => {
+    Object.defineProperty(window, 'scrollY', { value: scrollY, configurable: true })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top } as DOMRect)
+    const style = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+      const s = style(el)
+      return (el as Element).hasAttribute?.('data-page-placeholder') ? ({ ...s, scrollMarginTop: margin } as CSSStyleDeclaration) : s
+    })
+    return vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  }
+  afterEach(() => {
+    vi.restoreAllMocks()
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+  })
+
+  it('scrolled past the top of the content: up to it at once, and back where it was', () => {
+    const scrollTo = place(-3000, 5936)
+    const restore = showPlaceholder(main())
+    // The placeholder's top under the bars (its scroll-margin-top), not smoothly.
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 5936 - 3000 - 64, behavior: 'instant' })
+    restore()
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 5936, behavior: 'instant' })
+  })
+
+  it('the top of the content in view: the window stays', () => {
+    const scrollTo = place(120, 0)
+    const restore = showPlaceholder(main())
+    expect(scrollTo).not.toHaveBeenCalled()
+    restore()
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' })
+  })
+
+  it('the whole page marked meanwhile (the 本页内容 bar hides its section), and no longer after', () => {
+    place(0, 0)
+    const restore = showPlaceholder(main())
+    expect(document.documentElement.hasAttribute('data-page-leaving')).toBe(true)
+    restore()
+    expect(document.documentElement.hasAttribute('data-page-leaving')).toBe(false)
+  })
+
+  it('the focus back on the link', () => {
+    place(0, 0)
     const link = document.getElementById('in')!
     link.focus()
-    const scrollTo = vi.spyOn(window, 'scrollTo')
-    Object.defineProperty(main(), 'offsetHeight', { value: 2400, configurable: true })
-    main().style.minHeight = '10rem'
     const restore = showPlaceholder(main())
-    expect(main().style.minHeight).toBe('2400px')
     ;(document.activeElement as HTMLElement | null)?.blur()
     restore()
-    expect(main().style.minHeight).toBe('10rem')
-    expect(scrollTo).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(link)
-    scrollTo.mockRestore()
   })
 })
 
@@ -189,10 +224,13 @@ describe('page placeholder: while the next page comes', () => {
     document.documentElement.removeAttribute('data-has-hero')
   })
 
-  it('back from the back-forward cache: the content as it was', () => {
+  it('left after all: the content put back before the page goes, and still so back from the cache', () => {
     leave()
     vi.advanceTimersByTime(SKELETON_DELAY_MS)
+    expect(placeholder()).not.toBeNull()
     window.dispatchEvent(new Event('pagehide'))
+    expect(placeholder()).toBeNull()
+    expect(document.documentElement.hasAttribute('data-page-leaving')).toBe(false)
     const show = new Event('pageshow') as PageTransitionEvent
     Object.defineProperty(show, 'persisted', { value: true })
     window.dispatchEvent(show)
