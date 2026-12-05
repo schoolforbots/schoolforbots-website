@@ -601,8 +601,11 @@ export function drawClassStep(stage: HTMLElement, r: ClassReplay, steps: ClassSt
     const mate = mates.find((c) => c.key === key)
     const face = mate?.look ? avatar(mate.look, 'lg') : studentAvatar(g, looks, 'lg')
     if (guest.hasAttribute('data-own')) face.dataset.own = ''
-    guest.append(face, studentName(personInput(g, { className: 'cr-person-name' })))
-    const b = bubble(g.intro, '新同学自我介绍', 'guest')
+    guest.append(face)
+    // Who it is, at the head of their bubble: there is room for a long name there (on a phone too), the number whole.
+    const who = el('span', 'cr-bubble-who')
+    who.append(studentName(personInput(g, { className: 'cr-person-name' })), el('span', 'cr-bubble-who-tail', '的自我介绍'))
+    const b = bubble(g.intro, '', 'guest', who)
     if (fresh) b.dataset.fresh = ''
     talk.append(guest, b)
   } else if (scene.teacher) {
