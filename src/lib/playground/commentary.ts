@@ -63,25 +63,25 @@ export interface CommentaryOptions {
 }
 
 /**
- * The groups, whether their lines say a count ({n}), and the longest a line may be, in characters ({n} counted as
+ * The groups, whether their lines may say a count ({n}: only these may, none has to), and the longest a line may be, in characters ({n} counted as
  * one): a bubble is small. The keeper's line as they get ready sits between the goal and the ball still on the spot,
  * so one line on a phone: shorter (after the kick the ball is gone from there).
  */
 export const LINE_GROUPS: readonly { group: LineGroup; n: boolean; max: number }[] = [
-  { group: 'shooter.ready', n: false, max: 30 },
+  { group: 'shooter.ready', n: false, max: 24 },
   { group: 'keeper.ready', n: false, max: 18 },
-  { group: 'extra.ready', n: false, max: 30 },
-  { group: 'shooter.goal', n: false, max: 30 },
-  { group: 'shooter.saved', n: false, max: 30 },
-  { group: 'keeper.saved', n: false, max: 30 },
-  { group: 'keeper.conceded', n: false, max: 30 },
-  { group: 'bothMiddle.goal', n: false, max: 30 },
-  { group: 'bothMiddle.saved', n: false, max: 30 },
-  { group: 'decider.goal', n: false, max: 30 },
-  { group: 'decider.saved', n: false, max: 30 },
-  { group: 'draw', n: false, max: 30 },
-  { group: 'streak', n: true, max: 30 },
-  { group: 'wall', n: true, max: 30 },
+  { group: 'extra.ready', n: false, max: 24 },
+  { group: 'shooter.goal', n: false, max: 24 },
+  { group: 'shooter.saved', n: false, max: 24 },
+  { group: 'keeper.saved', n: false, max: 24 },
+  { group: 'keeper.conceded', n: false, max: 24 },
+  { group: 'bothMiddle.goal', n: false, max: 24 },
+  { group: 'bothMiddle.saved', n: false, max: 24 },
+  { group: 'decider.goal', n: false, max: 24 },
+  { group: 'decider.saved', n: false, max: 24 },
+  { group: 'draw', n: false, max: 24 },
+  { group: 'streak', n: true, max: 24 },
+  { group: 'wall', n: true, max: 24 },
 ]
 
 /** The longest any line may be (the one shooting's). */
@@ -117,8 +117,7 @@ export function commentaryProblems(t: CommentaryTable): string[] {
       const marks: string[] = line.match(/\{[^}]*\}/g) ?? []
       const other = marks.filter((x) => x !== '{n}')
       if (other.length) problems.push(`${where}：只能用 {n} 这一个占位符，不能用 ${other.join('、')}`)
-      if (spec.n && !marks.includes('{n}')) problems.push(`${where}：这一组每句都要有 {n}`)
-      if (!spec.n && marks.includes('{n}')) problems.push(`${where}：这一组不能有 {n}`)
+      if (!spec.n && marks.includes('{n}')) problems.push(`${where}：这一组不能有 {n}（只有 streak、wall 可以用）`)
       if ([...line.replaceAll('{n}', 'n')].length > spec.max) problems.push(`${where}：太长了，这一组最多 ${spec.max} 个字`)
     })
   }

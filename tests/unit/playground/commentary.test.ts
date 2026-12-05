@@ -174,15 +174,14 @@ describe('the players’ lines (config/commentary.json)', () => {
     )
   })
 
-  it('allows {n} alone, in every line of the groups that say a count, and in none of the others', () => {
+  it('allows {n} alone, in the groups that say a count (where a line may also do without), and in none of the others', () => {
     const t = copy()
     entry(t, 'wall').lines = ['连扑{n}个了！', '又扑出来了']
     entry(t, 'shooter.goal').lines = ['进了{n}！']
-    entry(t, 'streak').lines = ['连进{count}球{n}']
+    entry(t, 'streak').lines = ['连进{count}球{n}', '我已超神！']
     expect(commentaryProblems(t)).toEqual([
-      'shooter.goal 第 1 句：这一组不能有 {n}',
+      'shooter.goal 第 1 句：这一组不能有 {n}（只有 streak、wall 可以用）',
       'streak 第 1 句：只能用 {n} 这一个占位符，不能用 {count}',
-      'wall 第 2 句：这一组每句都要有 {n}',
     ])
     for (const g of LINE_GROUPS) expect(g.n).toBe(['wall', 'streak'].includes(g.group))
   })
