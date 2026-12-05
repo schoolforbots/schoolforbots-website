@@ -168,6 +168,25 @@ import './card-table.css'
     color: var(--sfb-mute);
     font-size: 0.8125rem;
   }
+  .items :global(.rp-with) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.125rem;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .items :global(.rp-mate) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+    color: var(--sfb-ink);
+  }
+  .items :global(.rp-mate-name) {
+    overflow-wrap: anywhere;
+  }
   .items :global(.rp-score) {
     font-weight: 700;
     font-variant-numeric: tabular-nums;

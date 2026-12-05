@@ -11,7 +11,7 @@ import { enhanceSegmented, segmented, type SegmentedController } from '../ui/seg
 import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, blockNode, segmentedNode, type SkeletonNode } from '../ui/skeleton'
 import { classSide, classSteps, drawClassStep, sessionHours, sessionMeta, sessionTitle } from './class-replay'
 import { drawGameStep, gameLine, gameSteps, gameWhen, signed } from './doudizhu-replay'
-import { el } from './people'
+import { avatar, el, numberBadge } from './people'
 import {
   chooseChild,
   readClassList,
@@ -27,6 +27,7 @@ import {
   type Page,
   type Read,
   type ReplayKind,
+  type Seat,
 } from './replays'
 
 /** What the placeholders say is read. */
@@ -81,7 +82,23 @@ export function classItem(s: ClassSession, student: number, now: Date = new Date
   return li
 }
 
-/** A game in the list: when, the student's side and result, the score; a link to its replay. */
+/** Who else was at a game's table: 和 A、B 同桌, each with their avatar and number, a sparring bot marked 陪练. */
+export function tableMates(others: Seat[]): HTMLElement {
+  const line = el('span', 'rp-with')
+  line.append('和 ')
+  others.forEach((s, i) => {
+    if (i) line.append('、')
+    const mate = el('span', 'rp-mate')
+    mate.append(s.bot ? avatar({ kind: 'sparring' }, 'sm') : avatar(s, 'sm'), el('span', 'rp-mate-name', s.displayName))
+    if (s.bot) mate.append(badge('陪练', { tone: 'soft', size: 'sm' }))
+    else if (s.studentId !== null) mate.append(numberBadge(s.studentId))
+    line.append(mate)
+  })
+  line.append(' 同桌')
+  return line
+}
+
+/** A game in the list: when, the student's side and result, who else was at the table, the score; a link to its replay. */
 export function gameItem(g: GameSummary, student: number, now: Date = new Date()): HTMLLIElement {
   const li = el('li', 'rp-row')
   const a = el('a', 'rp-link')
@@ -94,6 +111,7 @@ export function gameItem(g: GameSummary, student: number, now: Date = new Date()
   const meta = [gameWhen(g.endedAt, now), `倍数 ×${g.multiplier}`]
   if (!g.ranked) meta.push('不计排名')
   main.append(title, el('span', 'rp-meta', meta.join(' · ')))
+  if (g.others) main.append(tableMates(g.others))
   const score = el('span', 'rp-score', `${signed(g.score)} 分`)
   a.append(main, score, el('span', 'rp-watch', '看回放'))
   li.append(a)

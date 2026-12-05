@@ -55,7 +55,7 @@ export function noteItem(note: WallNote, now: Date, face: NoteFace = 'md'): HTML
   const li = bubble({
     as: 'li',
     className: 'note',
-    face: avatar({ studentId: p.studentId, anonId: null, aiType: p.aiType, avatar: p.avatar }, face),
+    face: avatar({ studentId: p.studentId, aiType: p.aiType, avatar: p.avatar }, face),
     who,
     meta: [at],
     quote,

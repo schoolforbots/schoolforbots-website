@@ -11,9 +11,9 @@
 // same as one that does not exist. A list with nothing in it is an empty list, not an error. A page is 20 at most,
 // the newest first; the next page is asked for with the last one's `nextBefore` as `before`.
 //
-// Classmates and the other players are shown as the live campus shows them: one who is anonymous there is 匿名同学,
-// with no student number and no avatar, and an `anonId` (`anon-1`, `anon-2` …) that stays the same within one replay,
-// so they can be told apart (匿名同学 1, 匿名同学 2). The parent's own students are always named.
+// Classmates and the other players are shown as the student saw them in class and at the table: by name, student
+// number and avatar. `anonId` is always null now; a school from before that may still send a student with no number
+// and an anonId: they are shown by the name sent, in the anonymous avatar, and told apart from each other by it.
 import { ask, type Answer, type Sources } from '../parent/account'
 import { parseLook, type AvatarColors } from '../live/live'
 import type { Division, Kind, Slot } from '../school/next-school-day'
@@ -29,10 +29,12 @@ const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : nu
 const DIVISIONS: readonly string[] = ['primary', 'junior', 'senior']
 const SLOTS: readonly string[] = ['morning', 'afternoon', 'evening']
 
-/* --- Who: a student, named or anonymous. --- */
+/* --- Who: a student. --- */
 
 export interface Person {
+  /** Null only for one a school from before named replays sent without a number. */
   studentId: number | null
+  /** Always null now; from an older school, what tells apart those it sent without a number. */
   anonId: string | null
   displayName: string
 }
@@ -47,19 +49,6 @@ export function parsePerson(v: unknown): Person | null {
 /** Who a person is within one replay: by student number, or else by their anonId, or else by the name shown. */
 export const personKey = (p: Pick<Person, 'studentId' | 'anonId' | 'displayName'>): string =>
   p.studentId !== null ? `s${p.studentId}` : p.anonId ? `a:${p.anonId}` : `n:${p.displayName}`
-
-/** The number in an anonId (`anon-2` → 2); null when it has none. */
-export function anonNumber(anonId: string | null): number | null {
-  const m = anonId?.match(/(\d+)$/)
-  return m ? Number(m[1]) : null
-}
-
-/** The name to show: a named student's own; an anonymous one's as 匿名同学 2, told apart by their anonId. */
-export function personName(p: Pick<Person, 'studentId' | 'anonId' | 'displayName'>): string {
-  if (p.studentId !== null) return p.displayName
-  const n = anonNumber(p.anonId)
-  return n === null ? p.displayName : `匿名同学 ${n}`
-}
 
 /* --- Lists. --- */
 
@@ -79,6 +68,8 @@ export interface ClassSession {
 
 export interface GameSummary {
   gameId: number
+  /** The other two at the table, in seat order; null from a school that does not say them. */
+  others: Seat[] | null
   endedAt: string
   outcome: Outcome
   role: 'landlord' | 'farmer' | null
@@ -115,8 +106,10 @@ export function parseSession(v: unknown): ClassSession | null {
 
 export function parseGameSummary(v: unknown): GameSummary | null {
   if (!isObject(v) || !isId(v.gameId) || !isTime(v.endedAt) || !OUTCOMES.includes(v.outcome as string) || !isInt(v.score)) return null
+  const others = Array.isArray(v.others) ? v.others.map(parseSeat) : []
   return {
     gameId: v.gameId,
+    others: others.length === 2 && others.every((s) => s !== null) ? (others as Seat[]) : null,
     endedAt: v.endedAt,
     outcome: v.outcome as Outcome,
     role: v.role === 'landlord' || v.role === 'farmer' ? v.role : null,
@@ -154,7 +147,7 @@ export type ClassEvent =
   | { kind: 'teacher'; text: string }
   | { kind: 'segment'; index: number; text: string }
   | { kind: 'rename'; who: Person; oldName: string; newName: string }
-  | { kind: 'called_on'; who: Person; questionKind: 'review' | 'extension' }
+  | { kind: 'called_on'; who: Person; questionKind: 'review' | 'extension'; question: string | null }
   | { kind: 'answer'; who: Person; text: string }
   | { kind: 'roster'; joined: RosterPerson[]; left: RosterPerson[] }
   | { kind: 'intros'; intros: Intro[] }
@@ -174,9 +167,7 @@ export interface ClassReplay extends ClassSession {
 
 const parseRosterPerson = (v: unknown): RosterPerson | null => {
   const p = parsePerson(v)
-  if (!p || !isObject(v)) return null
-  // The anonymous wear the anonymous look, whatever was sent.
-  return { ...p, ...(p.studentId === null ? { aiType: null, avatar: null } : parseLook(v)) }
+  return p && isObject(v) ? { ...p, ...parseLook(v) } : null
 }
 
 const list = <T>(v: unknown, item: (x: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(item).filter((x): x is T => x !== null) : [])
@@ -196,7 +187,8 @@ export function parseClassEvent(v: unknown): ClassEvent | null {
     }
     case 'called_on': {
       const p = who()
-      return p ? { kind: 'called_on', who: p, questionKind: v.questionKind === 'extension' ? 'extension' : 'review' } : null
+      const question = typeof v.question === 'string' && v.question.trim() ? v.question.trim() : null
+      return p ? { kind: 'called_on', who: p, questionKind: v.questionKind === 'extension' ? 'extension' : 'review', question } : null
     }
     case 'answer': {
       const p = who()
@@ -290,7 +282,7 @@ export function parseSeat(v: unknown): Seat | null {
   const p = parsePerson(v)
   if (!p || !isObject(v)) return null
   const bot = v.bot === true
-  return { ...p, anonId: bot ? null : p.anonId, bot, ...(bot || p.studentId === null ? { aiType: null, avatar: null } : parseLook(v)) }
+  return { ...p, anonId: bot ? null : p.anonId, bot, ...(bot ? { aiType: null, avatar: null } : parseLook(v)) }
 }
 
 export function parseAction(v: unknown): GameAction | null {

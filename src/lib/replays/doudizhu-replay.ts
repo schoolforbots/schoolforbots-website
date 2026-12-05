@@ -17,7 +17,7 @@ import { badge } from '../ui/badge'
 import { makeCard } from '../ui/card'
 import type { ReplayStep, StepContext } from '../ui/replay'
 import { avatar, el, nameTag, OWN_MARK } from './people'
-import { CARD_ORDER, personName, type Card, type GameAction, type GameRecord, type GameSummary, type Outcome, type Seat } from './replays'
+import { CARD_ORDER, type Card, type GameAction, type GameRecord, type GameSummary, type Outcome, type Seat } from './replays'
 
 /* --- Words. --- */
 
@@ -26,8 +26,8 @@ const autoNotes: Record<string, string> = { timeout: '（超时，自动）', tr
 const autoTags: Record<string, string> = { timeout: '超时，学校替出', trustee: '托管替出', bot: '陪练', closing: '关门前学校替出' }
 const doublingNames: Record<string, string> = { bomb: '炸弹', rocket: '王炸', spring: '春天', anti_spring: '反春' }
 
-/** A seat's name in the game: the student's (匿名同学 2 for an anonymous one), or the sparring bot's. */
-export const seatName = (s: Seat): string => (s.bot ? s.displayName : personName(s))
+/** A seat's name in the game: the student's, or the sparring bot's. */
+export const seatName = (s: Seat): string => s.displayName
 
 /** 叫 2 分 / 不叫. */
 export const bidWords = (bid: number): string => (bid > 0 ? `叫 ${bid} 分` : '不叫')

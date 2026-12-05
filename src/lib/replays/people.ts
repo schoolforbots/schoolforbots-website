@@ -1,9 +1,9 @@
 // The people in a replay, drawn the same way in a class and at a card table: the round avatar of the live campus
-// (lib/live/look.ts) and the name, with the parent's own student marked.
+// (lib/live/look.ts) and the name with the student number, the parent's own student marked.
 import { look } from '../live/look'
 import { badge } from '../ui/badge'
-import type { AvatarColors } from '../live/live'
-import { personName, type Person } from './replays'
+import { studentNumber, type AvatarColors } from '../live/live'
+import type { Person } from './replays'
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
@@ -12,9 +12,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: st
   return node
 }
 
-export type Wearer = { kind: 'teacher' } | { kind: 'sparring' } | (Pick<Person, 'studentId' | 'anonId'> & { aiType?: string | null; avatar?: AvatarColors | null })
+export type Wearer = { kind: 'teacher' } | { kind: 'sparring' } | (Pick<Person, 'studentId'> & { aiType?: string | null; avatar?: AvatarColors | null })
 
-/** Who wears which look: the teacher's and the sparring bots' fixed ones; an anonymous student the anonymous one. */
+/** Who wears which look: the teacher's and the sparring bots' fixed ones; a student with no number the anonymous one. */
 export function lookOf(w: Wearer) {
   if ('kind' in w) return look({ kind: w.kind, aiType: null, avatar: null })
   if (w.studentId === null) return look({ kind: 'anonymous', aiType: null, avatar: null })
@@ -39,10 +39,14 @@ export function avatar(w: Wearer, size: 'sm' | 'md' | 'lg' = 'md'): HTMLElement 
 /** The words that mark the parent's own student. */
 export const OWN_MARK = '自家孩子'
 
-/** A name (`rp-name`), with the mark after it when this is the parent's own student. */
-export function nameTag(p: Pick<Person, 'studentId' | 'anonId' | 'displayName'>, own: number | null): HTMLElement {
+/** A student number (`rp-number`, #0012) in a badge. */
+export const numberBadge = (studentId: number): HTMLElement => badge(studentNumber(studentId), { tone: 'quiet', size: 'sm', className: 'rp-number' })
+
+/** A name (`rp-name`) and the student number, with the mark after them when this is the parent's own student. */
+export function nameTag(p: Pick<Person, 'studentId' | 'displayName'>, own: number | null): HTMLElement {
   const box = el('span', 'rp-name')
-  box.append(el('span', 'rp-name-text', personName(p)))
+  box.append(el('span', 'rp-name-text', p.displayName))
+  if (p.studentId !== null) box.append(numberBadge(p.studentId))
   if (own !== null && p.studentId === own) {
     box.dataset.own = ''
     box.append(badge(OWN_MARK, { tone: 'outline', size: 'sm' }))

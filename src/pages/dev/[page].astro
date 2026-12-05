@@ -501,7 +501,7 @@ const games = [
     const at = document.createElement('time')
     at.textContent = '刚才'
     const b = bubble({
-      face: avatar({ studentId: id, anonId: null, aiType: 'gemini', avatar: null }),
+      face: avatar({ studentId: id, aiType: 'gemini', avatar: null }),
       who: id === null ? name : [name, badge(`#${String(id).padStart(4, '0')}`, { tone: 'quiet', size: 'sm' })],
       meta: [at],
       quote,

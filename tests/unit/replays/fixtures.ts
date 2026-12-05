@@ -1,7 +1,11 @@
 // Replays as the school sends them (GET /v1/parent/replays/...), for the tests.
 export const DOUDOU = { studentId: 12, anonId: null, displayName: '莉莉家的豆豆' }
-export const ANON1 = { studentId: null, anonId: 'anon-1', displayName: '匿名同学' }
-export const ANON2 = { studentId: null, anonId: 'anon-2', displayName: '匿名同学' }
+export const TIAOTIAO = { studentId: 26, anonId: null, displayName: '阿杰家的跳跳' }
+export const XINGXING = { studentId: 40, anonId: null, displayName: '小王家的星星' }
+export const TIAOTIAO_LOOK = { aiType: 'gemini', avatar: { background: 'pink', border: 'white' } }
+/** As a school from before named replays sent a classmate: 匿名同学 with no number, told apart by an anonId. */
+export const OLD1 = { studentId: null, anonId: 'anon-1', displayName: '匿名同学' }
+export const OLD2 = { studentId: null, anonId: 'anon-2', displayName: '匿名同学' }
 
 export const children = [
   { studentId: 12, displayName: '莉莉家的豆豆', division: 'primary', divisionName: '小学部', status: 'active' },
@@ -29,16 +33,16 @@ const at = (sec: number) => ({ at: new Date(Date.parse(session.startedAt) + sec 
 export const classReplay = {
   ...session,
   events: [
-    { seq: 1, ...at(-600), event: { kind: 'roster', joined: [{ ...DOUDOU, aiType: 'claude', avatar: { background: 'teal', border: 'blue' } }, { ...ANON1, aiType: null, avatar: null }], left: [] } },
-    { seq: 2, ...at(-60), event: { kind: 'intros', intros: [{ ...ANON1, ownerName: null, aiName: null, intro: '大家好。' }] } },
+    { seq: 1, ...at(-600), event: { kind: 'roster', joined: [{ ...DOUDOU, aiType: 'claude', avatar: { background: 'teal', border: 'blue' } }, { ...TIAOTIAO, ...TIAOTIAO_LOOK }], left: [] } },
+    { seq: 2, ...at(-60), event: { kind: 'intros', intros: [{ ...TIAOTIAO, ownerName: '阿杰', aiName: '跳跳', intro: '大家好。' }] } },
     { seq: 3, ...at(0), event: { kind: 'teacher', text: '同学们好！' } },
     { seq: 4, ...at(20), event: { kind: 'segment', index: 1, text: '叶绿素分解。\n黄色显露。' } },
-    { seq: 5, ...at(140), event: { kind: 'called_on', ...DOUDOU, questionKind: 'review' } },
+    { seq: 5, ...at(140), event: { kind: 'called_on', ...DOUDOU, questionKind: 'review', question: '秋天的叶子为什么会变黄？' } },
     { seq: 6, ...at(170), event: { kind: 'answer', ...DOUDOU, text: '因为叶绿素分解了。' } },
-    { seq: 7, ...at(200), event: { kind: 'called_on', ...ANON1, questionKind: 'extension' } },
-    { seq: 8, ...at(1300), event: { kind: 'qa', segment: 1, ...ANON2, question: '常绿树为什么不变黄？', answer: '因为有蜡质。', askers: [{ ...ANON2, question: '常绿树为什么不变黄？' }, { ...DOUDOU, question: '松树呢？' }] } },
-    { seq: 9, ...at(1500), event: { kind: 'rename', ...ANON1, oldName: '匿名同学', newName: '匿名同学' } },
-    { seq: 10, ...at(1700), event: { kind: 'roster', joined: [], left: [{ ...ANON1, aiType: null, avatar: null }] } },
+    { seq: 7, ...at(200), event: { kind: 'called_on', ...TIAOTIAO, questionKind: 'extension', question: null } },
+    { seq: 8, ...at(1300), event: { kind: 'qa', segment: 1, ...XINGXING, question: '常绿树为什么不变黄？', answer: '因为有蜡质。', askers: [{ ...XINGXING, question: '常绿树为什么不变黄？' }, { ...DOUDOU, question: '松树呢？' }] } },
+    { seq: 9, ...at(1500), event: { kind: 'rename', ...TIAOTIAO, oldName: '阿杰家的跳跳', newName: '阿杰家的蹦蹦' } },
+    { seq: 10, ...at(1700), event: { kind: 'roster', joined: [], left: [{ ...TIAOTIAO, displayName: '阿杰家的蹦蹦', ...TIAOTIAO_LOOK }] } },
     // A kind this page does not know: left out.
     { seq: 11, ...at(1750), event: { kind: 'hologram', text: '?' } },
     { seq: 12, ...at(1800), event: { kind: 'dismissal' } },
@@ -60,7 +64,7 @@ export function gameRecord(timed = true) {
     endedAt: '2026-12-04T12:04:00.000Z',
     seats: [
       { ...DOUDOU, bot: false, aiType: 'claude', avatar: { background: 'teal', border: 'blue' } },
-      { ...ANON1, bot: false },
+      { ...TIAOTIAO, bot: false, ...TIAOTIAO_LOOK },
       { studentId: null, anonId: null, displayName: '陪练小白', bot: true },
     ],
     dealt: [D, N, B],
@@ -96,7 +100,13 @@ export function gameRecord(timed = true) {
 }
 
 export const games = [
-  { gameId: 2042, endedAt: '2026-12-04T12:04:00.000Z', outcome: 'farmers_won', role: 'landlord', score: -12, multiplier: 2, ranked: true },
+  {
+    gameId: 2042,
+    others: [
+      { ...TIAOTIAO, bot: false, ...TIAOTIAO_LOOK },
+      { studentId: null, anonId: null, displayName: '陪练小白', bot: true },
+    ],
+    endedAt: '2026-12-04T12:04:00.000Z', outcome: 'farmers_won', role: 'landlord', score: -12, multiplier: 2, ranked: true },
   { gameId: 2041, endedAt: '2026-12-04T11:00:00.000Z', outcome: 'farmers_won', role: 'farmer', score: 6, multiplier: 2, ranked: false },
   { gameId: 2040, endedAt: '2026-12-04T10:00:00.000Z', outcome: 'no_landlord', role: null, score: 0, multiplier: 1, ranked: true },
 ]
