@@ -14,7 +14,7 @@ import { divisionNames, placeCount, type PlaceKey, type Scene, type Seat } from 
 import { addDays, chainTitle, formName, readChainToday, readPoemleDay, schoolDay, type ChainToday, type PoemleDay } from '../poetry/poetry'
 import { readGallery, type ArtGallery, type ArtPicture, type ArtState } from '../art/art'
 import { pictureHref, pixelArt } from '../art/art-mount'
-import { MATCH_HOUR, matchDayName, nextMatchDay, readResults, type ResultsAnswer } from '../playground/playground'
+import { MATCH_HOUR, matchDayName, nextMatchDay, readResults, recordText, type ResultsAnswer } from '../playground/playground'
 import { dayName, readCatalog, type LibraryCatalog } from '../library/library'
 import { lessonHref } from '../library/library-mount'
 import { schoolTimeZone } from '../school/time'
@@ -207,7 +207,7 @@ export function footballBody(answer: ResultsAnswer, next: string, today: string)
   list.setAttribute('aria-label', '上一场的前三名')
   for (const s of top) {
     const li = el('li')
-    li.append(medal(s.rank), el('span', 'podium-name', s.player.displayName), el('span', 'podium-wins', `${s.wins} 胜 ${s.losses} 负`))
+    li.append(medal(s.rank), el('span', 'podium-name', s.player.displayName), el('span', 'podium-wins', recordText(s)))
     list.append(li)
   }
   return [when, el('p', 'club-label', `上一场（${matchDayName(answer.date!)}）的前三名`), list]

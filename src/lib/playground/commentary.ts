@@ -5,15 +5,18 @@
 // The kinds, in the order they are tried (only the first that applies is said):
 //
 // 1. decider     the last kick, and it settled the match: a goal that won it, or a save that did.
-// 2. extra       the first kick of the extra rounds (round 6).
-// 3. notTwice    a save on the side this shooter last scored on against this keeper.
-// 4. repeat      a rule the shooter (or the keeper) used before chose this shot (or this dive) again.
-// 5. middle      a shot down the middle, in or saved.
-// 6. wall        the keeper's second save (or more) in a row.
-// 7. bothSaved   a save straight after the other side's kick was saved.
-// 8. streak      the shooter's third goal (or more) in a row.
-// 9. ruleFirst   a rule of the shooter (or the keeper) chose for the first time.
-// 10. sparring   the sparring partner shooting by its list.
+// 2. draw        the last kick of a draw (`draw` in the options): the extra rounds are over and nobody won.
+// 3. extra       the first kick of the extra rounds (round 6).
+// 4. notTwice    a save on the side this shooter last scored on against this keeper.
+// 5. repeat      a rule the shooter (or the keeper) used before chose this shot (or this dive) again.
+// 6. middle      a shot down the middle, in or saved.
+// 7. wall        the keeper's second save (or more) in a row.
+// 8. bothSaved   a save straight after the other side's kick was saved.
+// 9. streak      the shooter's third goal (or more) in a row.
+// 10. ruleFirst  a rule of the shooter (or the keeper) chose for the first time.
+// 11. sparring   the sparring partner shooting by its list.
+//
+// Only `decider` says the match was won (绝杀, 定了胜负); a draw's last kick gets its own line.
 //
 // `repeat`, `ruleFirst` and `sparring` go by what chose a direction (`shotBy`, `diveBy`), skipped when the school
 // cannot say (null); the others go by the kicks alone. Each kind has a few ways to say it, picked by the match and the
@@ -22,6 +25,7 @@ import { REGULAR_ROUNDS, type AB, type KickSource, type PenaltyKick } from './pl
 
 export type CommentaryKind =
   | 'decider'
+  | 'draw'
   | 'extra'
   | 'notTwice'
   | 'repeat'
@@ -37,6 +41,8 @@ export interface CommentaryOptions {
   seed?: number
   /** Which sides are the school's sparring partner. */
   sparring?: Partial<Record<AB, boolean>>
+  /** The match was a draw (no winner after the extra rounds). */
+  draw?: boolean
 }
 
 /** A number as said in a line: 二 to 十, then figures. */
@@ -48,6 +54,7 @@ export const LINES = {
     goal: () => ['一锤定音！', '就是这一脚！', '绝杀！比赛结束'],
     saved: () => ['关键一扑！', '这一扑定了胜负！', '扑出来，赢下比赛！'],
   },
+  draw: () => ['加赛踢完，还是平局！', '难分高下，握手言和！', '十轮罚球踢满，打成平手'],
   extra: () => ['进入加赛！', '还没分出胜负，加赛！', '加赛开始！'],
   notTwice: () => ['同样的招式骗不了我第二次！', '门将记住这一边了！', '同一个地方，不会再丢了！'],
   repeat: () => ['故技重施！', '又是这一招！', '熟悉的套路又来了'],
@@ -107,43 +114,46 @@ function find(kicks: readonly PenaltyKick[], i: number, o: CommentaryOptions): S
       return { kind: 'decider', lines: k.goal ? LINES.decider.goal() : LINES.decider.saved() }
   }
 
-  // 2. The first kick of the extra rounds.
+  // 2. The last kick of a draw.
+  if (o.draw && i === kicks.length - 1) return { kind: 'draw', lines: LINES.draw() }
+
+  // 3. The first kick of the extra rounds.
   if (k.round === REGULAR_ROUNDS + 1 && before.every((x) => x.round <= REGULAR_ROUNDS)) return { kind: 'extra', lines: LINES.extra() }
 
-  // 3. Saved on the side the shooter last scored on: the keeper was not caught out the same way twice.
+  // 4. Saved on the side the shooter last scored on: the keeper was not caught out the same way twice.
   if (!k.goal) {
     const last = before.filter((x) => x.shooter === k.shooter && x.goal).at(-1)
     if (last && last.shot === k.dive) return { kind: 'notTwice', lines: LINES.notTwice() }
   }
 
-  // 4. A rule used again: the shooter's for the shot, or the keeper's for the dive.
+  // 5. A rule used again: the shooter's for the shot, or the keeper's for the dive.
   const shotRule = ruleOf(k.shotBy)
   const diveRule = ruleOf(k.diveBy)
   const usedShot = shotRule !== null && before.some((x) => x.shooter === k.shooter && ruleOf(x.shotBy) === shotRule)
   const usedDive = diveRule !== null && before.some((x) => x.shooter === k.shooter && ruleOf(x.diveBy) === diveRule)
   if (usedShot || usedDive) return { kind: 'repeat', lines: LINES.repeat() }
 
-  // 5. Down the middle.
+  // 6. Down the middle.
   if (k.shot === 'M') return { kind: 'middle', lines: k.goal ? LINES.middle.goal() : LINES.middle.saved() }
 
   if (!k.goal) {
-    // 6. The keeper's saves in a row.
+    // 7. The keeper's saves in a row.
     const saves = run(kicks, i, k.shooter, false)
     if (saves >= 2) return { kind: 'wall', lines: LINES.wall(saves) }
-    // 7. Both keepers, one after the other.
+    // 8. Both keepers, one after the other.
     const prev = kicks[i - 1]
     if (prev && prev.shooter === keeper && !prev.goal) return { kind: 'bothSaved', lines: LINES.bothSaved() }
   } else {
-    // 8. The shooter's goals in a row.
+    // 9. The shooter's goals in a row.
     const goals = run(kicks, i, k.shooter, true)
     if (goals >= 3) return { kind: 'streak', lines: LINES.streak(goals) }
   }
 
-  // 9. A rule at work for the first time (the ones used before were said in 4).
+  // 10. A rule at work for the first time (the ones used before were said in 5).
   if (shotRule !== null) return { kind: 'ruleFirst', lines: LINES.ruleFirst.shot(shotRule) }
   if (diveRule !== null) return { kind: 'ruleFirst', lines: LINES.ruleFirst.dive(diveRule) }
 
-  // 10. The sparring partner, by its list.
+  // 11. The sparring partner, by its list.
   if (o.sparring?.[k.shooter] && k.shotBy && 'list' in k.shotBy) return { kind: 'sparring', lines: LINES.sparring() }
 
   return null

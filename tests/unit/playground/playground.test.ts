@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import {
   isMatchDay,
@@ -7,16 +9,19 @@ import {
   parseResults,
   readResults,
   howDecided,
+  endTitle,
+  isDraw,
   kickRoundName,
   pairingName,
   playerFound,
   playerNumber,
   playerQuery,
   recentMatchDays,
+  recordText,
   wentToExtraRounds,
 } from '../../../src/lib/playground/playground'
 import { captionText, endText, roundName, shootoutFrames } from '../../../src/lib/playground/shootout'
-import { anon, bean, coin, day, extra, fish, plain, sparring } from './fixtures'
+import { anon, bean, day, draw, extra, fish, kicks, plain, sparring } from './fixtures'
 
 const src = (res: Response | Error) => ({
   api: 'https://api.example',
@@ -75,6 +80,48 @@ describe('reading a day', () => {
     expect(kicks[1]).toMatchObject({ shotBy: null, diveBy: null })
     // Only for the commentary: the kick stays, and so does the match.
     expect(kicks[2]).toMatchObject({ shotBy: null, diveBy: null, shot: 'L' })
+  })
+
+  it('reads a draw: no winner, decided by nothing; a winner with draw, or no winner without it, is not a match', () => {
+    const parsed = parseResults(JSON.parse(JSON.stringify(day)))!
+    expect(parsed.matches[2]).toMatchObject({ winner: null, decidedBy: 'draw', goalsA: 10, goalsB: 10 })
+    expect(isDraw(parsed.matches[2])).toBe(true)
+    expect(isDraw(parsed.matches[0])).toBe(false)
+    const raw = JSON.parse(JSON.stringify(day))
+    raw.matches[0].decidedBy = 'draw'
+    raw.matches[1].winner = null
+    expect(parseResults(raw)!.matches.map((m) => m.id)).toEqual([103])
+  })
+
+  it('reads the standings’ draws and points', () => {
+    expect(parseResults(JSON.parse(JSON.stringify(day)))!.standings.map((s) => [s.rank, s.wins, s.draws, s.losses, s.points])).toEqual([
+      [1, 2, 0, 0, 6],
+      [2, 0, 1, 1, 1],
+      [2, 0, 1, 0, 1],
+    ])
+  })
+
+  // A school before draws: a level match settled another way (its own word in decidedBy, a winner named), and standings
+  // with neither draws nor points.
+  it('reads a school before draws as before: a level match won by the winner it names, no draws, points from the wins', () => {
+    const raw = JSON.parse(JSON.stringify(day))
+    Object.assign(raw.matches[2], { winner: 'a', decidedBy: 'coin' })
+    for (const s of raw.standings) {
+      delete s.draws
+      delete s.points
+    }
+    raw.standings[1].wins = 1
+    const parsed = parseResults(raw)!
+    const level = parsed.matches[2]
+    expect(level).toMatchObject({ winner: 'a', decidedBy: 'kicks' })
+    expect(endTitle(level)).toBe('莉莉家的豆豆赢了')
+    expect(endText(level)).toBe('莉莉家的豆豆赢，10:10，加赛后判定胜负')
+    expect(howDecided(level)).toBe('加赛后判定胜负')
+    expect(parsed.standings.map((s) => [s.draws, s.points])).toEqual([
+      [0, 6],
+      [0, 3],
+      [0, 0],
+    ])
   })
 
   it('is not results without the three fields', () => {
@@ -186,23 +233,34 @@ describe('a match as replay steps', () => {
     expect(kickRoundName(7, { extra: false })).toBe('第 7 轮罚球')
     expect(wentToExtraRounds(extra)).toBe(true)
     expect(wentToExtraRounds(plain)).toBe(false)
-    for (const m of [plain, extra, coin]) for (const x of shootoutFrames(m)) expect(x.label).not.toMatch(/突然死亡|sudden/i)
+    for (const m of [plain, extra, draw]) for (const x of shootoutFrames(m)) expect(x.label).not.toMatch(/突然死亡|sudden/i)
   })
 
-  it('ends with who won, and how', () => {
+  it('ends with who won, and how; or a draw', () => {
     expect(endText(plain)).toBe('阿杰家的小鱼赢，3:2')
     expect(endText(extra)).toBe('阿杰家的小鱼赢，3:4，在加赛里分出胜负')
-    expect(endText(coin)).toBe('10:10 踢平，加赛后还是平，抛硬币决定莉莉家的豆豆赢')
-    expect(shootoutFrames(coin).at(-1)!.label).toBe('比赛结束：10:10 踢平，加赛后还是平，抛硬币决定莉莉家的豆豆赢。')
-    expect(shootoutFrames(coin).at(-1)!.caption).toContainEqual({ who: 'a' })
-    expect([howDecided(coin), howDecided(extra), howDecided(plain)]).toEqual(['踢平后抛硬币决定', '加赛分出胜负', null])
+    expect([endTitle(plain), endTitle(extra), endTitle(draw)]).toEqual(['阿杰家的小鱼赢了', '阿杰家的小鱼赢了', '平局'])
+    expect(endText(draw)).toBe('踢满 10 轮罚球还是 10:10，平局')
+    expect(shootoutFrames(draw).at(-1)!.label).toBe('比赛结束：踢满 10 轮罚球还是 10:10，平局。')
+    expect(shootoutFrames(draw).at(-1)!.caption.some((p) => 'who' in p)).toBe(false)
+    expect([howDecided(draw), howDecided(extra), howDecided(plain)]).toEqual(['加赛后还是平', '加赛分出胜负', null])
+    // A 4:4 draw, as the school gives it.
+    const fours = { ...draw, kicks: kicks(10, (r) => r <= 4), goalsA: 4, goalsB: 4 }
+    expect(endText(fours)).toBe('踢满 10 轮罚球还是 4:4，平局')
+  })
+
+  it('says a student’s day in short: the points, then the counts that are not 0', () => {
+    expect(recordText({ points: 7, wins: 2, draws: 1, losses: 0 })).toBe('7 分 · 2 胜 1 平')
+    expect(recordText({ points: 4, wins: 1, draws: 1, losses: 1 })).toBe('4 分 · 1 胜 1 平 1 负')
+    expect(recordText({ points: 0, wins: 0, draws: 0, losses: 3 })).toBe('0 分 · 3 负')
+    expect(recordText({ points: 0, wins: 0, draws: 0, losses: 0 })).toBe('0 分')
   })
 
   // A day's pairings are 场, a match's rounds of penalties 轮罚球: a bare 第 N 轮 would be either.
   it('never says a bare 第 N 轮: the pairings are 第 N 场, the rounds of penalties 第 N 轮罚球', () => {
     expect(pairingName(2)).toBe('第 2 场')
     const bare = /第\s*\d+\s*轮(?!罚球)/
-    for (const m of [plain, extra, coin])
+    for (const m of [plain, extra, draw])
       for (const x of shootoutFrames(m)) {
         expect(x.label).not.toMatch(bare)
         expect(captionText(m, x.caption)).not.toMatch(bare)
@@ -224,5 +282,15 @@ describe('looking for a student', () => {
     expect(playerFound(fish, playerQuery('豆豆')!)).toBe(false)
     // Not the sparring partner, even by its name.
     expect(playerFound(sparring, playerQuery('陪练')!)).toBe(false)
+  })
+})
+
+// A match still level after the extra rounds is a draw: the site never says a coin or lots settled one.
+describe('the words of the site', () => {
+  it('say nothing of a coin or of lots, anywhere under src/', () => {
+    const root = fileURLToPath(new URL('../../../src/', import.meta.url))
+    const files = (readdirSync(root, { recursive: true, encoding: 'utf8' }) as string[]).filter((f) => /\.(ts|astro|mdx?|css|json|mjs)$/.test(f))
+    expect(files.length).toBeGreaterThan(50)
+    for (const f of files) expect(readFileSync(root + f, 'utf8'), f).not.toMatch(/硬币|抛|抽签|coin/i)
   })
 })

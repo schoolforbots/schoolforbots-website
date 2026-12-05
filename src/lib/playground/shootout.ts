@@ -73,7 +73,7 @@ export function shootoutFrames(m: PlaygroundMatch): ShootoutFrame[] {
   ]
   let a = 0
   let b = 0
-  const talk = { seed: m.id, sparring: { a: m.a.sparring, b: m.b.sparring } }
+  const talk = { seed: m.id, sparring: { a: m.a.sparring, b: m.b.sparring }, draw: m.winner === null }
   m.kicks.forEach((k, i) => {
     if (k.goal) {
       if (k.shooter === 'a') a++

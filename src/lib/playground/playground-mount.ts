@@ -15,6 +15,7 @@ import { captionNode, drawFrame, whoNode } from './pitch'
 import { playgroundIcon, type PlaygroundIconName } from './icons'
 import {
   howDecided,
+  isDraw,
   isMatchDay,
   matchDayAfter,
   matchDayBefore,
@@ -108,8 +109,10 @@ let lists = 0
 const HEADS: [text: string, cls: string, full: string | null, icon: PlaygroundIconName | null][] = [
   ['名次', 'rank', null, null],
   ['选手', 'player', null, null],
+  ['积分', 'num points', '积分：赢 3 分，平 1 分，输 0 分', 'star'],
   ['场', 'num', '踢了几场', 'swords'],
   ['胜', 'num', '胜场', 'trophy'],
+  ['平', 'num', '平局', 'handshake'],
   ['负', 'num', '负场', 'circle-x'],
   ['进', 'num', '进球', 'circle-dot'],
   ['失', 'num', '失球', 'shield-x'],
@@ -169,7 +172,7 @@ export function standingsTable(rows: PlaygroundStanding[], o: { query?: PlayerQu
     player.append(playerCell(s.player))
     const gd = el('td', 'num')
     gd.append(goalDifference(s.goalDifference))
-    row.append(rank, player, ...[s.played, s.wins, s.losses, s.goalsFor, s.goalsAgainst].map((n) => el('td', 'num', String(n))), gd)
+    row.append(rank, player, el('td', 'num points', String(s.points)), ...[s.played, s.wins, s.draws, s.losses, s.goalsFor, s.goalsAgainst].map((n) => el('td', 'num', String(n))), gd)
     body.append(row)
     made.push(row)
   }
@@ -184,7 +187,10 @@ export function standingsTable(rows: PlaygroundStanding[], o: { query?: PlayerQu
   return part
 }
 
-/** One match in the list: a link to its replay, the two sides either side of the score, the winner in bold with a cup. */
+/**
+ * One match in the list: a link to its replay, the two sides either side of the score, the winner in bold with a cup;
+ * a draw with neither, and 平 between the goals.
+ */
 export function matchItem(m: PlaygroundMatch): HTMLLIElement {
   const li = el('li', 'match-item')
   const a = el('a', 'match-link')
@@ -209,7 +215,10 @@ export function matchItem(m: PlaygroundMatch): HTMLLIElement {
     if (m.winner === s) g.dataset.won = ''
     return g
   }
-  score.append(goals('a'), el('span', 'colon', ':'), goals('b'))
+  if (isDraw(m)) {
+    score.dataset.draw = ''
+    score.append(goals('a'), badge('平', { tone: 'quiet', size: 'sm', className: 'level' }), goals('b'))
+  } else score.append(goals('a'), el('span', 'colon', ':'), goals('b'))
   a.append(side('a'), score, side('b'))
   const how = howDecided(m)
   const foot = el('span', 'foot')
@@ -217,8 +226,8 @@ export function matchItem(m: PlaygroundMatch): HTMLLIElement {
   foot.append(el('span', 'watch', '看回放'))
   a.append(foot)
   // The whole sentence for screen readers, the parts above being laid out for the eye.
-  const w = m[m.winner].displayName
-  a.setAttribute('aria-label', `${m.a.displayName}对${m.b.displayName}，${m.goalsA}比${m.goalsB}，${w}胜${how ? `，${how}` : ''}。看回放`)
+  const result = m.winner === null ? '平局' : `${m[m.winner].displayName}胜`
+  a.setAttribute('aria-label', `${m.a.displayName}对${m.b.displayName}，${m.goalsA}比${m.goalsB}，${result}${how ? `，${how}` : ''}。看回放`)
   li.append(a)
   return li
 }
@@ -296,6 +305,9 @@ export function foundText(day: PlaygroundResults, q: PlayerQuery | null): string
   return `找到 ${students.size} 名学生，${n} 场比赛。`
 }
 
+/** How the standings are ordered, said under their title. */
+export const STANDINGS_RULE = '赢 3 分、平 1 分、输 0 分；先比积分，再比净胜球，再比进球。'
+
 /** What stands where the day would be: the day itself, or the sentence for why it is not there. */
 export function resultsBody(answer: ResultsAnswer, asked: string | null, today: string, o: { query?: string; onQuery?: (q: string) => void } = {}): HTMLElement {
   if (answer === 'closed') return notice('足球社暂时关闭，开放以后这里会显示比赛。', { tone: 'closed' })
@@ -308,11 +320,12 @@ export function resultsBody(answer: ResultsAnswer, asked: string | null, today: 
   const box = el('div', 'results-day')
   const standings = el('section', 'part')
   const standingsTitle = el('h2', 'part-title', '全校排名')
+  const standingsRule = el('p', 'part-note', STANDINGS_RULE)
   const matches = el('section', 'part')
   const matchesTitle = el('h2', 'part-title', '每一场')
   const draw = (raw: string) => {
     const q = playerQuery(raw)
-    standings.replaceChildren(standingsTitle, standingsTable(answer.standings, { query: q }))
+    standings.replaceChildren(standingsTitle, standingsRule, standingsTable(answer.standings, { query: q }))
     matches.replaceChildren(matchesTitle, matchList(answer.matches, { query: q }))
     find.result.textContent = foundText(answer, q)
     find.result.hidden = !q

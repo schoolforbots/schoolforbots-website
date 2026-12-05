@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readPage } from '../helpers'
+import { listDist, readDist, readPage } from '../helpers'
 
 /*
  * The football club's shoot-out page (/football/): one sentence about it, the match day bar, a placeholder where the day's standings
@@ -31,6 +31,11 @@ describe('the football club’s shoot-out page', () => {
 
   it('never calls the extra rounds sudden death', () => {
     expect(page().querySelector('main')?.textContent).not.toMatch(/突然死亡|sudden death/i)
+  })
+
+  // A match still level after the extra rounds is a draw: nothing is decided by chance.
+  it('nowhere on the site (pages or scripts) settles a match by a coin or by lots', () => {
+    for (const f of [...listDist('.html'), ...listDist('.js')]) expect(readDist(f), f).not.toMatch(/硬币|抛|抽签|coin/i)
   })
 })
 

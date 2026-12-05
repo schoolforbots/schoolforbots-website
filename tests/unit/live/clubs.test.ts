@@ -199,7 +199,8 @@ describe('the clubs’ cards on the live page', () => {
 
   describe('the football club', () => {
     const player = (displayName: string) => ({ sparring: false, anonymous: false, studentId: 3, displayName, division: null, divisionName: null, aiType: null, avatar: null })
-    const standing = (rank: number, name: string) => ({ rank, player: player(name), played: 3, wins: 4 - rank, losses: rank - 1, goalsFor: 9, goalsAgainst: 4, goalDifference: 5 })
+    // 2 胜 1 平, 1 胜 1 平 1 负…: wins 3 - rank + 1, one draw, the rest lost.
+    const standing = (rank: number, name: string) => ({ rank, player: player(name), played: 3, wins: 3 - Math.min(rank, 3), draws: 1, losses: Math.min(rank, 3) - 1, points: (3 - Math.min(rank, 3)) * 3 + 1, goalsFor: 9, goalsAgainst: 4, goalDifference: 5 })
     const day: PlaygroundResults = { date: '2026-12-03', standings: [standing(1, '球球'), standing(2, '门将'), standing(2, '前锋'), standing(4, '后卫')], matches: [] }
 
     it('the next match: today before 21:00 on a match day, else the next match day', () => {
@@ -215,6 +216,8 @@ describe('the clubs’ cards on the live page', () => {
       const rows = [...body[2].querySelectorAll('li')]
       expect(rows.map((r) => r.querySelector('.ui-medal')?.getAttribute('data-place'))).toEqual(['1', '2', '2'])
       expect(rows.map((r) => text(r.querySelector('.podium-name')))).toEqual(['球球', '门将', '前锋'])
+      // The points, then the wins, draws and losses that are not 0.
+      expect(rows.map((r) => text(r.querySelector('.podium-wins')))).toEqual(['7 分 · 2 胜 1 平', '4 分 · 1 胜 1 平 1 负', '4 分 · 1 胜 1 平 1 负'])
       expect(text(footballBody(day, '2026-12-08', '2026-12-08')[0])).toBe('下一场今天 21:00')
     })
 

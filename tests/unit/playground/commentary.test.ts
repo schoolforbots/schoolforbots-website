@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { commentary, commentaryKind, LINES } from '../../../src/lib/playground/commentary'
 import type { AB, KickSource, PenaltyKick, Side } from '../../../src/lib/playground/playground'
 import { shootoutFrames } from '../../../src/lib/playground/shootout'
-import { fish, sparring } from './fixtures'
+import { draw, fish, sparring } from './fixtures'
 
 const L1: KickSource = { list: 1 }
 
@@ -77,11 +77,29 @@ describe('the commentary: each kind', () => {
     expect(LINES.decider.goal()).toContain(commentary(goal, goal.length - 1))
   })
 
-  it('not that: a last kick that did not change who won, or a match level at the end (the coin)', () => {
+  it('not that: a last kick that did not change who won, or a match level at the end', () => {
     // 4:2 before b's last: in or not, a has won.
     const two = [...after(2), k(3, 'a', { shot: 'L', dive: 'R' }), k(3, 'b', { goal: false }), k(4, 'b', { goal: false }), k(4, 'a', { shot: 'L', dive: 'R' })]
     expect(kind(two)).not.toBe('decider')
     expect(kind(after(10))).not.toBe('decider')
+  })
+
+  it('a draw’s last kick: its own line, never 绝杀 or 定了胜负; only the last kick, and only in a draw', () => {
+    const level = after(10)
+    const last = level.length - 1
+    expect(commentaryKind(level, last, { draw: true })).toBe('draw')
+    for (let seed = 0; seed < 3; seed++) {
+      const line = commentary(level, last, { draw: true, seed })!
+      expect(LINES.draw()).toContain(line)
+      expect(line).not.toMatch(/绝杀|决胜|定音|胜负|赢/)
+    }
+    expect(commentaryKind(level, last - 1, { draw: true })).not.toBe('draw')
+    expect(commentaryKind(level, last)).not.toBe('draw')
+    // Both saved in the tenth, still level: the same.
+    expect(commentaryKind([...after(9), k(10, 'b', { goal: false }), k(10, 'a', { goal: false })], 19, { draw: true })).toBe('draw')
+    // In a replay: a draw's last kick says it.
+    const frames = shootoutFrames(draw)
+    expect(LINES.draw()).toContain(frames.at(-2)!.commentary)
   })
 
   it('连扑: the keeper’s second save in a row; 一扑还一扑: a save straight after the other side’s', () => {
