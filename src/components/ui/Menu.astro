@@ -5,43 +5,52 @@
 //   <Menu id="more-links" label="更多" align="end" items={[{ label: '足球社', href: '/football/', icon: Goal }]} />
 //   enhanceMenu(document.querySelector('.ui-menu'))
 //
+// An entry of `items` is a link (with an icon and a short `note` under its name if it has them), 'separator' for a
+// line between rows, or a group of them under a title: { title, id, items }. `icon` goes before the button's words.
 // `items` may be left empty for a page's script to fill with `makeMenuItem()` / `menuItem()`.
 import ChevronDown from '@lucide/astro/icons/chevron-down'
-import { menuButtonAttrs, menuItemAttrs, menuPanelAttrs, menuRootAttrs } from '../../lib/ui/menu'
+import MenuRow, { type Icon, type Item, type Separator } from './MenuRow.astro'
+import { menuButtonAttrs, menuGroupAttrs, menuGroupListAttrs, menuHeadingAttrs, menuPanelAttrs, menuRootAttrs } from '../../lib/ui/menu'
 import type { ButtonVariant } from '../../lib/ui/button'
 
-interface Item {
-  label: string
-  href: string
-  current?: boolean
-  icon?: (props: Record<string, unknown>) => unknown
+interface Group {
+  title: string
+  id: string
+  items: (Item | Separator)[]
 }
+type Entry = Item | Separator | Group
 
 interface Props {
   id: string
   label: string
-  items?: Item[]
+  items?: Entry[]
+  icon?: Icon
   align?: 'start' | 'end'
   variant?: ButtonVariant
   class?: string
   [data: `data-${string}`]: string | undefined
 }
 
-const { id, label, items = [], align, variant, class: className, ...rest } = Astro.props
+const { id, label, items = [], icon: ButtonIcon, align, variant, class: className, ...rest } = Astro.props
+const isGroup = (e: Entry): e is Group => typeof e === 'object' && 'items' in e
 ---
 
 <div {...rest} {...menuRootAttrs({ align, className })}>
-  <button {...menuButtonAttrs({ id, variant })}><span class="ui-button__label">{label}</span><ChevronDown size={16} aria-hidden="true" /></button>
+  <button {...menuButtonAttrs({ id, variant })}>{ButtonIcon && <ButtonIcon size={16} aria-hidden="true" />}<span class="ui-button__label">{label}</span><ChevronDown size={16} aria-hidden="true" /></button>
   <ul {...menuPanelAttrs({ id })}>
     {
-      items.map(({ label: words, href, current, icon: Icon }) => (
-        <li role="none">
-          <a href={href} {...menuItemAttrs(current)}>
-            {Icon && <Icon size={16} aria-hidden="true" />}
-            {words}
-          </a>
-        </li>
-      ))
+      items.map((entry) =>
+        isGroup(entry) ? (
+          <li {...menuGroupAttrs()}>
+            <ul {...menuGroupListAttrs(entry.id)}>
+              <li {...menuHeadingAttrs(entry.id)}>{entry.title}</li>
+              {entry.items.map((item) => <MenuRow entry={item} />)}
+            </ul>
+          </li>
+        ) : (
+          <MenuRow entry={entry} />
+        ),
+      )
     }
   </ul>
 </div>

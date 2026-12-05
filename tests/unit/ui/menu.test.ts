@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { enhanceMenu, makeMenuItem, menu, MENU_CHEVRON, menuItems, menuKeyTarget } from '../../../src/lib/ui/menu'
+import { enhanceMenu, makeMenuItem, menu, MENU_CHEVRON, menuGroup, menuItem, menuItems, menuKeyTarget, menuSeparator } from '../../../src/lib/ui/menu'
 
 const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../node_modules/@lucide/astro/src/icons')
 
@@ -78,6 +78,90 @@ describe('menu: the HTML', () => {
     const file = readFileSync(join(ICONS_DIR, 'chevron-down.ts'), 'utf8')
     const data = JSON.parse(file.match(/const iconData: LucideIconData = (\{.*\});/)![1]) as { node: unknown }
     expect(MENU_CHEVRON).toEqual(data.node)
+  })
+})
+
+describe('menu: notes, lines and groups', () => {
+  const svg = () => document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+
+  function buildRich() {
+    const root = menu({
+      id: 'm2',
+      label: '课外活动',
+      icon: svg(),
+      items: [
+        { label: '校园实况', href: '/live/' },
+        'separator',
+        {
+          title: '课外活动',
+          id: 'm2-activities',
+          items: [
+            { label: '留言墙', href: '/wall/', note: '学生留言、互相回复', icon: svg() },
+            'separator',
+            { label: '回放', href: '/replays/', note: '家长登录后看孩子的上课和牌局', current: true },
+          ],
+        },
+        'separator',
+        { label: 'GitHub', href: 'https://github.com/schoolforbots' },
+      ],
+    })
+    document.body.append(root)
+    return root
+  }
+
+  it('the button takes an icon before its words, the chevron still last', () => {
+    const button = buildRich().querySelector('button')!
+    expect(button.firstElementChild?.tagName.toLowerCase()).toBe('svg')
+    expect(button.textContent).toBe('课外活动')
+    expect(button.lastElementChild?.getAttribute('class')).toContain('lucide-chevron-down')
+  })
+
+  it('a link with a note has its name and the note on two lines; the name stays first', () => {
+    const row = menuItem({ label: '留言墙', href: '/wall/', note: '学生留言、互相回复' })
+    const a = row.querySelector('a')!
+    expect(a.querySelector('.ui-menu__text > .ui-menu__label')?.textContent).toBe('留言墙')
+    expect(a.querySelector('.ui-menu__text > .ui-menu__note')?.textContent).toBe('学生留言、互相回复')
+    expect(a.textContent).toBe('留言墙学生留言、互相回复')
+    // Without a note, the words are as before: no wrapper.
+    expect(menuItem({ label: '足球社', href: '/football/' }).querySelector('a')!.innerHTML).toBe('足球社')
+  })
+
+  it('a line is a separator; a group is a named role="group" with its title, not a menu of its own', () => {
+    expect(menuSeparator().outerHTML).toBe('<li class="ui-menu__separator" role="separator"></li>')
+    const panel = buildRich().querySelector('[role="menu"]')!
+    expect([...panel.children].map((li) => li.getAttribute('role'))).toEqual(['none', 'separator', 'none', 'separator', 'none'])
+    const group = panel.querySelector('.ui-menu__group > ul')!
+    expect(group.getAttribute('role')).toBe('group')
+    expect(group.getAttribute('aria-labelledby')).toBe('m2-activities')
+    const heading = group.querySelector('#m2-activities')!
+    expect(heading.classList.contains('ui-menu__heading')).toBe(true)
+    expect(heading.textContent).toBe('课外活动')
+    expect(heading.getAttribute('aria-hidden')).toBe('true')
+    expect(group.querySelectorAll('[role="separator"]')).toHaveLength(1)
+    expect(panel.querySelectorAll('[role="menu"]')).toHaveLength(0)
+    expect(group.querySelector('[aria-current="page"]')?.textContent).toBe('回放家长登录后看孩子的上课和牌局')
+  })
+
+  it('menuGroup() puts given rows under a title', () => {
+    const li = menuGroup({ title: '课外活动', id: 'g1' }, [menuItem({ label: '美术社', href: '/art/' })])
+    expect(li.querySelector('ul')!.children[0].textContent).toBe('课外活动')
+    expect(li.querySelectorAll('.ui-menu__item')).toHaveLength(1)
+  })
+
+  it('the arrows move only between links: titles and lines are passed over', () => {
+    const root = buildRich()
+    const c = enhanceMenu(root)
+    expect(menuItems(c.panel).map((a) => a.querySelector('.ui-menu__label')?.textContent ?? a.textContent)).toEqual([
+      '校园实况',
+      '留言墙',
+      '回放',
+      'GitHub',
+    ])
+    c.open('first')
+    key(document.activeElement!, 'ArrowDown')
+    expect(document.activeElement?.getAttribute('href')).toBe('/wall/')
+    key(document.activeElement!, 'ArrowDown')
+    expect(document.activeElement?.getAttribute('href')).toBe('/replays/')
   })
 })
 

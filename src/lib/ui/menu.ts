@@ -2,7 +2,10 @@
  * A menu of links opened from a button (`ui-menu`): the bar's 更多, say. Styles: components/ui/menu.css. The same
  * HTML comes from components/ui/Menu.astro (for pages made when the site is built) and from `menu()` below (for parts
  * made in the browser): a shared button (`ui-menu__button`, `aria-haspopup="menu"`, `aria-expanded`) and a floating
- * card under it (`ui-menu__panel`, `role="menu"`) holding one link a row (`ui-menu__item`, `role="menuitem"`).
+ * card under it (`ui-menu__panel`, `role="menu"`) holding one link a row (`ui-menu__item`, `role="menuitem"`), each
+ * with an icon and a short line under its name if it has them (`ui-menu__note`). Rows can be parted by lines
+ * (`ui-menu__separator`, `role="separator"`) and gathered under a title (`ui-menu__group`: a `role="group"` named by
+ * its `ui-menu__heading`).
  *
  * It opens and closes with script only (`enhanceMenu()`), so it is for places that have a way to show the links
  * without script too (the bar shows them all in a row then).
@@ -20,6 +23,9 @@ export const MENU = 'ui-menu'
 export const MENU_BUTTON = 'ui-menu__button'
 export const MENU_PANEL = 'ui-menu__panel'
 export const MENU_ITEM = 'ui-menu__item'
+export const MENU_SEPARATOR = 'ui-menu__separator'
+export const MENU_GROUP = 'ui-menu__group'
+export const MENU_HEADING = 'ui-menu__heading'
 
 export interface MenuLook {
   /** The panel's id; the button's is this with `-button`. */
@@ -39,7 +45,25 @@ export interface MenuLink {
   current?: boolean
   /** An icon before the words. */
   icon?: Node
+  /** A very short line under the name, saying what is there. */
+  note?: string
 }
+
+/** A line between rows. */
+export type MenuSeparator = 'separator'
+
+/** Rows under a title: the title names them for screen readers too. */
+export interface MenuGroup {
+  title: string
+  /** The title's id. */
+  id: string
+  items: (MenuLink | MenuSeparator)[]
+}
+
+/** One entry of a menu: a link, a line, or a group of links under a title. */
+export type MenuEntry = MenuLink | MenuSeparator | MenuGroup
+
+export const isMenuGroup = (e: MenuEntry): e is MenuGroup => typeof e === 'object' && 'items' in e
 
 /** The menu's own attributes; Menu.astro spreads the same. */
 export function menuRootAttrs(p: Pick<MenuLook, 'align' | 'className'>): Record<string, string> {
@@ -72,6 +96,23 @@ export function menuItemAttrs(current = false): Record<string, string> {
   return a
 }
 
+/** A line between rows: its attributes (on an <li>). */
+export function menuSeparatorAttrs(): Record<string, string> {
+  return { class: MENU_SEPARATOR, role: 'separator' }
+}
+
+/** A group: the row around it (an <li>), the list of its rows (a <ul>), and its title (the list's first <li>). */
+export function menuGroupAttrs(): Record<string, string> {
+  return { class: MENU_GROUP, role: 'none' }
+}
+export function menuGroupListAttrs(id: string): Record<string, string> {
+  return { role: 'group', 'aria-labelledby': id }
+}
+/** The title is read as the group's name, so it is not read again on its own. */
+export function menuHeadingAttrs(id: string): Record<string, string> {
+  return { class: MENU_HEADING, id, 'aria-hidden': 'true' }
+}
+
 /** Puts a link (from the page, or a copy of one) in a row of the menu: the row, to append to the panel. */
 export function makeMenuItem(link: HTMLAnchorElement): HTMLLIElement {
   const current = link.getAttribute('aria-current') === 'page'
@@ -90,8 +131,51 @@ export function menuItem(p: MenuLink, doc: Document = document): HTMLLIElement {
   link.href = p.href
   if (p.current) link.setAttribute('aria-current', 'page')
   if (p.icon) link.append(p.icon)
-  link.append(p.label)
+  if (p.note) {
+    const text = doc.createElement('span')
+    text.className = 'ui-menu__text'
+    const label = doc.createElement('span')
+    label.className = 'ui-menu__label'
+    label.textContent = p.label
+    const note = doc.createElement('span')
+    note.className = 'ui-menu__note'
+    note.textContent = p.note
+    text.append(label, note)
+    link.append(text)
+  } else link.append(p.label)
   return makeMenuItem(link)
+}
+
+const setAttrs = (el: Element, attrs: Record<string, string>) => {
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+}
+
+/** A line between rows, the same HTML as Menu.astro's. */
+export function menuSeparator(doc: Document = document): HTMLLIElement {
+  const li = doc.createElement('li')
+  setAttrs(li, menuSeparatorAttrs())
+  return li
+}
+
+/** A group of rows under a title: `rows` made with `menuItem()` / `menuSeparator()` (or copies of them). */
+export function menuGroup(p: Pick<MenuGroup, 'title' | 'id'>, rows: Node[], doc: Document = document): HTMLLIElement {
+  const li = doc.createElement('li')
+  setAttrs(li, menuGroupAttrs())
+  const list = doc.createElement('ul')
+  setAttrs(list, menuGroupListAttrs(p.id))
+  const heading = doc.createElement('li')
+  setAttrs(heading, menuHeadingAttrs(p.id))
+  heading.textContent = p.title
+  list.append(heading, ...rows)
+  li.append(list)
+  return li
+}
+
+/** Any entry of a menu, the same HTML as Menu.astro's. */
+export function menuEntry(e: MenuEntry, doc: Document = document): HTMLLIElement {
+  if (e === 'separator') return menuSeparator(doc)
+  if (isMenuGroup(e)) return menuGroup(e, e.items.map((i) => menuEntry(i, doc)), doc)
+  return menuItem(e, doc)
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -122,8 +206,8 @@ function chevron(doc: Document): SVGSVGElement {
   return svg
 }
 
-/** A whole menu, closed: the same HTML as Menu.astro. Open it with `enhanceMenu()`. */
-export function menu(p: MenuLook & { label: string; items: MenuLink[] }, doc: Document = document): HTMLDivElement {
+/** A whole menu, closed: the same HTML as Menu.astro (`icon` before the button's words). Open it with `enhanceMenu()`. */
+export function menu(p: MenuLook & { label: string; items: MenuEntry[]; icon?: Node }, doc: Document = document): HTMLDivElement {
   const root = doc.createElement('div')
   for (const [k, v] of Object.entries(menuRootAttrs(p))) root.setAttribute(k, v)
   const btn = doc.createElement('button')
@@ -131,10 +215,11 @@ export function menu(p: MenuLook & { label: string; items: MenuLink[] }, doc: Do
   const label = doc.createElement('span')
   label.className = 'ui-button__label'
   label.textContent = p.label
+  if (p.icon) btn.append(p.icon)
   btn.append(label, chevron(doc))
   const panel = doc.createElement('ul')
   for (const [k, v] of Object.entries(menuPanelAttrs(p))) panel.setAttribute(k, v)
-  panel.append(...p.items.map((item) => menuItem(item, doc)))
+  panel.append(...p.items.map((item) => menuEntry(item, doc)))
   root.append(btn, panel)
   return root
 }

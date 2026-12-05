@@ -134,3 +134,101 @@ describe('setUpNavFold', () => {
     expect(nav.querySelector('.ui-menu')!.hasAttribute('data-current')).toBe(false)
   })
 })
+
+describe('setUpNavFold: a group of links', () => {
+  let barWidth = 1000
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const w = (this as HTMLElement).hidden ? 0 : Number((this as HTMLElement).dataset?.w ?? 0)
+      return { width: w, height: 40, top: 0, left: 0, right: w, bottom: 40, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+    })
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    )
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    document.body.replaceChildren()
+  })
+
+  // 入学指南, 校园实况, the 课外活动 group (its own menu in the bar), GitHub: four items of 100.
+  function build(current = '/art/') {
+    const link = (label: string, href: string) => `<li data-nav-item data-w="100"><a href="${href}"${href === current ? ' aria-current="page"' : ''}><svg></svg>${label}</a></li>`
+    document.body.innerHTML = `<div class="bar"><a data-bar-home data-w="200"></a><nav><ul>${link('入学指南', '/docs/enroll/')}${link('校园实况', '/live/')}<li data-nav-item data-nav-group data-w="100"></li>${link('GitHub', 'https://github.com/schoolforbots')}<li data-nav-more data-w="80" hidden></li></ul></nav><div data-bar-tools data-w="300"></div></div>`
+    const bar = document.querySelector<HTMLElement>('.bar')!
+    Object.defineProperty(bar, 'clientWidth', { get: () => barWidth })
+    const group = menu({
+      id: 'nav-activities',
+      label: '课外活动',
+      items: [
+        { label: '留言墙', href: '/wall/', note: '学生留言', current: current === '/wall/' },
+        { label: '美术社', href: '/art/', note: '像素画', current: current === '/art/' },
+        'separator',
+        { label: '回放', href: '/replays/', note: '家长看', current: current === '/replays/' },
+      ],
+    })
+    document.querySelector('[data-nav-group]')!.append(group)
+    document.querySelector('[data-nav-more]')!.append(menu({ id: 'nav-more', label: '更多', items: [] }))
+    const nav = document.querySelector('nav')!
+    setUpNavFold(nav)
+    return nav
+  }
+  const more = (nav: HTMLElement) => nav.querySelector<HTMLElement>('[data-nav-more] .ui-menu__panel')!
+  const visible = (panel: HTMLElement) => [...panel.children].filter((li) => !(li as HTMLElement).hidden) as HTMLElement[]
+
+  it('in the bar it is one item whose menu opens with the keyboard', () => {
+    barWidth = 901
+    const nav = build()
+    const group = nav.querySelector<HTMLElement>('[data-nav-group]')!
+    expect(group.hidden).toBe(false)
+    expect(visible(more(nav))).toEqual([])
+    const button = group.querySelector<HTMLButtonElement>('.ui-menu__button')!
+    button.focus()
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement?.getAttribute('href')).toBe('/wall/')
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('folded, it is a titled part of 更多 (no menu in a menu), set apart by lines; 更多 is marked for a page in it', () => {
+    // Room for one item and 更多: 校园实况, the group and GitHub fold.
+    barWidth = 200 + 300 + 100 + 80 + 1
+    const nav = build()
+    expect(nav.querySelector<HTMLElement>('[data-nav-group]')!.hidden).toBe(true)
+    const shown = visible(more(nav))
+    expect(shown.map((li) => li.getAttribute('role') ?? li.className)).toEqual(['none', 'separator', 'none', 'separator', 'none'])
+    const part = shown[2]
+    expect(part.classList.contains('ui-menu__group')).toBe(true)
+    const list = part.querySelector('ul')!
+    expect(list.getAttribute('role')).toBe('group')
+    expect(document.getElementById(list.getAttribute('aria-labelledby')!)?.textContent).toBe('课外活动')
+    expect([...list.querySelectorAll('.ui-menu__item')].map((a) => a.getAttribute('href'))).toEqual(['/wall/', '/art/', '/replays/'])
+    expect(list.querySelectorAll('[role="separator"]')).toHaveLength(1)
+    expect(list.querySelector('[aria-current="page"]')?.getAttribute('href')).toBe('/art/')
+    expect(more(nav).querySelectorAll('.ui-menu__button, [role="menu"] [role="menu"]')).toHaveLength(0)
+    expect(nav.querySelector('[data-nav-more] .ui-menu')!.hasAttribute('data-current')).toBe(true)
+  })
+
+  it('folded last of all but GitHub, no line before it; still in the bar, no line at all', () => {
+    // Room for two items and 更多 (a pixel short of three): the group and GitHub fold.
+    barWidth = 200 + 300 + 300 + 80
+    let nav = build('/docs/enroll/')
+    let shown = visible(more(nav))
+    expect(shown.map((li) => li.getAttribute('role'))).toEqual(['none', 'separator', 'none'])
+    expect(shown[0].classList.contains('ui-menu__group')).toBe(true)
+    expect(nav.querySelector('[data-nav-more] .ui-menu')!.hasAttribute('data-current')).toBe(false)
+    document.body.replaceChildren()
+    // Room for three items and 更多: only GitHub folds.
+    barWidth = 200 + 300 + 300 + 80 + 1
+    nav = build()
+    shown = visible(more(nav))
+    expect(shown.map((li) => li.textContent)).toEqual(['GitHub'])
+  })
+})
