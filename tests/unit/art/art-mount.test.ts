@@ -69,7 +69,7 @@ describe('the grid', () => {
     expect(li.hasAttribute('data-revealed')).toBe(true)
     expect(li.querySelector('.art-card-top > a.art-open')).not.toBeNull()
     expect(text(li.querySelector('.art-result-right .art-result-label')!)).toBe('猜对的同学 · 2 人')
-    expect([...li.querySelectorAll('.art-right-few > li')].map(text)).toEqual(['已离校的同学', '阿杰家的小鱼 #0037'])
+    expect([...li.querySelectorAll('.art-right-few > li')].map(text)).toEqual(['已离校的同学', '阿杰家的小鱼#0037'])
     expect([...li.querySelectorAll('.art-others-few .ui-badge')].map(text)).toEqual(['番茄', '红球'])
     expect(li.querySelector('.art-more')).toBeNull()
     // Nobody right; no other word.
@@ -81,7 +81,7 @@ describe('the grid', () => {
     const li = pictureCard(pic(crowded), signedOut)
     const right = [...li.querySelectorAll('.art-right-few > li')]
     expect(right.length).toBe(RIGHT_SHOWN + 1)
-    expect(right.slice(0, RIGHT_SHOWN).map(text)).toEqual(['阿杰家的小鱼0 #0400', '匿名同学', '阿杰家的小鱼2 #0402'])
+    expect(right.slice(0, RIGHT_SHOWN).map(text)).toEqual(['阿杰家的小鱼0#0400', '匿名同学', '阿杰家的小鱼2#0402'])
     const more = right[RIGHT_SHOWN].querySelector('.art-more-mark')!
     expect(more.querySelector('[aria-hidden="true"]')?.textContent).toBe(`+${36 - RIGHT_SHOWN}`)
     expect(more.querySelector('.sr-only')?.textContent).toBe(`还有 ${36 - RIGHT_SHOWN} 人猜对，打开这幅画看全部`)
