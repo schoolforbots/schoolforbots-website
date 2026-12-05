@@ -21,7 +21,8 @@ import {
   recordText,
   wentToExtraRounds,
 } from '../../../src/lib/playground/playground'
-import { captionText, endText, roundName, shootoutFrames } from '../../../src/lib/playground/shootout'
+import { captionText, endText, PHASE_MS, roundName, SHOOTOUT_TIMING, shootoutFrames, stepMs } from '../../../src/lib/playground/shootout'
+import { stepGap } from '../../../src/lib/ui/replay'
 import { anon, bean, day, draw, extra, fish, kicks, plain, sparring } from './fixtures'
 
 const src = (res: Response | Error) => ({
@@ -221,8 +222,54 @@ describe('a match as replay steps', () => {
     // The parts for the eye say the same as the sentence.
     expect(f[1].label.startsWith(captionText(plain, f[1].caption))).toBe(true)
     expect(f[1].caption).toContainEqual({ who: 'a' })
-    expect(f[1].caption).toContainEqual({ side: 'L' })
-    expect(f[1].caption).toContainEqual({ goal: true })
+    expect(f[1].caption).toContainEqual({ side: 'L', after: 'shot' })
+    expect(f[1].caption).toContainEqual({ goal: true, after: 'result' })
+  })
+
+  it('plays each kick in phases: ready, run-up and shot, the dive half a beat after, then the result', () => {
+    const f = shootoutFrames(plain)
+    const order = f[2].phases.map((p) => p.phase)
+    expect(order).toEqual(['walk', 'ready', 'runup', 'shot', 'dive', 'result'])
+    const at = Object.fromEntries(f[2].phases.map((p) => [p.phase, p.at]))
+    // A moment to get ready, once the two are in their places.
+    expect(at.runup - at.ready).toBeGreaterThanOrEqual(800)
+    expect(at.runup - at.ready).toBeLessThanOrEqual(1200)
+    // The dive after the shot, but before the ball is there.
+    expect(at.dive - at.shot).toBeGreaterThan(0)
+    expect(at.dive - at.shot).toBeLessThan(400)
+    // The result stays long enough to read.
+    expect(stepMs('kick') - at.result).toBeGreaterThanOrEqual(1200)
+    expect(stepMs('kick') - at.result).toBeLessThanOrEqual(1500)
+    // A kick takes 3 to 4 seconds at 1×.
+    expect(stepMs('kick')).toBeGreaterThanOrEqual(3000)
+    expect(stepMs('kick')).toBeLessThanOrEqual(4000)
+    // The players come on before the first kick; the end has no phases.
+    expect(f[0].phases.map((p) => p.phase)).toEqual(['walk', 'ready'])
+    expect(f.at(-1)!.phases).toEqual([])
+  })
+
+  it('times each step by its phases, so the replay waits for the whole kick and no more', () => {
+    const f = shootoutFrames(extra)
+    for (let i = 0; i < f.length - 1; i++) expect(stepGap(f, i, SHOOTOUT_TIMING)).toBe(stepMs(f[i].kind, f[i].firstExtra))
+  })
+
+  it('changes sides when the other one shoots, and keeps the score of before the kick for its run-up', () => {
+    const f = shootoutFrames(plain)
+    // Side A stands behind the ball before the first kick; the two change places whenever the other side shoots.
+    const shooters = plain.kicks.map((k) => k.shooter)
+    expect(f.slice(1, -1).map((x) => x.swap)).toEqual(shooters.map((s, i) => s !== (i === 0 ? 'a' : shooters[i - 1])))
+    expect(f[1].swap).toBe(false)
+    expect(f[2].swap).toBe(true)
+    expect(f[2].before).toEqual({ a: 1, b: 0 })
+    expect([f[2].goalsA, f[2].goalsB]).toEqual([1, 1])
+  })
+
+  it('puts a 加赛 card before the first kick of the extra rounds, and only that one', () => {
+    const f = shootoutFrames(extra)
+    expect(f.filter((x) => x.firstExtra).map((x) => [x.round, x.kick!.shooter])).toEqual([[6, extra.kicks.find((k) => k.round === 6)!.shooter]])
+    const first = f.find((x) => x.firstExtra)!
+    expect(first.phases[0]).toEqual({ phase: 'extra', at: 0 })
+    expect(stepMs('kick', true) - stepMs('kick')).toBe(PHASE_MS.extra)
   })
 
   it('marks the extra rounds from the sixth on, and never says sudden death', () => {

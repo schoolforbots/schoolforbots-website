@@ -38,7 +38,7 @@ import {
   type PlaygroundStanding,
   type ResultsAnswer,
 } from './playground'
-import { shootoutFrames } from './shootout'
+import { SHOOTOUT_TIMING, shootoutFrames } from './shootout'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
@@ -387,13 +387,23 @@ export function matchView(m: PlaygroundMatch, o: { autoplay?: boolean } = {}): {
   const frames = shootoutFrames(m)
   const note = el('p', 'match-note', '左、中、右按罚球的人看向球门的方向。')
   box.append(meta, title, root, note)
+  const stage = root.querySelector<HTMLElement>('.ui-replay__stage')!
+  // Not there yet while it is made (when it plays at once): then it is at the first step, at 1×.
+  let made: ReplayController | null = null
   const player = enhanceReplay(root, {
     steps: frames,
-    timing: { fixedMs: 1800 },
+    timing: SHOOTOUT_TIMING,
     render: (stage, i, _step, ctx) => drawFrame(stage, m, frames[i], ctx),
+    // Played from the first step: the players come on (it was shown at once, before playing).
+    onPlayChange: (on) => {
+      if (!on || (made?.index ?? 0) !== 0) return
+      const still = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      drawFrame(stage, m, frames[0], { instant: still, jump: false, reducedMotion: still, playing: true, speed: made?.speed ?? 1 })
+    },
     caption: (i) => captionNode(m, frames[i].caption),
     autoplay: o.autoplay,
   })
+  made = player
   return { node: box, player }
 }
 

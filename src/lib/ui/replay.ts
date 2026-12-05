@@ -56,6 +56,16 @@ export interface StepContext {
   instant: boolean
   /** Whether the player is playing on by itself. */
   playing: boolean
+  /**
+   * The step is drawn at once because the reader jumped to it (the timeline, a step back, Home or End, the first step
+   * shown), not because of reduced motion. A page that plays a step in phases may still play them, without movement,
+   * when only reduced motion asks for it (`instant` true, `jump` false).
+   */
+  jump?: boolean
+  /** The reader asked for reduced motion. */
+  reducedMotion?: boolean
+  /** The speed it plays at (1 is 1×), for a page whose step takes its time. */
+  speed?: number
 }
 
 export interface ReplayOptions {
@@ -340,7 +350,8 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
     }
     index = Math.max(0, Math.min(last(), i))
     const step = steps[index]
-    const ctx: StepContext = { instant: instant || reducedMotion(win), playing }
+    const still = reducedMotion(win)
+    const ctx: StepContext = { instant: instant || still, playing, jump: instant, reducedMotion: still, speed }
     opts.render?.(stage, index, step, ctx)
     if (opts.caption) {
       const seen = seenCaption(index, step)
@@ -377,7 +388,7 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
     let captionHeight = 0
     steps.forEach((step, i) => {
       if (steadyStage && opts.render) {
-        opts.render(probeStage, i, step, { instant: true, playing: false })
+        opts.render(probeStage, i, step, { instant: true, playing: false, jump: true, reducedMotion: reducedMotion(win), speed })
         stageHeight = Math.max(stageHeight, probeStage.getBoundingClientRect().height)
       }
       probeCaption.replaceChildren(opts.caption ? seenCaption(i, step) : doc.createTextNode(step.label))

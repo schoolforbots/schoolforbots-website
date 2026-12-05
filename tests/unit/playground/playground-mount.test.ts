@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { matchItem, matchList, matchView, mountPlaygroundPage, resultsBody, resultsShapes, revealMatch, standingsTable } from '../../../src/lib/playground/playground-mount'
-import { ballTarget, diveTransform, drawFrame, playerLook } from '../../../src/lib/playground/pitch'
+import { ballTarget, diveTransform, drawFrame, playerLook, SWAP_FROM } from '../../../src/lib/playground/pitch'
 import { PLAYGROUND_ICONS } from '../../../src/lib/playground/icons'
 import type { PlaygroundMatch, PlaygroundResults, PlaygroundStanding } from '../../../src/lib/playground/playground'
-import { shootoutFrames } from '../../../src/lib/playground/shootout'
+import { PHASE_MS, shootoutFrames, stepMs } from '../../../src/lib/playground/shootout'
 import { skeleton } from '../../../src/lib/ui/skeleton'
 import { button } from '../../../src/lib/ui/button'
 import { anon, bean, day, draw, extra, fish, plain, sparring } from './fixtures'
@@ -285,7 +285,8 @@ describe('the picture', () => {
     expect(text(stage.querySelector('.pg-side-a .pg-role')!)).toBe('罚球')
     expect(text(stage.querySelector('.pg-side-b .pg-role')!)).toBe('守门')
     expect(text(stage.querySelector('.pg-result')!)).toBe('进了')
-    expect(stage.querySelector('.pg-pitch')!.getAttribute('data-phase')).toBe('kick')
+    // Drawn at once: the end of the kick.
+    expect(stage.querySelector('.pg-scene')!.getAttribute('data-phase')).toBe('done')
     expect(stage.querySelector<SVGElement>('.pg-keeper')!.style.transform).toBe(diveTransform('R'))
     // The anonymous shoots, the student keeps.
     expect(stage.querySelector('.pg-shooter image')!.getAttribute('href')).toBe('/school-assets/avatars/other.webp')
@@ -318,6 +319,205 @@ describe('the picture', () => {
     drawFrame(stage, extra, frames[0], { instant: true })
     expect(text(stage.querySelector('.pg-commentary')!)).toBe('')
     expect(stage.querySelector('.pg-commentary')!.hasAttribute('data-said')).toBe(false)
+  })
+
+  describe('a kick in phases', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    })
+    afterEach(() => vi.useRealTimers())
+
+    const phaseOf = (stage: HTMLElement) => stage.querySelector('.pg-scene')!.getAttribute('data-phase')
+    /** The phases a step goes through, and when each starts, at the speed given. */
+    const watch = (stage: HTMLElement, run: () => void, until: number) => {
+      const seen: [string, number][] = []
+      let t = 0
+      run()
+      seen.push([phaseOf(stage)!, 0])
+      while (t < until) {
+        vi.advanceTimersByTime(5)
+        t += 5
+        const p = phaseOf(stage)!
+        if (p !== seen.at(-1)![0]) seen.push([p, t])
+      }
+      return seen
+    }
+
+    it('gets ready, runs up and shoots, dives half a beat later, then shows the result, the commentary and the score', () => {
+      const stage = document.createElement('div')
+      const frames = shootoutFrames(plain)
+      const f = frames[2]
+      const seen = watch(stage, () => drawFrame(stage, plain, f, { instant: false, speed: 1 }), stepMs('kick'))
+      expect(seen).toEqual(f.phases.map((p) => [p.phase, p.at]))
+      expect(seen.map(([p]) => p)).toEqual(['walk', 'ready', 'runup', 'shot', 'dive', 'result'])
+    })
+
+    it('keeps the result, the line and the new score until the result phase', () => {
+      const stage = document.createElement('div')
+      const frames = shootoutFrames(plain)
+      const f = frames[2]
+      drawFrame(stage, plain, f, { instant: false, speed: 1 })
+      // Getting ready: over the picture the round, who shoots and who keeps.
+      expect(text(stage.querySelector('.pg-banner')!)).toBe('第 1 轮罚球·莉莉家的豆豆#0034罚球/阿杰家的小鱼#0012守门')
+      expect(text(stage.querySelector('.pg-result')!)).toBe('')
+      expect(text(stage.querySelector('.pg-score')!)).toBe('1:0')
+      const at = (phase: string) => f.phases.find((p) => p.phase === phase)!.at
+      vi.advanceTimersByTime(at('result') - 1)
+      expect(text(stage.querySelector('.pg-result')!)).toBe('')
+      expect(stage.querySelector('.pg-keeper')!.getAttribute('style')).toContain(diveTransform(f.kick!.dive))
+      vi.advanceTimersByTime(1)
+      expect(text(stage.querySelector('.pg-result')!)).toBe('进了')
+      expect(text(stage.querySelector('.pg-score')!)).toBe('1:1')
+      // The number of the side that scored, to jump.
+      expect(stage.querySelector('.pg-score [data-scored]')!.textContent).toBe('1')
+      expect(stage.querySelector('.pg-score')!.lastElementChild!.hasAttribute('data-scored')).toBe(true)
+    })
+
+    it('shows the commentary only with the result, its words there all along so the strip keeps its height', () => {
+      const stage = document.createElement('div')
+      const frames = shootoutFrames(extra)
+      const sixth = frames.findIndex((x) => x.firstExtra)
+      drawFrame(stage, extra, frames[sixth], { instant: false, speed: 1 })
+      const strip = stage.querySelector('.pg-commentary')!
+      expect(text(strip)).not.toBe('')
+      expect(strip.hasAttribute('data-said')).toBe(false)
+      vi.advanceTimersByTime(stepMs('kick', true))
+      expect(strip.hasAttribute('data-said')).toBe(true)
+    })
+
+    it('changes sides between kicks: who shoots and who keeps, and the avatars, turn over', () => {
+      const stage = document.createElement('div')
+      const frames = shootoutFrames(plain)
+      drawFrame(stage, plain, frames[1], { instant: true })
+      expect([text(stage.querySelector('.pg-side-a .pg-role')!), text(stage.querySelector('.pg-side-b .pg-role')!)]).toEqual(['罚球', '守门'])
+      expect(stage.querySelector('.pg-board')!.getAttribute('data-shooter')).toBe('a')
+      const shooterImage = () => stage.querySelector('.pg-shooter image')!.getAttribute('href')
+      const keeperImage = () => stage.querySelector('.pg-keeper image')!.getAttribute('href')
+      const before = [shooterImage(), keeperImage()]
+      drawFrame(stage, plain, frames[2], { instant: false, speed: 1 })
+      expect(frames[2].swap).toBe(true)
+      expect(phaseOf(stage)).toBe('walk')
+      expect([text(stage.querySelector('.pg-side-a .pg-role')!), text(stage.querySelector('.pg-side-b .pg-role')!)]).toEqual(['守门', '罚球'])
+      expect(stage.querySelector('.pg-board')!.getAttribute('data-shooter')).toBe('b')
+      expect([shooterImage(), keeperImage()]).toEqual([before[1], before[0]])
+    })
+
+    it('moves the two from each other’s place as they change sides (CSS transitions from there to their own)', () => {
+      const stage = document.createElement('div')
+      const frames = shootoutFrames(plain)
+      drawFrame(stage, plain, frames[1], { instant: true })
+      const watcher = new MutationObserver(() => {})
+      watcher.observe(stage.querySelector('.pg-shooter')!, { attributes: true, attributeFilter: ['style'], attributeOldValue: true })
+      drawFrame(stage, plain, frames[2], { instant: false, speed: 1 })
+      const was = watcher.takeRecords().map((r) => r.oldValue ?? '')
+      watcher.disconnect()
+      // From the keeper's place, then to its own (the transition runs from one to the other).
+      expect(was.some((v) => v.includes(SWAP_FROM.shooter))).toBe(true)
+      expect(stage.querySelector<SVGElement>('.pg-shooter')!.style.transform).toBe('')
+    })
+
+    it('puts a 加赛 card before the first kick of the extra rounds', () => {
+      const stage = document.createElement('div')
+      const frames = shootoutFrames(extra)
+      const sixth = frames.findIndex((x) => x.firstExtra)
+      drawFrame(stage, extra, frames[sixth], { instant: false, speed: 1 })
+      expect(phaseOf(stage)).toBe('extra')
+      expect(text(stage.querySelector('.pg-extra')!)).toContain('加赛')
+      vi.advanceTimersByTime(PHASE_MS.extra)
+      expect(phaseOf(stage)).toBe('walk')
+      // Only that kick.
+      drawFrame(stage, extra, frames[sixth + 1], { instant: false, speed: 1 })
+      expect(phaseOf(stage)).toBe('walk')
+    })
+
+    it('brings the two on before the first kick', () => {
+      const stage = document.createElement('div')
+      const frames = shootoutFrames(plain)
+      drawFrame(stage, plain, frames[0], { instant: false, speed: 1 })
+      expect(phaseOf(stage)).toBe('walk')
+      expect(text(stage.querySelector('.pg-banner')!)).toBe('比赛开始·阿杰家的小鱼#0012先罚/莉莉家的豆豆#0034守门')
+      expect(text(stage.querySelector('.pg-score')!)).toBe('0:0')
+      vi.advanceTimersByTime(stepMs('start'))
+      expect(phaseOf(stage)).toBe('ready')
+    })
+
+    it('plays the phases at the speed chosen', () => {
+      const stage = document.createElement('div')
+      const f = shootoutFrames(plain)[2]
+      const seen = watch(stage, () => drawFrame(stage, plain, f, { instant: false, speed: 2 }), stepMs('kick'))
+      expect(seen).toEqual(f.phases.map((p) => [p.phase, p.at / 2]))
+      expect(stage.querySelector<HTMLElement>('.pg-scene')!.style.getPropertyValue('--pg-runup-ms')).toBe(`${(PHASE_MS.runup - 40) / 2}ms`)
+    })
+
+    it('with reduced motion still goes through the phases, said in words, nothing moving; a jump shows the end', () => {
+      const stage = document.createElement('div')
+      const f = shootoutFrames(plain)[2]
+      const seen = watch(stage, () => drawFrame(stage, plain, f, { instant: true, jump: false, reducedMotion: true, speed: 1 }), stepMs('kick'))
+      expect(seen.map(([p]) => p)).toEqual(['walk', 'ready', 'runup', 'shot', 'dive', 'result'])
+      drawFrame(stage, plain, f, { instant: true, jump: false, reducedMotion: true, speed: 1 })
+      expect(text(stage.querySelector('.pg-cue')!)).toBe('换边')
+      vi.advanceTimersByTime(PHASE_MS.walk)
+      expect(text(stage.querySelector('.pg-cue')!)).toBe('准备')
+      vi.advanceTimersByTime(PHASE_MS.ready)
+      expect(text(stage.querySelector('.pg-cue')!)).toBe('助跑')
+      // A jump: the end at once, the phases still to come dropped.
+      drawFrame(stage, plain, f, { instant: true, jump: true, reducedMotion: true, speed: 1 })
+      expect(phaseOf(stage)).toBe('done')
+      vi.advanceTimersByTime(10_000)
+      expect(phaseOf(stage)).toBe('done')
+      expect(text(stage.querySelector('.pg-result')!)).toBe('进了')
+    })
+
+    it('a step drawn while another plays drops the other’s phases', () => {
+      const stage = document.createElement('div')
+      const frames = shootoutFrames(plain)
+      drawFrame(stage, plain, frames[2], { instant: false, speed: 1 })
+      drawFrame(stage, plain, frames[3], { instant: true })
+      vi.advanceTimersByTime(10_000)
+      expect(phaseOf(stage)).toBe('done')
+      expect(text(stage.querySelector('.pg-score')!)).toBe(`${frames[3].goalsA}:${frames[3].goalsB}`)
+    })
+
+    it('the player steps a kick at a time, the words of what comes later shown as it happens', () => {
+      const { node, player } = matchView(plain)
+      const root = node.querySelector<HTMLElement>('.ui-replay')!
+      player.next()
+      expect(player.index).toBe(1)
+      expect(root.dataset.pgPhase).toBe('walk')
+      const later = [...root.querySelectorAll<HTMLElement>('.ui-replay__caption .pg-cap-later')].map((n) => n.dataset.after)
+      expect(later).toEqual(['shot', 'shot', 'dive', 'dive', 'dive', 'dive', 'result', 'result'])
+      vi.advanceTimersByTime(stepMs('kick'))
+      expect(root.dataset.pgPhase).toBe('result')
+      // The next kick is one press away; the timeline and Home jump to the end of a kick.
+      player.next()
+      expect(player.index).toBe(2)
+      player.goTo(4)
+      expect(root.hasAttribute('data-pg-phase')).toBe(false)
+      player.destroy()
+    })
+
+    it('plays a whole match kick by kick, each as long as its phases, the players coming on first', () => {
+      const { node, player } = matchView(plain)
+      const stage = node.querySelector<HTMLElement>('.ui-replay > .ui-replay__stage')!
+      player.play()
+      expect(phaseOf(stage)).toBe('walk')
+      vi.advanceTimersByTime(stepMs('start') - 1)
+      expect(player.index).toBe(0)
+      vi.advanceTimersByTime(1)
+      expect(player.index).toBe(1)
+      vi.advanceTimersByTime(stepMs('kick'))
+      expect(player.index).toBe(2)
+      player.destroy()
+    })
+  })
+
+  it('keeps everything laid over the picture out of the flow, so no phase changes its height (PlaygroundBoard.astro)', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../src/components/playground/PlaygroundBoard.astro'), 'utf8')
+    for (const cls of ['pg-banner', 'pg-extra', 'pg-result']) expect(css, cls).toMatch(new RegExp(`:global\\(\\.${cls}\\) \\{[^}]*position: absolute`))
+    expect(css).toMatch(/\.pg-cue:not\(:empty\)\) \{[^}]*position: absolute/)
+    // The caption's later words and the commentary are hidden, not taken out.
+    expect(css).toMatch(/\.pg-cap-later[^{]*\{\s*visibility: hidden/)
+    expect(css).toMatch(/\.pg-commentary-text\) \{\s*visibility: hidden/)
   })
 
   it('a match’s view: the heading and the shared replay player, a step a kick', () => {
