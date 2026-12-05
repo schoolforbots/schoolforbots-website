@@ -210,8 +210,11 @@ export function replay(p: ReplayLook, doc: Document = document): HTMLElement {
   const play = doc.createElement('button')
   play.type = 'button'
   for (const [k, v] of Object.entries(playButtonAttrs())) play.setAttribute(k, v)
-  play.append(icons)
-  setButtonLabel(play, '播放')
+  // The words after the three icons, as Replay.astro has them.
+  const words = doc.createElement('span')
+  words.className = 'ui-button__label'
+  words.textContent = '播放'
+  play.append(icons, words)
   const next = button({ variant: 'quiet', size: 'sm', pill: true, iconOnly: true, ariaLabel: '下一步', icon: icon(doc, 'step-forward'), className: 'ui-replay__next' }, doc)
 
   const scrubber = doc.createElement('input')
