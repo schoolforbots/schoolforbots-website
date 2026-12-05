@@ -119,6 +119,21 @@ import './card-table.css'
   .pickers :global(.ui-segmented) {
     max-width: 100%;
   }
+  /* A student on the switch: a long name cut short, the number whole (all of it read out). */
+  .pickers :global(.child-option) {
+    max-width: 12rem;
+  }
+  /* More students: the menu's button shows the one chosen, as wide as there is room for. */
+  .pickers :global(.child-menu) {
+    max-width: 100%;
+  }
+  .pickers :global(.child-chosen) {
+    display: flex;
+    min-width: 0;
+  }
+  .pickers :global(.child-menu .ui-menu__panel) {
+    max-width: min(22rem, calc(100vw - 2rem));
+  }
   .pickers :global(.child-one) {
     display: flex;
     align-items: center;
@@ -208,6 +223,19 @@ import './card-table.css'
   /* A replay. */
   .back {
     margin-bottom: 1rem;
+  }
+  /* Whose replay, for a parent with several students: the name cut short when long, the number whole. */
+  .replay-card :global(.rv-who) {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    margin: 0 0 0.25rem;
+    color: var(--sfb-ink);
+    font-weight: 600;
+  }
+  .replay-card :global(.rv-who-tail) {
+    flex: none;
+    margin-left: 0.25rem;
   }
   .replay-card :global(.rv-meta) {
     margin: 0;
