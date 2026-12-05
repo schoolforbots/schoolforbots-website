@@ -5,7 +5,7 @@ import { ballTarget, diveTransform, drawFrame, playerLook } from '../../../src/l
 import { shootoutFrames } from '../../../src/lib/playground/shootout'
 import { skeleton } from '../../../src/lib/ui/skeleton'
 import { button } from '../../../src/lib/ui/button'
-import { anon, coin, day, extra, fish, plain, sparring } from './fixtures'
+import { anon, bean, coin, day, extra, fish, plain, sparring } from './fixtures'
 
 const text = (n: Element) => n.textContent?.replace(/\s+/g, ' ').trim()
 
@@ -84,8 +84,10 @@ describe('the picture', () => {
     expect(ballTarget('L', 'L', false).x).toBeLessThan(160)
   })
 
-  it('wears the live campus’s avatars: the default student, the sparring partner’s and the anonymous one’s', () => {
-    expect(playerLook(fish).image).toBe('/school-assets/avatars/other.webp')
+  it('wears the live campus’s avatars: the student’s own, the default one, the sparring partner’s and the anonymous one’s', () => {
+    expect(playerLook(fish)).toMatchObject({ image: '/school-assets/avatars/claude.webp', background: expect.stringMatching(/^#/) })
+    expect(playerLook(fish).background).not.toBe(playerLook({ ...fish, avatar: null }).background)
+    expect(playerLook(bean).image).toBe('/school-assets/avatars/other.webp')
     expect(playerLook(sparring).image).toBe('/school-assets/avatars/sparring.webp')
     expect(playerLook(anon).image).toBe('/school-assets/avatars/other.webp')
   })

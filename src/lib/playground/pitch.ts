@@ -2,8 +2,8 @@
 // picture, as the school counts the sides (the shooter's view, for the shot and the dive alike). Drawn in SVG, no
 // pictures: the running track behind the goal, the grass, the goal and its net, the box lines and the penalty spot,
 // then the keeper, the one shooting and the ball. The two players wear the students' round avatars from the live
-// campus (lib/live/look.ts): the school does not send a player's robot type or colours with a match, so a student wears
-// the default one; the sparring partner and the anonymous wear theirs. Over it a scoreboard (the round, the score, who shoots and who keeps)
+// campus (lib/live/look.ts): a student their own robot type and colours (the default when the school does not say, as
+// for one who has left), the sparring partner and the anonymous theirs. Over it a scoreboard (the round, the score, who shoots and who keeps)
 // and, after a kick, 进了 or 扑出. Colours: components/playground/PlaygroundBoard.astro (`--pg-*`, from the theme's).
 //
 // Each step is drawn at once when asked (`instant`: a jump, a step back, reduced motion); otherwise the ball flies and
@@ -94,9 +94,9 @@ function field(): SVGElement {
   return g
 }
 
-/** A side's avatar: the student's (the default, as a match does not say the robot type), the sparring partner's or the anonymous one's. */
+/** A side's avatar: the student's own, the sparring partner's or the anonymous one's. */
 export function playerLook(p: PlaygroundPlayer): Look {
-  return look({ kind: p.sparring ? 'sparring' : p.anonymous ? 'anonymous' : 'student', aiType: null, avatar: null })
+  return look({ kind: p.sparring ? 'sparring' : p.anonymous ? 'anonymous' : 'student', aiType: p.aiType, avatar: p.avatar })
 }
 
 let clips = 0

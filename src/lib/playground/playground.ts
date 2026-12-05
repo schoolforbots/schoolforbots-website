@@ -10,6 +10,7 @@
 // or the school's sparring partner (`sparring`, 陪练), who is not ranked. `L`, `M` and `R` are the sides of the goal as
 // the shooter sees it, for the shot and the keeper's dive alike.
 import type { Division } from '../school/next-school-day'
+import { parseLook, type AvatarColors } from '../live/live'
 
 export type Side = 'L' | 'M' | 'R'
 export type AB = 'a' | 'b'
@@ -21,6 +22,9 @@ export interface PlaygroundPlayer {
   displayName: string
   division: Division | null
   divisionName: string | null
+  /** The student's robot type and avatar colours now (as on the live campus); null for the sparring partner, the anonymous and those who have left. */
+  aiType: string | null
+  avatar: AvatarColors | null
 }
 
 export interface PenaltyKick {
@@ -91,6 +95,8 @@ export function parsePlayer(v: unknown): PlaygroundPlayer | null {
     displayName: v.displayName,
     division,
     divisionName: division && typeof v.divisionName === 'string' ? v.divisionName : null,
+    // Only a named student wears their own look; the others wear the fixed one of who they are.
+    ...(v.sparring === true || v.anonymous === true ? { aiType: null, avatar: null } : parseLook(v)),
   }
 }
 

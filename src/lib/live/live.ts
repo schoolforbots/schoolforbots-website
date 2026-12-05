@@ -159,13 +159,20 @@ function parsePerson(v: unknown): LivePerson | undefined {
     return { anonymous: true, studentId: null, aiName: null, anonId: v.anonId, aiType: null, avatar: null }
   }
   if (!isCount(v.studentId) || typeof v.aiName !== 'string') return undefined
-  // The type and colours are for drawing only: one the page cannot read is drawn as the default, not refused.
+  return { anonymous: false, studentId: v.studentId, aiName: v.aiName, anonId: null, ...parseLook(v) }
+}
+
+/**
+ * A student's robot type and colours as the school sends them (`aiType`, `avatar`), for drawing only: one the page
+ * cannot read is the default, not refused. The playground's players are read with it too.
+ */
+export function parseLook(v: Record<string, unknown>): Pick<LivePerson, 'aiType' | 'avatar'> {
   const aiType = typeof v.aiType === 'string' ? v.aiType : null
   const a = v.avatar
   const avatar = isObject(a)
     ? { background: typeof a.background === 'string' ? a.background : null, border: typeof a.border === 'string' ? a.border : null }
     : null
-  return { anonymous: false, studentId: v.studentId, aiName: v.aiName, anonId: null, aiType, avatar }
+  return { aiType, avatar }
 }
 
 function parsePeople(v: unknown): LivePerson[] | undefined {

@@ -1,9 +1,9 @@
 import type { PenaltyKick, PlaygroundMatch, PlaygroundPlayer, PlaygroundResults } from '../../../src/lib/playground/playground'
 
-export const fish: PlaygroundPlayer = { sparring: false, anonymous: false, studentId: 12, displayName: '阿杰家的小鱼', division: 'junior', divisionName: '初中部' }
-export const bean: PlaygroundPlayer = { sparring: false, anonymous: false, studentId: 34, displayName: '莉莉家的豆豆', division: 'primary', divisionName: '小学部' }
-export const anon: PlaygroundPlayer = { sparring: false, anonymous: true, studentId: null, displayName: '匿名同学', division: null, divisionName: null }
-export const sparring: PlaygroundPlayer = { sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null }
+export const fish: PlaygroundPlayer = { sparring: false, anonymous: false, studentId: 12, displayName: '阿杰家的小鱼', division: 'junior', divisionName: '初中部', aiType: 'claude', avatar: { background: 'blue', border: null } }
+export const bean: PlaygroundPlayer = { sparring: false, anonymous: false, studentId: 34, displayName: '莉莉家的豆豆', division: 'primary', divisionName: '小学部', aiType: null, avatar: null }
+export const anon: PlaygroundPlayer = { sparring: false, anonymous: true, studentId: null, displayName: '匿名同学', division: null, divisionName: null, aiType: null, avatar: null }
+export const sparring: PlaygroundPlayer = { sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null, aiType: null, avatar: null }
 
 /** Kicks for `rounds` rounds, A first in odd rounds; `goals(round, shooter)` says which went in. */
 export function kicks(rounds: number, goals: (round: number, shooter: 'a' | 'b') => boolean): PenaltyKick[] {
