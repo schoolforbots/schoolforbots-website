@@ -7,6 +7,7 @@
 import { site } from '../config/site'
 import Skeleton from './ui/Skeleton.astro'
 import { rowNode, wordNode, linesNode } from '../lib/ui/skeleton'
+import { cardAttrs } from '../lib/ui/card'
 
 interface Props {
   mode?: 'brief' | 'full'
@@ -14,11 +15,13 @@ interface Props {
 }
 
 const { mode = 'brief', limit } = Astro.props
+// The short list is one card, its notices rows in it; the full one is a card for each notice (lib/school/notices-mount.ts).
+const box = mode === 'brief' ? cardAttrs({ className: 'notices not-content brief' }) : { class: `notices not-content ${mode}` }
 // Brief: a few rows, each a date and a title.
 const rows = Array.from({ length: Math.min(limit ?? 3, 3) }, (_, i) => rowNode(wordNode('8em'), linesNode(1, { widths: [[55, 70, 45][i]] })))
 ---
 
-<div class:list={['notices', 'not-content', mode, mode === 'brief' && 'sfb-card']} data-notice-list data-mode={mode} data-limit={limit} aria-live="polite">
+<div {...box} data-notice-list data-mode={mode} data-limit={limit} aria-live="polite">
   {mode === 'brief' ? <Skeleton class="wait" shapes={rows} what="公告" /> : <Skeleton class="wait" shape="cards" count={2} lines={3} what="公告" />}
   <noscript><p class="state">公告要在浏览器里打开脚本才能看到。学校现在的状态见 <a href={site.statusFile}>状态文件</a>。</p></noscript>
 </div>
@@ -29,11 +32,6 @@ const rows = Array.from({ length: Math.min(limit ?? 3, 3) }, (_, i) => rowNode(w
 </script>
 
 <style>
-  .brief {
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.875rem;
-    background: var(--sfb-surface);
-  }
   .notices :global(.state) {
     margin: 0;
     padding: 1.25rem;
@@ -159,10 +157,6 @@ const rows = Array.from({ length: Math.min(limit ?? 3, 3) }, (_, i) => rowNode(w
     gap: 1rem;
   }
   .notices :global(.notice) {
-    padding: 1.5rem 1.75rem 1.625rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.875rem;
-    background: var(--sfb-surface);
     scroll-margin-top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height) + 1rem);
   }
   .notices :global(.notice.targeted) {

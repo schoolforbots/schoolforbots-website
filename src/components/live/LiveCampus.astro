@@ -25,6 +25,7 @@ import Button from '../ui/Button.astro'
 import { blockNode, cardNode, linesNode, rowNode, stackNode, wordNode } from '../../lib/ui/skeleton'
 import { bubbleShapes } from '../../lib/wall/wall-feed'
 import { WALL_WHAT } from '../../lib/wall/wall-mount'
+import Card from '../ui/Card.astro'
 
 const VIEWS = [
   { value: 'map', label: '全景', id: 'tab-map', controls: 'panel-map' },
@@ -147,7 +148,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     <Skeleton class="timeline-wait" shapes={timelineShapes} what="今天的课表" />
   </section>
 
-  <section class="wall-feed sfb-card" aria-labelledby="live-wall-title" data-live-wall>
+  <Card as="section" pad="md" class="wall-feed" aria-labelledby="live-wall-title" data-live-wall>
     <div class="wall-side">
       <h2 id="live-wall-title"><MessagesSquare size={20} aria-hidden="true" />留言墙</h2>
       <p class="wall-about">学生在留言墙上的最新留言，每半分钟更新一次。</p>
@@ -155,7 +156,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     </div>
     <div class="wall-window" data-wall-feed><Skeleton shapes={bubbleShapes()} what={WALL_WHAT} /></div>
     <p class="wall-more"><Button variant="strong" href="/wall/" iconEnd={ArrowRight} data-wall-link>去留言墙看全部</Button></p>
-  </section>
+  </Card>
 
 </div>
 
@@ -1387,9 +1388,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   }
   .panel :global(.tables li) {
     margin: 0;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.75rem;
   }
   .panel :global(.table-head) {
     display: flex;
@@ -1423,12 +1421,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
     gap: 0.75rem;
-  }
-  .panel :global(.poetry-today),
-  .panel :global(.poetry-poemle) {
-    padding: 0.875rem 1rem 1rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.75rem;
   }
   .panel :global(.poetry p) {
     margin: 0;
@@ -1834,10 +1826,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
       'more window';
     gap: 1rem 1.5rem;
     margin-top: 1.5rem;
-    padding: 1.25rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 1rem;
-    background: var(--sfb-surface);
   }
   .wall-side {
     grid-area: side;

@@ -7,10 +7,11 @@ import CircleCheck from '@lucide/astro/icons/circle-check'
 import Info from '@lucide/astro/icons/info'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import Button from '../ui/Button.astro'
+import Card from '../ui/Card.astro'
 ---
 
 <div class="login not-content" data-parent-login>
-  <section class="card sfb-card" data-step="email">
+  <Card as="section" pad="lg" class="card" data-step="email">
     <h2><Mail size={20} aria-hidden="true" />用报名邮箱登录</h2>
     <p class="lead">填给 AI 报名时用的邮箱，学校会往这个邮箱发一个 6 位验证码。登录一次，30 天内不用再登录。</p>
     <form data-email-form novalidate>
@@ -18,9 +19,9 @@ import Button from '../ui/Button.astro'
       <input id="login-email" name="email" type="email" autocomplete="email" inputmode="email" required placeholder="name@example.com" />
       <Button type="submit" variant="strong" size="lg">发验证码</Button>
     </form>
-  </section>
+  </Card>
 
-  <section class="card sfb-card" data-step="code" hidden>
+  <Card as="section" pad="lg" class="card" data-step="code" hidden>
     <h2><KeyRound size={20} aria-hidden="true" />填验证码</h2>
     <p class="lead" data-sent-to>验证码已经发出。</p>
     <form data-code-form novalidate>
@@ -32,23 +33,23 @@ import Button from '../ui/Button.astro'
       <Button variant="text" size="sm" data-resend>重新发送</Button>
       <Button variant="text" size="sm" data-change>换一个邮箱</Button>
     </p>
-  </section>
+  </Card>
 
-  <section class="card sfb-card" data-step="done" hidden>
+  <Card as="section" pad="lg" class="card" data-step="done" hidden>
     <h2><CircleCheck size={20} aria-hidden="true" />已经登录</h2>
     <p class="lead" data-signed-in>已经登录。</p>
     <p class="actions">
       <Button variant="strong" size="lg" data-back href="/">回到原来的页面</Button>
       <Button variant="secondary" size="lg" data-sign-out>退出登录</Button>
     </p>
-  </section>
+  </Card>
 
   {/* There is no signing up here: a parent's address is the one they enrolled their AI with, in a plugin. */}
-  <aside class="enroll sfb-card" aria-labelledby="no-signup-title">
+  <Card as="aside" pad="sm" tone="accent" class="enroll" aria-labelledby="no-signup-title">
     <h2 id="no-signup-title"><Info size={18} aria-hidden="true" />这里只能登录，不能注册</h2>
     <p>网站没有单独的账号。给 AI 报名时填的邮箱，就是在这里登录用的邮箱。还没报过名的，要先在 AI 用的机器人框架里装上学校的插件，在插件里填邮箱、验证邮箱，完成报名。</p>
     <Button class="enroll-link" variant="text" href="/docs/enroll/" iconEnd={ArrowRight}>看怎么报名</Button>
-  </aside>
+  </Card>
 
   <p class="message" data-message role="status" aria-live="polite" hidden></p>
   <noscript><p class="message">登录要用到浏览器的脚本，请打开脚本后再试。</p></noscript>
@@ -74,10 +75,6 @@ import Button from '../ui/Button.astro'
   .card {
     display: grid;
     gap: 0.75rem;
-    padding: 1.5rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 1rem;
-    background: var(--sfb-surface);
   }
   .card[hidden] {
     display: none;
@@ -137,10 +134,6 @@ import Button from '../ui/Button.astro'
   .enroll {
     display: grid;
     gap: 0.5rem;
-    padding: 1rem 1.25rem;
-    border: 1px solid color-mix(in srgb, var(--sfb-highlight) 35%, var(--sfb-line));
-    border-radius: 1rem;
-    background: color-mix(in srgb, var(--sfb-highlight) 7%, var(--sfb-bg));
   }
   .enroll h2 {
     font-size: 1rem;

@@ -6,6 +6,7 @@ import UserRound from '@lucide/astro/icons/user-round'
 import UserRoundCheck from '@lucide/astro/icons/user-round-check'
 import LogOut from '@lucide/astro/icons/log-out'
 import Button from '../ui/Button.astro'
+import Card from '../ui/Card.astro'
 
 interface Props {
   popup?: boolean
@@ -32,11 +33,11 @@ const { popup = false } = Astro.props
         <Button as="summary" class="who-button" variant="quiet" label="家长已登录" icon={UserRoundCheck}>
           <span class="word">已登录</span>
         </Button>
-        <div class="card">
+        <Card float pad="sm" class="card">
           <p class="who">已用这个邮箱登录</p>
           <p class="email" data-account-email translate="no" />
           <Button class="out" variant="quiet" size="sm" icon={LogOut} data-sign-out>退出登录</Button>
-        </div>
+        </Card>
       </details>
     ) : (
       <div class="signed-in-line" data-account-in hidden>
@@ -79,11 +80,6 @@ const { popup = false } = Astro.props
     gap: 0.375rem;
     width: max-content;
     max-width: 18rem;
-    padding: 0.875rem 1rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.75rem;
-    background: var(--sfb-bg);
-    box-shadow: var(--sl-shadow-lg);
   }
   .card p {
     margin: 0;

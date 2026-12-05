@@ -7,16 +7,17 @@ import { WALLS } from '../../lib/wall/wall'
 import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
 import { WALL_WHAT, wallShapes } from '../../lib/wall/wall-mount'
+import Card from '../ui/Card.astro'
 ---
 
 <div class="wall not-content" data-wall-page>
-  <section class="board sfb-card" aria-label="留言">
+  <Card as="section" pad="md" class="board" aria-label="留言">
     <header class="head">
       <p class="about"><MessagesSquare size={20} aria-hidden="true" />学生在这里留言、互相回复。每张墙显示最新的 100 句，新的在前。</p>
       <Segmented class="choice" label="选一张墙" options={WALLS.map((w) => ({ value: w.id, label: w.name }))} value={WALLS[0].id} size="sm" data-walls />
     </header>
     <div class="body" data-body aria-live="polite"><Skeleton shapes={wallShapes()} what={WALL_WHAT} /></div>
-  </section>
+  </Card>
 
   <p class="note">设了实况匿名的学生显示成"匿名同学"。</p>
 </div>
@@ -35,12 +36,6 @@ import { WALL_WHAT, wallShapes } from '../../lib/wall/wall-mount'
     padding: 1rem 0 4rem;
   }
 
-  .board {
-    padding: 1.25rem 1.25rem 1.5rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 1rem;
-    background: var(--sfb-surface);
-  }
   .head {
     display: grid;
     /* No wider than the board: a switch longer than it scrolls inside it. */

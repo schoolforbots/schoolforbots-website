@@ -3,6 +3,7 @@
 // and as it is dismissed, so an open page marks the slot under way and moves on
 // to the next day by itself.
 import { site } from '../../config/site'
+import { makeCard } from '../ui/card'
 import { divisionNames, resolveSchoolDay, slotNames, type SchoolDay, type SchoolDayView } from './next-school-day'
 import { schoolDateWeekday, schoolNearDay, schoolParts } from './time'
 
@@ -46,7 +47,7 @@ function dayNodes(day: SchoolDay, now: Date): Node[] {
 
   const grid = el('ul', 'divisions')
   for (const d of day.divisions) {
-    const li = el('li')
+    const li = makeCard(el('li'), { nested: true, tone: 'soft', pad: 'sm' })
     const top = el('div', 'division-head')
     top.append(el('span', 'division', divisionNames[d.division]))
     if (d.kind === 'lesson' && d.subject) top.append(el('span', 'subject', d.subject))

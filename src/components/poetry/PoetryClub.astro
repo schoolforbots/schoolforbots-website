@@ -13,6 +13,7 @@ import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
 import Button from '../ui/Button.astro'
 import { linesNode, listNode } from '../../lib/ui/skeleton'
+import Card from '../ui/Card.astro'
 
 const GAMES = [
   { value: 'chain', label: '诗词接龙', icon: Feather, id: 'tab-chain', controls: 'part-chain' },
@@ -25,7 +26,7 @@ const SORTS = [
 ---
 
 <div class="poetry not-content" data-poetry-page>
-  <nav class="day-bar" aria-label="选日期" data-day-bar>
+  <Card as="nav" pad="sm" flat class="day-bar" aria-label="选日期" data-day-bar>
     <div class="day-head">
       <Button variant="quiet" size="lg" pill iconOnly icon={ChevronLeft} iconSize={20} label="前一天" data-step="-1" />
       <p class="day" aria-live="polite">
@@ -36,7 +37,7 @@ const SORTS = [
     </div>
     {/* The last seven days, a switch made in the browser (lib/poetry/poetry-mount.ts). */}
     <div class="week" data-week></div>
-  </nav>
+  </Card>
 
   {/* The day's two games, one at a time: a switch over them, and they slide (or are swiped) from one to the other. */}
   <div class="games" data-games>
@@ -45,22 +46,22 @@ const SORTS = [
     </div>
     <div class="viewport" data-viewport>
       <div class="track" data-track>
-    <section class="part sfb-card" id="part-chain" role="tabpanel" aria-labelledby="tab-chain" data-chain>
+    <Card as="section" class="part" id="part-chain" role="tabpanel" aria-labelledby="tab-chain" data-chain>
       <header class="head">
         <h2 id="chain-title"><Feather size={20} aria-hidden="true" />诗词接龙</h2>
         <p class="about">每天一个题目，社员一句一句接，写满一首就公开。每一句都标着是谁写的。家长登录以后可以给喜欢的诗点赞，从这首开写那天算起 3 天内能点。</p>
         <Segmented class="sort" label="排序" options={SORTS} value="time" size="sm" data-sort />
       </header>
       <div class="body" data-body><Skeleton shape="cards" count={2} lines={4} what="这一天的诗" /></div>
-    </section>
+    </Card>
 
-    <section class="part sfb-card" id="part-poemle" role="tabpanel" aria-labelledby="tab-poemle" data-poemle inert>
+    <Card as="section" class="part" id="part-poemle" role="tabpanel" aria-labelledby="tab-poemle" data-poemle inert>
       <header class="head">
         <h2 id="poemle-title"><ScrollText size={20} aria-hidden="true" />诗乐</h2>
         <p class="about">每天一句古诗，社员猜同一句，猜的次数越少越好。答案和排名第二天 0 点公开。</p>
       </header>
       <div class="body" data-body><Skeleton shapes={[linesNode(1, { widths: [40] }), linesNode(2), ...listNode(5, { lines: 1 })]} what="这一天的诗乐" /></div>
-    </section>
+    </Card>
       </div>
     </div>
   </div>
@@ -89,9 +90,6 @@ const SORTS = [
     z-index: 5;
     display: grid;
     gap: 0.625rem;
-    padding: 0.875rem 1rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 1rem;
     background: color-mix(in srgb, var(--sfb-surface) 94%, transparent);
     box-shadow: 0 0.5rem 1.25rem -0.75rem rgb(0 0 0 / 0.25);
     backdrop-filter: blur(6px);
@@ -157,7 +155,7 @@ const SORTS = [
   }
   .track > .part {
     grid-area: 1 / 1;
-    /* Its own, with the card's shadow and edge (starlight.css) kept in. */
+    /* Its own, with the card's shadow and edge (components/ui/card.css) kept in. */
     transition:
       opacity 0.3s ease,
       transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
@@ -176,9 +174,6 @@ const SORTS = [
       visibility 0s linear 0.42s;
   }
   .part {
-    border: 1px solid var(--sfb-line);
-    border-radius: 1rem;
-    background: var(--sfb-surface);
     overflow: hidden;
   }
   .head {

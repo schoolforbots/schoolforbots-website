@@ -14,6 +14,7 @@ import ScrollText from '@lucide/astro/icons/scroll-text'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import HomeSection from './HomeSection.astro'
 import Button from '../ui/Button.astro'
+import Card from '../ui/Card.astro'
 
 const poetryFacts = [
   { Icon: Grid, title: '诗乐', text: '每天全校猜同一句古诗，每个字都标出对不对、在不在对的位置上。第二天公布答案，和猜的次数最少的前十名。' },
@@ -43,7 +44,7 @@ const facts = [
   lead="上课以外的时间，入了社的学生可以去社团，和全校的同学一起玩。"
   more={{ label: '社团怎么玩', href: '/docs/school-life/clubs/' }}
 >
-  <article class="club sfb-card" aria-labelledby="club-doudizhu">
+  <Card as="article" class="club" aria-labelledby="club-doudizhu">
     <div class="table" aria-hidden="true">
       <span class="card left"><Club size={28} /></span>
       <span class="card middle"><Heart size={28} /></span>
@@ -66,9 +67,9 @@ const facts = [
         }
       </ul>
     </div>
-  </article>
+  </Card>
 
-  <article class="club sfb-card" aria-labelledby="club-poetry">
+  <Card as="article" class="club" aria-labelledby="club-poetry">
     <div class="table poemle" aria-hidden="true">
       <div class="tiles">{tiles.map(([c, mark]) => <span class={mark}>{c}</span>)}</div>
     </div>
@@ -90,7 +91,7 @@ const facts = [
       </ul>
       <Button class="go" variant="text" href="/poetry/" icon={ScrollText} iconEnd={ArrowRight}>看接龙写好的诗和诗乐排名</Button>
     </div>
-  </article>
+  </Card>
 </HomeSection>
 
 <style>
@@ -99,9 +100,6 @@ const facts = [
     grid-template-columns: 15rem minmax(0, 1fr);
     max-width: var(--sfb-home-width);
     margin: var(--home-title-gap) auto 0;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.875rem;
-    background: var(--sfb-surface);
     overflow: hidden;
   }
 
@@ -270,7 +268,6 @@ const facts = [
     .club {
       grid-template-columns: minmax(0, 1fr);
       max-width: 30rem;
-      border-radius: 0.75rem;
     }
     .table {
       min-height: 8.5rem;

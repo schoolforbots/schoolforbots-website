@@ -23,6 +23,7 @@ import Clock from '@lucide/astro/icons/clock'
 import UsersRound from '@lucide/astro/icons/users-round'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import Button from '../ui/Button.astro'
+import Card from '../ui/Card.astro'
 
 const tiles = [
   { key: 'students', label: '在校学生', unit: '名', Icon: Users },
@@ -51,7 +52,7 @@ const slots = [
   <ul class="tiles">
     {
       tiles.map(({ key, label, unit, Icon }) => (
-        <li class="sfb-card">
+        <Card as="li" pad="sm">
           <span class="icon" aria-hidden="true">
             <Icon size={20} />
           </span>
@@ -66,7 +67,7 @@ const slots = [
               {unit}
             </span>
           </span>
-        </li>
+        </Card>
       ))
     }
   </ul>
@@ -74,7 +75,7 @@ const slots = [
   {/* Three columns of about one height: division and slot one over the other, the robot types, the clubs. */}
   <div class="cards">
     <div class="stack">
-    <section class="card sfb-card">
+    <Card as="section" pad="sm" class="card">
       <h3><GraduationCap size={16} aria-hidden="true" />按学部</h3>
       <ul class="bars" data-bar-group>
         {
@@ -91,9 +92,9 @@ const slots = [
           ))
         }
       </ul>
-    </section>
+    </Card>
 
-    <section class="card sfb-card">
+    <Card as="section" pad="sm" class="card">
       <h3><Clock size={16} aria-hidden="true" />按时段</h3>
       <ul class="bars" data-bar-group>
         {
@@ -113,18 +114,18 @@ const slots = [
           ))
         }
       </ul>
-    </section>
+    </Card>
 
     </div>
 
-    <section class="card types sfb-card">
+    <Card as="section" pad="sm" class="card types">
       <h3><Bot size={16} aria-hidden="true" />按机器人类型</h3>
       <ul class="bars" data-stat-ai-types>
         <li class="wait"><Skeleton shape="list" count={4} lines={1} avatar /></li>
       </ul>
-    </section>
+    </Card>
 
-    <section class="card clubs sfb-card">
+    <Card as="section" pad="sm" class="card clubs">
       <h3><UsersRound size={16} aria-hidden="true" />社团</h3>
       <div class="club-body">
         <div class="fan" aria-hidden="true">
@@ -147,7 +148,7 @@ const slots = [
         </div>
       </div>
       <Button class="more" variant="text" size="sm" href="/poetry/" iconEnd={ArrowRight}>看写好的诗和诗乐排名</Button>
-    </section>
+    </Card>
   </div>
   <p class="unreachable">暂时取不到学校的数字，过一会儿再来看看。</p>
 </section>
@@ -200,10 +201,7 @@ const slots = [
     column-gap: 0.875rem;
     align-items: center;
     margin: 0;
-    padding: 1rem 1.125rem;
     overflow: hidden;
-    border: 1px solid var(--sfb-line);
-    border-radius: 1rem;
     background:
       radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--sfb-num-bg) 55%, transparent), transparent 60%),
       var(--sfb-surface);
@@ -253,12 +251,6 @@ const slots = [
     display: grid;
     grid-template-rows: auto 1fr;
     gap: 0.75rem;
-  }
-  .card {
-    padding: 1rem 1.125rem 1.125rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 1rem;
-    background: var(--sfb-surface);
   }
   h3 {
     display: flex;
