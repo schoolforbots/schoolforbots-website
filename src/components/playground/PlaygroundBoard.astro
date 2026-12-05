@@ -1,0 +1,581 @@
+---
+// The playground: the penalty shoot-out every Tuesday and Thursday at 21:00, the whole school at once. A match day at
+// the top, under it that day's standings and every match; a match opens its replay (components/ui/Replay, drawn by
+// lib/playground/pitch.ts). Read in the browser (lib/playground/playground-mount.ts); the day and the match open are
+// kept in the address (?date=2026-12-03, ?match=<id>).
+import ChevronLeft from '@lucide/astro/icons/chevron-left'
+import ChevronRight from '@lucide/astro/icons/chevron-right'
+import CalendarDays from '@lucide/astro/icons/calendar-days'
+import Goal from '@lucide/astro/icons/goal'
+import ArrowLeft from '@lucide/astro/icons/arrow-left'
+import Button from '../ui/Button.astro'
+import Card from '../ui/Card.astro'
+import Skeleton from '../ui/Skeleton.astro'
+import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-mount'
+---
+
+<div class="playground not-content" data-playground-page>
+  <p class="about"><Goal size={20} aria-hidden="true" />每周二、周四晚上 9 点全校比一场点球大赛，学生交的策略替他踢；排名和每一场都能回看。</p>
+
+  <div data-list>
+    <Card as="nav" pad="sm" flat class="day-bar" aria-label="选比赛日" data-day-bar>
+      <div class="day-head">
+        <Button variant="quiet" size="lg" pill iconOnly icon={ChevronLeft} iconSize={20} label="前一个比赛日" data-step="-1" />
+        <p class="day" aria-live="polite">
+          <CalendarDays size={20} aria-hidden="true" />
+          <span data-day-label>最近一个比赛日</span>
+        </p>
+        <Button variant="quiet" size="lg" pill iconOnly icon={ChevronRight} iconSize={20} label="后一个比赛日" data-step="1" />
+      </div>
+      {/* The last few match days, a switch made in the browser. */}
+      <div class="recent" data-days></div>
+    </Card>
+
+    <Card as="section" pad="md" class="results" aria-label="比赛结果">
+      <div class="body" data-body aria-live="polite"><Skeleton shapes={resultsShapes()} what={PLAYGROUND_WHAT} /></div>
+    </Card>
+  </div>
+
+  <Card as="section" pad="md" class="replay-card" aria-label="回放" data-match-view hidden>
+    <Button class="back" variant="text" size="sm" href="/playground/" icon={ArrowLeft} data-back>回到比赛列表</Button>
+    <div data-match></div>
+  </Card>
+</div>
+
+<script>
+  import { mountPlaygroundPage } from '../../lib/playground/playground-mount'
+  mountPlaygroundPage()
+</script>
+
+<style>
+  .playground {
+    /* The pitch's colours, from the theme's: mown grass in two greens, white lines, a red running track behind the
+       goal, the keeper in persimmon and the one shooting in the ink colour. At night they are set again below: a dark
+       grass with pale lines, not the day's colours turned over. */
+    --pg-grass: color-mix(in srgb, var(--sfb-live-bg) 62%, var(--sfb-ok));
+    --pg-stripe: color-mix(in srgb, var(--pg-grass) 88%, var(--sfb-ok));
+    --pg-line: var(--sfb-surface);
+    --pg-track: color-mix(in srgb, var(--sfb-mortar) 70%, var(--sfb-brick));
+    --pg-lane: color-mix(in srgb, var(--sfb-surface) 70%, var(--pg-track));
+    --pg-net: color-mix(in srgb, var(--sfb-surface) 55%, var(--pg-grass));
+    --pg-post: var(--sfb-surface);
+    --pg-keeper: var(--sfb-highlight);
+    --pg-shooter: var(--sfb-link);
+    --pg-skin: var(--sfb-ink);
+    --pg-ball: var(--sfb-surface);
+    --pg-ball-ink: var(--sfb-ink);
+    display: grid;
+    gap: 1.25rem;
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 1rem 0 4rem;
+  }
+  :global(:root[data-theme='dark']) .playground {
+    --pg-grass: color-mix(in srgb, var(--sfb-live-bg) 88%, var(--sfb-ok));
+    --pg-stripe: color-mix(in srgb, var(--sfb-live-bg) 78%, var(--sfb-ok));
+    --pg-line: color-mix(in srgb, var(--sfb-ink) 72%, var(--sfb-live-bg));
+    --pg-track: color-mix(in srgb, var(--sfb-brick) 80%, var(--sfb-mute));
+    --pg-lane: color-mix(in srgb, var(--sfb-ink) 40%, var(--pg-track));
+    --pg-net: color-mix(in srgb, var(--sfb-ink) 35%, var(--pg-grass));
+    --pg-post: var(--sfb-ink);
+    --pg-skin: var(--sfb-ink);
+    --pg-ball: var(--sfb-ink);
+    --pg-ball-ink: var(--sfb-bg);
+  }
+  /* No choice made: as the system is. Keep the same as the block above. */
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='light'])) .playground {
+      --pg-grass: color-mix(in srgb, var(--sfb-live-bg) 88%, var(--sfb-ok));
+      --pg-stripe: color-mix(in srgb, var(--sfb-live-bg) 78%, var(--sfb-ok));
+      --pg-line: color-mix(in srgb, var(--sfb-ink) 72%, var(--sfb-live-bg));
+      --pg-track: color-mix(in srgb, var(--sfb-brick) 80%, var(--sfb-mute));
+      --pg-lane: color-mix(in srgb, var(--sfb-ink) 40%, var(--pg-track));
+      --pg-net: color-mix(in srgb, var(--sfb-ink) 35%, var(--pg-grass));
+      --pg-post: var(--sfb-ink);
+        --pg-skin: var(--sfb-ink);
+      --pg-ball: var(--sfb-ink);
+      --pg-ball-ink: var(--sfb-bg);
+    }
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+  .about {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.9375rem;
+  }
+  .about :global(svg) {
+    flex: none;
+    color: var(--sfb-highlight);
+  }
+  [data-list] {
+    display: grid;
+    gap: 1rem;
+  }
+
+  /* The day: the one shown between the days before and after it, the last few under it. */
+  .day-bar {
+    display: grid;
+    gap: 0.625rem;
+  }
+  .day-head {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .day {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1.25rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  .day :global(svg) {
+    flex: none;
+    color: var(--sfb-highlight);
+  }
+  .recent :global(.recent-day) {
+    display: grid;
+    justify-items: center;
+    gap: 0.125rem;
+    padding: 0.25rem 0;
+  }
+  .recent :global(.recent-day span) {
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+  .recent :global(.recent-day strong) {
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The placeholder, spaced as the standings and the matches. */
+  .body :global(.ui-skeleton) {
+    gap: 2rem;
+  }
+  .body :global(.ui-skeleton__stack) {
+    gap: 0.75rem;
+  }
+
+  /* The day: its standings, then its matches. */
+  .body :global(.results-day) {
+    display: grid;
+    gap: 2rem;
+  }
+  .body :global(.part) {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .body :global(.part-title) {
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1.125rem;
+  }
+  .body :global(.who) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.375rem;
+    min-width: 0;
+  }
+  .body :global(.who .name),
+  .replay-card :global(.who .name) {
+    overflow-wrap: anywhere;
+  }
+
+  /* The standings: a plain table, scrolling sideways when the screen is narrower than it. */
+  .body :global(.table-scroll) {
+    overflow-x: auto;
+    border-radius: var(--sfb-radius-control);
+  }
+  .body :global(.table-scroll:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+  .body :global(.standings) {
+    width: 100%;
+    min-width: 30rem;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .body :global(.standings th),
+  .body :global(.standings td) {
+    padding: 0.5rem 0.5rem;
+    border-bottom: 1px solid var(--sfb-line);
+    text-align: right;
+    vertical-align: middle;
+  }
+  .body :global(.standings thead th) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .body :global(.standings abbr) {
+    text-decoration: none;
+  }
+  .body :global(.standings .rank) {
+    width: 3rem;
+    text-align: center;
+    color: var(--sfb-mute);
+    font-weight: 600;
+  }
+  .body :global(.standings .player) {
+    text-align: left;
+    font-weight: 600;
+    color: var(--sfb-ink);
+  }
+  .body :global(.standings .num) {
+    width: 2.75rem;
+  }
+  .body :global(.standings tbody tr:last-child > *) {
+    border-bottom: 0;
+  }
+
+  /* The matches, by round: each a link to its replay. */
+  .body :global(.rounds) {
+    display: grid;
+    gap: 1.25rem;
+  }
+  .body :global(.round-name) {
+    margin: 0 0 0.375rem;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .body :global(.matches) {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .body :global(.match-link) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.625rem;
+    color: var(--sfb-ink);
+    text-decoration: none;
+  }
+  .body :global(.match-link:hover),
+  .body :global(.match-link:focus-visible) {
+    background: var(--sfb-bg-soft);
+  }
+  .body :global(.match-link .side-a) {
+    justify-content: flex-end;
+    text-align: right;
+  }
+  .body :global(.match-link .side[data-won] .name) {
+    font-weight: 700;
+  }
+  .body :global(.match-link .score) {
+    font-size: 1.125rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .body :global(.match-link .how),
+  .body :global(.match-link .watch) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .body :global(.match-link .watch) {
+    color: var(--sfb-link);
+  }
+
+  /* A match's replay. */
+  .back {
+    margin-bottom: 1rem;
+  }
+  .replay-card :global(.match-meta) {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  .replay-card :global(.match-title) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.625rem;
+    margin: 0.25rem 0 1rem;
+    color: var(--sfb-ink);
+    font-size: 1.25rem;
+    line-height: 1.4;
+  }
+  .replay-card :global(.match-title:focus) {
+    outline: none;
+  }
+  .replay-card :global(.match-title:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+  .replay-card :global(.versus) {
+    color: var(--sfb-mute);
+    font-size: 1rem;
+    font-weight: 400;
+  }
+  .replay-card :global(.match-note) {
+    margin: 0.75rem 0 0;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+
+  /* The scoreboard over the picture: the round, then the two sides and the score, who shoots and who keeps. */
+  .replay-card :global(.pg-board) {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid var(--sfb-line);
+    background: var(--sfb-surface);
+  }
+  .replay-card :global(.pg-round) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .replay-card :global(.pg-line) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .replay-card :global(.pg-side) {
+    display: grid;
+    gap: 0.125rem;
+    margin: 0;
+    min-width: 0;
+  }
+  .replay-card :global(.pg-side-a) {
+    text-align: right;
+  }
+  .replay-card :global(.pg-name) {
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .replay-card :global(.pg-role) {
+    min-height: 1.2em;
+    color: var(--sfb-mute);
+    font-size: 0.75rem;
+  }
+  .replay-card :global(.pg-board[data-shooter='a'] .pg-side-a .pg-role),
+  .replay-card :global(.pg-board[data-shooter='b'] .pg-side-b .pg-role) {
+    color: var(--sfb-link);
+    font-weight: 600;
+  }
+  .replay-card :global(.pg-score) {
+    display: flex;
+    gap: 0.25rem;
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+  .replay-card :global(.pg-colon) {
+    color: var(--sfb-mute);
+  }
+
+  /* The picture. */
+  .replay-card :global(.pg-field-box) {
+    position: relative;
+  }
+  .replay-card :global(.pg-pitch) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .replay-card :global(.pg-track) {
+    fill: var(--pg-track);
+  }
+  .replay-card :global(.pg-lane) {
+    stroke: var(--pg-lane);
+    stroke-width: 0.75;
+  }
+  .replay-card :global(.pg-grass) {
+    fill: var(--pg-grass);
+  }
+  .replay-card :global(.pg-stripe) {
+    fill: var(--pg-stripe);
+  }
+  .replay-card :global(.pg-lines) {
+    fill: none;
+    stroke: var(--pg-line);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+  .replay-card :global(.pg-spot) {
+    fill: var(--pg-line);
+  }
+  .replay-card :global(.pg-net) {
+    stroke: var(--pg-net);
+    stroke-width: 0.6;
+  }
+  .replay-card :global(.pg-goal) {
+    fill: none;
+    stroke: var(--pg-post);
+    stroke-width: 3.5;
+    stroke-linejoin: round;
+  }
+  .replay-card :global(.pg-legs) {
+    fill: none;
+    stroke: var(--pg-skin);
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+  .replay-card :global(.pg-keeper .pg-kit) {
+    fill: var(--pg-keeper);
+  }
+  .replay-card :global(.pg-shooter .pg-kit) {
+    fill: var(--pg-shooter);
+  }
+  .replay-card :global(.pg-avatar-ring) {
+    fill: none;
+    stroke-width: 1.5;
+  }
+  .replay-card :global(.pg-ball circle) {
+    fill: var(--pg-ball);
+    stroke: var(--pg-ball-ink);
+    stroke-width: 1;
+  }
+  .replay-card :global(.pg-ball-patch) {
+    fill: var(--pg-ball-ink);
+  }
+  /* The kick: the keeper dives and the ball flies, together; the one shooting leans into it. */
+  .replay-card :global(.pg-keeper),
+  .replay-card :global(.pg-ball),
+  .replay-card :global(.pg-shooter) {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    transition: transform 0.5s var(--sfb-ease-out);
+  }
+  .replay-card :global(.pg-ball) {
+    transform-origin: 50% 50%;
+    transition-duration: 0.45s;
+  }
+  .replay-card :global(.pg-pitch[data-phase='kick'] .pg-shooter) {
+    transform: translate(6px, -4px);
+  }
+  .replay-card :global(.pg-pitch[data-instant] .pg-keeper),
+  .replay-card :global(.pg-pitch[data-instant] .pg-ball),
+  .replay-card :global(.pg-pitch[data-instant] .pg-shooter) {
+    transition: none;
+  }
+  /* After the kick: 进了 or 扑出 over the picture; at the end, who won. */
+  .replay-card :global(.pg-result) {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 4%;
+    pointer-events: none;
+  }
+  .replay-card :global(.pg-result[data-kind='goal'] .ui-badge),
+  .replay-card :global(.pg-result[data-kind='saved'] .ui-badge) {
+    animation: pg-pop 0.25s var(--sfb-ease-out) 0.45s both;
+  }
+  .replay-card :global(.pg-result[data-kind='end']) {
+    align-items: center;
+    padding: 1rem;
+  }
+  .replay-card :global(.pg-end) {
+    display: grid;
+    gap: 0.25rem;
+    max-width: 22rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-container);
+    background: var(--sfb-surface);
+    text-align: center;
+  }
+  .replay-card :global(.pg-end-title) {
+    color: var(--sfb-ink);
+    font-size: 1.125rem;
+    overflow-wrap: anywhere;
+  }
+  .replay-card :global(.pg-end-how) {
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  @keyframes pg-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.85);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .replay-card :global(.pg-keeper),
+    .replay-card :global(.pg-ball),
+    .replay-card :global(.pg-shooter) {
+      transition: none;
+    }
+    .replay-card :global(.pg-result .ui-badge) {
+      animation: none !important;
+    }
+  }
+
+  @media (max-width: 30rem) {
+    .results,
+    .replay-card {
+      padding: 1rem;
+    }
+    .day {
+      font-size: 1.0625rem;
+    }
+    .replay-card :global(.pg-score) {
+      font-size: 1.5rem;
+    }
+    /* On a phone every column still fits: closer cells, smaller figures (the table scrolls if a name is too long). */
+    .body :global(.standings) {
+      min-width: 0;
+      font-size: 0.8125rem;
+    }
+    .body :global(.standings th),
+    .body :global(.standings td) {
+      padding: 0.5rem 0.25rem;
+    }
+    .body :global(.standings .rank) {
+      width: 1.75rem;
+    }
+    .body :global(.standings .num) {
+      width: auto;
+    }
+    /* The picture a little closer: its sides (beyond the penalty area) cut off, the goal and the players larger. */
+    .replay-card :global(.pg-field-box) {
+      overflow: hidden;
+    }
+    .replay-card :global(.pg-pitch) {
+      width: 130%;
+      margin-left: -15%;
+    }
+  }
+</style>
