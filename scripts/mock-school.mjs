@@ -26,7 +26,10 @@
 //                                          # /v1/club/live, its matches only at the old address (404 at the new one)
 //   MOCK_ART=none npm run mock:school      # the art club with no picture yet; closed: closed (503 club_closed). Otherwise
 //                                          # three pages of pictures waiting and three revealed, some by anonymous students
-//                                          # or ones gone from the school; parents like them as they like poems
+//                                          # or ones gone from the school; parents like them as they like poems.
+//                                          # old: a school before the art club: no art in GET /v1/club/live, the
+//                                          # gallery 404
+//   MOCK_ARTISTS=20 npm run mock:school    # how many are in the art club's room (3), to see more than its stools hold
 //   MOCK_READERS=30 npm run mock:school    # how many read in the library (5), to see more than its chairs hold
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
 //                                          # none: a school without that list (404)
@@ -282,8 +285,9 @@ function clubLive() {
   const lobby = free.slice(7).map(person).filter((p) => !squared.has(p.studentId ?? p.anonId))
   // The playground: a few who used its keyed routes lately (none while it is closed); MOCK_PLAYGROUND=old: not said.
   const playground = process.env.MOCK_PLAYGROUND === 'old' ? {} : { playground: { students: playgroundMode === 'closed' ? [] : [50, 51, 52, 53].map(enrolled).map(person) } }
-  // The art club: a few who used its keyed routes lately (none while it is closed).
-  const art = { art: { students: artMode === 'closed' ? [] : [60, 61, 62].map(enrolled).map(person) } }
+  // The art club: a few who used its keyed routes lately (none while it is closed); MOCK_ART=old: not said.
+  const artists = Number(process.env.MOCK_ARTISTS ?? 3)
+  const art = artMode === 'old' ? {} : { art: { students: artMode === 'closed' ? [] : Array.from({ length: artists }, (_, i) => person(enrolled(60 + i))) } }
   return { generatedAt: iso(now), open: true, lobby, tables, ...poetry, ...library, ...playground, ...art, ...sq }
 }
 
@@ -689,7 +693,7 @@ async function parentRoute(req, res, path) {
 // revealed (three or more guesses, the answer, who guessed it in order and the other words), the newest first, twenty
 // a page. Some by anonymous students or ones gone from the school; a revealed one nobody guessed right. MOCK_ART=none:
 // no picture yet; closed: every art route answers 503 club_closed.
-const artMode = process.env.MOCK_ART === 'none' || process.env.MOCK_ART === 'closed' ? process.env.MOCK_ART : 'on'
+const artMode = ['none', 'closed', 'old'].includes(process.env.MOCK_ART) ? process.env.MOCK_ART : 'on'
 const ART_SIZE = 16
 const inCircle = (cx, cy, r) => (x, y) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r
 // Each word a small drawing: a painter of cells, the first that says a colour wins; the rest is the background.
@@ -747,6 +751,7 @@ function artRoute(req, path, params) {
   const like = path.match(/^\/v1\/clubs\/art\/pictures\/(\d+)\/like$/)
   const one = path.match(/^\/v1\/clubs\/art\/pictures\/(\d+)$/)
   if (!like && !one && path !== '/v1/clubs/art/pictures') return null
+  if (artMode === 'old') return unknownPath
   if (artMode === 'closed') return [503, failure('club_closed', '美术社暂时关闭。')]
   const parent = parentOf(req)
   const id = Number((like ?? one)?.[1])
