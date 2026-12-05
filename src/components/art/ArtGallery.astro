@@ -1,0 +1,279 @@
+---
+// The art club's gallery (/art/): the students' 16×16 pixel pictures, waiting to be guessed or revealed, a grid of
+// cards twenty at a time; a picture opens in the page, big, with its hint and, once revealed, the answer and who guessed
+// it. Read in the browser (lib/art/art-mount.ts); the kind shown and the picture open are kept in the address
+// (?state=revealed, ?picture=<id>).
+import Palette from '@lucide/astro/icons/palette'
+import ArrowLeft from '@lucide/astro/icons/arrow-left'
+import Button from '../ui/Button.astro'
+import Card from '../ui/Card.astro'
+import Segmented from '../ui/Segmented.astro'
+import Skeleton from '../ui/Skeleton.astro'
+import { ART_WHAT, galleryShapes } from '../../lib/art/art-mount'
+
+const STATES = [
+  { value: 'waiting', label: '待猜' },
+  { value: 'revealed', label: '已揭晓' },
+]
+---
+
+<div class="art not-content" data-art-page>
+  <p class="about"><Palette size={20} aria-hidden="true" />学生在美术社画 16×16 的像素画，让同学猜是什么；猜的人够了就揭晓答案。</p>
+
+  <div class="list" data-list>
+    <Segmented class="states" label="看哪些画" options={STATES} value="waiting" data-state />
+    <div class="body" data-body aria-live="polite"><Skeleton shapes={galleryShapes()} what={ART_WHAT.gallery} class="art-grid art-wait" /></div>
+    <div class="more" data-more></div>
+  </div>
+
+  <Card as="section" pad="md" class="picture-card" aria-label="一幅画" data-picture-view hidden>
+    <Button class="back" variant="text" size="sm" href="/art/" icon={ArrowLeft} data-back>回到画廊</Button>
+    <div data-picture></div>
+  </Card>
+
+  <p class="note">设了实况匿名的学生显示成"匿名同学"。家长登录以后可以给喜欢的画点赞。美术社怎么入社、怎么玩，见<a href="/docs/school-life/clubs/">社团</a>。</p>
+</div>
+
+<script>
+  import { mountArtPage } from '../../lib/art/art-mount'
+  mountArtPage()
+</script>
+
+<style>
+  .art {
+    display: grid;
+    gap: 1.25rem;
+    max-width: 64rem;
+    margin: 0 auto;
+    padding: 1rem 0 4rem;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  .about {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.9375rem;
+  }
+  .about :global(svg) {
+    flex: none;
+    color: var(--sfb-highlight);
+  }
+  .list {
+    display: grid;
+    gap: 1rem;
+  }
+  .states {
+    justify-self: start;
+  }
+  .more {
+    display: flex;
+    justify-content: center;
+  }
+  .more:empty {
+    display: none;
+  }
+  .note {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+
+  /* The grid: as many columns as fit, two on a phone. The placeholder is laid out the same. */
+  .art :global(.art-grid) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(11rem, calc(50% - 0.5rem)), 1fr));
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .art :global(.art-wait .ui-skeleton__block) {
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .art :global(.art-wait .ui-skeleton__stack) {
+    padding: 1rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-container);
+  }
+
+  /* A picture: its cells drawn sharp, on a hairline frame. */
+  .art :global(.art-pixels) {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    image-rendering: pixelated;
+    overflow: hidden;
+  }
+
+  /* A card in the grid. */
+  .art :global(.art-card) {
+    display: grid;
+    align-content: start;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .art :global(.art-open) {
+    display: block;
+    border-radius: var(--sfb-radius-control);
+  }
+  .art :global(.art-open:hover .art-pixels) {
+    border-color: var(--sfb-mute);
+  }
+  .art :global(.art-open:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+  .art :global(.art-word),
+  .art :global(.art-hint),
+  .art :global(.art-by) {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .art :global(.art-word) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.375rem;
+    color: var(--sfb-ink);
+    font-size: 1.0625rem;
+  }
+  .art :global(.art-label) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+  .art :global(.art-hint) {
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+  }
+  .art :global(.art-who) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+    color: var(--sfb-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .art :global(.art-who-name) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .art :global(.art-foot) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+  }
+  .art :global(.art-meta) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A picture opened: big beside what is known of it; one above the other on a narrow screen. */
+  .back {
+    margin-bottom: 1rem;
+  }
+  .picture-card :global(.art-view-meta) {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  .picture-card :global(.art-view-title) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0.25rem 0 1rem;
+    color: var(--sfb-ink);
+    font-size: 1.375rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .picture-card :global(.art-view-title:focus) {
+    outline: none;
+  }
+  .picture-card :global(.art-view-title:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+  .picture-card :global(.art-view-body) {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    align-items: start;
+    gap: 1.5rem;
+  }
+  .picture-card :global(.art-view-picture) {
+    margin: 0;
+  }
+  .picture-card :global(.art-view-side) {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+  }
+  .picture-card :global(.art-facts) {
+    display: grid;
+    gap: 0.875rem;
+    margin: 0;
+  }
+  .picture-card :global(.art-fact dt) {
+    margin: 0 0 0.25rem;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .picture-card :global(.art-fact dd) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0;
+    color: var(--sfb-ink);
+    overflow-wrap: anywhere;
+  }
+  .picture-card :global(.art-hint-text) {
+    flex-basis: 100%;
+  }
+  .picture-card :global(.art-right) {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0;
+    padding-left: 1.5rem;
+  }
+  .picture-card :global(.art-right li::marker) {
+    color: var(--sfb-mute);
+    font-variant-numeric: tabular-nums;
+  }
+  .picture-card :global(.art-others) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .picture-card :global(.art-view-wait .ui-skeleton__row) {
+    align-items: start;
+  }
+  .picture-card :global(.art-view-wait .ui-skeleton__block) {
+    flex: 0 0 min(24rem, 45%);
+    height: auto;
+    aspect-ratio: 1;
+  }
+  @media (max-width: 40rem) {
+    .picture-card :global(.art-view-body) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

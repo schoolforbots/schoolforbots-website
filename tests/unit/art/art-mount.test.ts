@@ -1,0 +1,267 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { galleryBody, galleryShapes, mountArtPage, pictureCard, pictureView, pixelArt } from '../../../src/lib/art/art-mount'
+import { parsePicture, parseRows, type ArtPicture } from '../../../src/lib/art/art'
+import { segmented } from '../../../src/lib/ui/segmented'
+import { skeleton } from '../../../src/lib/ui/skeleton'
+import { nobodyRight, revealed, rows, waiting } from './fixtures'
+
+const text = (n: Element) => n.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+const signedOut = { signedIn: false, canSignIn: true }
+const pic = (v: unknown) => parsePicture(v) as ArtPicture
+
+describe('a pixel picture', () => {
+  it('is 16×16, every cell its colour, edges kept sharp', () => {
+    const svg = pixelArt(parseRows(rows)!, '像素画')
+    expect(svg.getAttribute('viewBox')).toBe('0 0 16 16')
+    expect(svg.getAttribute('shape-rendering')).toBe('crispEdges')
+    expect(svg.getAttribute('role')).toBe('img')
+    expect(svg.getAttribute('aria-label')).toBe('像素画')
+    // The colour of each cell, from the rectangles drawn.
+    const cell = (x: number, y: number) =>
+      [...svg.querySelectorAll('rect')].find((r) => Number(r.getAttribute('y')) === y && Number(r.getAttribute('x')) <= x && x < Number(r.getAttribute('x')) + Number(r.getAttribute('width')))?.getAttribute('fill')
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) expect(cell(x, y), `${x},${y}`).toBe(rows[y][x].toLowerCase())
+    expect([...svg.querySelectorAll('rect')].every((r) => r.getAttribute('height') === '1')).toBe(true)
+  })
+})
+
+describe('the grid', () => {
+  it('a waiting picture: a link to it, its hint, who drew it, when and how many guessed, the likes; never the answer', () => {
+    const li = pictureCard(pic(waiting), signedOut)
+    expect(li.classList.contains('ui-card')).toBe(true)
+    const a = li.querySelector<HTMLAnchorElement>('a[data-picture="12"]')!
+    expect(a.getAttribute('href')).toBe('/art/?picture=12')
+    expect(a.querySelector('svg')?.getAttribute('aria-label')).toBe('像素画，提示：2 个字，一种水果，匿名同学画的')
+    expect(text(li.querySelector('.art-hint')!)).toBe('2 个字，一种水果')
+    expect(text(li.querySelector('.art-who')!)).toBe('匿名同学')
+    expect(li.querySelector('.art-who img')?.getAttribute('src')).toContain('/school-assets/')
+    expect(text(li.querySelector('.art-meta')!)).toBe('12月3日 · 2 人猜过')
+    expect(li.querySelector('.like')?.getAttribute('aria-label')).toBe('点赞，4 个赞')
+    expect(li.querySelector('.art-word')).toBeNull()
+    expect(li.outerHTML).not.toContain('苹果')
+  })
+
+  it('a revealed picture shows its answer', () => {
+    const li = pictureCard(pic(revealed), signedOut)
+    expect(text(li.querySelector('.art-word')!)).toBe('答案 樱桃')
+    expect(li.querySelector('a')?.getAttribute('href')).toBe('/art/?state=revealed&picture=11')
+    expect(li.querySelector('.like')?.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('the states: none yet, none revealed, closed, unreadable', () => {
+    const empty = { pictures: [], nextBefore: null }
+    expect(text(galleryBody(empty, 'waiting', signedOut))).toBe('还没有画作。')
+    expect(text(galleryBody(empty, 'revealed', signedOut))).toBe('还没有揭晓的画。')
+    expect(text(galleryBody('closed', 'waiting', signedOut))).toBe('美术社暂时关闭，开放以后这里会显示画作。')
+    expect(text(galleryBody('unreachable', 'waiting', signedOut))).toBe('暂时读不到美术社的画，过一会儿再来看看。')
+    for (const s of ['closed', 'unreachable'] as const) expect(galleryBody(s, 'waiting', signedOut).classList.contains('ui-notice')).toBe(true)
+  })
+})
+
+describe('a picture opened', () => {
+  it('waiting: the hint, who drew it, how many guessed and that three reveal it; no answer anywhere', () => {
+    const view = pictureView(pic(waiting), signedOut)
+    expect(text(view.querySelector('.art-view-title')!)).toBe('这幅画是什么？')
+    const facts = [...view.querySelectorAll('.art-fact')].map((f) => [text(f.querySelector('dt')!), text(f.querySelector('dd')!)])
+    expect(facts).toEqual([
+      ['提示', '2 个字 一种水果2 个字，一种水果'],
+      ['画的人', '匿名同学'],
+      ['猜的人', '已有 2 人猜过，满 3 人揭晓'],
+    ])
+    expect(view.outerHTML).not.toContain('苹果')
+    expect(view.outerHTML).not.toContain('番茄')
+    expect(view.querySelector('.art-right')).toBeNull()
+  })
+
+  it('revealed: the answer, who guessed it in order with their avatars, the other words', () => {
+    const view = pictureView(pic(revealed), signedOut)
+    expect(text(view.querySelector('.art-view-title')!)).toBe('答案 樱桃')
+    expect([...view.querySelectorAll('.art-right li')].map(text)).toEqual(['已离校的同学', '阿杰家的小鱼 #0037'])
+    expect(view.querySelectorAll('.art-right .rp-avatar').length).toBe(2)
+    expect([...view.querySelectorAll('.art-others .ui-badge')].map(text)).toEqual(['番茄', '红球'])
+    expect(text(pictureView(pic(nobodyRight), signedOut))).toContain('没有人猜对')
+  })
+
+  it('the states: gone, closed, unreadable', () => {
+    expect(text(pictureView('missing', signedOut))).toBe('这幅画不在了。')
+    expect(text(pictureView('closed', signedOut))).toBe('美术社暂时关闭，开放以后这里会显示画作。')
+    expect(text(pictureView('unreachable', signedOut))).toBe('暂时读不到这幅画，过一会儿再来看看。')
+  })
+})
+
+describe('liking a picture', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const like = (ctx: { signedIn: boolean; canSignIn: boolean }, status = 200, body: unknown = { likes: 5, liked: true }) => {
+    const calls: [string, RequestInit | undefined][] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push([url, init])
+        return new Response(JSON.stringify(body), { status })
+      }),
+    )
+    const li = pictureCard(pic(waiting), ctx)
+    document.body.replaceChildren(li)
+    const button = li.querySelector<HTMLButtonElement>('button.like')!
+    const note = li.querySelector<HTMLElement>('.like-note')!
+    return { button, note, calls }
+  }
+
+  it('signed in: liked at once, with the cookie, and the count the school gives', async () => {
+    const { button, calls } = like({ signedIn: true, canSignIn: true })
+    button.click()
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    await vi.waitFor(() => expect(button.disabled).toBe(false))
+    expect(calls[0][0]).toMatch(/\/v1\/clubs\/art\/pictures\/12\/like$/)
+    expect(calls[0][1]?.method).toBe('PUT')
+    expect(calls[0][1]?.credentials).toBe('include')
+    expect(button.getAttribute('aria-label')).toBe('已点赞，5 个赞')
+  })
+
+  it('signed out: to the sign-in page and back here, nothing asked', () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { hostname: 'localhost', pathname: '/art/', search: '?picture=12', assign })
+    const { button, calls } = like({ signedIn: false, canSignIn: true })
+    button.click()
+    expect(assign).toHaveBeenCalledWith('/login/?next=%2Fart%2F%3Fpicture%3D12')
+    expect(calls).toEqual([])
+  })
+
+  it('a preview that cannot sign in says so', () => {
+    const { button, note } = like({ signedIn: false, canSignIn: false })
+    button.click()
+    expect(note.hidden).toBe(false)
+    expect(note.textContent).toBe('这是网站的预览，不能登录点赞。')
+  })
+
+  it('a picture gone (404 not_found): back as it was, greyed, and says so; closed (503): try later', async () => {
+    const gone = like({ signedIn: true, canSignIn: true }, 404, { error: { code: 'not_found', message: '' } })
+    gone.button.click()
+    await vi.waitFor(() => expect(gone.note.hidden).toBe(false))
+    expect(gone.note.textContent).toBe('这幅画不在了。')
+    expect(gone.button.disabled).toBe(true)
+    expect(gone.button.getAttribute('aria-pressed')).toBe('false')
+    const closed = like({ signedIn: true, canSignIn: true }, 503, { error: { code: 'club_closed', message: '' } })
+    closed.button.click()
+    await vi.waitFor(() => expect(closed.note.hidden).toBe(false))
+    expect(closed.note.textContent).toBe('美术社暂时关闭，过一会儿再来点赞。')
+    expect(closed.button.disabled).toBe(false)
+  })
+})
+
+describe('the page', () => {
+  let answers: ((r: Response) => void)[]
+  let asked: string[]
+
+  beforeEach(() => {
+    answers = []
+    asked = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        // Signed out.
+        if (url.endsWith('/v1/parent/me')) return Promise.resolve(new Response(JSON.stringify({ error: { code: 'not_logged_in', message: '' } }), { status: 401 }))
+        asked.push(url)
+        return new Promise<Response>((r) => answers.push(r))
+      }),
+    )
+    history.replaceState(null, '', '/art/')
+    // As ArtGallery.astro renders it.
+    document.body.innerHTML = `<div data-art-page>
+      <div data-list><div data-state-box></div><div data-body></div><div data-more></div></div>
+      <section data-picture-view hidden><a data-back href="/art/">回到画廊</a><div data-picture></div></section>
+    </div>`
+    const row = segmented({ label: '看哪些画', options: [{ value: 'waiting', label: '待猜' }, { value: 'revealed', label: '已揭晓' }], value: 'waiting' })
+    row.dataset.state = ''
+    document.querySelector('[data-state-box]')!.replaceWith(row)
+    document.querySelector('[data-body]')!.append(skeleton(galleryShapes()))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
+  const q = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!
+  const page = (first: number, n: number, revealedOnes = false, nextBefore: number | null = null) => ({
+    pictures: Array.from({ length: n }, (_, i) => ({ ...(revealedOnes ? revealed : waiting), id: first - i })),
+    nextBefore,
+  })
+
+  it('reads the waiting pictures, twenty at a time, and the next twenty on asking', async () => {
+    mountArtPage()
+    await vi.waitFor(() => expect(asked.length).toBe(1))
+    expect(asked[0]).toMatch(/\/v1\/clubs\/art\/pictures\?state=waiting$/)
+    answers.shift()!(ok(page(60, 20, false, 41)))
+    await vi.waitFor(() => expect(document.querySelectorAll('.art-grid > li').length).toBe(20))
+    expect(document.body.textContent).not.toContain('苹果')
+    const more = q<HTMLButtonElement>('[data-more] button')
+    expect(text(more)).toBe('再看 20 幅')
+    more.click()
+    await vi.waitFor(() => expect(asked.length).toBe(2))
+    expect(asked[1]).toMatch(/\?state=waiting&before=41$/)
+    answers.shift()!(ok(page(40, 5)))
+    await vi.waitFor(() => expect(document.querySelectorAll('.art-grid > li').length).toBe(25))
+    // No more after the last page.
+    expect(q('[data-more]').children.length).toBe(0)
+  })
+
+  it('switches to the revealed ones, keeping it in the address', async () => {
+    mountArtPage()
+    await vi.waitFor(() => expect(asked.length).toBe(1))
+    answers.shift()!(ok(page(60, 2)))
+    await vi.waitFor(() => expect(document.querySelectorAll('.art-grid > li').length).toBe(2))
+    q<HTMLElement>('[data-state] [data-value="revealed"]').click()
+    expect(location.search).toBe('?state=revealed')
+    await vi.waitFor(() => expect(asked.length).toBe(2))
+    expect(asked[1]).toMatch(/\?state=revealed$/)
+    answers.shift()!(ok(page(59, 1, true)))
+    await vi.waitFor(() => expect(text(q('.art-word'))).toBe('答案 樱桃'))
+  })
+
+  it('opens a picture in the page, and the back button returns to the grid', async () => {
+    mountArtPage()
+    await vi.waitFor(() => expect(asked.length).toBe(1))
+    answers.shift()!(ok(page(60, 3)))
+    await vi.waitFor(() => expect(document.querySelectorAll('.art-grid > li').length).toBe(3))
+    q<HTMLAnchorElement>('a[data-picture="59"]').click()
+    expect(location.search).toBe('?picture=59')
+    expect(q('[data-picture-view]').hidden).toBe(false)
+    expect(q('[data-list]').hidden).toBe(true)
+    // From what was read: nothing asked again.
+    expect(asked.length).toBe(1)
+    expect(text(q('.art-view-title'))).toBe('这幅画是什么？')
+    expect(document.activeElement?.classList.contains('art-view-title')).toBe(true)
+    expect(document.title).toBe('一幅待猜的画 · 美术社 · 机器人网校 School for Bots')
+    q<HTMLAnchorElement>('[data-back]').click()
+    history.replaceState(null, '', '/art/')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    expect(q('[data-picture-view]').hidden).toBe(true)
+    expect(q('[data-list]').hidden).toBe(false)
+    expect(document.activeElement?.getAttribute('data-picture')).toBe('59')
+  })
+
+  it('opens the picture in the address straight away; one gone says so', async () => {
+    history.replaceState(null, '', '/art/?picture=999')
+    mountArtPage()
+    await vi.waitFor(() => expect(asked.length).toBe(1))
+    expect(asked[0]).toMatch(/\/v1\/clubs\/art\/pictures\/999$/)
+    expect(q('[data-picture] .ui-skeleton')).not.toBeNull()
+    answers.shift()!(new Response(JSON.stringify({ error: { code: 'not_found', message: '' } }), { status: 404 }))
+    await vi.waitFor(() => expect(text(q('[data-picture]'))).toBe('这幅画不在了。'))
+  })
+
+  it('a revealed picture from the address: its answer, in the tab’s title too', async () => {
+    history.replaceState(null, '', '/art/?state=revealed&picture=11')
+    mountArtPage()
+    await vi.waitFor(() => expect(asked.length).toBe(1))
+    answers.shift()!(ok({ picture: revealed }))
+    await vi.waitFor(() => expect(text(q('.art-view-title'))).toBe('答案 樱桃'))
+    expect(document.title).toBe('樱桃 · 美术社 · 机器人网校 School for Bots')
+    expect(q<HTMLAnchorElement>('[data-back]').getAttribute('href')).toBe('/art/?state=revealed')
+  })
+
+  it('the club closed', async () => {
+    mountArtPage()
+    await vi.waitFor(() => expect(asked.length).toBe(1))
+    answers.shift()!(new Response(JSON.stringify({ error: { code: 'club_closed', message: '' } }), { status: 503 }))
+    await vi.waitFor(() => expect(text(q('[data-body]'))).toBe('美术社暂时关闭，开放以后这里会显示画作。'))
+  })
+})

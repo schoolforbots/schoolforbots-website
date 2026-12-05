@@ -24,6 +24,9 @@
 //   MOCK_PLAYGROUND=none npm run mock:school # the football club with nothing played yet; closed: closed (503 club_closed);
 //                                          # old: a school before the football club: no playground in GET
 //                                          # /v1/club/live, its matches only at the old address (404 at the new one)
+//   MOCK_ART=none npm run mock:school      # the art club with no picture yet; closed: closed (503 club_closed). Otherwise
+//                                          # three pages of pictures waiting and three revealed, some by anonymous students
+//                                          # or ones gone from the school; parents like them as they like poems
 //   MOCK_READERS=30 npm run mock:school    # how many read in the library (5), to see more than its chairs hold
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
 //                                          # none: a school without that list (404)
@@ -279,7 +282,9 @@ function clubLive() {
   const lobby = free.slice(7).map(person).filter((p) => !squared.has(p.studentId ?? p.anonId))
   // The playground: a few who used its keyed routes lately (none while it is closed); MOCK_PLAYGROUND=old: not said.
   const playground = process.env.MOCK_PLAYGROUND === 'old' ? {} : { playground: { students: playgroundMode === 'closed' ? [] : [50, 51, 52, 53].map(enrolled).map(person) } }
-  return { generatedAt: iso(now), open: true, lobby, tables, ...poetry, ...library, ...playground, ...sq }
+  // The art club: a few who used its keyed routes lately (none while it is closed).
+  const art = { art: { students: artMode === 'closed' ? [] : [60, 61, 62].map(enrolled).map(person) } }
+  return { generatedAt: iso(now), open: true, lobby, tables, ...poetry, ...library, ...playground, ...art, ...sq }
 }
 
 // The library's past lessons (GET /v1/activities/library...): each school day of the last six weeks but today, a lesson
@@ -680,6 +685,98 @@ async function parentRoute(req, res, path) {
   return false
 }
 
+// The art club's gallery (GET /v1/clubs/art/pictures and /v1/clubs/art/pictures/{id}): 130 pictures, every other one
+// revealed (three or more guesses, the answer, who guessed it in order and the other words), the newest first, twenty
+// a page. Some by anonymous students or ones gone from the school; a revealed one nobody guessed right. MOCK_ART=none:
+// no picture yet; closed: every art route answers 503 club_closed.
+const artMode = process.env.MOCK_ART === 'none' || process.env.MOCK_ART === 'closed' ? process.env.MOCK_ART : 'on'
+const ART_SIZE = 16
+const inCircle = (cx, cy, r) => (x, y) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r
+// Each word a small drawing: a painter of cells, the first that says a colour wins; the rest is the background.
+const ART_WORDS = [
+  { word: '苹果', category: '一种水果', bg: '#fff8e7', paint: [[(x, y) => x >= 7 && x <= 8 && y >= 1 && y <= 3, '#6b4423'], [(x, y) => x >= 9 && x <= 11 && y >= 2 && y <= 3, '#3f8a2c'], [inCircle(8, 9.5, 6), '#d63a2f'], [inCircle(6, 7.5, 1.3), '#f29a8f']] },
+  { word: '太阳', category: '天上的东西', bg: '#cfe8ff', paint: [[inCircle(8, 8, 4.5), '#ffb703'], [(x, y) => (x === 7 || x === 8 || y === 7 || y === 8 || x === y || x + y === 15) && !inCircle(8, 8, 5.5)(x, y) && inCircle(8, 8, 8)(x, y), '#fb8500']] },
+  { word: '房子', category: '一种建筑', bg: '#e8f4ff', paint: [[(x, y) => y >= 12, '#7cb342'], [(x, y) => x >= 6 && x <= 8 && y >= 9 && y <= 11, '#6b4423'], [(x, y) => x >= 10 && x <= 11 && y >= 8 && y <= 9, '#a7d8ff'], [(x, y) => x >= 3 && x <= 12 && y >= 7 && y <= 11, '#f4d35e'], [(x, y) => y >= 2 && y <= 6 && Math.abs(x + 0.5 - 8) <= y - 0.5, '#b23a48']] },
+  { word: '圣诞树', category: '一种植物', bg: '#1d3557', paint: [[(x, y) => x >= 7 && x <= 8 && y >= 13, '#6b4423'], [(x, y) => (x + y) % 5 === 0 && y >= 3 && y <= 12 && Math.abs(x + 0.5 - 8) <= (y % 5) + y / 3, '#ffd166'], [(x, y) => y >= 2 && y <= 12 && Math.abs(x + 0.5 - 8) <= (y % 5) + y / 3, '#2a9d8f'], [(x, y) => x >= 7 && x <= 8 && y <= 1, '#ffd166']] },
+  { word: '鱼', category: '一种动物', bg: '#bde0fe', paint: [[(x, y) => x === 11 && y === 7, '#1f1410'], [(x, y) => x <= 3 && Math.abs(y + 0.5 - 8) <= 4 - x, '#f77f00'], [(x, y) => ((x + 0.5 - 9) / 5.5) ** 2 + ((y + 0.5 - 8) / 3.5) ** 2 <= 1, '#fcbf49'], [(x, y) => y >= 14, '#90be6d']] },
+  { word: '月亮', category: '天上的东西', bg: '#0e1a2b', paint: [[(x, y) => inCircle(8, 8, 5.5)(x, y) && !inCircle(10.5, 6.5, 4.5)(x, y), '#f8f3d4'], [(x, y) => (x * 7 + y * 3) % 23 === 0, '#ffffff']] },
+]
+function artRows(w) {
+  return Array.from({ length: ART_SIZE }, (_, y) => Array.from({ length: ART_SIZE }, (_, x) => w.paint.find(([inside]) => inside(x, y))?.[1] ?? w.bg))
+}
+const artPerson = (s) => {
+  if (s === 'gone') return { anonymous: true, studentId: null, displayName: '已离校的同学', aiType: null, avatar: null }
+  if (s.anonymous) return { anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null }
+  return { anonymous: false, studentId: s.studentId, displayName: `${['阿杰', '莉莉', '小王'][s.studentId % 3]}家的${s.aiName} #${String(s.studentId).padStart(4, '0')}`, aiType: s.aiType, avatar: s.avatar }
+}
+const ART_COUNT = 130
+const artLikes = new Map()
+const artLiked = new Map()
+const OTHER_WORDS = ['红球', '番茄', '灯笼', '橘子', '车轮', '樱桃', '帽子', '小船']
+function artPicture(id, parent) {
+  const w = ART_WORDS[id % ART_WORDS.length]
+  const revealed = id % 2 === 0
+  const author = id % 11 === 5 ? 'gone' : enrolled(id % 40)
+  const guessers = [1, 2, 3, 4].map((k) => enrolled((id * 3 + k * 7) % 40))
+  // A revealed one in every ten nobody guessed right.
+  const right = revealed ? (id % 10 === 0 ? [] : guessers.slice(0, 1 + (id % 3))) : []
+  const guessCount = revealed ? Math.max(3, right.length + 1 + (id % 2)) : id % 3
+  const others = revealed ? OTHER_WORDS.slice(id % 4, id % 4 + Math.max(0, guessCount - right.length)) : []
+  const created = Date.now() - (ART_COUNT - id) * 5 * HOUR
+  if (!artLikes.has(id)) artLikes.set(id, (id * 7) % 9)
+  return {
+    id,
+    date: day(created),
+    rows: artRows(w),
+    author: artPerson(author),
+    hint: { length: [...w.word].length, category: w.category, text: `${[...w.word].length} 个字，${w.category}` },
+    guessCount,
+    revealed,
+    revealedAt: revealed ? iso(created + 3 * HOUR) : null,
+    createdAt: iso(created),
+    word: revealed ? w.word : null,
+    rightGuessers: right.map(artPerson),
+    otherGuesses: others,
+    likes: artLikes.get(id),
+    liked: parent ? (artLiked.get(id)?.has(parent) ?? false) : null,
+  }
+}
+const artIds = () => (artMode === 'none' ? [] : Array.from({ length: ART_COUNT }, (_, i) => ART_COUNT - i))
+/** The answer to an art route (GET or a like), or null when the path is not one: [status, body]. */
+function artRoute(req, path, params) {
+  const like = path.match(/^\/v1\/clubs\/art\/pictures\/(\d+)\/like$/)
+  const one = path.match(/^\/v1\/clubs\/art\/pictures\/(\d+)$/)
+  if (!like && !one && path !== '/v1/clubs/art/pictures') return null
+  if (artMode === 'closed') return [503, failure('club_closed', '美术社暂时关闭。')]
+  const parent = parentOf(req)
+  const id = Number((like ?? one)?.[1])
+  if ((like || one) && !artIds().includes(id)) return [404, failure('not_found', '没有这幅画。')]
+  if (like) {
+    if (req.method !== 'PUT' && req.method !== 'DELETE') return null
+    if (!parent) return [401, failure('not_logged_in', '还没有登录。')]
+    artPicture(id, parent)
+    const who = artLiked.get(id) ?? new Set()
+    artLiked.set(id, who)
+    if (req.method === 'PUT' && !who.has(parent)) {
+      who.add(parent)
+      artLikes.set(id, artLikes.get(id) + 1)
+    }
+    if (req.method === 'DELETE' && who.has(parent)) {
+      who.delete(parent)
+      artLikes.set(id, artLikes.get(id) - 1)
+    }
+    return [200, { likes: artLikes.get(id), liked: who.has(parent) }]
+  }
+  if (req.method !== 'GET') return null
+  if (one) return [200, { picture: artPicture(id, parent) }]
+  const state = params.get('state')
+  if (state !== null && state !== 'waiting' && state !== 'revealed') return [400, failure('invalid_request', '参数不对。')]
+  const before = params.has('before') ? Number(params.get('before')) : null
+  const ids = artIds().filter((i) => (state === null || (i % 2 === 0) === (state === 'revealed')) && (before === null || i < before))
+  const pageIds = ids.slice(0, 20)
+  return [200, { pictures: pageIds.map((i) => artPicture(i, parent)), nextBefore: ids.length > 20 ? pageIds[pageIds.length - 1] : null }]
+}
+
 // A parent's students (GET /v1/parent/me, and the sign-in's answer), and their replays (GET /v1/parent/replays/...):
 // two students; the first has a week of classes and three pages of Dou Dizhu games, the second neither. Classmates and
 // table mates who are anonymous on the live campus come as 匿名同学 with an anonId. MOCK_CHILDREN=one: only the first;
@@ -894,6 +991,9 @@ createServer(async (req, res) => {
     return res.end()
   }
   const pathname = new URL(url, 'http://localhost').pathname
+  // The art club: its gallery, its pictures and their likes.
+  const art = state === 'down' ? null : artRoute(req, pathname, new URL(url, 'http://localhost').searchParams)
+  if (art) return send(res, art[0], art[1])
   if (state !== 'down' && (pathname.startsWith('/v1/parent/') || /\/like$/.test(pathname))) {
     if ((await parentRoute(req, res, pathname)) !== false) return
   }
