@@ -5,7 +5,8 @@
  * the browser); `enhanceReplay()` gives either one its behaviour and its steps.
  *
  * It only knows how a list of steps is played, not what a step is: the page draws each step itself, in the stage
- * (`render`, or `onStep`), and gives each step's words, which screen readers hear (`aria-live`) as the step is shown.
+ * (`render`, or `onStep`), and gives each step's words, which screen readers hear (`aria-live`) as the step is shown;
+ * `caption` may lay those words out for the eye (the plain label kept beside them for screen readers).
  * A penalty shoot-out, a lesson or a card game are all lists of steps:
  *
  * - steps with a moment (`at`, in ms: an offset from the start, or a time since the epoch; only the differences count)
@@ -55,6 +56,11 @@ export interface StepContext {
 export interface ReplayOptions {
   steps: ReplayStep[]
   timing?: ReplayTiming
+  /**
+   * The step's words as the eye should see them (names in bold, a number in a badge…), in place of the plain label
+   * under the stage. Screen readers still hear the label: it is kept beside them, for them only.
+   */
+  caption?: (index: number, step: ReplayStep) => Node
   /** Draws step `index` in the stage. */
   render?: (stage: HTMLElement, index: number, step: ReplayStep, ctx: StepContext) => void
   /** Called after each step is drawn. */
@@ -306,7 +312,16 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
     const step = steps[index]
     const ctx: StepContext = { instant: instant || reducedMotion(win), playing }
     opts.render?.(stage, index, step, ctx)
-    caption.textContent = step.label
+    if (opts.caption) {
+      const seen = doc.createElement('span')
+      seen.className = 'ui-replay__caption-seen'
+      seen.setAttribute('aria-hidden', 'true')
+      seen.append(opts.caption(index, step))
+      const heard = doc.createElement('span')
+      heard.className = 'sr-only'
+      heard.textContent = step.label
+      caption.replaceChildren(seen, heard)
+    } else caption.textContent = step.label
     paint()
     opts.onStep?.(index, step, ctx)
   }
