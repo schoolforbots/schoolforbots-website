@@ -10,15 +10,16 @@
 // A kick plays in phases (lib/playground/shootout.ts): over the picture the round and who shoots and who keeps, the two
 // walking to their places (changing places when the other side shoots now), the keeper swaying on his line, the
 // run-up and the shot, the dive half a beat later, then 进了 or 扑出, the commentary and the score. Each phase is a
-// `data-phase` on the scene, the movements CSS transitions (PlaygroundBoard.astro) as long as `--pg-*-ms` say. A step
-// drawn at once (a jump, a step back) shows its end; with reduced motion the phases still follow each other, nothing
-// moving, each said in words.
+// `data-phase` on the scene (for what PlaygroundBoard.astro shows and fades, as long as `--pg-*-ms` say); the players and
+// the ball move by Web Animations. A pause stops it all where it is (`pauseFrame`), playing again goes on from there
+// (`resumeFrame`), and a new speed takes hold at once (`setFrameSpeed`). A step drawn at once (a jump, a step back)
+// shows its end; with reduced motion the phases still follow each other, nothing moving, each said in words.
 import type { StepContext } from '../ui/replay'
 import { badge } from '../ui/badge'
 import { look, type Look } from '../live/look'
 import { studentName } from '../ui/student-name'
 import { endTitle, kickRoundName, playerName, type AB, type PlaygroundMatch, type PlaygroundPlayer, type Side } from './playground'
-import { endText, PHASE_MS, roundName, SIDE_WORDS, START_MS, type CaptionPart, type KickPhase, type ShootoutFrame } from './shootout'
+import { endText, PHASE_MS, roundName, SIDE_WORDS, START_MS, type CaptionPart, type KickPhase, type PhaseAt, type ShootoutFrame } from './shootout'
 
 const NS = 'http://www.w3.org/2000/svg'
 
@@ -178,8 +179,25 @@ interface Scene {
   result: HTMLElement
   talk: HTMLElement
   talkText: HTMLElement
-  /** The timers of the phases still to come. */
-  timers: ReturnType<typeof setTimeout>[]
+  /** The step drawn, and the phases of it being played, if they are. */
+  frame: ShootoutFrame | null
+  clock: Clock | null
+  /** The movements under way (Web Animations), stopped and sped with the phases. */
+  moves: Set<Animation>
+}
+
+/** Plays a step's phases one after another, and can stop where it is, go on, or change speed on the way. */
+interface Clock {
+  phases: PhaseAt[]
+  setPhase: (phase: KickPhase) => void
+  /** The next phase to come. */
+  next: number
+  /** How far into the step it is, in ms at 1×, as of `from`. */
+  elapsed: number
+  from: number
+  speed: number
+  running: boolean
+  timer: ReturnType<typeof setTimeout> | null
 }
 
 const scenes = new WeakMap<HTMLElement, Scene>()
@@ -243,7 +261,9 @@ function sceneOf(stage: HTMLElement, m: PlaygroundMatch): Scene {
     result,
     talk,
     talkText,
-    timers: [],
+    frame: null,
+    clock: null,
+    moves: new Set(),
   }
   scenes.set(stage, scene)
   return scene
@@ -344,8 +364,6 @@ function durations(frame: ShootoutFrame): Record<string, number> {
  */
 export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: ShootoutFrame, ctx: Pick<StepContext, 'instant'> & Partial<StepContext>): void {
   const s = sceneOf(stage, m)
-  for (const t of s.timers) clearTimeout(t)
-  s.timers = []
   // From the sixth round on, a 加赛 badge before the round's number.
   const extraRound = frame.extra && frame.kind !== 'end'
   s.round.replaceChildren(document.createTextNode(frame.kind === 'end' ? '比赛结束' : kickRoundName(frame.round, { extra: false })))
@@ -364,8 +382,9 @@ export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: Shootou
   s.talkText.textContent = frame.commentary ?? ''
   s.talk.removeAttribute('data-said')
 
+  stop(s)
   const speed = ctx.speed && ctx.speed > 0 ? ctx.speed : 1
-  for (const [k, ms] of Object.entries(durations(frame))) s.root.style.setProperty(`--pg-${k}-ms`, `${Math.round(ms / speed)}ms`)
+  setDurations(s, frame, speed)
   // The caption's words for what happens later in the kick follow the phases (the player's, not the probe's stage).
   const player = stage.parentElement?.classList.contains('ui-replay') ? stage.parentElement : null
   const svg = s.svg
@@ -387,16 +406,35 @@ export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: Shootou
     if (frame.commentary) s.talk.toggleAttribute('data-said', true)
   }
 
-  /** Moves without transitions, then lets the next ones run. */
-  const place = (shooter: string, keeper: string) => {
-    svg.toggleAttribute('data-instant', true)
+  // Drawn at once, or nothing to play: the end of the step. With reduced motion the phases follow each other, nothing
+  // moving.
+  const play = !ctx.instant || (ctx.reducedMotion === true && ctx.jump === false)
+  const moving = !ctx.instant
+  const ms = durations(frame)
+  const ease = (name: string, fallback: string) => getComputedStyle(s.root).getPropertyValue(name).trim() || fallback
+  const easeOut = ease('--sfb-ease-out', 'ease-out')
+  const easeInOut = ease('--sfb-ease-in-out', 'ease-in-out')
+
+  /** Puts a figure or the ball at `to`: moving there from where it is, when the step moves. */
+  const move = (node: SVGElement, to: string, duration: number, easing: string) => {
+    const from = node.style.transform || 'none'
+    node.style.transform = to
+    if (!moving || typeof node.animate !== 'function') return
+    const a = node.animate([{ transform: from }, { transform: to || 'none' }], { duration, easing })
+    a.playbackRate = s.clock?.speed ?? speed
+    if (s.clock && !s.clock.running) a.pause()
+    s.moves.add(a)
+    a.addEventListener('finish', () => s.moves.delete(a))
+    // Cancelled when the step is left before it ends: not an error.
+    a.finished?.catch(() => {})
+  }
+  const walkFrom = (): [string, string] => (frame.kind === 'start' ? [COME_ON_FROM.shooter, COME_ON_FROM.keeper] : frame.swap ? [SWAP_FROM.shooter, SWAP_FROM.keeper] : [STEP_UP_FROM, ''])
+  const placeAtStart = () => {
+    const [shooter, keeper] = walkFrom()
     s.shooter.style.transform = shooter
     s.keeper.style.transform = keeper
     s.ball.style.transform = ''
-    void svg.getBoundingClientRect()
-    svg.toggleAttribute('data-instant', false)
   }
-  const walkFrom = (): [string, string] => (frame.kind === 'start' ? [COME_ON_FROM.shooter, COME_ON_FROM.keeper] : frame.swap ? [SWAP_FROM.shooter, SWAP_FROM.keeper] : [STEP_UP_FROM, ''])
 
   const setPhase = (phase: KickPhase | 'done') => {
     s.root.dataset.phase = phase
@@ -405,24 +443,21 @@ export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: Shootou
       else player.dataset.pgPhase = phase
     }
     s.cue.textContent = phase === 'done' ? '' : cueText(frame, phase)
-    if (phase === 'extra') place(...walkFrom())
+    if (phase === 'extra') placeAtStart()
     else if (phase === 'walk') {
-      place(...walkFrom())
-      s.shooter.style.transform = ''
-      s.keeper.style.transform = ''
-    } else if (phase === 'runup') s.shooter.style.transform = RUN_UP
+      placeAtStart()
+      move(s.shooter, '', ms.walk, easeInOut)
+      move(s.keeper, '', ms.walk, easeInOut)
+    } else if (phase === 'runup') move(s.shooter, RUN_UP, ms.runup, easeInOut)
     else if (phase === 'shot' && kick) {
-      s.shooter.style.transform = SHOT
-      s.ball.style.transform = ballTransform(kick.shot, kick.dive, kick.goal)
+      move(s.shooter, SHOT, ms.fade, easeOut)
+      move(s.ball, ballTransform(kick.shot, kick.dive, kick.goal), ms.flight, easeOut)
       svg.dataset.goal = String(kick.goal)
-    } else if (phase === 'dive' && kick) s.keeper.style.transform = diveTransform(kick.dive)
+    } else if (phase === 'dive' && kick) move(s.keeper, diveTransform(kick.dive), ms.dive, easeOut)
     else if (phase === 'result') showResult(true)
   }
 
-  // Drawn at once, or nothing to play: the end of the step.
-  const play = !ctx.instant || (ctx.reducedMotion === true && ctx.jump === false)
   if (!play || !frame.phases.length) {
-    svg.toggleAttribute('data-instant', true)
     s.shooter.style.transform = kick ? SHOT : ''
     s.keeper.style.transform = kick ? diveTransform(kick.dive) : ''
     s.ball.style.transform = kick ? ballTransform(kick.shot, kick.dive, kick.goal) : ''
@@ -435,8 +470,83 @@ export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: Shootou
   setScore(s, frame.before.a, frame.before.b)
   s.result.replaceChildren()
   s.result.removeAttribute('data-kind')
-  for (const { phase, at } of frame.phases) {
-    if (at === 0) setPhase(phase)
-    else s.timers.push(setTimeout(() => setPhase(phase), at / speed))
+  s.clock = { phases: frame.phases, setPhase, next: 0, elapsed: 0, from: Date.now(), speed, running: true, timer: null }
+  tick(s)
+}
+
+/* --- The phases' clock. --- */
+
+/** The CSS animations' durations (`--pg-*-ms`) at `speed`. */
+function setDurations(s: Scene, frame: ShootoutFrame, speed: number): void {
+  s.frame = frame
+  for (const [k, ms] of Object.entries(durations(frame))) s.root.style.setProperty(`--pg-${k}-ms`, `${Math.round(ms / speed)}ms`)
+}
+
+/** Shows the phases that are due, and waits for the next one. */
+function tick(s: Scene): void {
+  const c = s.clock
+  if (!c || !c.running) return
+  while (c.next < c.phases.length && c.phases[c.next].at <= c.elapsed) c.setPhase(c.phases[c.next++].phase)
+  if (c.next >= c.phases.length) return
+  const due = c.phases[c.next].at
+  c.from = Date.now()
+  c.timer = setTimeout(() => {
+    c.timer = null
+    c.elapsed = due
+    tick(s)
+  }, (due - c.elapsed) / c.speed)
+}
+
+/** Takes the time played since `from` into `elapsed`, and stops waiting. */
+function hold(c: Clock): void {
+  if (c.timer !== null) {
+    clearTimeout(c.timer)
+    c.timer = null
+    c.elapsed += (Date.now() - c.from) * c.speed
   }
+}
+
+/** Drops the step being played: its phases still to come and its movements. */
+function stop(s: Scene): void {
+  if (s.clock) hold(s.clock)
+  s.clock = null
+  for (const a of s.moves) a.cancel()
+  s.moves.clear()
+  s.root.removeAttribute('data-paused')
+}
+
+/** Stops the step being played in `stage` where it is (the phase shown, the players mid-move). */
+export function pauseFrame(stage: HTMLElement): void {
+  const s = scenes.get(stage)
+  const c = s?.clock
+  if (!s || !c || !c.running) return
+  hold(c)
+  c.running = false
+  for (const a of s.moves) a.pause()
+  s.root.toggleAttribute('data-paused', true)
+}
+
+/** Goes on with the step stopped in `stage`, from where it stopped. */
+export function resumeFrame(stage: HTMLElement): void {
+  const s = scenes.get(stage)
+  const c = s?.clock
+  if (!s || !c || c.running) return
+  c.running = true
+  for (const a of s.moves) a.play()
+  s.root.removeAttribute('data-paused')
+  tick(s)
+}
+
+/** Plays the rest of the step in `stage` at `speed`. */
+export function setFrameSpeed(stage: HTMLElement, speed: number): void {
+  const s = scenes.get(stage)
+  if (!s || !(speed > 0)) return
+  const c = s.clock
+  if (c) {
+    hold(c)
+    c.speed = speed
+    for (const a of s.moves) a.playbackRate = speed
+    tick(s)
+  }
+  if (s.frame) setDurations(s, s.frame, speed)
 }

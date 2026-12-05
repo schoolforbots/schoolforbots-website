@@ -208,6 +208,31 @@ describe('replay: behaviour', () => {
     expect(root.querySelector('.ui-replay__speed [aria-checked="true"]')?.getAttribute('data-value')).toBe('1')
   })
 
+  it('pauses where it is: playing again, the step waits only what was left of it; a new speed, the rest at it', () => {
+    const c = mount()
+    c.play()
+    vi.advanceTimersByTime(500)
+    c.pause()
+    vi.advanceTimersByTime(60_000)
+    expect(c.index).toBe(0)
+    c.play()
+    vi.advanceTimersByTime(699)
+    expect(c.index).toBe(0)
+    vi.advanceTimersByTime(1)
+    expect(c.index).toBe(1)
+    // Halfway through the next step, twice as fast: the other half in half the time.
+    const speeds: number[] = []
+    const d = mount(fixed, { onSpeedChange: (s) => speeds.push(s) })
+    d.play()
+    vi.advanceTimersByTime(600)
+    d.setSpeed(2)
+    expect(speeds).toEqual([2])
+    vi.advanceTimersByTime(299)
+    expect(d.index).toBe(0)
+    vi.advanceTimersByTime(1)
+    expect(d.index).toBe(1)
+  })
+
   it('plays steps with moments by their gaps', () => {
     const c = mount([0, 2000, 2100, 90_000].map((at, i) => ({ label: String(i), at })))
     c.play()

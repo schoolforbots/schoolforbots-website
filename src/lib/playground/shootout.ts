@@ -93,6 +93,9 @@ export function stepMs(kind: ShootoutFrame['kind'], firstExtra = false): number 
 /** Where a shot or a dive went, as the shooter sees the goal. */
 export const SIDE_WORDS: Record<Side, string> = { L: '左边', M: '中间', R: '右边' }
 
+/** Said after a kick where the shot and the dive both went down the middle. */
+export const BOTH_MIDDLE_NOTE = '（两边都选了中路，进不进看运气）'
+
 /** "第 3 轮罚球", or "第 6 轮罚球（加赛）". */
 export const roundName = (round: number): string => kickRoundName(round)
 
@@ -163,6 +166,8 @@ export function shootoutFrames(m: PlaygroundMatch): ShootoutFrame[] {
       { side: k.dive, after: 'dive' },
       { text: '，', after: 'result' },
       { goal: k.goal, after: 'result' },
+      // Both down the middle: the school leaves it to luck, half and half.
+      ...(k.shot === 'M' && k.dive === 'M' ? [{ text: BOTH_MIDDLE_NOTE, after: 'result' as const }] : []),
     ]
     const line = commentary(m.kicks, i, talk)
     // The line after the sentence, for screen readers too (the strip that shows it is hidden from them).

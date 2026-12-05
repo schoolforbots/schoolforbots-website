@@ -42,8 +42,24 @@ describe('the commentary: each kind', () => {
   it('中门一脚: a shot down the middle, in or saved; not one to a side', () => {
     expect(kind([k(1, 'a', { shot: 'M' })])).toBe('middle')
     expect(LINES.middle.goal()).toContain(commentary([k(1, 'a', { shot: 'M' })], 0))
-    expect(LINES.middle.saved()).toContain(commentary([k(1, 'a', { shot: 'M', goal: false })], 0))
+    expect(LINES.middle.saved()).toContain(commentary([k(1, 'a', { shot: 'M', dive: 'L', goal: false })], 0))
     expect(kind([k(1, 'a', { shot: 'L', dive: 'R' })])).toBeNull()
+  })
+
+  it('都选了中路: both down the middle, in or saved by luck (half and half by the school’s rules), said before 中门一脚', () => {
+    const inMiddle = [k(1, 'a', { shot: 'M', dive: 'M', goal: true })]
+    expect(kind(inMiddle)).toBe('bothMiddle')
+    expect(LINES.bothMiddle.goal()).toContain(commentary(inMiddle, 0))
+    const savedMiddle = [k(1, 'a', { shot: 'M', dive: 'M', goal: false })]
+    expect(kind(savedMiddle)).toBe('bothMiddle')
+    expect(LINES.bothMiddle.saved()).toContain(commentary(savedMiddle, 0))
+    // Each says it was both the middle, and in or saved.
+    for (const line of LINES.bothMiddle.goal()) expect(line).toMatch(/中路.*进/)
+    for (const line of LINES.bothMiddle.saved()) expect(line).toMatch(/中路.*(扑住|守住)/)
+    // Picked by the match, the same each time.
+    expect(new Set([0, 1, 2].map((seed) => commentary(inMiddle, 0, { seed })))).toEqual(new Set(LINES.bothMiddle.goal()))
+    // The match's last kick that settled it still says so first.
+    expect(kind(after(5, k(6, 'a', { goal: false }), k(6, 'b', { shot: 'M', dive: 'M' })))).toBe('decider')
   })
 
   it('同样的招式骗不了我第二次: saved on the side this shooter last scored on', () => {

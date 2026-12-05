@@ -14,7 +14,7 @@ import { button, setButtonDisabled, setButtonLabel } from '../ui/button'
 import { enhanceReplay, replay, type ReplayController } from '../ui/replay'
 import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
 import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
-import { captionNode, drawFrame, whoNode } from './pitch'
+import { captionNode, drawFrame, pauseFrame, resumeFrame, setFrameSpeed, whoNode } from './pitch'
 import { playgroundIcon, type PlaygroundIconName } from './icons'
 import {
   howDecided,
@@ -394,12 +394,15 @@ export function matchView(m: PlaygroundMatch, o: { autoplay?: boolean } = {}): {
     steps: frames,
     timing: SHOOTOUT_TIMING,
     render: (stage, i, _step, ctx) => drawFrame(stage, m, frames[i], ctx),
-    // Played from the first step: the players come on (it was shown at once, before playing).
+    // A pause stops the kick where it is, playing again goes on from there. Played from the first step: the players
+    // come on (it was shown at once, before playing).
     onPlayChange: (on) => {
-      if (!on || (made?.index ?? 0) !== 0) return
+      if (!on) return pauseFrame(stage)
+      if ((made?.index ?? 0) !== 0) return resumeFrame(stage)
       const still = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       drawFrame(stage, m, frames[0], { instant: still, jump: false, reducedMotion: still, playing: true, speed: made?.speed ?? 1 })
     },
+    onSpeedChange: (speed) => setFrameSpeed(stage, speed),
     caption: (i) => captionNode(m, frames[i].caption),
     autoplay: o.autoplay,
   })

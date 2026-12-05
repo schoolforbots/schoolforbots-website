@@ -713,8 +713,8 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
   .replay-card :global(.pg-ball-patch) {
     fill: var(--pg-ball-ink);
   }
-  /* A kick's phases (lib/playground/pitch.ts, `data-phase` on the scene; how long each takes in --pg-*-ms): the two
-     walk to their places, the keeper sways on his line, the run-up and the shot, then the dive. */
+  /* A kick's phases (lib/playground/pitch.ts, `data-phase` on the scene; how long each takes in --pg-*-ms). The two
+     players and the ball move by Web Animations, from these origins; the rest fades in and out here. */
   .replay-card :global(.pg-keeper),
   .replay-card :global(.pg-ball),
   .replay-card :global(.pg-shooter),
@@ -725,24 +725,10 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
   .replay-card :global(.pg-ball) {
     transform-origin: 50% 50%;
   }
-  .replay-card :global(.pg-scene[data-phase='walk'] .pg-keeper),
-  .replay-card :global(.pg-scene[data-phase='walk'] .pg-shooter) {
-    transition: transform var(--pg-walk-ms) var(--sfb-ease-in-out);
-  }
-  .replay-card :global(.pg-scene[data-phase='runup'] .pg-shooter) {
-    transition: transform var(--pg-runup-ms) var(--sfb-ease-in-out);
-  }
-  .replay-card :global(.pg-scene[data-phase='shot'] .pg-shooter) {
-    transition: transform var(--pg-fade-ms) var(--sfb-ease-out);
-  }
-  .replay-card :global(.pg-scene:is([data-phase='shot'], [data-phase='dive']) .pg-ball) {
-    transition: transform var(--pg-flight-ms) var(--sfb-ease-out);
-  }
-  .replay-card :global(.pg-scene[data-phase='dive'] .pg-keeper) {
-    transition: transform var(--pg-dive-ms) var(--sfb-ease-out);
-  }
-  .replay-card :global(.pg-pitch[data-instant] :is(.pg-keeper, .pg-ball, .pg-shooter)) {
-    transition: none !important;
+  /* Paused: everything stops where it is. */
+  .replay-card :global(.pg-scene[data-paused]),
+  .replay-card :global(.pg-scene[data-paused] *) {
+    animation-play-state: paused !important;
   }
   /* The ball is put on the spot once the one shooting is there. */
   .replay-card :global(.pg-scene:is([data-phase='extra'], [data-phase='walk']) .pg-ball) {
@@ -955,9 +941,6 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
   }
   /* Reduced motion: nothing moves; each phase fades in where it ends, and is said in words at the foot of the picture. */
   @media (prefers-reduced-motion: reduce) {
-    .replay-card :global(:is(.pg-keeper, .pg-ball, .pg-shooter)) {
-      transition: none !important;
-    }
     .replay-card :global(.pg-scene .pg-pose),
     .replay-card :global(.pg-scene .pg-role),
     .replay-card :global(.pg-scene .pg-score [data-scored]) {
