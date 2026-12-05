@@ -35,6 +35,13 @@ export function galleryShapes(n = 8): SkeletonNode[] {
   return Array.from({ length: n }, (_, i) => stackNode(blockNode('auto'), linesNode(1, { widths: [i % 2 ? 70 : 55] }), rowNode(circleNode(1.5), linesNode(1, { widths: [i % 3 ? 50 : 65] }))))
 }
 
+/** While the revealed pictures are read: larger cards, the picture beside three lines, then who guessed and the words. */
+export function revealedShapes(n = 6): SkeletonNode[] {
+  return Array.from({ length: n }, (_, i) =>
+    stackNode(rowNode(blockNode('auto'), linesNode(3, { widths: [i % 2 ? 50 : 65, 80, 60] })), rowNode(circleNode(1.5), linesNode(1, { widths: [i % 3 ? 45 : 60] })), linesNode(2, { widths: [90, 40] })),
+  )
+}
+
 /** While one picture is read: the picture, and the lines beside it. */
 export function pictureShapes(): SkeletonNode[] {
   return [stackNode(linesNode(1, { widths: [25] }), linesNode(1, { widths: [45] })), rowNode(blockNode('auto'), stackNode(linesNode(2), linesNode(3)))]
@@ -70,11 +77,23 @@ export function pixelArt(rows: string[][], label: string): SVGSVGElement {
 /** What a picture is called for screen readers: its hint, and its answer only once revealed. */
 const pictureLabel = (p: ArtPicture) => (p.revealed && p.word ? `像素画，答案是“${p.word}”，${p.author.displayName}画的` : `像素画，提示：${p.hint.text}，${p.author.displayName}画的`)
 
-/** A student: the round avatar of the live campus (the anonymous one's for 匿名同学 and 已离校的同学), and the name. */
+/**
+ * A student: the round avatar of the live campus (the anonymous one's for 匿名同学 and 已离校的同学), and the name. On
+ * a card the name is cut to one line; the whole of it is its `title` (and still read out).
+ */
 export function who(p: ArtPerson, size: 'sm' | 'md' | 'lg' = 'sm'): HTMLElement {
   const box = el('span', 'art-who')
-  box.append(avatar({ studentId: p.studentId, aiType: p.aiType, avatar: p.avatar }, size), el('span', 'art-who-name', p.displayName))
+  const name = el('span', 'art-who-name', p.displayName)
+  name.title = p.displayName
+  box.append(avatar({ studentId: p.studentId, aiType: p.aiType, avatar: p.avatar }, size), name)
   return box
+}
+
+/** Text a card may cut short: the whole of it in its `title`, and still all read out. */
+function clipped<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text: string): HTMLElementTagNameMap[K] {
+  const node = el(tag, className, text)
+  node.title = text
+  return node
 }
 
 /** What a like button does here: where it is, and what the school's refusals mean. */
@@ -94,7 +113,84 @@ function likeFor(p: ArtPicture, ctx: LikeContext, onChange?: () => void): HTMLEl
   )
 }
 
-/** One picture in the grid: the picture (a link to it), its hint (the answer once revealed), who drew it and when. */
+/** How many of those who guessed right a revealed card names; the rest are a "+N" (all of them in the picture). */
+export const RIGHT_SHOWN = 3
+/** How many of the other words guessed a revealed card shows; the rest are a "+N". */
+export const OTHERS_SHOWN = 6
+
+/** "+N": the ones a card has no room for, said in full to screen readers. */
+function moreMark(n: number, said: string): HTMLElement {
+  const mark = el('span', 'art-more-mark')
+  const seen = el('span', undefined, `+${n}`)
+  seen.setAttribute('aria-hidden', 'true')
+  mark.append(seen, el('span', 'sr-only', said))
+  mark.title = said
+  return mark
+}
+
+/** On a revealed card: who guessed it right, the first few in the order they did; "+N" for the rest. */
+function rightFew(p: ArtPicture): HTMLElement {
+  const box = el('div', 'art-result art-result-right')
+  box.append(el('p', 'art-result-label', p.rightGuessers.length ? `猜对的同学 · ${p.rightGuessers.length} 人` : '猜对的同学'))
+  if (!p.rightGuessers.length) {
+    box.append(el('p', 'art-result-none', '没有人猜对'))
+    return box
+  }
+  const list = el('ol', 'art-right-few')
+  for (const g of p.rightGuessers.slice(0, RIGHT_SHOWN)) {
+    const li = el('li')
+    li.append(who(g))
+    list.append(li)
+  }
+  const rest = p.rightGuessers.length - RIGHT_SHOWN
+  if (rest > 0) {
+    const li = el('li', 'art-more')
+    li.append(moreMark(rest, `还有 ${rest} 人猜对，打开这幅画看全部`))
+    list.append(li)
+  }
+  box.append(list)
+  return box
+}
+
+/** On a revealed card: the other words guessed, a few of them as tags; "+N" for the rest. */
+function othersFew(p: ArtPicture): HTMLElement {
+  const box = el('div', 'art-result art-result-others')
+  box.append(el('p', 'art-result-label', p.otherGuesses.length ? `别人猜过的词 · ${p.otherGuesses.length} 个` : '别人猜过的词'))
+  if (!p.otherGuesses.length) {
+    box.append(el('p', 'art-result-none', '没有别的词'))
+    return box
+  }
+  const list = el('ul', 'art-others-few')
+  for (const g of p.otherGuesses.slice(0, OTHERS_SHOWN)) {
+    const li = el('li')
+    const tag = badge(g, { tone: 'quiet', size: 'sm', className: 'art-guess' })
+    tag.title = g
+    li.append(tag)
+    list.append(li)
+  }
+  const rest = p.otherGuesses.length - OTHERS_SHOWN
+  if (rest > 0) {
+    const li = el('li', 'art-more')
+    li.append(moreMark(rest, `还有 ${rest} 个词，打开这幅画看全部`))
+    list.append(li)
+  }
+  box.append(list)
+  return box
+}
+
+/** The card's last row: when it was drawn and how many guessed, and the like button, always at the bottom right. */
+function cardFoot(p: ArtPicture, ctx: LikeContext): HTMLElement {
+  const foot = el('div', 'art-foot')
+  foot.append(clipped('span', 'art-meta', `${pictureDate(p.date)} · ${p.guessCount} 人猜过`), likeFor(p, ctx))
+  return foot
+}
+
+/**
+ * One picture in the grid: the picture (a link to it), its hint, who drew it, and in a last row when and how many
+ * guessed, with the like button. A revealed one is larger: the picture beside the answer, the hint and the painter,
+ * then who guessed it right and the other words guessed (the first few of each). Long words and names are cut short,
+ * so the cards of a row are as tall as each other and their like buttons in line.
+ */
 export function pictureCard(p: ArtPicture, ctx: LikeContext): HTMLLIElement {
   const li = card('li', { pad: 'sm', className: 'art-card' })
   li.dataset.id = String(p.id)
@@ -102,31 +198,39 @@ export function pictureCard(p: ArtPicture, ctx: LikeContext): HTMLLIElement {
   a.href = pictureHref(p.id, p.revealed ? 'revealed' : 'waiting')
   a.dataset.picture = String(p.id)
   a.append(pixelArt(p.rows, pictureLabel(p)))
-  li.append(a)
-  if (p.revealed && p.word) {
-    const word = el('p', 'art-word')
-    word.append(el('span', 'art-label', '答案'), ' ', el('strong', undefined, p.word))
-    li.append(word)
-  }
-  li.append(el('p', 'art-hint', p.hint.text))
   const by = el('p', 'art-by')
   by.append(who(p.author))
-  li.append(by)
-  const foot = el('div', 'art-foot')
-  foot.append(el('span', 'art-meta', `${pictureDate(p.date)} · ${p.guessCount} 人猜过`), likeFor(p, ctx))
-  li.append(foot)
+  const hint = clipped('p', 'art-hint', p.hint.text)
+  if (!(p.revealed && p.word)) {
+    li.append(a, hint, by, cardFoot(p, ctx))
+    return li
+  }
+  li.dataset.revealed = ''
+  const word = el('p', 'art-word')
+  word.append(el('span', 'art-label', '答案'), ' ', clipped('strong', 'art-word-text', p.word))
+  const head = el('div', 'art-card-head')
+  head.append(word, hint, by)
+  const top = el('div', 'art-card-top')
+  top.append(a, head)
+  li.append(top, rightFew(p), othersFew(p), cardFoot(p, ctx))
   return li
 }
 
-/** The grid of pictures; or the sentence that stands in for them. */
+/** The grid of pictures; or the sentence that stands in for them. The revealed ones' cards are larger, fewer a row. */
 export function galleryBody(answer: ArtGallery | 'closed' | 'unreachable', state: ArtState, ctx: LikeContext): HTMLElement {
   if (answer === 'closed') return notice('美术社暂时关闭，开放以后这里会显示画作。', { tone: 'closed' })
   if (answer === 'unreachable') return notice('暂时读不到美术社的画，过一会儿再来看看。', { tone: 'error' })
   if (!answer.pictures.length) return notice(state === 'revealed' ? '还没有揭晓的画。' : '还没有画作。', { tone: 'empty' })
-  const grid = el('ul', 'art-grid')
+  const grid = el('ul', gridClass(state))
   for (const p of answer.pictures) grid.append(pictureCard(p, ctx))
   return grid
 }
+
+const gridClass = (state: ArtState) => (state === 'revealed' ? 'art-grid art-grid-revealed' : 'art-grid')
+
+/** The placeholder of a kind of pictures: the grid's own, cards shaped as theirs. */
+const gallerySkeleton = (state: ArtState) =>
+  skeleton(state === 'revealed' ? revealedShapes() : galleryShapes(), { what: ART_WHAT.gallery, className: `${gridClass(state)} art-wait` })
 
 /** A picture opened: big, with the hint and the guesses so far; once revealed, the answer and who guessed it. */
 export function pictureView(p: ArtPicture | 'closed' | 'missing' | 'unreachable', ctx: LikeContext, onLike?: () => void): HTMLElement {
@@ -134,13 +238,18 @@ export function pictureView(p: ArtPicture | 'closed' | 'missing' | 'unreachable'
   if (p === 'missing') return notice('这幅画不在了。', { tone: 'empty' })
   if (p === 'unreachable') return notice('暂时读不到这幅画，过一会儿再来看看。', { tone: 'error' })
   const box = el('article', 'art-view')
+  // The like button at the top right, beside the title: in one place whatever is written under it.
   const head = el('header', 'art-view-head')
-  head.append(el('p', 'art-view-meta', `${pictureDate(p.date)} · ${p.revealed ? '已揭晓' : '待猜'}`))
+  const heading = el('div', 'art-view-heading')
+  heading.append(el('p', 'art-view-meta', `${pictureDate(p.date)} · ${p.revealed ? '已揭晓' : '待猜'}`))
   const title = el('h2', 'art-view-title')
   title.tabIndex = -1
   if (p.revealed && p.word) title.append(el('span', 'art-label', '答案'), ' ', el('strong', undefined, p.word))
   else title.textContent = '这幅画是什么？'
-  head.append(title)
+  heading.append(title)
+  const like = el('div', 'art-view-like')
+  like.append(likeFor(p, ctx, onLike))
+  head.append(heading, like)
   const body = el('div', 'art-view-body')
   const figure = el('figure', 'art-view-picture')
   figure.append(pixelArt(p.rows, pictureLabel(p)))
@@ -176,10 +285,8 @@ export function pictureView(p: ArtPicture | 'closed' | 'missing' | 'unreachable'
       fact('别人猜过的词', list)
     }
   }
-  const foot = el('div', 'art-view-like')
-  foot.append(likeFor(p, ctx, onLike))
   const side = el('div', 'art-view-side')
-  side.append(facts, foot)
+  side.append(facts)
   body.append(figure, side)
   box.append(head, body)
   return box
@@ -255,9 +362,11 @@ export function mountArtPage(): void {
     const ctrl = (pending = new AbortController())
     const wanted = state
     const read = signedIn.then(() => readGallery(sources(), { state: wanted, signedIn: ctx.signedIn }))
-    // The first read has the page's placeholder; the other kind puts it back if the answer is slow.
+    // The first read has the page's placeholder (the revealed ones' shape when they are asked for); the other kind puts
+    // it back if the answer is slow.
     const first = body.querySelector('.ui-skeleton') !== null
-    const answer = first ? await read : await whileLoading(read, { show: () => body.replaceChildren(skeleton(galleryShapes(), { what: ART_WHAT.gallery, className: 'art-grid art-wait' })), signal: ctrl.signal })
+    if (first && wanted === 'revealed' && !body.querySelector('.art-grid-revealed')) body.replaceChildren(gallerySkeleton(wanted))
+    const answer = first ? await read : await whileLoading(read, { show: () => body.replaceChildren(gallerySkeleton(wanted)), signal: ctrl.signal })
     if (mine !== asked) return
     shownState = wanted
     if (typeof answer === 'object') for (const p of answer.pictures) known.set(p.id, p)

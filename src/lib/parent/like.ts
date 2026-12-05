@@ -39,7 +39,16 @@ export interface LikeOptions {
 const TRY_AGAIN = '没有点上，过一会儿再试。'
 const PREVIEW = '这是网站的预览，不能登录点赞。'
 
-/** The button and, under it, the line that says why a like did not go through (`like-box`). */
+/** The most likes written out in full; past it, "999+" (screen readers still hear the number). */
+export const LIKES_SHOWN = 999
+
+/** The count on the button: up to three digits, so the button keeps its width (styles/like.css saves room for them). */
+export const likeCount = (n: number) => (n > LIKES_SHOWN ? `${LIKES_SHOWN}+` : String(n))
+
+/**
+ * The button and, under it, the line that says why a like did not go through (`like-box`). The button keeps its width
+ * from 0 to 999+ likes, so a like does not move it.
+ */
 export function makeLikeButton(start: LikeState, o: LikeOptions): HTMLElement {
   const box = document.createElement('div')
   box.className = 'like-box'
@@ -48,8 +57,8 @@ export function makeLikeButton(start: LikeState, o: LikeOptions): HTMLElement {
   const show = () => {
     button.innerHTML = HEART
     const label = document.createElement('span')
-    label.className = 'ui-button__label'
-    label.textContent = String(likes)
+    label.className = 'ui-button__label like-count'
+    label.textContent = likeCount(likes)
     button.append(label)
     button.setAttribute('aria-pressed', String(liked))
     button.setAttribute('aria-label', `${liked ? '已点赞' : '点赞'}，${likes} 个赞`)

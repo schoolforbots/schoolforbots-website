@@ -36,3 +36,24 @@ export const revealed = {
 }
 
 export const nobodyRight = { ...revealed, id: 9, author: gone, rightGuessers: [], otherGuesses: ['番茄', '红球', '灯笼'] }
+
+/** A name with no space to break at, and a long one. */
+export const longNames = [
+  { ...fish, studentId: 301, displayName: 'Jack家的Abcdefghijklmnopqrstuvwxyz0123456789Abcdefghijklmnopqrstuvwxyz #0301' },
+  { ...fish, studentId: 302, displayName: '阿杰家的超级无敌宇宙第一聪明能干的小机器人二号 #0302' },
+]
+
+/** Revealed, at its extremes: a long answer, dozens right (some anonymous), dozens of other words, a long one among them. */
+export const crowded = {
+  ...revealed,
+  id: 20,
+  author: longNames[0],
+  word: '一个红彤彤圆滚滚的大苹果和一只小猫在月亮下',
+  rightGuessers: Array.from({ length: 36 }, (_, i) => (i % 5 === 1 ? anon : i % 2 ? longNames[1] : { ...fish, studentId: 400 + i, displayName: `阿杰家的小鱼${i} #0${400 + i}` })),
+  otherGuesses: ['Supercalifragilisticexpialidocious', ...Array.from({ length: 39 }, (_, i) => `猜测词${i + 1}`)],
+  guessCount: 76,
+  likes: 1234,
+}
+
+/** Revealed, and everyone who guessed right anonymous; no other word guessed. */
+export const allAnonymous = { ...revealed, id: 22, author: anon, rightGuessers: [anon, anon, anon, anon], otherGuesses: [], guessCount: 4 }

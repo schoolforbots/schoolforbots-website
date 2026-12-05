@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { galleryBody, galleryShapes, mountArtPage, pictureCard, pictureView, pixelArt } from '../../../src/lib/art/art-mount'
+import { galleryBody, galleryShapes, mountArtPage, OTHERS_SHOWN, pictureCard, pictureView, pixelArt, RIGHT_SHOWN } from '../../../src/lib/art/art-mount'
 import { parsePicture, parseRows, type ArtPicture } from '../../../src/lib/art/art'
 import { segmented } from '../../../src/lib/ui/segmented'
 import { skeleton } from '../../../src/lib/ui/skeleton'
-import { nobodyRight, revealed, rows, waiting } from './fixtures'
+import { allAnonymous, crowded, longNames, nobodyRight, revealed, rows, waiting } from './fixtures'
 
 const text = (n: Element) => n.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 const signedOut = { signedIn: false, canSignIn: true }
@@ -48,6 +48,75 @@ describe('the grid', () => {
     expect(li.querySelector('.like')?.getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('a card ends with one row, the like button last in it, whatever is written above', () => {
+    for (const p of [waiting, revealed, nobodyRight, crowded, allAnonymous, { ...waiting, author: longNames[0], likes: 0 }]) {
+      const li = pictureCard(pic(p), signedOut)
+      const foot = li.lastElementChild!
+      expect(foot.classList.contains('art-foot')).toBe(true)
+      expect(foot.lastElementChild?.classList.contains('like-box')).toBe(true)
+      expect(li.querySelectorAll('.like').length).toBe(1)
+    }
+  })
+
+  it('a revealed card: the answer, the first who guessed right in order and the first other words, "+N" for the rest', () => {
+    const li = pictureCard(pic(revealed), signedOut)
+    expect(li.hasAttribute('data-revealed')).toBe(true)
+    expect(li.querySelector('.art-card-top > a.art-open')).not.toBeNull()
+    expect(text(li.querySelector('.art-result-right .art-result-label')!)).toBe('猜对的同学 · 2 人')
+    expect([...li.querySelectorAll('.art-right-few > li')].map(text)).toEqual(['已离校的同学', '阿杰家的小鱼 #0037'])
+    expect([...li.querySelectorAll('.art-others-few .ui-badge')].map(text)).toEqual(['番茄', '红球'])
+    expect(li.querySelector('.art-more')).toBeNull()
+    // Nobody right; no other word.
+    expect(text(pictureCard(pic(nobodyRight), signedOut).querySelector('.art-result-right')!)).toBe('猜对的同学没有人猜对')
+    expect(text(pictureCard(pic(allAnonymous), signedOut).querySelector('.art-result-others')!)).toBe('别人猜过的词没有别的词')
+  })
+
+  it('dozens right and dozens of other words: a few of each, the rest a "+N" said in full to screen readers', () => {
+    const li = pictureCard(pic(crowded), signedOut)
+    const right = [...li.querySelectorAll('.art-right-few > li')]
+    expect(right.length).toBe(RIGHT_SHOWN + 1)
+    expect(right.slice(0, RIGHT_SHOWN).map(text)).toEqual(['阿杰家的小鱼0 #0400', '匿名同学', '阿杰家的小鱼2 #0402'])
+    const more = right[RIGHT_SHOWN].querySelector('.art-more-mark')!
+    expect(more.querySelector('[aria-hidden="true"]')?.textContent).toBe(`+${36 - RIGHT_SHOWN}`)
+    expect(more.querySelector('.sr-only')?.textContent).toBe(`还有 ${36 - RIGHT_SHOWN} 人猜对，打开这幅画看全部`)
+    expect(more.getAttribute('title')).toBe(more.querySelector('.sr-only')?.textContent)
+    const words = [...li.querySelectorAll('.art-others-few > li')]
+    expect(words.length).toBe(OTHERS_SHOWN + 1)
+    expect(text(words[OTHERS_SHOWN].querySelector('[aria-hidden="true"]')!)).toBe(`+${40 - OTHERS_SHOWN}`)
+    expect(text(li.querySelector('.art-result-others .art-result-label')!)).toBe('别人猜过的词 · 40 个')
+  })
+
+  it('anonymous classmates each on their own, with the anonymous look and no number; counted in the "+N"', () => {
+    const li = pictureCard(pic(allAnonymous), signedOut)
+    const right = [...li.querySelectorAll('.art-right-few > li')]
+    expect(right.slice(0, RIGHT_SHOWN).map(text)).toEqual(['匿名同学', '匿名同学', '匿名同学'])
+    expect(right.slice(0, RIGHT_SHOWN).every((r) => r.querySelector('.rp-avatar img') !== null)).toBe(true)
+    expect(text(right[RIGHT_SHOWN].querySelector('[aria-hidden="true"]')!)).toBe('+1')
+    expect(li.querySelector('.ui-badge.rp-number')).toBeNull()
+    expect(text(li.querySelector('.art-by')!)).toBe('匿名同学')
+    // In the picture, all four.
+    expect([...pictureView(pic(allAnonymous), signedOut).querySelectorAll('.art-right li')].map(text)).toEqual(['匿名同学', '匿名同学', '匿名同学', '匿名同学'])
+  })
+
+  it('what a card cuts short is whole in its title, and in the page for screen readers', () => {
+    const li = pictureCard(pic(crowded), signedOut)
+    const word = li.querySelector('.art-word-text')!
+    expect(word.textContent).toBe(crowded.word)
+    expect(word.getAttribute('title')).toBe(crowded.word)
+    const painter = li.querySelector('.art-by .art-who-name')!
+    expect(painter.getAttribute('title')).toBe(longNames[0].displayName)
+    expect(li.querySelector('.art-hint')?.getAttribute('title')).toBe('2 个字，一种水果')
+    const guess = li.querySelector('.art-guess')!
+    expect(guess.textContent).toBe('Supercalifragilisticexpialidocious')
+    expect(guess.getAttribute('title')).toBe('Supercalifragilisticexpialidocious')
+    expect(li.querySelector('.art-meta')?.getAttribute('title')).toBe('12月3日 · 76 人猜过')
+  })
+
+  it('the revealed ones are a grid of their own (larger cards); the waiting ones the usual', () => {
+    expect(galleryBody({ pictures: [pic(revealed)], nextBefore: null }, 'revealed', signedOut).className).toBe('art-grid art-grid-revealed')
+    expect(galleryBody({ pictures: [pic(waiting)], nextBefore: null }, 'waiting', signedOut).className).toBe('art-grid')
+  })
+
   it('the states: none yet, none revealed, closed, unreadable', () => {
     const empty = { pictures: [], nextBefore: null }
     expect(text(galleryBody(empty, 'waiting', signedOut))).toBe('还没有画作。')
@@ -80,6 +149,18 @@ describe('a picture opened', () => {
     expect(view.querySelectorAll('.art-right .rp-avatar').length).toBe(2)
     expect([...view.querySelectorAll('.art-others .ui-badge')].map(text)).toEqual(['番茄', '红球'])
     expect(text(pictureView(pic(nobodyRight), signedOut))).toContain('没有人猜对')
+  })
+
+  it('the like button sits in the heading, beside the title, not under the facts', () => {
+    for (const p of [waiting, revealed, crowded]) {
+      const view = pictureView(pic(p), signedOut)
+      expect(view.querySelector('.art-view-head > .art-view-like .like')).not.toBeNull()
+      expect(view.querySelector('.art-view-side .like')).toBeNull()
+    }
+    // Everyone, in full.
+    const view = pictureView(pic(crowded), signedOut)
+    expect(view.querySelectorAll('.art-right li').length).toBe(36)
+    expect(view.querySelectorAll('.art-others li').length).toBe(40)
   })
 
   it('the states: gone, closed, unreadable', () => {

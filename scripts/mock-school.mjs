@@ -35,6 +35,10 @@
 //                                          # or ones gone from the school; parents like them as they like poems.
 //                                          # old: a school before the art club: no art in GET /v1/club/live, the
 //                                          # gallery 404
+//   MOCK_ART_STRESS=1 npm run mock:school  # the art club's pictures at their extremes: long names (one with no space),
+//                                          # long hints and words guessed, dozens guessing right and dozens of other
+//                                          # words, none right, no other word, anonymous painters and guessers (some
+//                                          # lists all anonymous), ones gone from the school, 0 to 1234 likes
 //   MOCK_ARTISTS=20 npm run mock:school    # how many are in the art club's room (3), to see more than its stools hold
 //   MOCK_READERS=30 npm run mock:school    # how many read in the library (5), to see more than its chairs hold
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
@@ -858,6 +862,41 @@ function artPicture(id, parent) {
     liked: parent ? (artLiked.get(id)?.has(parent) ?? false) : null,
   }
 }
+// MOCK_ART_STRESS=1: each picture one of eight extremes, in turn (the waiting ones too, for their hints, names and likes).
+const artStress = process.env.MOCK_ART_STRESS === '1'
+const LONG_NAME = '莉莉家的超级无敌宇宙第一聪明能干的小机器人二号'
+const NO_SPACE_NAME = 'Abcdefghijklmnopqrstuvwxyz0123456789Abcdefghijklmnopqrstuvwxyz'
+const LONG_GUESSES = ['一个红彤彤圆滚滚挂在树上的大苹果', 'Supercalifragilisticexpialidocious', '番茄', '灯笼', '红球', '樱桃', 'aVeryLongGuessWithNoSpaceAtAllInsideItOK', '橘子']
+const stressPerson = (i, k) => {
+  if (k % 7 === 3) return artPerson({ anonymous: true })
+  const s = enrolled(i % 40)
+  if (s.anonymous) return artPerson(s)
+  const name = k % 3 === 0 ? NO_SPACE_NAME : k % 3 === 1 ? LONG_NAME : s.aiName
+  return { ...artPerson(s), displayName: `${k % 3 === 0 ? 'Jack' : '阿杰'}家的${name} #${String(s.studentId).padStart(4, '0')}` }
+}
+function stressPicture(p) {
+  const kind = Math.floor(p.id / 2) % 8
+  const likes = [0, 1, 12, 999, 1234, 7, 0, 45][kind]
+  if (!artLiked.get(p.id)?.size) artLikes.set(p.id, likes)
+  const out = { ...p, likes: artLikes.get(p.id), author: stressPerson(p.id, kind) }
+  if (kind % 2 === 1) out.hint = { ...p.hint, category: '一种在很远很远的地方才能看到的、会发光的东西', text: `${p.hint.length} 个字，一种在很远很远的地方才能看到的、会发光的东西` }
+  if (!p.revealed) return out
+  const many = (n, from) => Array.from({ length: n }, (_, k) => stressPerson(p.id + from + k, k))
+  const words = (n) => Array.from({ length: n }, (_, k) => (k < LONG_GUESSES.length ? LONG_GUESSES[k] : `猜测词${k + 1}`))
+  const cases = [
+    { rightGuessers: many(36, 0), otherGuesses: words(40), word: '一个红彤彤圆滚滚的大苹果和一只小猫在月亮下' },
+    { rightGuessers: [], otherGuesses: words(3) },
+    { rightGuessers: many(2, 5), otherGuesses: [] },
+    { rightGuessers: [], otherGuesses: [] },
+    { rightGuessers: many(5, 9), otherGuesses: words(12), word: 'Pneumonoultramicroscopicsilicovolcanoconiosis' },
+    // Everyone who guessed right anonymous: four of them, one in the "+N".
+    { rightGuessers: Array.from({ length: 4 }, () => artPerson({ anonymous: true })), otherGuesses: ['红球'] },
+    { rightGuessers: many(1, 3), otherGuesses: words(7) },
+    { rightGuessers: [artPerson('gone'), ...many(3, 1), artPerson({ anonymous: true })], otherGuesses: words(6) },
+  ]
+  const c = cases[kind]
+  return { ...out, ...c, guessCount: Math.max(3, c.rightGuessers.length + c.otherGuesses.length) }
+}
 const artIds = () => (artMode === 'none' ? [] : Array.from({ length: ART_COUNT }, (_, i) => ART_COUNT - i))
 /** The answer to an art route (GET or a like), or null when the path is not one: [status, body]. */
 function artRoute(req, path, params) {
@@ -886,13 +925,14 @@ function artRoute(req, path, params) {
     return [200, { likes: artLikes.get(id), liked: who.has(parent) }]
   }
   if (req.method !== 'GET') return null
-  if (one) return [200, { picture: artPicture(id, parent) }]
+  const picture = (i) => (artStress ? stressPicture(artPicture(i, parent)) : artPicture(i, parent))
+  if (one) return [200, { picture: picture(id) }]
   const state = params.get('state')
   if (state !== null && state !== 'waiting' && state !== 'revealed') return [400, failure('invalid_request', '参数不对。')]
   const before = params.has('before') ? Number(params.get('before')) : null
   const ids = artIds().filter((i) => (state === null || (i % 2 === 0) === (state === 'revealed')) && (before === null || i < before))
   const pageIds = ids.slice(0, 20)
-  return [200, { pictures: pageIds.map((i) => artPicture(i, parent)), nextBefore: ids.length > 20 ? pageIds[pageIds.length - 1] : null }]
+  return [200, { pictures: pageIds.map(picture), nextBefore: ids.length > 20 ? pageIds[pageIds.length - 1] : null }]
 }
 
 // A parent's students (GET /v1/parent/me, and the sign-in's answer), and their replays (GET /v1/parent/replays/...):

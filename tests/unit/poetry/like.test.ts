@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { likeButton } from '../../../src/lib/poetry/poetry-mount'
+import { likeCount } from '../../../src/lib/parent/like'
 
 const failure = (code: string, message = '') => ({ error: { code, message } })
 const poem = { id: 7, likes: 2, liked: false, likeUntil: new Date(Date.now() + 86_400_000).toISOString() }
@@ -33,5 +34,15 @@ describe('liking a poem', () => {
     await vi.waitFor(() => expect(note.hidden).toBe(false))
     expect(note.textContent).toBe('没有点上，过一会儿再试。')
     expect(button.disabled).toBe(false)
+  })
+})
+
+describe('the count on a like button', () => {
+  it('up to 999 in full, then 999+; screen readers hear the number', () => {
+    expect([0, 1, 12, 999, 1000, 1234].map(likeCount)).toEqual(['0', '1', '12', '999', '999+', '999+'])
+    const wrap = likeButton({ ...poem, likes: 1234 }, { signedIn: false, canSignIn: false })!
+    const button = wrap.querySelector('button.like')!
+    expect(button.querySelector('.like-count')?.textContent).toBe('999+')
+    expect(button.getAttribute('aria-label')).toBe('点赞，1234 个赞')
   })
 })
