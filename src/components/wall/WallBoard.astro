@@ -1,7 +1,7 @@
 ---
 // The message walls: a switch over the four (the whole school's, then each division's), and the chosen wall's latest
-// notes, newest first, each with who wrote it, when, and the note it answers. Read in the browser
-// (lib/wall/wall-mount.ts); the wall chosen is kept in the address (?wall=junior).
+// notes, newest first, as chat bubbles with who wrote it, when, and the note it answers, twenty at a time. Read in the
+// browser (lib/wall/wall-mount.ts); the wall chosen is kept in the address (?wall=junior).
 import MessagesSquare from '@lucide/astro/icons/messages-square'
 import { WALLS } from '../../lib/wall/wall'
 import Segmented from '../ui/Segmented.astro'
@@ -79,6 +79,16 @@ import { BUBBLE_WAIT } from '../../lib/ui/bubble'
     margin: 0;
     color: var(--sfb-mute);
     font-size: 0.8125rem;
+  }
+
+  /* Under the notes: the way to the next ones, or, on a full wall, the line that only the latest are shown. */
+  .body :global(.wall-notes) {
+    display: grid;
+    gap: 1rem;
+  }
+  .body :global(.notes-foot) {
+    display: flex;
+    justify-content: center;
   }
 
   @media (max-width: 30rem) {

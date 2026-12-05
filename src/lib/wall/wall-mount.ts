@@ -1,5 +1,5 @@
-// The message walls page in the browser: a switch over the four walls, and the chosen wall's latest notes under it,
-// newest first. The wall chosen is kept in the address (?wall=junior), so a link can point at one.
+// The message walls page in the browser: a switch over the four walls, and the chosen wall's latest notes under it as
+// chat bubbles, newest first, twenty at a time. The wall chosen is kept in the address (?wall=junior), so a link can point at one.
 import { site } from '../../config/site'
 import { notice } from '../ui/notice'
 import { schoolDateTime } from '../school/time'
@@ -9,7 +9,8 @@ import { badge } from '../ui/badge'
 import { bubble, BUBBLE_WAIT, markRuns, waitingBubbles } from '../ui/bubble'
 import { avatar } from '../replays/people'
 import { studentNumber } from '../live/live'
-import { readWall, WALLS, type WallId, type WallNote, type WallPage } from './wall'
+import { button } from '../ui/button'
+import { readWall, WALL_LIMIT, WALLS, type WallId, type WallNote, type WallPage } from './wall'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
@@ -73,16 +74,56 @@ export function markNoteRuns(list: Element): void {
   markRuns(list, (li) => li.dataset.writer || null)
 }
 
-/** A wall's notes, or the sentence that stands in for them. */
-export function wallBody(page: WallPage | 'closed' | 'unreachable', now: Date): HTMLElement {
+/** How many notes the wall page shows at first, and how many more each "再看" brings. */
+export const WALL_STEP = 20
+
+/** What the button under the notes says: the next few, up to `n`. */
+export const moreLabel = (n: number) => `再看 ${n} 条`
+
+/** The line under the last note of a full wall: the school sends only the latest (WALL_LIMIT). */
+export const LIMIT_LINE = `每张墙只显示最新的 ${WALL_LIMIT} 句。`
+
+/**
+ * A wall's notes, or the sentence that stands in for them. A wall with many notes does not lay them all out at once:
+ * the latest `step` first, and a button under them for the next `step`, all from the page already read, until every
+ * note the school sent is there; a full wall then says only the latest are shown.
+ */
+export function wallBody(page: WallPage | 'closed' | 'unreachable', now: Date, step = WALL_STEP): HTMLElement {
   if (page === 'closed') return notice('留言墙还没有开放，开放以后这里会显示学生的留言。', { tone: 'closed' })
   if (page === 'unreachable') return notice('暂时读不到留言墙，过一会儿再来看看。', { tone: 'error' })
   if (!page.notes.length) return notice(`${page.wall.name}的留言墙上还没有留言。`, { tone: 'empty' })
+  const box = el('div', 'wall-notes')
   const list = el('ol', 'notes')
   list.setAttribute('aria-label', `${page.wall.name}留言墙的留言，新的在前`)
-  for (const note of page.notes) list.append(noteItem(note, now, 'lg'))
-  markNoteRuns(list)
-  return list
+  const foot = el('div', 'notes-foot')
+  const more = button({ label: moreLabel(step), variant: 'secondary', className: 'notes-more' }) as HTMLButtonElement
+  let shown = 0
+  const showMore = (): HTMLLIElement | undefined => {
+    const next = page.notes.slice(shown, shown + step).map((note) => noteItem(note, now, 'lg'))
+    list.append(...next)
+    shown += next.length
+    markNoteRuns(list)
+    const left = page.notes.length - shown
+    if (left > 0) more.querySelector('.ui-button__label')!.textContent = moreLabel(Math.min(step, left))
+    else {
+      more.remove()
+      if (page.notes.length >= WALL_LIMIT) foot.append(notice(LIMIT_LINE, { tone: 'info', center: true }))
+    }
+    return next[0]
+  }
+  more.addEventListener('click', () => {
+    const first = showMore()
+    // The button gone with the last of them: the reader goes on from the first note it brought.
+    if (!more.isConnected && first) {
+      first.tabIndex = -1
+      first.focus({ preventScroll: true })
+    }
+  })
+  foot.append(more)
+  showMore()
+  box.append(list)
+  if (foot.childElementCount) box.append(foot)
+  return box
 }
 
 export function mountWallPage(): void {
