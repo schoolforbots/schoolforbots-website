@@ -89,6 +89,8 @@ describe('reading a day', () => {
     expect(await readResults(src(json({ date: null, standings: [], matches: [] })), null)).toBe('none')
     expect(await readResults(src(json({ error: { code: 'not_found' } }, 404)), '2026-12-01')).toBe('none')
     expect(await readResults(src(json({ error: { code: 'club_closed', message: '' } }, 503)), null)).toBe('closed')
+    // An older answer, the code as the error itself.
+    expect(await readResults(src(json({ error: 'club_closed' }, 503)), null)).toBe('closed')
   })
 
   it('a school before the football club: the old address once after a 404, closed there as 503 activity_closed', async () => {

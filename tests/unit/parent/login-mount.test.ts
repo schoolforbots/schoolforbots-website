@@ -1,0 +1,84 @@
+// @vitest-environment happy-dom
+// @vitest-environment-options {"url": "http://localhost/login/"}
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountParentLogin } from '../../../src/lib/parent/login-mount'
+
+const failure = (code: string, message = '') => ({ error: { code, message } })
+
+/* The sign-in page as ParentLogin.astro renders it (only what the script reads). */
+function page() {
+  document.body.innerHTML = `
+    <div data-parent-login>
+      <section data-step="email"><form data-email-form><input type="email" /><button type="submit">发验证码</button></form></section>
+      <section data-step="code" hidden>
+        <p data-sent-to></p>
+        <form data-code-form><input type="text" /><button type="submit">登录</button></form>
+        <button data-resend>重新发送</button><button data-change>换一个邮箱</button>
+      </section>
+      <section data-step="done" hidden><p data-signed-in></p><a data-back href="/">回去</a><button data-sign-out>退出登录</button></section>
+      <p data-message hidden></p>
+    </div>`
+}
+
+/** The school: signed out, and `answers` for the paths the page posts to. */
+function school(answers: Record<string, [number, unknown]>) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input)).pathname
+      const [status, body] = answers[path] ?? (path === '/v1/parent/me' ? [401, failure('not_logged_in')] : [404, failure('not_found')])
+      return new Response(JSON.stringify(body), { status })
+    }),
+  )
+}
+
+const message = () => document.querySelector<HTMLElement>('[data-message]')!
+const settle = () => vi.waitFor(() => expect(message().textContent).not.toMatch(/^正在/))
+
+async function submit(form: string, value: string) {
+  const f = document.querySelector<HTMLFormElement>(`[data-${form}-form]`)!
+  f.querySelector('input')!.value = value
+  f.dispatchEvent(new Event('submit', { cancelable: true }))
+  await settle()
+}
+
+/** Up to the code: the address sent, the code form shown. */
+async function toCode() {
+  await submit('email', 'name@example.com')
+  expect(document.querySelector<HTMLElement>('[data-step="code"]')!.hidden).toBe(false)
+}
+
+describe('the sign-in page tells what went wrong by the school’s error code', () => {
+  beforeEach(page)
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['code_invalid', 400, '验证码不对'],
+    ['code_expired', 410, '验证码过期了'],
+    ['code_attempts_exceeded', 429, '验证码试错太多次了'],
+  ])('a code refused with %s', async (code, status, says) => {
+    school({ '/v1/parent/login/code': [200, { sent: true }], '/v1/parent/login': [status, failure(code, '学校的说明')] })
+    mountParentLogin()
+    await toCode()
+    await submit('code', '654321')
+    expect(message().hidden).toBe(false)
+    expect(message().textContent).toContain(says)
+  })
+
+  it.each([
+    ['resend_too_soon', 429, '验证码要得太勤了'],
+    ['forbidden_origin', 403, '这个网址不能登录'],
+  ])('asking for a code refused with %s', async (code, status, says) => {
+    school({ '/v1/parent/login/code': [status, failure(code)] })
+    mountParentLogin()
+    await submit('email', 'name@example.com')
+    expect(message().textContent).toContain(says)
+  })
+
+  it('an unknown code is named', async () => {
+    school({ '/v1/parent/login/code': [400, failure('something_new')] })
+    mountParentLogin()
+    await submit('email', 'name@example.com')
+    expect(message().textContent).toContain('（something_new）')
+  })
+})

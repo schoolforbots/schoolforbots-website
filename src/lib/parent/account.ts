@@ -9,11 +9,12 @@
 //                                                                  400 code_invalid, 410 code_expired, 429 code_attempts_exceeded
 //   GET    /v1/parent/me                                         → 200 { email, expiresAt, children } | 401 not_logged_in
 //   POST   /v1/parent/logout                                     → 204, clears it
-//   (the code: 429 resend_too_soon or rate_limited; a page from another site: 403 forbidden_origin)
+//   (a failure's body is { error: { code, message } }; the code: 429 resend_too_soon or rate_limited; a page from another site: 403 forbidden_origin)
 //   PUT    /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }; 409 like_closed, 401, 404
 //   DELETE /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }
 import { site } from '../../config/site'
 import type { Division } from '../school/next-school-day'
+import { errorCode } from '../school/error-code'
 
 export interface Sources {
   api: string
@@ -48,9 +49,7 @@ export async function ask<T>(src: Sources, method: 'GET' | 'POST' | 'PUT' | 'DEL
       json = null
     }
     if (!res.ok) {
-      const err = json && typeof json === 'object' ? (json as { error?: unknown; code?: unknown }) : null
-      const code = typeof err?.code === 'string' ? err.code : typeof err?.error === 'string' ? err.error : null
-      return { kind: 'refused', status: res.status, code }
+      return { kind: 'refused', status: res.status, code: errorCode(json) }
     }
     return { kind: 'ok', body: json as T }
   } catch {

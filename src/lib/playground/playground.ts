@@ -14,6 +14,7 @@
 // the shooter sees it, for the shot and the keeper's dive alike.
 import type { Division } from '../school/next-school-day'
 import { parseLook, type AvatarColors } from '../live/live'
+import { errorCode } from '../school/error-code'
 
 export type Side = 'L' | 'M' | 'R'
 export type AB = 'a' | 'b'
@@ -182,8 +183,7 @@ export async function readResults(src: PlaygroundSources, date: string | null): 
     if (res.status === 404) res = await src.fetch(`${src.api}${OLD_RESULTS_PATH}${query}`, { signal: controller.signal })
     if (res.status === 404) return 'none'
     if (res.status === 503) {
-      const body = await res.json().catch(() => null)
-      const code = isObject(body) ? (isObject(body.error) ? body.error.code : body.error) : null
+      const code = errorCode(await res.json().catch(() => null))
       return code === 'club_closed' || code === 'activity_closed' ? 'closed' : 'unreachable'
     }
     if (!res.ok) return 'unreachable'

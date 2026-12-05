@@ -617,9 +617,12 @@ async function passOn(url, res) {
     res.end(Buffer.from(await answer.arrayBuffer()))
   } catch {
     res.writeHead(502, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ error: 'upstream_unreachable' }))
+    res.end(JSON.stringify(failure('upstream_unreachable', '连不上真的学校。')))
   }
 }
+
+// A failed answer, as the school gives it: { error: { code, message } }.
+const failure = (code, message) => ({ error: { code, message } })
 
 // The answer to a parent's request (sign-in, likes): JSON, or nothing.
 function send(res, status, body, headers = {}) {
@@ -644,14 +647,14 @@ async function parentRoute(req, res, path) {
   if (path === '/v1/parent/login/code' && req.method === 'POST') return send(res, 200, { sent: true })
   if (path === '/v1/parent/login' && req.method === 'POST') {
     const { email, code } = await readBody(req)
-    if (code === '000000') return send(res, 410, { error: 'code_expired' })
-    if (code !== '123456' || typeof email !== 'string') return send(res, 400, { error: 'code_invalid' })
+    if (code === '000000') return send(res, 410, failure('code_expired', '验证码已过期，请重新获取。'))
+    if (code !== '123456' || typeof email !== 'string') return send(res, 400, failure('code_invalid', '验证码不对。'))
     const id = Math.random().toString(36).slice(2)
     sessions.set(id, email)
     const expiresAt = iso(Date.now() + 30 * 24 * HOUR)
     return send(res, 200, parentMe(email, expiresAt), { 'Set-Cookie': `sfb_parent=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 24 * 3600}` })
   }
-  if (path === '/v1/parent/me' && req.method === 'GET') return parent ? send(res, 200, parentMe(parent, iso(Date.now() + 29 * 24 * HOUR))) : send(res, 401, { error: 'not_logged_in' })
+  if (path === '/v1/parent/me' && req.method === 'GET') return parent ? send(res, 200, parentMe(parent, iso(Date.now() + 29 * 24 * HOUR))) : send(res, 401, failure('not_logged_in', '还没有登录。'))
   if (path.startsWith('/v1/parent/replays/')) return replayRoute(req, res, path, parent)
   if (path === '/v1/parent/logout' && req.method === 'POST') {
     sessions.delete(cookieOf(req) ?? '')
@@ -659,7 +662,7 @@ async function parentRoute(req, res, path) {
   }
   const like = path.match(/^\/v1\/clubs\/poetry\/chain\/poems\/(\d+)\/like$/)
   if (like && (req.method === 'PUT' || req.method === 'DELETE')) {
-    if (!parent) return send(res, 401, { error: 'not_logged_in' })
+    if (!parent) return send(res, 401, failure('not_logged_in', '还没有登录。'))
     const id = Number(like[1])
     const who = liked.get(id) ?? new Set()
     liked.set(id, who)
@@ -848,13 +851,13 @@ function page(items, idOf, before) {
 function replayRoute(req, res, path, parent) {
   const m = path.match(/^\/v1\/parent\/replays\/(classes|doudizhu)(?:\/([^/]+))?$/)
   if (!m || req.method !== 'GET') return false
-  if (!parent) return send(res, 401, { error: { code: 'not_logged_in', message: '请先登录。' } })
+  if (!parent) return send(res, 401, failure('not_logged_in', '请先登录。'))
   const q = new URL(req.url ?? '/', 'http://localhost').searchParams
   const num = (s) => (s !== null && /^[0-9]{1,10}$/.test(s) && Number(s) >= 1 ? Number(s) : null)
   const studentId = num(q.get('studentId'))
   const before = q.has('before') ? num(q.get('before')) : null
-  if (studentId === null || (q.has('before') && before === null) || (m[2] !== undefined && num(m[2]) === null)) return send(res, 400, { error: { code: 'invalid_request', message: '请求不对。' } })
-  const notFound = () => send(res, 404, { error: { code: 'not_found', message: '没有找到。' } })
+  if (studentId === null || (q.has('before') && before === null) || (m[2] !== undefined && num(m[2]) === null)) return send(res, 400, failure('invalid_request', '请求不对。'))
+  const notFound = () => send(res, 404, failure('not_found', '没有找到。'))
   if (!childrenOf().some((c) => c.studentId === studentId)) return notFound()
   if (m[1] === 'classes') {
     const sessions = classSessions(studentId)
@@ -896,12 +899,12 @@ createServer(async (req, res) => {
   }
   if (state === 'down' || req.method !== 'GET') {
     res.writeHead(state === 'down' ? 503 : 405, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ error: state === 'down' ? 'unavailable' : 'method_not_allowed' }))
+    res.end(JSON.stringify(state === 'down' ? failure('internal_error', '学校这边出了故障。') : failure('method_not_allowed', '不支持这个请求方法。')))
     return
   }
   if (route === residents && process.env.MOCK_RESIDENTS === 'none') {
     res.writeHead(404, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ error: 'not_found' }))
+    res.end(JSON.stringify(failure('not_found', '没有找到对应的记录。')))
     return
   }
   const path = new URL(url, 'http://localhost')
@@ -931,7 +934,7 @@ createServer(async (req, res) => {
       } else answer = { ...answer, poems: answer.poems.map((p) => withLikes(p, parent)) }
     }
     res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(answer ?? { error: 'not_found' }))
+    res.end(JSON.stringify(answer ?? failure('not_found', '没有找到对应的记录。')))
     return
   }
   const book = path.pathname.match(/^\/v1\/activities\/library(?:\/lessons\/([^/]+))?$/)
