@@ -12,6 +12,8 @@
 //   (a failure's body is { error: { code, message } }; the code: 429 resend_too_soon or rate_limited; a page from another site: 403 forbidden_origin)
 //   PUT    /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }; 409 like_closed, 401, 404
 //   DELETE /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }
+//   PUT    /v1/clubs/art/pictures/{id}/like                      → 200 { likes, liked }; 401, 404, 503 club_closed
+//   DELETE /v1/clubs/art/pictures/{id}/like                      → 200 { likes, liked }
 import { site } from '../../config/site'
 import type { Division } from '../school/next-school-day'
 import { errorCode } from '../school/error-code'
@@ -159,6 +161,11 @@ export async function signOut(src: Sources = sources()) {
 /** Likes a poem (`on`), or takes the like back. */
 export function setLike(src: Sources, poemId: number, on: boolean) {
   return ask<{ likes?: unknown; liked?: unknown }>(src, on ? 'PUT' : 'DELETE', `/v1/clubs/poetry/chain/poems/${poemId}/like`)
+}
+
+/** Likes an art club picture (`on`), or takes the like back. */
+export function setArtLike(src: Sources, pictureId: number, on: boolean) {
+  return ask<{ likes?: unknown; liked?: unknown }>(src, on ? 'PUT' : 'DELETE', `/v1/clubs/art/pictures/${pictureId}/like`)
 }
 
 /** The sign-in page's address, coming back to `here` afterwards. */
