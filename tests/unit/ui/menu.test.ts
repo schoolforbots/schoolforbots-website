@@ -98,7 +98,7 @@ describe('menu: notes, lines and groups', () => {
           items: [
             { label: '留言墙', href: '/wall/', note: '学生留言、互相回复', icon: svg() },
             'separator',
-            { label: '回放', href: '/replays/', note: '家长登录后看孩子的课、牌局和比赛', current: true },
+            { label: '回放', href: '/replays/', note: '家长登录后看', current: true },
           ],
         },
         'separator',
@@ -139,7 +139,7 @@ describe('menu: notes, lines and groups', () => {
     expect(heading.getAttribute('aria-hidden')).toBe('true')
     expect(group.querySelectorAll('[role="separator"]')).toHaveLength(1)
     expect(panel.querySelectorAll('[role="menu"]')).toHaveLength(0)
-    expect(group.querySelector('[aria-current="page"]')?.textContent).toBe('回放家长登录后看孩子的课、牌局和比赛')
+    expect(group.querySelector('[aria-current="page"]')?.textContent).toBe('回放家长登录后看')
   })
 
   it('menuGroup() puts given rows under a title', () => {

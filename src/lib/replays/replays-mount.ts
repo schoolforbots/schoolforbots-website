@@ -64,7 +64,7 @@ export function replayShapes(): SkeletonNode[] {
 
 /* --- The states, in words. --- */
 
-export const SIGNED_OUT = '登录后可以看自家孩子的上课、斗地主和点球大战回放。'
+export const SIGNED_OUT = '登录后可以看自家孩子的回放。'
 export const EMPTY: Record<ReplayKind, string> = { class: '最近 7 天没有上课回放。', doudizhu: '还没有打过斗地主。', football: '还没有踢过点球大战。' }
 export const NOT_FOUND = '找不到这份回放。'
 export const UNREACHABLE = '暂时读不到回放，过一会儿再来看看。'

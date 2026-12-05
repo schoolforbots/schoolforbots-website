@@ -41,7 +41,7 @@ export const activities: NavGroup = {
       { label: '美术社', href: '/art/', note: '像素画和大家的猜测' },
       { label: '图书馆', href: '/library/', note: '已经上完的课' },
     ],
-    [{ label: '回放', href: '/replays/', note: '家长登录后看孩子的课、牌局和比赛' }],
+    [{ label: '回放', href: '/replays/', note: '家长登录后看' }],
   ],
 }
 
