@@ -714,7 +714,7 @@ const artLikes = new Map()
 const artLiked = new Map()
 const OTHER_WORDS = ['红球', '番茄', '灯笼', '橘子', '车轮', '樱桃', '帽子', '小船']
 function artPicture(id, parent) {
-  const w = ART_WORDS[id % ART_WORDS.length]
+  const w = ART_WORDS[Math.floor(id / 2) % ART_WORDS.length]
   const revealed = id % 2 === 0
   const author = id % 11 === 5 ? 'gone' : enrolled(id % 40)
   const guessers = [1, 2, 3, 4].map((k) => enrolled((id * 3 + k * 7) % 40))
