@@ -178,6 +178,7 @@ export function tableAt(r: GameRecord, steps: GameStep[], index: number): TableS
 export function cardEl(c: Card, size: 'sm' | 'md' = 'md'): HTMLElement {
   const card = el('span', 'ddz-card')
   card.dataset.size = size
+  card.dataset.rank = c
   if (c === '大王' || c === '小王') {
     card.dataset.joker = c === '大王' ? 'big' : 'small'
     card.append(el('span', 'ddz-rank', c))

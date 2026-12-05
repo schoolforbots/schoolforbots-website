@@ -75,9 +75,7 @@ export function classItem(s: ClassSession, student: number, now: Date = new Date
   a.href = replaysHref({ student, session: s.sessionId })
   a.dataset.open = `session:${s.sessionId}`
   const main = el('span', 'rp-main')
-  const title = el('span', 'rp-title', sessionTitle(s))
-  if (s.kind === 'study') title.append(' ', badge('自习', { tone: 'quiet', size: 'sm' }))
-  main.append(title, el('span', 'rp-meta', `${sessionMeta(s, now)} · ${sessionHours(s)}`))
+  main.append(el('span', 'rp-title', sessionTitle(s)), el('span', 'rp-meta', `${sessionMeta(s, now)} · ${sessionHours(s)}`))
   a.append(main, el('span', 'rp-watch', '看回放'))
   li.append(a)
   return li
