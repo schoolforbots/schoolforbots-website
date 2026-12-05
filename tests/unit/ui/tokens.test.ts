@@ -33,3 +33,17 @@ describe('component tokens', () => {
     }
   })
 })
+
+describe('the always-day scope', () => {
+  const tokens = readFileSync(fileURLToPath(new URL('../../../src/styles/tokens.css', import.meta.url)), 'utf8')
+  const declarations = (selector: string) => {
+    const start = tokens.indexOf(selector)
+    if (start === -1) throw new Error(`tokens.css has no block for ${selector}`)
+    const body = tokens.slice(tokens.indexOf('{', start) + 1, tokens.indexOf('}', start))
+    return Object.fromEntries([...body.matchAll(/(--sfb-[a-z-]+)\s*:\s*([^;]+);/g)].filter((m) => !m[1].startsWith('--sfb-font')).map((m) => [m[1], m[2].trim()]))
+  }
+
+  it('.sfb-day has the same colours as the day', () => {
+    expect(declarations('.sfb-day {')).toEqual(declarations(':root {'))
+  })
+})

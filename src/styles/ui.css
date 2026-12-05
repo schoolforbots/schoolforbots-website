@@ -1,4 +1,11 @@
 /*
+ * The shared components' rules (components/ui/*.css) are in the layer `ui`: after Starlight's own layers, so they win
+ * over Starlight's, and before every rule outside a layer, so a page's own rule for one of its buttons, say, wins over
+ * the component's whatever the two selectors' weight.
+ */
+@layer starlight, ui;
+
+/*
  * Tokens for the shared components in components/ui/: corner radii, motion, and the colours of the switch and the
  * loading placeholders. The colours are built on the --sfb-* colours of tokens.css, so they follow the theme; the
  * few that are chosen apart for the night are set again in the two dark blocks below (keep those two the same).

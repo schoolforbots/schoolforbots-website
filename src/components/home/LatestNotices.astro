@@ -5,6 +5,7 @@
 import Megaphone from '@lucide/astro/icons/megaphone'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import NoticeList from '../NoticeList.astro'
+import Button from '../ui/Button.astro'
 ---
 
 <section class="latest not-content" data-latest-notices aria-labelledby="notices-title">
@@ -13,10 +14,7 @@ import NoticeList from '../NoticeList.astro'
       <Megaphone size={18} aria-hidden="true" />
       最新公告
     </h2>
-    <a class="all" href="/docs/notices/">
-      <span class="hl">所有公告</span>
-      <ArrowRight size={16} aria-hidden="true" />
-    </a>
+    <Button class="all" variant="text" href="/docs/notices/" iconEnd={ArrowRight}>所有公告</Button>
   </div>
   <NoticeList limit={5} />
 </section>
@@ -46,18 +44,5 @@ import NoticeList from '../NoticeList.astro'
   }
   h2 :global(svg) {
     color: var(--sfb-highlight);
-  }
-  .all {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    min-height: 2.75rem;
-    color: var(--sfb-link);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .all :global(svg) {
-    flex: none;
   }
 </style>

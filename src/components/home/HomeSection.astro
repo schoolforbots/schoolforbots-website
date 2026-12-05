@@ -5,6 +5,7 @@
 // the data-* hook the tests find the section by) go on the <section>; a class
 // passed in (Astro passes the caller's scope class this way) joins its own.
 import ArrowRight from '@lucide/astro/icons/arrow-right'
+import Button from '../ui/Button.astro'
 import type { HTMLAttributes } from 'astro/types'
 
 interface Props extends Omit<HTMLAttributes<'section'>, 'title'> {
@@ -24,10 +25,7 @@ const { titleId, title, lead, more, class: className, ...attrs } = Astro.props
   {
     more && (
       <p class="more">
-        <a href={more.href}>
-          <span class="hl">{more.label}</span>
-          <ArrowRight size={16} aria-hidden="true" />
-        </a>
+        <Button variant="text" href={more.href} iconEnd={ArrowRight}>{more.label}</Button>
       </p>
     )
   }
@@ -67,17 +65,5 @@ const { titleId, title, lead, more, class: className, ...attrs } = Astro.props
     margin: 1.5rem 0 0;
     text-align: center;
   }
-  .more a {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    min-height: 2.75rem;
-    color: var(--sfb-link);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .more :global(svg) {
-    flex: none;
-  }
+
 </style>

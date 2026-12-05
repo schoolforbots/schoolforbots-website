@@ -1,0 +1,54 @@
+---
+// A button, or a link that looks like one: the same HTML as `button()` in lib/ui/button.ts (see there for the
+// variants). The words go in the slot; icons are components (from @lucide/astro), before and after them.
+//
+//   <Button variant="primary" size="lg" href="/docs/enroll/">报名入学</Button>
+//   <Button variant="text" href="/poetry/" iconEnd={ArrowRight}>看接龙写好的诗</Button>
+//   <Button variant="ghost" size="sm" iconOnly icon={X} label="关闭" data-close />
+//   <Button as="summary" variant="quiet">菜单</Button>        the summary of a <details>
+import { buttonAttrs, type ButtonSize, type ButtonVariant } from '../../lib/ui/button'
+
+interface Props {
+  /** A link when `href` is given; a <summary> for the opener of a <details>. */
+  as?: 'button' | 'a' | 'summary'
+  href?: string
+  type?: 'button' | 'submit'
+  variant?: ButtonVariant
+  size?: ButtonSize
+  pill?: boolean
+  iconOnly?: boolean
+  /** An icon component before the words, and one after them. */
+  icon?: (props: Record<string, unknown>) => unknown
+  iconEnd?: (props: Record<string, unknown>) => unknown
+  /** The icons' size in px; by default as the button's size suits. */
+  iconSize?: number
+  /** Its name for screen readers (an icon-only button's). */
+  label?: string
+  disabled?: boolean
+  /** Why it cannot be used, shown on hover. */
+  disabledReason?: string
+  class?: string
+  [attr: string]: unknown
+}
+
+const { as, href, type = 'button', variant, size, pill, iconOnly, icon: Icon, iconEnd: IconEnd, iconSize, label, disabled, disabledReason, class: className, ...rest } = Astro.props
+const tag = as ?? (href !== undefined ? 'a' : 'button')
+const attrs = buttonAttrs({ variant, size, pill, iconOnly, className })
+const px = iconSize ?? (size === 'sm' ? 14 : size === 'lg' ? 18 : 16)
+const own: Record<string, unknown> = { ...attrs, 'aria-label': label }
+if (tag === 'button') {
+  own.type = type
+  own.disabled = disabled
+} else if (tag === 'a') {
+  if (disabled) {
+    own['aria-disabled'] = 'true'
+    own.tabindex = '-1'
+    own['data-href'] = href
+  } else own.href = href
+}
+if (disabled && disabledReason) own.title = disabledReason
+const words = Astro.slots.has('default') ? await Astro.slots.render('default') : ''
+const Tag = tag
+---
+
+<Tag {...rest} {...own}>{Icon && <Icon size={px} aria-hidden="true" />}{words.trim() && <span class="ui-button__label" set:html={words} />}{IconEnd && <IconEnd size={px} aria-hidden="true" />}</Tag>

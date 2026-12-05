@@ -9,6 +9,7 @@ import StatusStrip from '../StatusStrip.astro'
 import LatestNotices from './LatestNotices.astro'
 import SchoolNumbers from './SchoolNumbers.astro'
 import LivePreview from './LivePreview.astro'
+import Button from '../ui/Button.astro'
 import { navCta } from '../../config/nav'
 import { site } from '../../config/site'
 
@@ -49,8 +50,8 @@ const pieces = (part: string) => part.split('|')
     <StatusStrip pill />
   </div>
   <div class="actions">
-    <a class="button primary" href={navCta.href}>报名入学</a>
-    <a class="button secondary" href={site.repos.org}>GitHub</a>
+    <Button variant="primary" size="lg" href={navCta.href}>报名入学</Button>
+    <Button variant="secondary" size="lg" href={site.repos.org}>GitHub</Button>
   </div>
   <SchoolNumbers />
   <LatestNotices />
@@ -187,36 +188,6 @@ const pieces = (part: string) => part.split('|')
     justify-content: center;
     gap: 0.75rem;
     margin-top: 1.5rem;
-  }
-  .button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 3rem;
-    padding: 0 1.5rem;
-    border: 1px solid transparent;
-    border-radius: 0.5rem;
-    font-size: 1rem;
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .primary {
-    border-color: var(--sfb-btn);
-    background: var(--sfb-btn);
-    color: var(--sfb-btn-ink);
-  }
-  .primary:hover {
-    border-color: var(--sfb-btn-hover);
-    background: var(--sfb-btn-hover);
-  }
-  .secondary {
-    border-color: color-mix(in srgb, var(--sfb-mute) 35%, var(--sfb-line));
-    background: var(--sfb-surface);
-    color: var(--sfb-ink);
-  }
-  .secondary:hover {
-    border-color: var(--sfb-mute);
   }
 
   .stage {

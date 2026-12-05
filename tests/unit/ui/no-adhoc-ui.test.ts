@@ -34,7 +34,10 @@ const SWITCH = [
 ]
 
 // The shared switch itself, used in a page: its `role="tab"` is the component's, not a hand-made tab list.
-const SHARED_TAGS = /<(?:Segmented|Skeleton)\b(?:=>|[^>])*>/g
+const SHARED_TAGS = /<(?:Segmented|Skeleton|Button)\b(?:=>|[^>])*>/g
+
+// A button made by hand: a <button> in HTML, or one made in code.
+const BUTTON = [/<button\b/g, /createElement\(\s*["']button["']/g, /\bel\(\s*["']button["']/g]
 
 const LOADING = [/正在(?:读|查|看|加载|载入|获取|取)/g, /(?:加载|载入|读取)中/g, /连接中/g, /aria-busy|ariaBusy/g]
 
@@ -61,6 +64,19 @@ const SWITCHES_ALLOWED: Counts = {
   'lib/poetry/poetry-mount.ts': 1,
 }
 
+/* Buttons that are not the shared one, and why. */
+const BUTTONS_ALLOWED: Counts = {
+  // The title bars of the map's two floating panels: the whole bar folds its panel, a heading more than a button.
+  'components/live/LiveCampus.astro': 2,
+  // Starlight's docs menu button, placed and hidden on wide screens by Starlight's own layered rules, which the shared
+  // button's display would outweigh; styles/starlight.css gives it the bar's other buttons' look.
+  'components/starlight/MobileMenuToggle.astro': 1,
+  // Drawn on the map, not controls beside it: a place's label, a "+N" over a crowd, a student's avatar.
+  'lib/live/map.ts': 3,
+  // A whole row of the dorm's list, opening a student's details.
+  'lib/live/people.ts': 1,
+}
+
 /* Every loading state uses the shared placeholder now: none made by hand is allowed. */
 const LOADING_ALLOWED: Counts = {}
 
@@ -82,6 +98,10 @@ describe('no hand-made switches or loading lines', () => {
     expect(compare(scan(SWITCH), SWITCHES_ALLOWED, 'hand-made switch marks', 'components/ui/Segmented.astro or lib/ui/segmented.ts')).toEqual([])
   })
 
+  it('buttons use the shared one', () => {
+    expect(compare(scan(BUTTON), BUTTONS_ALLOWED, 'hand-made buttons', 'components/ui/Button.astro or lib/ui/button.ts')).toEqual([])
+  })
+
   it('loading states use the shared placeholder', () => {
     expect(compare(scan(LOADING), LOADING_ALLOWED, 'hand-made loading marks', 'components/ui/Skeleton.astro or lib/ui/skeleton.ts')).toEqual([])
   })
@@ -97,6 +117,11 @@ describe('no hand-made switches or loading lines', () => {
     expect(count(SWITCH, `<Segmented label="x" options={o} /><div role="tablist">`.replace(SHARED_TAGS, ''))).toBe(1)
     expect(count(SWITCH, `<section role="tabpanel">`)).toBe(0)
     expect(count(SWITCH, `<ul role="listbox"><li role="option" aria-selected="true">`)).toBe(0)
+    expect(count(BUTTON, `<button type="button" class="step">`)).toBe(1)
+    expect(count(BUTTON, `const b = el('button', 'like')`)).toBe(1)
+    expect(count(BUTTON, `document.createElement("button")`)).toBe(1)
+    expect(count(BUTTON, `<Button variant="quiet" data-step="1" />`.replace(SHARED_TAGS, ''))).toBe(0)
+    expect(count(BUTTON, `// the like button`)).toBe(0)
     expect(count(LOADING, `<p>正在读…</p>`)).toBe(1)
     expect(count(LOADING, `body.setAttribute('aria-busy', 'true')`)).toBe(1)
     expect(count(LOADING, `say('正在登录…')`)).toBe(0)

@@ -22,6 +22,7 @@ import Club from '@lucide/astro/icons/club'
 import Clock from '@lucide/astro/icons/clock'
 import UsersRound from '@lucide/astro/icons/users-round'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
+import Button from '../ui/Button.astro'
 
 const tiles = [
   { key: 'students', label: '在校学生', unit: '名', Icon: Users },
@@ -145,7 +146,7 @@ const slots = [
           <p class="caption">今天接龙写完的诗</p>
         </div>
       </div>
-      <a class="more" href="/poetry/">看写好的诗和诗乐排名<ArrowRight size={14} aria-hidden="true" /></a>
+      <Button class="more" variant="text" size="sm" href="/poetry/" iconEnd={ArrowRight}>看写好的诗和诗乐排名</Button>
     </section>
   </div>
   <p class="unreachable">暂时取不到学校的数字，过一会儿再来看看。</p>
@@ -404,17 +405,8 @@ const slots = [
     background: #8a7f78;
   }
   .more {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
+    justify-self: start;
     margin-top: 0.5rem;
-    color: var(--sfb-link);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .more:hover {
-    text-decoration: underline;
   }
   .playing-card {
     position: absolute;

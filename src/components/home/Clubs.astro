@@ -13,6 +13,7 @@ import Feather from '@lucide/astro/icons/feather'
 import ScrollText from '@lucide/astro/icons/scroll-text'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import HomeSection from './HomeSection.astro'
+import Button from '../ui/Button.astro'
 
 const poetryFacts = [
   { Icon: Grid, title: '诗乐', text: '每天全校猜同一句古诗，每个字都标出对不对、在不在对的位置上。第二天公布答案，和猜的次数最少的前十名。' },
@@ -87,7 +88,7 @@ const facts = [
           ))
         }
       </ul>
-      <a class="go" href="/poetry/"><ScrollText size={16} aria-hidden="true" />看接龙写好的诗和诗乐排名<ArrowRight size={16} aria-hidden="true" /></a>
+      <Button class="go" variant="text" href="/poetry/" icon={ScrollText} iconEnd={ArrowRight}>看接龙写好的诗和诗乐排名</Button>
     </div>
   </article>
 </HomeSection>
@@ -200,17 +201,7 @@ const facts = [
     transform: translateY(-0.25rem);
   }
   .go {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
     margin-top: 1.25rem;
-    color: var(--sfb-link);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .go:hover {
-    text-decoration: underline;
   }
   @media (prefers-reduced-motion: reduce) {
     .tiles span {

@@ -5,6 +5,7 @@
 import UserRound from '@lucide/astro/icons/user-round'
 import UserRoundCheck from '@lucide/astro/icons/user-round-check'
 import LogOut from '@lucide/astro/icons/log-out'
+import Button from '../ui/Button.astro'
 
 interface Props {
   popup?: boolean
@@ -13,33 +14,35 @@ const { popup = false } = Astro.props
 ---
 
 <div class:list={['account', popup ? 'wide-account' : 'line-account']} data-parent-account>
-  <a class="sign-in" href="/login/" data-account-out>
-    <UserRound size={popup ? 16 : 18} aria-hidden="true" />
-    <span class="word">家长登录</span>
-  </a>
+  {
+    popup ? (
+      <Button class="sign-in" variant="quiet" href="/login/" icon={UserRound} data-account-out>
+        <span class="word">家长登录</span>
+      </Button>
+    ) : (
+      <a class="sign-in" href="/login/" data-account-out>
+        <UserRound size={18} aria-hidden="true" />
+        <span class="word">家长登录</span>
+      </a>
+    )
+  }
   {
     popup ? (
       <details class="signed-in" data-account-in hidden>
-        <summary aria-label="家长已登录">
-          <UserRoundCheck size={16} aria-hidden="true" />
+        <Button as="summary" class="who-button" variant="quiet" label="家长已登录" icon={UserRoundCheck}>
           <span class="word">已登录</span>
-        </summary>
+        </Button>
         <div class="card">
           <p class="who">已用这个邮箱登录</p>
           <p class="email" data-account-email translate="no" />
-          <button type="button" class="out" data-sign-out>
-            <LogOut size={14} aria-hidden="true" />
-            退出登录
-          </button>
+          <Button class="out" variant="quiet" size="sm" icon={LogOut} data-sign-out>退出登录</Button>
         </div>
       </details>
     ) : (
       <div class="signed-in-line" data-account-in hidden>
         <UserRoundCheck size={18} aria-hidden="true" />
         <span class="email" data-account-email translate="no" />
-        <button type="button" class="out" data-sign-out>
-          退出
-        </button>
+        <Button class="out" variant="quiet" size="sm" data-sign-out>退出</Button>
       </div>
     )
   }
@@ -54,40 +57,14 @@ const { popup = false } = Astro.props
   .account {
     position: relative;
   }
-  .sign-in,
-  .signed-in summary {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    min-height: 2.5rem;
-    padding: 0 0.75rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.5rem;
-    color: var(--sfb-ink);
-    font-size: 0.875rem;
-    text-decoration: none;
-    white-space: nowrap;
-    cursor: pointer;
+  .wide-account .sign-in,
+  .who-button {
+    --ui-button-inline: 0.75rem;
   }
   .sign-in[hidden],
   .signed-in[hidden],
   .signed-in-line[hidden] {
     display: none;
-  }
-  .sign-in:hover,
-  .signed-in summary:hover,
-  .signed-in[open] summary {
-    border-color: var(--sfb-mute);
-  }
-  .signed-in summary {
-    list-style: none;
-    user-select: none;
-  }
-  .signed-in summary::-webkit-details-marker {
-    display: none;
-  }
-  .signed-in[open] summary {
-    background: var(--sfb-bg-soft);
   }
   .account :global(svg) {
     flex: none;
@@ -122,31 +99,15 @@ const { popup = false } = Astro.props
     text-overflow: ellipsis;
   }
   .out {
-    display: inline-flex;
-    align-items: center;
     justify-self: start;
-    gap: 0.25rem;
-    min-height: 2rem;
     margin-top: 0.25rem;
-    padding: 0 0.75rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.375rem;
-    background: var(--sfb-bg);
-    color: var(--sfb-ink);
-    font: inherit;
-    font-size: 0.8125rem;
-    cursor: pointer;
-  }
-  .out:hover {
-    border-color: var(--sfb-mute);
   }
   /* Where the bar is tight, only the icon; the link and the button keep their names. */
   @media (67rem <= width < 90rem) {
     .wide-account .sign-in,
-    .wide-account .signed-in summary {
+    .who-button {
       width: 2.5rem;
-      padding: 0;
-      justify-content: center;
+      --ui-button-inline: 0;
     }
     .wide-account .word {
       position: absolute;
@@ -160,11 +121,13 @@ const { popup = false } = Astro.props
 
   /* The menu's line. */
   .line-account .sign-in {
-    min-height: 3rem;
-    padding: 0;
-    border: 0;
-    font-size: 1rem;
+    display: flex;
+    align-items: center;
     gap: 0.6rem;
+    min-height: 3rem;
+    color: var(--sfb-ink);
+    font-size: 1rem;
+    text-decoration: none;
   }
   .signed-in-line {
     display: flex;
