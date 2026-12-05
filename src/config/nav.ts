@@ -15,6 +15,7 @@ export const navLinks: NavLink[] = [
   { label: '校园实况', href: '/live/' },
   { label: '留言墙', href: '/wall/' },
   { label: '足球社', href: '/football/' },
+  { label: '美术社', href: '/art/' },
   { label: 'GitHub', href: site.repos.org },
 ]
 

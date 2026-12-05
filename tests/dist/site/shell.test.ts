@@ -5,7 +5,7 @@ import { distPath, listDist, readDist, readPage } from '../helpers'
 
 const pages = ['/', '/docs/enroll/']
 
-const navLabels = ['入学指南', '教程', '常见问题', '校规', '公告', '校园实况', '留言墙', '足球社', 'GitHub']
+const navLabels = ['入学指南', '教程', '常见问题', '校规', '公告', '校园实况', '留言墙', '足球社', '美术社', 'GitHub']
 const footerLabels = ['入学指南', '教程', '常见问题', '校规', '学校状态', 'GitHub']
 
 const text = (el: { textContent: string | null }) => el.textContent?.replace(/\s+/g, ' ').trim() ?? ''
@@ -77,7 +77,7 @@ describe('site shell', () => {
     }
   })
 
-  it('every page links to 足球社 in the top bar and in the narrow screens’ menu', () => {
+  it('every page links to 足球社 and 美术社 in the top bar and in the narrow screens’ menu', () => {
     const routes = listDist('index.html')
       .map((f) => `/${f.slice(0, -'index.html'.length)}`)
       .filter((route) => readPage(route).querySelector('header .site-header'))
@@ -89,6 +89,11 @@ describe('site shell', () => {
         const link = nav?.querySelector('a[href="/football/"]')
         expect(link && text(link), route).toBe('足球社')
         expect(link?.querySelector('svg.lucide-goal'), route).not.toBeNull()
+        // The art club right after it.
+        const art = nav?.querySelector('a[href="/art/"]')
+        expect(art && text(art), route).toBe('美术社')
+        expect(art?.querySelector('svg.lucide-palette'), route).not.toBeNull()
+        expect(art?.closest('li')?.previousElementSibling?.querySelector('a')?.getAttribute('href'), route).toBe('/football/')
       }
       // 更多 is there for the script to fold links into, hidden until then: without script every link stays in the bar.
       const more = bar?.querySelector('[data-nav-more]')
@@ -99,6 +104,9 @@ describe('site shell', () => {
     const here = header('/football/').querySelectorAll('a[href="/football/"]')
     expect(here.length).toBeGreaterThan(0)
     for (const a of here) expect(a.getAttribute('aria-current')).toBe('page')
+    const art = header('/art/').querySelectorAll('a[href="/art/"]')
+    expect(art.length).toBeGreaterThan(0)
+    for (const a of art) expect(a.getAttribute('aria-current')).toBe('page')
   })
 
   it('the theme toggle names the theme that is on and what pressing it does', () => {
