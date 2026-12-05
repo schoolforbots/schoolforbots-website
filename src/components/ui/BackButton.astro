@@ -1,0 +1,21 @@
+---
+// The way back from something opened in a page to its list: the same HTML as `backButton()` in lib/ui/back-button.ts
+// (see there for why it is a button). The words go in the slot; data attributes and `hidden` pass through.
+//
+//   <BackButton class="back" href="/art/" data-back>回到画廊</BackButton>
+import ArrowLeft from '@lucide/astro/icons/arrow-left'
+import Button from './Button.astro'
+import { BACK_ICON_SIZE, BACK_LOOK } from '../../lib/ui/back-button'
+
+interface Props {
+  /** The list to go back to. */
+  href: string
+  class?: string
+  hidden?: boolean
+  [data: `data-${string}`]: string | boolean | undefined
+}
+
+const { href, class: className, ...rest } = Astro.props
+---
+
+<Button {...rest} {...BACK_LOOK} href={href} icon={ArrowLeft} iconSize={BACK_ICON_SIZE} class={className}><slot /></Button>

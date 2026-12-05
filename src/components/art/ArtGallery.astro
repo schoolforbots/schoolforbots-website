@@ -4,8 +4,7 @@
 // it. Read in the browser (lib/art/art-mount.ts); the kind shown and the picture open are kept in the address
 // (?state=revealed, ?picture=<id>).
 import Palette from '@lucide/astro/icons/palette'
-import ArrowLeft from '@lucide/astro/icons/arrow-left'
-import Button from '../ui/Button.astro'
+import BackButton from '../ui/BackButton.astro'
 import Card from '../ui/Card.astro'
 import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
@@ -27,7 +26,7 @@ const STATES = [
   </div>
 
   <Card as="section" pad="md" class="picture-card" aria-label="一幅画" data-picture-view hidden>
-    <Button class="back" variant="text" size="sm" href="/art/" icon={ArrowLeft} data-back>回到画廊</Button>
+    <BackButton class="back" href="/art/" data-back>回到画廊</BackButton>
     <div data-picture></div>
   </Card>
 

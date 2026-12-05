@@ -18,7 +18,7 @@ import {
 } from '../../../src/lib/replays/replays'
 import { chapterAt, chapters, classmates, classSide, classSteps, drawClassStep, eventLabel, momentOf, roomAt, rosterAt, sessionMeta, sessionTitle } from '../../../src/lib/replays/class-replay'
 import { actionLabel, drawGameStep, endLabel, gameLine, gameSteps, seatPlaces, sortCards, tableAt, type HeldCard } from '../../../src/lib/replays/doudizhu-replay'
-import { classItem, classView, gameItem, gameView, listBody, signedOutBody, EMPTY, SIGNED_OUT } from '../../../src/lib/replays/replays-mount'
+import { classItem, classView, gameItem, gameView, listBody, signedOutBody, EMPTY, MORE, SIGNED_OUT } from '../../../src/lib/replays/replays-mount'
 import { avatar, nameTag } from '../../../src/lib/replays/people'
 import { stepGap } from '../../../src/lib/ui/replay'
 import { DOUDOU, OLD1, OLD2, TIAOTIAO, XINGXING, classReplay, children, gameRecord, games, session, study } from './fixtures'
@@ -215,6 +215,10 @@ describe('the lists', () => {
     expect(listBody('class', { kind: 'unreachable' }, 12).classList.contains('ui-notice')).toBe(true)
     const list = listBody('class', { kind: 'ok', value: parsePage({ sessions: [session, study], nextBefore: null }, 'sessions', parseSession)! }, 12)
     expect(list.querySelectorAll('a[data-open]').length).toBe(2)
+  })
+
+  it('loads 20 more, counted as the kind is: 节 of classes, 局 of games, 场 of matches', () => {
+    expect(MORE).toEqual({ class: '再看 20 节', doudizhu: '再看 20 局', football: '再看 20 场' })
   })
 
   it('signed out: the sentence and the way to sign in, coming back here', () => {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { button, buttonAttrs, setButtonDisabled, setButtonLabel } from '../../../src/lib/ui/button'
+import { button, buttonAttrs, LOAD_MORE_LOOK, setButtonDisabled, setButtonLabel } from '../../../src/lib/ui/button'
 
 const icon = () => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -18,6 +18,12 @@ describe('button: the attributes', () => {
       'data-pill': '',
       'data-icon-only': '',
     })
+  })
+})
+
+describe('button: load more', () => {
+  it('every "load more" is a secondary button of the usual size, not a pill', () => {
+    expect(buttonAttrs(LOAD_MORE_LOOK)).toEqual({ class: 'ui-button', 'data-variant': 'secondary', 'data-size': 'md' })
   })
 })
 

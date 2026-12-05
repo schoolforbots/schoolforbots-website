@@ -8,7 +8,7 @@ import { skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { studentName } from '../ui/student-name'
 import { bubble, BUBBLE_WAIT, markRuns, waitingBubbles } from '../ui/bubble'
 import { avatar } from '../replays/people'
-import { button } from '../ui/button'
+import { button, LOAD_MORE_LOOK } from '../ui/button'
 import { readWall, WALL_LIMIT, WALLS, type WallId, type WallNote, type WallPage } from './wall'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
@@ -101,7 +101,7 @@ export function wallBody(page: WallPage | 'closed' | 'unreachable', now: Date, s
   const list = el('ol', 'notes')
   list.setAttribute('aria-label', `${page.wall.name}留言墙的留言，新的在前`)
   const foot = el('div', 'notes-foot')
-  const more = button({ label: moreLabel(step), variant: 'secondary', className: 'notes-more' }) as HTMLButtonElement
+  const more = button({ ...LOAD_MORE_LOOK, label: moreLabel(step), className: 'notes-more' }) as HTMLButtonElement
   let shown = 0
   const showMore = (): HTMLLIElement | undefined => {
     const next = page.notes.slice(shown, shown + step).map((note) => noteItem(note, now, 'lg'))

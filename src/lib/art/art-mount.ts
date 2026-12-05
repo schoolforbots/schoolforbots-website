@@ -7,7 +7,7 @@ import { account, canSignIn, setArtLike, sources as accountSources } from '../pa
 import { makeLikeButton, type LikeContext } from '../parent/like'
 import { avatar } from '../replays/people'
 import { badge } from '../ui/badge'
-import { button as uiButton, setButtonLabel } from '../ui/button'
+import { button as uiButton, LOAD_MORE_LOOK, setButtonLabel } from '../ui/button'
 import { card } from '../ui/card'
 import { notice } from '../ui/notice'
 import { studentName, studentNameLabel } from '../ui/student-name'
@@ -340,7 +340,7 @@ export function mountArtPage(): void {
     moreBox.replaceChildren()
     if (!grid || before === null) return
     let next: number | null = before
-    const more = uiButton({ variant: 'quiet', pill: true, className: 'art-more', label: '再看 20 幅' }) as HTMLButtonElement
+    const more = uiButton({ ...LOAD_MORE_LOOK, className: 'art-more', label: '再看 20 幅' }) as HTMLButtonElement
     more.addEventListener('click', async () => {
       more.disabled = true
       await signedIn

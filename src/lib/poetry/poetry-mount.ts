@@ -11,7 +11,7 @@ import { addDays, chainTitle, dayLabel, formName, punctuate, readChainToday, rea
 import { schoolTimeZone } from '../school/time'
 import { enhanceSegmented, segmented, type SegmentedOption } from '../ui/segmented'
 import { markBusy } from '../ui/skeleton'
-import { button as uiButton, setButtonLabel } from '../ui/button'
+import { button as uiButton, LOAD_MORE_LOOK, setButtonLabel } from '../ui/button'
 import { notice } from '../ui/notice'
 import { studentName } from '../ui/student-name'
 
@@ -269,7 +269,7 @@ export function mountPoetryPage(): void {
         into.append(list)
         let before = page.more
         if (before === null) return
-        const more = uiButton({ variant: 'quiet', pill: true, className: 'more', label: '更早写完的诗' }) as HTMLButtonElement
+        const more = uiButton({ ...LOAD_MORE_LOOK, className: 'more', label: '更早写完的诗' }) as HTMLButtonElement
         more.addEventListener('click', async () => {
           more.disabled = true
           const older = await readPoems(src, day, before, how)

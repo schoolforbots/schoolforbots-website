@@ -10,7 +10,15 @@
  * - `secondary`: an action beside a primary one, or on its own where a dark one would be too loud.
  * - `quiet`: a tool: a hairline frame, plain words (the bar's 菜单, copying a number, the days, a like).
  * - `ghost`: no frame until the pointer is on it: a small icon (closing a panel, clearing a search, zooming).
- * - `text`: words in the link colour with the highlighter band, no frame ("看怎么报名 →", 回到目录).
+ * - `text`: words in the link colour with the highlighter band, no frame. Only for a link that goes to another page
+ *   ("看怎么报名 →", a homepage card's "看…→", a section's "看全部 →"), so always with `href`.
+ *
+ * Not `text`, though they may read like links:
+ * - the way back from something opened to its list ("回到画廊"): BackButton.astro / `backButton()` (lib/ui/back-button.ts);
+ * - an action on the page ("重新发送", "换一个邮箱"): `quiet`, `sm`;
+ * - opening and folding more in place ("还有 N 个同类的问题", "展开其余 N 场"): `quiet`, `sm`;
+ * - loading more of a list ("再看 20 条", "更早写完的诗"): `LOAD_MORE_LOOK` below.
+ * tests/unit/ui/no-adhoc-ui.test.ts checks every `text` one has an `href` and none says 回到.
  */
 
 export type ButtonVariant = 'primary' | 'strong' | 'secondary' | 'quiet' | 'ghost' | 'text'
@@ -27,6 +35,12 @@ export interface ButtonLook {
   /** More classes, for its place in the page. */
   className?: string
 }
+
+/**
+ * Every "load more" under a list (the replays, the wall, the art club's pictures, the poems): `secondary`, the
+ * variant for an action standing on its own where a dark one would be too loud, centred under what it adds to.
+ */
+export const LOAD_MORE_LOOK = { variant: 'secondary' } as const satisfies ButtonLook
 
 const ROOT = 'ui-button'
 const LABEL = 'ui-button__label'

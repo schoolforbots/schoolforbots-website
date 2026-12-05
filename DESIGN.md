@@ -349,7 +349,8 @@ Starlight 的颜色在 `src/styles/starlight.css` 里映射到这组变量：`--
 - **Secondary:** 主按钮旁边的动作，或单独放着、用深色太吵的地方。`surface` 底、`ink` 字，边框是 `mute` 和 `line` 三七混合，悬停时边框变成 `mute`。
 - **Quiet:** 工具：顶栏的"菜单"、复制、诗词社的日子、点赞。一圈墙线、普通的字，悬停时边框变成 `mute`。
 - **Ghost:** 指针移上去才有底色的小图标按钮：关掉面板、清空搜索、地图缩放。
-- **Text:** `link` 色的字加荧光笔底纹，没有框：节末的"看全部 →"、"回到目录"。
+- **Text:** `link` 色的字加荧光笔底纹，没有框。只给跳到别的页面的链接用（一定带地址）：节末的"看全部 →"、"看怎么报名 →"。
+- **不用 Text 的：** 从打开的东西回到列表（"回到目录"）用共享的返回按钮（`BackButton`，quiet sm 加左箭头）；页面上的操作（"重新发送"）和原地展开（"还有 N 个同类的问题"）用 quiet sm；列表下面的"再看更多"（"再看 20 条"、"更早写完的诗"）都用 secondary。
 - **状态:** 悬停（只在有指针的设备上，点过以后不留着）；按下时往下移 1px；打开或按下的开关（`aria-pressed`、`aria-expanded`、打开的 `<details>`）是 `bg-soft` 底加 `mute` 边框；不能用时 45% 透明、指针是禁止符号，链接还会去掉地址、拿出 Tab 顺序；焦点环见下面的 Focus。所有状态都是一下子变过去，没有过渡动画。
 
 ### Chips
@@ -480,6 +481,7 @@ Starlight 里图标不能靠参数换的组件，已经覆盖成 Lucide：Pagina
 卡片、按钮、提示、徽章、悬停说明、分段切换、骨架屏、回放、菜单、聊天气泡、学生名字、整行可点的行和课外活动页的外壳，全站每种只有一个，在 `src/components/ui/`。页面不再自己画这几样东西，要换样子就改组件。
 - **两种用法，同一份 HTML:** 构建时就有的部分用 `.astro` 组件（`<Button>`、`<Card>`、`<Notice>`、`<Badge>`、`<Tooltip>`、`<Segmented>`、`<Skeleton>`、`<Replay>`、`<Menu>`、`<Bubble>`、`<StudentName>`）；浏览器里用脚本画的部分用 `src/lib/ui/` 里同名的函数（`button()`、`card()` / `makeCard()`、`notice()`、`badge()`、`tooltipHost()` / `tooltip()`、`segmented()`、`skeleton()`、`replay()`、`menu()`、`bubble()`、`studentName()`）。两边都从同一个 `…Attrs()` 函数取类名和属性，所以画出来一样。
 - **按钮**（`ui-button`）：见 Buttons。是链接时用 `href`，不能用时写上原因（`disabledReason`）。
+- **返回按钮**：从打开的一张画、一课、一场比赛、一条回放回到列表（"回到画廊"）。就是共享按钮，quiet、sm、左箭头，链接到列表。`<BackButton href>` / `backButton()`。
 - **卡片**（`ui-card`）：见 Cards 和 The Light-Card Rule。`pad` 定内边距，`tone` 换成旧纸底（`soft`）或一层淡柿子橙（`accent`），`nested` 是卡片里的卡片，`float` 是浮在页面上的小面板，`flat` 不要阴影。
 - **提示**（`ui-notice`）：内容还没有、还没开放、读不到时，在内容的位置上放的一句话：`mute` 色，0.9375rem。话本身说清楚出了什么事，所以几种样子一样，`tone`（empty / closed / error / info）只记下是哪一种；`center` 居中，`boxed` 垫一层淡柿子橙底（登录后的消息、地图上的一句话）。正在读的时候用骨架屏，不用提示。
 - **徽章**（`ui-badge`）：见 Chips。

@@ -6,14 +6,15 @@
 // (lib/replays/replays-mount.ts); the student, the kind and the replay open are kept in the address (?student=, ?kind=,
 // ?session=, ?game= or ?match=). The classroom, the card table and the match have their own styles (class-room.css,
 // card-table.css, ../playground/shootout.css and football.css).
-import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import Clapperboard from '@lucide/astro/icons/clapperboard'
+import BackButton from '../ui/BackButton.astro'
 import Button from '../ui/Button.astro'
 import Card from '../ui/Card.astro'
 import Notice from '../ui/Notice.astro'
 import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
-import { pageShapes, REPLAYS_WHAT } from '../../lib/replays/replays-mount'
+import { MORE, pageShapes, REPLAYS_WHAT } from '../../lib/replays/replays-mount'
+import { LOAD_MORE_LOOK } from '../../lib/ui/button'
 import './class-room.css'
 import './card-table.css'
 import '../playground/shootout.css'
@@ -45,12 +46,12 @@ import './football.css'
     </Card>
     <Card as="section" pad="md" class="list-card" aria-label="回放列表">
       <div class="items" data-items aria-live="polite"></div>
-      <p class="more-row"><Button variant="secondary" data-more hidden>再看 20 条</Button></p>
+      <p class="more-row"><Button {...LOAD_MORE_LOOK} data-more hidden>{MORE.class}</Button></p>
     </Card>
   </div>
 
   <Card as="section" pad="md" class="replay-card" aria-label="回放" data-replay-view hidden>
-    <Button class="back" variant="text" size="sm" href="/replays/" icon={ArrowLeft} data-back>回到回放列表</Button>
+    <BackButton class="back" href="/replays/" data-back>回到回放列表</BackButton>
     <div data-replay></div>
   </Card>
 </div>

@@ -26,7 +26,7 @@ export function mountParentLogin(): void {
   }
   const show = (step: 'email' | 'code' | 'done') => {
     for (const [name, el] of Object.entries(steps)) el.hidden = name !== step
-    const focus = step === 'email' ? emailInput : step === 'code' ? codeInput : root.querySelector<HTMLElement>('[data-back]')
+    const focus = step === 'email' ? emailInput : step === 'code' ? codeInput : root.querySelector<HTMLElement>('[data-replays-link]')
     focus?.focus()
   }
   const done = (who: string) => {
