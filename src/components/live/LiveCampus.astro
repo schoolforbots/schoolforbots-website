@@ -133,10 +133,11 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
           <Button class="detail-close" variant="ghost" size="sm" iconOnly icon={X} label="关闭名单" data-list-close />
         </div>
         <ul data-list-body></ul>
+        <p class="list-foot" data-list-foot hidden></p>
       </section>
       <p class="toast" data-live-toast role="status" hidden></p>
     </div>
-    <p class="note">上课和社团每 5 秒更新一次，宿舍约每分钟更新一次。没在上课、不在社团也不在广场的在读同学，都显示在宿舍楼。点宿舍楼或"+N"可以看名单；家长登录以后，点学生的头像可以看详情。头像在原地的小动作只是为了好看，不代表学生在做什么。家长在插件里选了匿名的学生显示成"匿名同学"，不显示学号。</p>
+    <p class="note">上课和社团每 5 秒更新一次，宿舍约每分钟更新一次。没在上课，也不在社团、图书馆、操场或广场的在读同学，都显示在宿舍楼。点宿舍楼、操场或"+N"可以看名单；家长登录以后，点学生的头像可以看详情。头像在原地的小动作只是为了好看，不代表学生在做什么。家长在插件里选了匿名的学生显示成"匿名同学"，不显示学号。</p>
   </section>
   <section id="panel-club" role="tabpanel" aria-labelledby="tab-club" class="panel text" hidden>
     <h2>斗地主社</h2>
@@ -715,7 +716,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     left: 50%;
     z-index: 5;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     width: min(24rem, calc(100% - 1.5rem));
     max-height: calc(100% - 1.5rem);
     border: 1px solid rgb(94 77 67 / 0.2);
@@ -784,6 +785,15 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     color: #5e4d43;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  /* A link under the list (the playground's, to its matches). */
+  .list-foot {
+    margin: 0;
+    padding: 0.25rem 0.875rem 0.5rem;
+    border-top: 1px solid rgb(94 77 67 / 0.15);
+  }
+  .list-foot[hidden] {
+    display: none;
   }
   .people-list :global(.ui-notice) {
     padding: 0.75rem;

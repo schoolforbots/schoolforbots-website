@@ -2,8 +2,9 @@
 // draws (map.ts). There are four views:
 //
 // - the campus: everyone on the ground of their place (the three divisions'
-//   buildings, the club centre, the library, the plaza), and everyone else in the dorm,
-//   smaller the more there are;
+//   buildings, the club centre, the library, the playground, the plaza), and everyone
+//   else in the dorm, smaller the more there are. The playground has no picture of its
+//   own: its label opens a list of who is on it (#playground);
 // - a classroom: one class, the teacher at the lectern and the students in the
 //   seats, by student number from the front rows back (anonymous students after);
 // - the club hall: six tables at a time (more are paged through), each player in
@@ -16,14 +17,17 @@
 import manifest from '../../data/school-assets.json'
 import type { Division } from '../school/next-school-day'
 import { inHours } from './scene'
-import { classKey, className, divisionNames, isStudent, placeSummary, placeTag, PLACES, slotNames, stepText, type Classroom, type Figure, type PlaceKey, type Scene, type Table } from './live'
+import { classKey, className, divisionNames, isStudent, placeNames, placeSummary, placeTag, PLACES, slotNames, stepText, type Classroom, type Figure, type PlaceKey, type Scene, type Table } from './live'
 
 export type Point = [number, number]
 export type Box = [number, number, number, number]
 
 export type View =
-  /** The campus; `clubs` with the choice of the club centre's two clubs open. */
-  | { kind: 'campus'; clubs?: boolean }
+  /**
+   * The campus; `clubs` with the choice of the club centre's two clubs open, `list` with the list of who is on the
+   * playground open (it has no picture of its own).
+   */
+  | { kind: 'campus'; clubs?: boolean; list?: 'playground' }
   /** A division's building: one of its classes, or the first one when `room` is null or gone. */
   | { kind: 'building'; division: Division; room: string | null }
   /** The doudizhu club's hall, its tables `page` at a time (1 is the first six). */
@@ -40,12 +44,17 @@ const DIVISIONS: readonly Division[] = ['primary', 'junior', 'senior']
 
 /** Where the club centre's label leads on the campus: a choice of its two clubs (map.ts). */
 export const CLUBS_HREF = '#clubs'
+/** Where the playground's label leads: the campus, with the list of who is on it open (map.ts). */
+export const PLAYGROUND_HREF = '#playground'
+/** The page of the playground's matches, linked from its list. */
+export const PLAYGROUND_PAGE = '/playground/'
 
 /** The view an address names; anything it does not name is the campus. */
 export function parseHash(hash: string): View {
   const [where, which, page] = decodeURIComponent(hash.replace(/^#\/?/, '')).split('/')
   if ((DIVISIONS as readonly string[]).includes(where)) return { kind: 'building', division: where as Division, room: which || null }
   if (where === 'clubs') return { kind: 'campus', clubs: true }
+  if (where === 'playground') return { kind: 'campus', list: 'playground' }
   if (where === 'plaza') return { kind: 'plaza' }
   if (where === 'poetry') return { kind: 'poetry' }
   if (where === 'library') return { kind: 'library' }
@@ -59,7 +68,7 @@ export function parseHash(hash: string): View {
 export function hashOf(view: View): string {
   switch (view.kind) {
     case 'campus':
-      return view.clubs ? CLUBS_HREF : '#'
+      return view.clubs ? CLUBS_HREF : view.list === 'playground' ? PLAYGROUND_HREF : '#'
     case 'building':
       return view.room ? `#${view.division}/${view.room}` : `#${view.division}`
     case 'hall':
@@ -520,7 +529,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
   const view = layout.view
   const campusStep = { name: '全景', href: hashOf({ kind: 'campus' }) }
   const places: PanelLink[] = [
-    { href: '#', name: '全景', tag: String(scene.students + (scene.dorm ?? 0) || ''), current: view.kind === 'campus' },
+    { href: '#', name: '全景', tag: String(scene.students + (scene.dorm ?? 0) || ''), current: view.kind === 'campus' && view.list !== 'playground' },
     ...DIVISIONS.map((d) => ({
       href: hashOf({ kind: 'building', division: d, room: null }),
       name: divisionNames[d],
@@ -541,10 +550,12 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
     },
     { href: hashOf({ kind: 'poetry' }), name: '古诗词社', tag: !scene.clubReached ? '—' : String(count(scene, 'poetry') || ''), current: view.kind === 'poetry' },
     { href: hashOf({ kind: 'library' }), name: '图书馆', tag: !scene.clubReached ? '—' : String(count(scene, 'library') || ''), current: view.kind === 'library' },
+    // No picture of its own: the list of who is on it, over the campus.
+    { href: PLAYGROUND_HREF, name: placeNames.playground, tag: placeTag(scene, 'playground'), current: view.kind === 'campus' && view.list === 'playground' },
   ]
 
   if (view.kind === 'campus') {
-    return { trail: [campusStep], back: null, places, here: null, pager: null, info: ['点教学楼、广场、社团活动中心或图书馆，进去看看。', '没在上课、不在社团、图书馆也不在广场的同学，都在宿舍楼。'] }
+    return { trail: [campusStep], back: null, places, here: null, pager: null, info: ['点教学楼、广场、社团活动中心或图书馆，进去看看；点操场看谁在练点球。', '没在上课，也不在社团、图书馆、操场或广场的同学，都在宿舍楼。'] }
   }
 
   if (view.kind === 'library') {
