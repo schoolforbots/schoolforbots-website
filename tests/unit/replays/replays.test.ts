@@ -17,11 +17,11 @@ import {
   replaysHref,
   wantedFrom,
 } from '../../../src/lib/replays/replays'
-import { classSteps, drawClassStep, eventLabel, momentOf, rosterAt, sessionMeta, sessionTitle } from '../../../src/lib/replays/class-replay'
-import { actionLabel, drawGameStep, endLabel, gameLine, gameSteps, seatPlaces, sortCards, tableAt } from '../../../src/lib/replays/doudizhu-replay'
-import { classItem, gameItem, listBody, signedOutBody, EMPTY, SIGNED_OUT } from '../../../src/lib/replays/replays-mount'
+import { chapterAt, chapters, classmates, classSide, classSteps, drawClassStep, eventLabel, momentOf, roomAt, rosterAt, sessionMeta, sessionTitle } from '../../../src/lib/replays/class-replay'
+import { actionLabel, drawGameStep, endLabel, gameLine, gameSteps, seatPlaces, sortCards, tableAt, type HeldCard } from '../../../src/lib/replays/doudizhu-replay'
+import { classItem, classView, gameItem, gameView, listBody, signedOutBody, EMPTY, SIGNED_OUT } from '../../../src/lib/replays/replays-mount'
 import { stepGap } from '../../../src/lib/ui/replay'
-import { classReplay, children, gameRecord, games, session, study } from './fixtures'
+import { ANON1, DOUDOU, classReplay, children, gameRecord, games, session, study } from './fixtures'
 
 const text = (n: Element) => n.textContent?.replace(/\s+/g, ' ').trim()
 const now = new Date('2026-12-05T04:00:00Z')
@@ -195,30 +195,131 @@ describe("a class's replay", () => {
     expect(eventLabel({ kind: 'rename', who: { studentId: 19, anonId: null, displayName: '新名' }, oldName: '旧名', newName: '新名' })).toBe('旧名 改名叫 新名')
   })
 
-  it('draws the record up to the step, marks it and the own student, and cuts it back when going back', () => {
+  it('a batch of introductions plays a student a step, as the plugin plays them', () => {
+    const two = parseClassReplay({
+      ...classReplay,
+      events: [{ ...classReplay.events[1], event: { kind: 'intros', intros: [{ ...ANON1, ownerName: null, aiName: null, intro: '大家好。' }, { ...DOUDOU, ownerName: '莉莉', aiName: '豆豆', intro: '我是豆豆。' }] } }],
+    })!
+    const steps = classSteps(two)
+    expect(steps.map((s) => [s.label, s.eventIndex, s.intro?.intro])).toEqual([
+      ['新同学的自我介绍：匿名同学 1', 0, '大家好。'],
+      ['新同学的自我介绍：莉莉家的豆豆', 0, '我是豆豆。'],
+    ])
+  })
+
+  it('seats everyone in the replay, the own student first; one never said to come or go is in the room all along', () => {
+    const mates = classmates(r, 12)
+    expect(mates.map((c) => [c.key, c.rostered])).toEqual([
+      ['s12', true],
+      ['a:anon-1', true],
+      ['a:anon-2', false],
+    ])
+    expect([...roomAt(r, mates, 0).present]).toEqual(['a:anon-2', 's12', 'a:anon-1'])
+    expect(roomAt(r, mates, 9).present.has('a:anon-1')).toBe(false)
+  })
+
+  it('draws the classroom: the board, the teacher, the seats; who speaks has a bubble, who is called on is marked', () => {
+    const steps = classSteps(r)
     const stage = document.createElement('div')
-    drawClassStep(stage, r, 12, 5, { instant: true, playing: false })
-    const items = stage.querySelectorAll('.cr-log > li')
-    expect(items.length).toBe(6)
-    expect(items[5].hasAttribute('data-current')).toBe(true)
-    expect(stage.querySelectorAll('[data-current]').length).toBe(1)
+    const draw = (i: number) => drawClassStep(stage, r, steps, 12, i, { instant: true, playing: false })
+    draw(5)
+    expect(text(stage.querySelector('.cr-board-title')!)).toBe('科学：为什么秋天叶子会变黄')
+    expect(stage.querySelectorAll('.cr-seat').length).toBe(3)
+    const mine = stage.querySelector<HTMLElement>('.cr-seat[data-own]')!
+    expect(mine).toBe(stage.querySelector('.cr-seat'))
+    expect(text(mine.querySelector('.cr-seat-name')!)).toBe('莉莉家的豆豆自家孩子')
+    expect(mine.hasAttribute('data-speaking')).toBe(true)
+    expect(text(mine.querySelector('.cr-bubble-text')!)).toBe('因为叶绿素分解了。')
+    expect(stage.querySelector('.cr-teacher')!.hasAttribute('data-speaking')).toBe(false)
+    expect(stage.querySelector('.cr-seats')!.hasAttribute('data-focus')).toBe(true)
+    // The own student's face in their own look.
+    expect(mine.querySelector('.rp-avatar img')!.getAttribute('src')).toContain('/school-assets/')
+
+    // Called on: the teacher says so, the student is marked; last step's bubble is gone.
+    draw(4)
+    expect(stage.querySelectorAll('.cr-bubble').length).toBe(1)
+    expect(text(stage.querySelector('.cr-talk .cr-bubble')!)).toBe('点名请 莉莉家的豆豆 回答复习题。')
+    expect(stage.querySelector('.cr-teacher')!.hasAttribute('data-speaking')).toBe(true)
+    expect(mine.hasAttribute('data-target')).toBe(true)
+
+    // A new student up beside the teacher, their seat left empty.
+    draw(1)
+    expect(text(stage.querySelector('.cr-guest .cr-person-name')!)).toBe('匿名同学 1')
+    expect(text(stage.querySelector('.cr-talk .cr-bubble-text')!)).toBe('大家好。')
+    expect(stage.querySelector('.cr-seat[data-key="a:anon-1"]')!.hasAttribute('data-away')).toBe(true)
+
+    // A question answered: the one who asked has it in their bubble, the teacher answers, the other asker is marked.
+    draw(7)
+    const asker = stage.querySelector('.cr-seat[data-key="a:anon-2"]')!
+    expect(text(asker.querySelector('.cr-bubble')!)).toBe('提问 · 还有 1 个同类的问题常绿树为什么不变黄？')
+    expect(text(stage.querySelector('.cr-talk .cr-bubble')!)).toBe('答疑因为有蜡质。')
+    expect(mine.hasAttribute('data-target')).toBe(true)
+
+    // Gone from the room: faded; the end: the school's notice.
+    draw(9)
+    expect(stage.querySelector('.cr-seat[data-key="a:anon-1"]')!.hasAttribute('data-offline')).toBe(true)
+    expect(text(stage.querySelector('.cr-notice')!)).toBe('匿名同学 1 离开了教室')
+    draw(10)
+    expect(text(stage.querySelector('.cr-notice')!)).toBe('下课了')
+    expect(stage.querySelectorAll('.cr-bubble').length).toBe(0)
+  })
+
+  it('the record beside it: the time and who is in the room, the parts to jump to, every step to jump to', () => {
+    const steps = classSteps(r)
+    const jumps: number[] = []
+    const side = classSide(r, steps, 12, (i) => jumps.push(i))
+    side.update(5, true)
+    const node = side.node
+    expect(text(node.querySelector('.cr-clock')!)).toBe('15:02')
+    expect(text(node.querySelector('.cr-phase')!)).toBe('上课中')
+    expect(text(node.querySelector('.cr-room-count')!)).toBe('教室里 2 位同学')
+    const toc = [...node.querySelectorAll<HTMLButtonElement>('.cr-toc .ui-button')]
+    expect(toc.map(text)).toEqual(['开门', '自我介绍', '上课', '第 1 段', '答疑', '下课'])
+    expect(toc.filter((b) => b.getAttribute('aria-current') === 'step').map(text)).toEqual(['第 1 段'])
+    const items = [...node.querySelectorAll<HTMLElement>('.cr-log > li')]
+    expect(items.length).toBe(steps.length)
+    expect(items.filter((li) => li.hasAttribute('data-current')).map((li) => li.dataset.step)).toEqual(['5'])
+    expect(items[4].hasAttribute('data-future')).toBe(false)
+    expect(items[6].hasAttribute('data-future')).toBe(true)
     expect(items[5].hasAttribute('data-own')).toBe(true)
-    expect(text(items[5].querySelector('.rp-name')!)).toBe('莉莉家的豆豆自家孩子')
     expect(text(items[3])).toContain('第 1 段')
-    expect(text(stage.querySelector('.cr-clock')!)).toBe('15:02')
-    expect(text(stage.querySelector('.cr-room-count')!)).toBe('教室里 2 位同学')
-    // The own student's face first among the faces, in their own look.
-    const face = stage.querySelector<HTMLElement>('.cr-room-faces .rp-avatar')!
-    expect(face.hasAttribute('data-own')).toBe(true)
-    expect(face.querySelector('img')!.getAttribute('src')).toContain('/school-assets/')
-    drawClassStep(stage, r, 12, 2, { instant: true, playing: false })
-    expect(stage.querySelectorAll('.cr-log > li').length).toBe(3)
     // The answered question: who asked, how many more, the teacher's answer.
-    drawClassStep(stage, r, 12, 7, { instant: true, playing: false })
-    const qa = stage.querySelectorAll('.cr-log > li')[7]
-    expect(text(qa.querySelector('.cr-asker')!)).toBe('匿名同学 2 问：')
-    expect(text(qa.querySelector('.cr-more')!)).toBe('还有 1 个同类的问题')
-    expect(text(qa.querySelector('.cr-answer')!)).toBe('老师因为有蜡质。')
+    expect(text(items[7].querySelector('.cr-asker')!)).toBe('匿名同学 2 问：')
+    expect(text(items[7].querySelector('.cr-more')!)).toBe('还有 1 个同类的问题')
+    expect(text(items[7].querySelector('.cr-answer')!)).toBe('老师因为有蜡质。')
+    // Jumping: by a part of the class, or by a step's time.
+    toc[4].click()
+    const jump = items[8].querySelector<HTMLButtonElement>('button.ui-button.cr-jump')!
+    expect(jump.getAttribute('aria-label')).toBe('跳到 15:25：匿名同学 1 改了名字')
+    jump.click()
+    expect(jumps).toEqual([7, 8])
+    side.update(10, true)
+    expect(toc.filter((b) => b.getAttribute('aria-current') === 'step').map(text)).toEqual(['下课'])
+    expect(chapterAt(chapters(steps), 0)).toBe(0)
+  })
+
+  it('in the page: the shared player with its controls, the record beside it; a step picked there is shown, paused', () => {
+    const { node, player } = classView(r, 12)
+    const root = node.querySelector<HTMLElement>('.cr-layout > .ui-replay')!
+    expect(root.querySelector('.ui-replay__controls .ui-replay__play')).not.toBeNull()
+    expect(root.querySelector('.ui-replay__scrubber')).not.toBeNull()
+    expect(root.querySelector('.ui-replay__speed')).not.toBeNull()
+    // The record is beside the player, not in it: the player's keys stay the player's.
+    expect(node.querySelector('.cr-layout > .cr-side')).not.toBeNull()
+    expect(root.querySelector('.cr-side')).toBeNull()
+    expect(root.querySelector('.ui-replay__stage .cr-room')).not.toBeNull()
+    node.querySelectorAll<HTMLButtonElement>('.cr-log .cr-jump')[6].click()
+    expect(player!.index).toBe(6)
+    expect(player!.playing).toBe(false)
+    expect(text(root.querySelector('.ui-replay__caption')!)).toBe('老师点名 匿名同学 1 回答拓展题')
+    expect(node.querySelector('.cr-log > li[data-current]')!.getAttribute('data-step')).toBe('6')
+    player!.destroy()
+  })
+
+  it('a class with nothing to replay says so, and has no player', () => {
+    const { node, player } = classView({ ...r, events: [] }, 12)
+    expect(player).toBeNull()
+    expect(text(node.querySelector('.ui-notice')!)).toBe('这节课没有可以回放的内容。')
   })
 })
 
@@ -266,48 +367,152 @@ describe("a Dou Dizhu game's replay", () => {
     expect(stepGap(steps, 3, { fixedMs: 1400 })).toBe(1400)
   })
 
-  it('keeps the table: hands less what was played, the landlord’s with the bottom, a new round clearing what was said', () => {
+  it('keeps the table: hands less what was played, the landlord’s with the bottom, a new round clearing the middle', () => {
+    const ranks = (cards: HeldCard[]) => cards.map((c) => c.rank)
     const steps = gameSteps(r, 12)
+    const dealt = tableAt(r, steps, 0)
+    expect(dealt.phase).toBe('deal')
+    expect(dealt.counts).toEqual([17, 17, 17])
+    expect(dealt.bottomShown).toBe(false)
     const afterBids = tableAt(r, steps, 3)
     expect(afterBids.phase).toBe('bid')
     expect(afterBids.landlord).toBeNull()
-    expect(afterBids.said.map((s) => s && s.kind === 'bid' && s.bid)).toEqual([3, 0, 2])
+    expect(afterBids.base).toBeNull()
+    expect(afterBids.table.map((s) => s && s.kind === 'bid' && s.bid)).toEqual([3, 0, 2])
     const landlord = tableAt(r, steps, 4)
     expect(landlord.landlord).toBe(0)
     expect(landlord.hands[0].length).toBe(20)
+    expect(landlord.counts[0]).toBe(20)
     expect(landlord.bottomShown).toBe(true)
+    expect(landlord.base).toBe(3)
+    expect(landlord.table).toEqual([null, null, null])
     const pair = tableAt(r, steps, 9)
-    expect(pair.hands[0]).toEqual(['大王', '小王', '2', '2', '10', '9'])
-    expect(sortCards(['3', '大王', '10', 'J'])).toEqual(['大王', 'J', '10', '3'])
+    expect(ranks(pair.hands[0])).toEqual(['9', '10', '2', '2', '小王', '大王'])
+    expect(sortCards(['3', '大王', '10', 'J'])).toEqual(['3', '10', 'J', '大王'])
     expect(pair.hands[1].length).toBe(15)
-    expect(pair.lead).toMatchObject({ seat: 1, cards: ['4', '4'] })
+    expect(pair.lead).toMatchObject({ seat: 1, name: '对子' })
+    expect(pair.table.map((s) => s?.kind ?? null)).toEqual(['play', 'play', null])
     // The one who played last plays again: a new round, the others' passes cleared.
     const again = tableAt(r, steps, 12)
-    expect(again.said).toEqual([null, { kind: 'play', name: '单张', cards: ['5'] }, null])
-    // The end: the hands the school says were left.
+    expect(again.table.map((s) => s?.kind ?? null)).toEqual([null, 'play', null])
+    // The end: the hands the school says were left; the middle cleared.
     const end = tableAt(r, steps, 13)
     expect(end.phase).toBe('end')
-    expect(end.hands[1]).toEqual(['5'])
+    expect(ranks(end.hands[1])).toEqual(['5'])
+    expect(end.multiplier).toBe(2)
   })
 
-  it('draws the own student at the bottom, marked, the landlord marked, and at the end who won', () => {
+  it('gives each card a suit, the same every time, and a card played keeps the suit it had in the hand', () => {
+    const steps = gameSteps(r, 12)
+    const dealt = tableAt(r, steps, 0)
+    // Seat 0's two 3s are the first two dealt: ♠ and ♥; the jokers have none.
+    expect(dealt.hands[0].slice(0, 2)).toEqual([
+      { rank: '3', suit: '♠' },
+      { rank: '3', suit: '♥' },
+    ])
+    expect(dealt.hands[0].at(-1)).toEqual({ rank: '小王', suit: '' })
+    // Every suit of a rank given once at most: no two cards alike.
+    const all = [...dealt.hands.flat(), ...dealt.bottom].map((c) => c.rank + c.suit)
+    expect(new Set(all).size).toBe(all.length)
+    // The straight took the last 3 in the landlord's hand (the bottom's, ♦, given after the hands); the pair the others.
+    const straight = tableAt(r, steps, 5).table[0]
+    expect(straight?.kind === 'play' && straight.cards[0]).toEqual({ rank: '3', suit: '♦' })
+    const played = tableAt(r, steps, 8).table[0]
+    expect(played?.kind === 'play' && played.cards).toEqual([
+      { rank: '3', suit: '♠' },
+      { rank: '3', suit: '♥' },
+    ])
+    expect(tableAt(r, steps, 8)).toEqual(tableAt(r, steps, 8))
+  })
+
+  it('draws the plugin’s card table: the own student at the bottom, the landlord marked, what each put down', () => {
     expect(seatPlaces(r, 12)).toEqual({ 0: 'bottom', 1: 'right', 2: 'left' })
     expect(seatPlaces(r, 99)).toEqual({ 0: 'bottom', 1: 'right', 2: 'left' })
     const steps = gameSteps(r, 12)
     const stage = document.createElement('div')
-    drawGameStep(stage, r, steps, 12, 9, { instant: true, playing: false })
+    const draw = (i: number) => drawGameStep(stage, r, steps, 12, i, { instant: true, playing: false })
+
+    // The deal: every hand face up, the bottom face down, being bid for.
+    draw(0)
+    expect(text(stage.querySelector('.ddz-notice')!)).toBe('发牌：每家 17 张，留 3 张底牌')
+    expect(text(stage.querySelector('.ddz-info')!)).toBe('叫分中')
+    expect(stage.querySelectorAll('.ddz-bottom .ddz-back').length).toBe(3)
+    expect(stage.querySelectorAll('.ddz-seat[data-place="bottom"] .ddz-hand .ddz-card').length).toBe(17)
+    expect(stage.querySelector('.ddz-seat[data-place="bottom"] .ddz-hand')!.getAttribute('data-size')).toBe('md')
+
+    // A bid: in a bubble by the seat, and in its place in the middle.
+    draw(2)
+    const bubble = stage.querySelector('.ddz-seat[data-place="left"] .ddz-bubble')!
+    expect(text(bubble)).toBe('叫分 · 陪练叫 2 分')
+    expect(stage.querySelector('.ddz-seat[data-turn]')!.getAttribute('data-place')).toBe('left')
+    expect(text(stage.querySelector('.ddz-slot[data-place="left"]')!)).toBe('叫 2 分')
+
+    // The landlord: marked, the bottom face up, the base and multiplier at the top.
+    draw(4)
+    expect(text(stage.querySelector('.ddz-seat[data-place="bottom"] .ddz-marks')!)).toContain('地主')
+    expect(text(stage.querySelector('.ddz-seat[data-place="right"] .ddz-marks')!)).toContain('农民')
+    expect(text(stage.querySelector('.ddz-info')!)).toBe('底分 3 · 倍数 ×1')
+    expect([...stage.querySelectorAll('.ddz-bottom .ddz-card')].map((c) => c.getAttribute('data-rank'))).toEqual(['3', '10', '大王'])
+    expect(text(stage.querySelector('.ddz-bubble')!)).toBe('地主当地主（3 分），拿走底牌')
+
+    // A play: the cards on the player's side of the middle, red suits red, the seat's own cards fewer.
+    draw(9)
     const bottom = stage.querySelector('.ddz-seat[data-place="bottom"]')!
     expect(bottom.hasAttribute('data-own')).toBe(true)
-    expect(text(bottom.querySelector('.ddz-marks')!)).toContain('地主')
+    expect(text(bottom.querySelector('.rp-name')!)).toBe('莉莉家的豆豆自家孩子')
     expect(stage.querySelector('.ddz-seat[data-turn]')!.getAttribute('data-place')).toBe('right')
-    expect(text(stage.querySelector('.ddz-now')!)).toBe('匿名同学 1 出 对子')
-    expect([...stage.querySelectorAll('.ddz-play > .ddz-cards .ddz-card')].map(text)).toEqual(['4', '4'])
+    const right = stage.querySelector('.ddz-slot[data-place="right"]')!
+    expect([...right.querySelectorAll('.ddz-card')].map((c) => c.getAttribute('data-rank'))).toEqual(['4', '4'])
+    expect(text(right.querySelector('.ddz-move')!)).toBe('对子')
+    expect(text(stage.querySelector('.ddz-seat[data-place="right"] .ddz-bubble')!)).toBe('超时，学校替出对子')
+    expect(text(stage.querySelector('.ddz-seat[data-place="right"] .ddz-left')!)).toBe('剩 15 张')
+    expect(stage.querySelector('.ddz-card[data-red] .ddz-suit')).not.toBeNull()
     expect(text(stage.querySelector('.ddz-seat[data-place="left"] .ddz-marks')!)).toContain('陪练')
-    drawGameStep(stage, r, steps, 12, 13, { instant: true, playing: false })
+
+    // A pass: 不出 in the seat's place, no bubble when the student passed by themselves.
+    draw(11)
+    expect(text(stage.querySelector('.ddz-slot[data-place="bottom"]')!)).toBe('不出')
+    expect(stage.querySelector('.ddz-slot[data-place="bottom"]')!.getAttribute('data-kind')).toBe('pass')
+    expect(stage.querySelector('.ddz-bubble')).toBeNull()
+
+    // The end: who won and the scores in the middle, what was left in the hands.
+    draw(13)
+    expect(stage.querySelector('.ddz-slot')).toBeNull()
     expect(text(stage.querySelector('.ddz-end-title')!)).toBe('农民赢了')
     expect([...stage.querySelectorAll('.ddz-score')].map((li) => text(li.querySelector('.ddz-score-num')!))).toEqual(['-12 分', '+6 分', '+6 分'])
     expect(text(stage.querySelector('.ddz-end-how')!)).toBe('叫了 3 分，倍数 ×2，翻倍：炸弹')
-    expect(stage.querySelector('.ddz-card[data-joker="big"]')).not.toBeNull()
+    expect(text(stage.querySelector('.ddz-info')!)).toBe('底分 3 · 倍数 ×2')
+    expect(stage.querySelector('.ddz-card[data-joker="big"][data-red]')).not.toBeNull()
+    expect(text(stage.querySelector('.ddz-seat[data-place="right"] .ddz-left')!)).toBe('剩 1 张')
+  })
+
+  it('a seat whose cards the record does not have: face down, only how many', () => {
+    const g = gameRecord()
+    g.dealt = [g.dealt[0], [], g.dealt[2]]
+    g.result = { ...g.result, hands: [g.result.hands[0], [], g.result.hands[2]] }
+    const blind = parseGameRecord(g)!
+    const steps = gameSteps(blind, 12)
+    const stage = document.createElement('div')
+    drawGameStep(stage, blind, steps, 12, 9, { instant: true, playing: false })
+    const right = stage.querySelector('.ddz-seat[data-place="right"]')!
+    expect(right.querySelectorAll('.ddz-hand .ddz-back').length).toBe(15)
+    expect(right.querySelector('.ddz-hand .ddz-card:not(.ddz-back)')).toBeNull()
+    // What it played is still shown, with suits of its own.
+    expect([...stage.querySelectorAll('.ddz-slot[data-place="right"] .ddz-card')].map((c) => c.getAttribute('data-rank'))).toEqual(['4', '4'])
+  })
+
+  it('in the page: the shared player and its controls drive the table', () => {
+    const { node, player } = gameView(r, 12)
+    const root = node.querySelector<HTMLElement>('.ui-replay')!
+    expect(root.querySelector('.ui-replay__controls .ui-replay__play')).not.toBeNull()
+    expect(root.querySelector('.ui-replay__stage .ddz-table')).not.toBeNull()
+    player.goTo(13)
+    expect(text(root.querySelector('.ui-replay__caption')!)).toBe('农民赢了；莉莉家的豆豆输了，-12 分')
+    expect(root.querySelector('.ddz-end')).not.toBeNull()
+    root.querySelector<HTMLButtonElement>('.ui-replay__prev')!.click()
+    expect(player.index).toBe(12)
+    expect(root.querySelector('.ddz-slot[data-place="right"] .ddz-card')).not.toBeNull()
+    player.destroy()
   })
 
   it('a game nobody bid for ends with no landlord', () => {

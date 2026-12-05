@@ -9,7 +9,7 @@ import { notice } from '../ui/notice'
 import { enhanceReplay, replay, type ReplayController } from '../ui/replay'
 import { enhanceSegmented, segmented, type SegmentedController } from '../ui/segmented'
 import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, blockNode, segmentedNode, type SkeletonNode } from '../ui/skeleton'
-import { classSteps, drawClassStep, sessionHours, sessionMeta, sessionTitle } from './class-replay'
+import { classSide, classSteps, drawClassStep, sessionHours, sessionMeta, sessionTitle } from './class-replay'
 import { drawGameStep, gameLine, gameSteps, gameWhen, signed } from './doudizhu-replay'
 import { el } from './people'
 import {
@@ -121,7 +121,7 @@ export function listBody(kind: ReplayKind, read: Read<Page<ClassSession> | Page<
 
 /* --- A replay. --- */
 
-/** A class's replay: what was taught and when, and the player with its events. */
+/** A class's replay: what was taught and when, the player with the classroom, and the record beside it. */
 export function classView(r: ClassReplay, own: number, o: { autoplay?: boolean } = {}): { node: HTMLElement; player: ReplayController | null } {
   const box = el('article', 'replay-view class-view')
   const title = el('h2', 'rv-title', sessionTitle(r))
@@ -132,12 +132,18 @@ export function classView(r: ClassReplay, own: number, o: { autoplay?: boolean }
     box.append(notice('这节课没有可以回放的内容。', { tone: 'empty' }))
     return { node: box, player: null }
   }
+  const layout = el('div', 'cr-layout')
   const root = replay({ label: `${sessionTitle(r)}的回放` })
   root.classList.add('class-replay')
-  box.append(root)
-  const player = enhanceReplay(root, {
+  let player: ReplayController | null = null
+  // A step picked in the record: shown there, the player paused on it.
+  const side = classSide(r, steps, own, (i) => player?.goTo(i))
+  layout.append(root, side.node)
+  box.append(layout)
+  player = enhanceReplay(root, {
     steps,
-    render: (stage, i, _s, ctx) => drawClassStep(stage, r, own, i, ctx),
+    render: (stage, i, _s, ctx) => drawClassStep(stage, r, steps, own, i, ctx),
+    onStep: (i, _s, ctx) => side.update(i, ctx.instant),
     autoplay: o.autoplay,
   })
   return { node: box, player }

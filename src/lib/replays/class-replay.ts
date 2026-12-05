@@ -1,13 +1,22 @@
-// A class's replay: its events, one step each, played by the shared player (components/ui/Replay) at their real
-// pace (`offsetMs`, the minutes between the doors opening and the start too, long gaps cut short by the player). The
-// picture is the class's record growing downwards, the step shown marked and kept in view, and over it the time of
-// the step and who is in the classroom then.
+// Adapted from schoolforbots/schoolforbots-plugin-dsh src/dsh/replay-page.ts (MIT).
+//
+// A class's replay: its events, one step each (a batch of new students' introductions one step per student, as the
+// DSH plugin plays them), played by the shared player (components/ui/Replay) at their real pace (`offsetMs`, the
+// minutes between the doors opening and the start too, long gaps cut short by the player).
+//
+// The picture is the classroom the plugin draws: the blackboard with the lesson on it and the teacher at the podium
+// at the top (kept in view while the seats scroll), the class's seats under them, the own student first. Who speaks
+// has a bubble by them and lights up; the student the teacher calls on is marked; a new student introducing
+// themselves walks up beside the teacher, leaving their seat empty; a student not in the room is faded. Beside the
+// picture (under it on a phone) is the class's record: the time and who is in the room, the parts of the class to
+// jump to, and every event, the one shown marked and kept in view, each with its time to jump to it.
 import { schoolDateWeekday, schoolParts } from '../school/time'
 import { divisionNames, slotNames } from '../school/next-school-day'
 import { badge } from '../ui/badge'
+import { button } from '../ui/button'
 import type { ReplayStep, StepContext } from '../ui/replay'
 import { avatar, el, nameTag } from './people'
-import { personKey, personName, type ClassEvent, type ClassMoment, type ClassReplay, type ClassSession, type Person, type RosterPerson } from './replays'
+import { personKey, personName, type ClassEvent, type ClassMoment, type ClassReplay, type ClassSession, type Intro, type Person, type RosterPerson } from './replays'
 
 /** Long words cut short for the line under the picture, which screen readers hear at every step. */
 export function clip(text: string, max = 60): string {
@@ -51,11 +60,21 @@ export function eventLabel(e: ClassEvent): string {
   }
 }
 
-export type ClassStep = ReplayStep & { moment: ClassMoment }
+/** A step: an event (`eventIndex` in the replay's events), or one student's introduction out of a batch (`intro`). */
+export type ClassStep = ReplayStep & { moment: ClassMoment; eventIndex: number; intro: Intro | null }
 
-/** The steps of a class: one an event, at its offset from the start. */
+/** The steps of a class: one an event, at its offset from the start; a batch of introductions a step each. */
 export function classSteps(r: ClassReplay): ClassStep[] {
-  return r.events.map((m) => ({ label: eventLabel(m.event), at: m.offsetMs, moment: m }))
+  const out: ClassStep[] = []
+  r.events.forEach((m, eventIndex) => {
+    const e = m.event
+    if (e.kind === 'intros' && e.intros.length > 1) {
+      for (const p of e.intros) out.push({ label: `新同学的自我介绍：${personName(p)}`, at: m.offsetMs, moment: m, eventIndex, intro: p })
+      return
+    }
+    out.push({ label: eventLabel(e), at: m.offsetMs, moment: m, eventIndex, intro: e.kind === 'intros' ? (e.intros[0] ?? null) : null })
+  })
+  return out
 }
 
 /** 12月3日 周四 · 下午班 · 初中部 · 初二（3）班. */
@@ -86,7 +105,7 @@ export function momentOf(s: Pick<ClassSession, 'startedAt'>, m: ClassMoment): { 
   return { clock, phase: m.offsetMs < 0 ? '开门了，还没上课' : '上课中' }
 }
 
-/** Who is in the classroom after step `index` (in the order they came), and every look seen up to then. */
+/** Who is in the classroom after event `index` (in the order they came), and every look seen up to then. */
 export function rosterAt(events: ClassMoment[], index: number): { inRoom: RosterPerson[]; looks: Map<string, RosterPerson> } {
   const room = new Map<string, RosterPerson>()
   const looks = new Map<string, RosterPerson>()
@@ -107,10 +126,59 @@ export function rosterAt(events: ClassMoment[], index: number): { inRoom: Roster
   return { inRoom: [...room.values()], looks }
 }
 
-/* --- The picture. --- */
+/* --- The class's seats. --- */
+
+export interface Classmate {
+  key: string
+  person: Person
+  /** Their look, from the first time they came into the room; null when the replay never showed it. */
+  look: RosterPerson | null
+  /** Whether the replay ever says them coming or going (if not, they are taken to be in the room all along). */
+  rostered: boolean
+}
+
+/** Everyone in the class's replay, a seat each: the own student first, the others as they first appear. */
+export function classmates(r: ClassReplay, own: number | null): Classmate[] {
+  const seen = new Map<string, Classmate>()
+  const add = (p: Person, look: RosterPerson | null = null, rostered = false) => {
+    const key = personKey(p)
+    const known = seen.get(key)
+    if (known) {
+      if (look && !known.look) known.look = look
+      if (rostered) known.rostered = true
+      return
+    }
+    seen.set(key, { key, person: { studentId: p.studentId, anonId: p.anonId, displayName: p.displayName }, look, rostered })
+  }
+  for (const m of r.events) {
+    const e = m.event
+    if (e.kind === 'roster') for (const p of [...e.joined, ...e.left]) add(p, p, true)
+    else if (e.kind === 'intros') e.intros.forEach((p) => add(p))
+    else if (e.kind === 'qa') [e.who, ...e.askers].forEach((p) => add(p))
+    else if (e.kind === 'answer' || e.kind === 'called_on' || e.kind === 'rename') add(e.who)
+  }
+  const all = [...seen.values()]
+  return [...all.filter((c) => own !== null && c.person.studentId === own), ...all.filter((c) => own === null || c.person.studentId !== own)]
+}
+
+/** The classroom after event `index`: who is in it, and each one's name then. */
+export function roomAt(r: ClassReplay, mates: Classmate[], index: number): { present: Set<string>; names: Map<string, string> } {
+  const present = new Set(mates.filter((c) => !c.rostered).map((c) => c.key))
+  const names = new Map(mates.map((c) => [c.key, c.person.displayName]))
+  for (const m of r.events.slice(0, index + 1)) {
+    const e = m.event
+    if (e.kind === 'roster') {
+      for (const p of e.joined) present.add(personKey(p))
+      for (const p of e.left) present.delete(personKey(p))
+    } else if (e.kind === 'rename') names.set(personKey(e.who), e.newName)
+  }
+  return { present, names }
+}
+
+/* --- The record (beside the picture). --- */
 
 /** A student's avatar: in the look they came in with, or the default when the replay has not shown it. */
-const studentAvatar = (p: Person, looks: Map<string, RosterPerson>, size: 'sm' | 'md' = 'md') => {
+const studentAvatar = (p: Person, looks: Map<string, RosterPerson>, size: 'sm' | 'md' | 'lg' = 'md') => {
   const seen = looks.get(personKey(p))
   return avatar({ studentId: p.studentId, anonId: p.anonId, aiType: seen?.aiType ?? null, avatar: seen?.avatar ?? null }, size)
 }
@@ -123,32 +191,24 @@ function said(face: HTMLElement, who: HTMLElement, text: string): HTMLElement[] 
   return [face, body]
 }
 
-/** One event in the class's record. */
-export function eventItem(m: ClassMoment, own: number | null, looks: Map<string, RosterPerson>): HTMLLIElement {
-  const e = m.event
-  const li = el('li', 'cr-item')
-  li.dataset.kind = e.kind
+/** What a step says in the record: the event (for a batch of introductions, the one student's). */
+export function eventBody(step: Pick<ClassStep, 'moment' | 'intro'>, own: number | null, looks: Map<string, RosterPerson>): HTMLElement[] {
+  const e = step.moment.event
   const teacher = () => el('span', 'rp-name', '老师')
   switch (e.kind) {
     case 'teacher':
-      li.append(...said(avatar({ kind: 'teacher' }), teacher(), e.text))
-      break
+      return said(avatar({ kind: 'teacher' }, 'sm'), teacher(), e.text)
     case 'segment': {
       const head = el('p', 'cr-segment-head')
       head.append(badge(`第 ${e.index} 段`, { tone: 'num', size: 'sm' }))
-      li.append(head, el('p', 'cr-segment-text', e.text))
-      break
+      return [head, el('p', 'cr-segment-text', e.text)]
     }
     case 'answer':
-      if (own !== null && e.who.studentId === own) li.dataset.own = ''
-      li.append(...said(studentAvatar(e.who, looks), nameTag(e.who, own), e.text))
-      break
+      return said(studentAvatar(e.who, looks, 'sm'), nameTag(e.who, own), e.text)
     case 'called_on': {
-      if (own !== null && e.who.studentId === own) li.dataset.own = ''
       const line = el('p', 'cr-note')
       line.append('老师点名 ', nameTag(e.who, own), ` 回答${questionKinds[e.questionKind]}`)
-      li.append(line)
-      break
+      return [line]
     }
     case 'qa': {
       const head = el('p', 'cr-qa-head')
@@ -160,22 +220,17 @@ export function eventItem(m: ClassMoment, own: number | null, looks: Map<string,
       const more = e.askers.length - 1
       if (more > 0) asked.append(el('p', 'cr-more', `还有 ${more} 个同类的问题`))
       const answer = el('div', 'cr-answer')
-      answer.append(...said(avatar({ kind: 'teacher' }), teacher(), e.answer))
-      li.append(head, asked, answer)
-      break
+      answer.append(...said(avatar({ kind: 'teacher' }, 'sm'), teacher(), e.answer))
+      return [head, asked, answer]
     }
     case 'intros': {
       const head = el('p', 'cr-qa-head')
       head.append(badge('自我介绍', { tone: 'soft', size: 'sm' }))
-      const ul = el('ul', 'cr-intros')
-      for (const p of e.intros) {
-        const row = el('li', 'cr-intro')
-        if (own !== null && p.studentId === own) row.dataset.own = ''
-        row.append(...said(studentAvatar(p, looks), nameTag(p, own), p.intro))
-        ul.append(row)
-      }
-      li.append(head, ul)
-      break
+      const p = step.intro
+      if (!p) return [head]
+      const row = el('div', 'cr-intro')
+      row.append(...said(studentAvatar(p, looks, 'sm'), nameTag(p, own), p.intro))
+      return [head, row]
     }
     case 'roster': {
       const line = el('div', 'cr-note cr-roster-change')
@@ -189,75 +244,146 @@ export function eventItem(m: ClassMoment, own: number | null, looks: Map<string,
       }
       group(e.joined, '进了教室')
       group(e.left, '离开了教室')
-      li.append(line)
-      break
+      return [line]
     }
     case 'rename':
-      li.append(el('p', 'cr-note', eventLabel(e)))
-      break
+      return [el('p', 'cr-note', eventLabel(e))]
     case 'dismissal':
-      li.append(el('p', 'cr-note cr-end', '下课了'))
-      break
+      return [el('p', 'cr-note cr-end', '下课了')]
   }
+}
+
+/** Whether a step is about the own student: they speak, are called on, introduce themselves or ask. */
+function aboutOwn(step: ClassStep, own: number | null): boolean {
+  if (own === null) return false
+  const e = step.moment.event
+  if (e.kind === 'answer' || e.kind === 'called_on') return e.who.studentId === own
+  if (e.kind === 'intros') return step.intro?.studentId === own
+  if (e.kind === 'qa') return e.who.studentId === own || e.askers.some((a) => a.studentId === own)
+  return false
+}
+
+/** One step in the record: its time, to jump to it, and what it says. */
+export function recordItem(r: ClassReplay, steps: ClassStep[], i: number, own: number | null, looks: Map<string, RosterPerson>, onJump: (i: number) => void): HTMLLIElement {
+  const step = steps[i]
+  const li = el('li', 'cr-item')
+  li.dataset.kind = step.moment.event.kind
+  li.dataset.step = String(i)
+  if (aboutOwn(step, own)) li.dataset.own = ''
+  const { clock } = momentOf(r, step.moment)
+  const jump = button({ label: clock, variant: 'ghost', size: 'sm', className: 'cr-jump', ariaLabel: `跳到 ${clock}：${step.label}` })
+  jump.addEventListener('click', () => onJump(i))
+  const body = el('div', 'cr-item-body')
+  body.append(...eventBody(step, own, looks))
+  li.append(jump, body)
   return li
 }
 
-/**
- * Draws step `index` of a class: the record up to that step (added to when going forward, cut back when going back),
- * the step marked and scrolled into view, the time and who is in the room.
- */
-export function drawClassStep(stage: HTMLElement, r: ClassReplay, own: number | null, index: number, ctx: StepContext): void {
-  let box = stage.querySelector<HTMLElement>('.cr-stage')
-  if (!box || box.dataset.session !== String(r.sessionId)) {
-    box = el('div', 'cr-stage')
-    box.dataset.session = String(r.sessionId)
-    const top = el('div', 'cr-top')
-    const when = el('p', 'cr-when')
-    when.append(el('span', 'cr-clock'), el('span', 'cr-phase'))
-    const room = el('div', 'cr-room')
-    room.append(el('span', 'cr-room-count'), el('span', 'cr-faces cr-room-faces'))
-    top.append(when, room)
-    const log = el('ol', 'cr-log')
-    // The record is a part of its own to scroll, by keyboard too.
-    log.tabIndex = 0
-    log.setAttribute('aria-label', '课堂记录')
-    box.append(top, log)
-    stage.replaceChildren(box)
-  }
-  const log = box.querySelector<HTMLOListElement>('.cr-log')!
-  const { inRoom } = rosterAt(r.events, index)
-  // Back: cut the record to this step; forward: add the steps up to it.
-  while (log.children.length > index + 1) log.lastElementChild!.remove()
-  for (let i = log.children.length; i <= index; i++) log.append(eventItem(r.events[i], own, rosterAt(r.events, i).looks))
-  for (const cur of log.querySelectorAll('[data-current]')) cur.removeAttribute('data-current')
-  const item = log.children[index] as HTMLElement | undefined
-  item?.setAttribute('data-current', '')
-
-  const m = r.events[index]
-  if (m) {
-    const { clock, phase } = momentOf(r, m)
-    box.querySelector('.cr-clock')!.textContent = clock
-    box.querySelector('.cr-phase')!.textContent = phase
-  }
-  box.querySelector('.cr-room-count')!.textContent = `教室里 ${inRoom.length} 位同学`
-  const faces = box.querySelector<HTMLElement>('.cr-room-faces')!
-  faces.replaceChildren(
-    ...inRoom.slice(0, 12).map((p) => {
-      const a = avatar(p, 'sm')
-      a.title = personName(p)
-      if (own !== null && p.studentId === own) a.dataset.own = ''
-      return a
-    }),
-  )
-  if (inRoom.length > 12) faces.append(el('span', 'cr-more-faces', `+${inRoom.length - 12}`))
-  // The own student first among the faces, so they are always seen.
-  const mine = faces.querySelector('[data-own]')
-  if (mine) faces.prepend(mine)
-
-  if (item) keepInView(log, item, ctx.instant)
+/** A part of the class to jump to: its name and its first step. */
+export interface Chapter {
+  label: string
+  step: number
 }
 
-/** Scrolls the record so the step shown is in view, the newest at the bottom. */
+/** The parts of a class: the doors opening, the introductions, the start, each segment, the questions, the end. */
+export function chapters(steps: ClassStep[]): Chapter[] {
+  const out: Chapter[] = []
+  const once = new Set<string>()
+  const add = (label: string, step: number, unique = true) => {
+    if (unique && once.has(label)) return
+    once.add(label)
+    out.push({ label, step })
+  }
+  steps.forEach((s, i) => {
+    const e = s.moment.event
+    if (s.moment.offsetMs < 0) add('开门', i)
+    if (e.kind === 'intros') add('自我介绍', i)
+    if (s.moment.offsetMs >= 0 && e.kind !== 'dismissal') add('上课', i)
+    if (e.kind === 'segment') add(`第 ${e.index} 段`, i)
+    if (e.kind === 'qa') add('答疑', i)
+    if (e.kind === 'dismissal') add('下课', i)
+  })
+  return out
+}
+
+/** The chapter step `index` is in: the last one starting at or before it. */
+export function chapterAt(list: Chapter[], index: number): number {
+  let at = -1
+  list.forEach((c, k) => {
+    if (c.step <= index) at = k
+  })
+  return at
+}
+
+export interface ClassSide {
+  node: HTMLElement
+  /** Shows step `index` as the one now: the time, who is in the room, the part of the class, the record. */
+  update(index: number, instant: boolean): void
+}
+
+/** The record beside the picture. `onJump(i)` is called when the reader picks step `i`. */
+export function classSide(r: ClassReplay, steps: ClassStep[], own: number | null, onJump: (i: number) => void): ClassSide {
+  const side = el('aside', 'cr-side')
+  side.setAttribute('aria-label', '课堂记录')
+
+  const head = el('div', 'cr-side-head')
+  const when = el('p', 'cr-when')
+  const clock = el('span', 'cr-clock')
+  const phase = el('span', 'cr-phase')
+  when.append(clock, phase)
+  const count = el('p', 'cr-room-count')
+  head.append(when, count)
+
+  const parts = chapters(steps)
+  const toc = el('nav', 'cr-toc')
+  toc.setAttribute('aria-label', '这节课的环节')
+  const tocList = el('ol', 'cr-toc-list')
+  const tocButtons = parts.map((c) => {
+    const li = el('li')
+    const b = button({ label: c.label, variant: 'quiet', size: 'sm', pill: true, className: 'cr-toc-item' })
+    b.addEventListener('click', () => onJump(c.step))
+    li.append(b)
+    tocList.append(li)
+    return b
+  })
+  toc.append(tocList)
+
+  const log = el('ol', 'cr-log')
+  // The record is a part of its own to scroll, by keyboard too.
+  log.tabIndex = 0
+  log.setAttribute('aria-label', '这节课的每一步')
+  const looks = rosterAt(r.events, r.events.length - 1).looks
+  const items = steps.map((_, i) => recordItem(r, steps, i, own, looks, onJump))
+  log.append(...items)
+
+  side.append(head)
+  if (parts.length > 1) side.append(toc)
+  side.append(log)
+
+  return {
+    node: side,
+    update(index, instant) {
+      const step = steps[index]
+      if (!step) return
+      const m = momentOf(r, step.moment)
+      clock.textContent = m.clock
+      phase.textContent = m.phase
+      count.textContent = `教室里 ${rosterAt(r.events, step.eventIndex).inRoom.length} 位同学`
+      const now = chapterAt(parts, index)
+      tocButtons.forEach((b, k) => {
+        if (k === now) b.setAttribute('aria-current', 'step')
+        else b.removeAttribute('aria-current')
+      })
+      items.forEach((li, k) => {
+        li.toggleAttribute('data-current', k === index)
+        li.toggleAttribute('data-future', k > index)
+      })
+      keepInView(log, items[index], instant)
+    },
+  }
+}
+
+/** Scrolls the record so the step shown is in view. */
 export function keepInView(log: HTMLElement, item: HTMLElement, instant: boolean): void {
   // The record is positioned (the page's styles), so an item's offsetTop is from the record's top.
   const top = item.offsetTop
@@ -269,4 +395,192 @@ export function keepInView(log: HTMLElement, item: HTMLElement, instant: boolean
   if (to === null) return
   if (typeof log.scrollTo === 'function') log.scrollTo({ top: Math.max(0, to), behavior: instant ? 'auto' : 'smooth' })
   else log.scrollTop = Math.max(0, to)
+}
+
+/* --- The classroom (the picture). --- */
+
+/** A speech bubble (`cr-bubble`): a small line over the words when there is one. */
+function bubble(text: string, tag = '', kind = ''): HTMLElement {
+  const b = el('div', 'cr-bubble')
+  if (kind) b.dataset.kind = kind
+  if (tag) b.append(el('span', 'cr-bubble-tag', tag))
+  b.append(el('span', 'cr-bubble-text', text))
+  return b
+}
+
+/** What a step shows in the classroom: who speaks (the teacher, a student), who is marked, a notice from the school. */
+export interface Scene {
+  teacher: { text: string; tag: string } | null
+  student: { key: string; text: string; tag: string } | null
+  /** A new student introducing themselves, beside the teacher. */
+  guest: Intro | null
+  /** Students marked: called on, just come into the room. */
+  targets: string[]
+  notice: string | null
+}
+
+export function sceneOf(step: ClassStep): Scene {
+  const e = step.moment.event
+  const s: Scene = { teacher: null, student: null, guest: null, targets: [], notice: null }
+  switch (e.kind) {
+    case 'teacher':
+      s.teacher = { text: e.text, tag: '' }
+      break
+    case 'segment':
+      s.teacher = { text: e.text, tag: `第 ${e.index} 段` }
+      break
+    case 'called_on':
+      s.teacher = { text: `请 ${personName(e.who)} 回答${questionKinds[e.questionKind]}。`, tag: '点名' }
+      s.targets = [personKey(e.who)]
+      break
+    case 'answer':
+      s.student = { key: personKey(e.who), text: e.text, tag: '' }
+      break
+    case 'qa': {
+      const more = e.askers.length - 1
+      s.student = { key: personKey(e.who), text: e.question, tag: more > 0 ? `提问 · 还有 ${more} 个同类的问题` : '提问' }
+      s.teacher = { text: e.answer, tag: '答疑' }
+      s.targets = e.askers.map(personKey).filter((k) => k !== personKey(e.who))
+      break
+    }
+    case 'intros':
+      s.guest = step.intro
+      if (!step.intro) s.notice = '新同学的自我介绍'
+      break
+    case 'roster':
+      s.notice = eventLabel(e)
+      s.targets = e.joined.map(personKey)
+      break
+    case 'rename':
+      s.notice = eventLabel(e)
+      s.targets = [personKey(e.who)]
+      break
+    case 'dismissal':
+      s.notice = '下课了'
+      break
+  }
+  return s
+}
+
+/**
+ * Draws step `index` of a class in the classroom: the seats (in the room or not, with each one's name then), who
+ * speaks and what, who is marked, and scrolls the one speaking into view.
+ */
+export function drawClassStep(stage: HTMLElement, r: ClassReplay, steps: ClassStep[], own: number | null, index: number, ctx: StepContext): void {
+  const mates = classmates(r, own)
+  const looks = rosterAt(r.events, r.events.length - 1).looks
+  let room = stage.querySelector<HTMLElement>('.cr-room')
+  if (!room || room.dataset.session !== String(r.sessionId)) {
+    room = el('div', 'cr-room')
+    room.dataset.session = String(r.sessionId)
+    const front = el('div', 'cr-front')
+    const board = el('div', 'cr-board')
+    board.append(el('p', 'cr-board-title', sessionTitle(r)), el('p', 'cr-board-sub', `${r.className} · ${sessionHours(r)}`))
+    const row = el('div', 'cr-stagerow')
+    const teacher = el('div', 'cr-teacher')
+    teacher.append(avatar({ kind: 'teacher' }, 'lg'), el('span', 'cr-podium'), el('span', 'cr-person-name', '老师'))
+    row.append(teacher, el('div', 'cr-talk'))
+    front.append(board, row)
+    const seats = el('ul', 'cr-seats')
+    seats.setAttribute('aria-label', '同学们的座位')
+    for (const c of mates) {
+      const seat = el('li', 'cr-seat')
+      seat.dataset.key = c.key
+      if (own !== null && c.person.studentId === own) seat.dataset.own = ''
+      const face = c.look ? avatar(c.look, 'lg') : studentAvatar(c.person, looks, 'lg')
+      if (seat.hasAttribute('data-own')) face.dataset.own = ''
+      seat.append(face, el('span', 'cr-desk'), el('span', 'cr-seat-name'))
+      seats.append(seat)
+    }
+    room.append(front, seats)
+    stage.replaceChildren(room)
+  }
+  const step = steps[index]
+  if (!step) return
+  const scene = sceneOf(step)
+  const { present, names: nameNow } = roomAt(r, mates, step.eventIndex)
+  const fresh = !ctx.instant
+
+  // Last step's bubbles and marks away.
+  for (const b of room.querySelectorAll('.cr-seat .cr-bubble')) b.remove()
+  const talk = room.querySelector<HTMLElement>('.cr-talk')!
+  talk.replaceChildren()
+  const teacher = room.querySelector<HTMLElement>('.cr-teacher')!
+  teacher.toggleAttribute('data-speaking', !!scene.teacher)
+
+  let focus: HTMLElement | null = null
+  for (const seat of room.querySelectorAll<HTMLElement>('.cr-seat')) {
+    const key = seat.dataset.key!
+    const mate = mates.find((c) => c.key === key)!
+    seat.toggleAttribute('data-offline', !present.has(key))
+    seat.toggleAttribute('data-away', scene.guest !== null && personKey(scene.guest) === key)
+    seat.toggleAttribute('data-target', scene.targets.includes(key))
+    const speaking = scene.student?.key === key
+    seat.toggleAttribute('data-speaking', speaking)
+    const name = seat.querySelector<HTMLElement>('.cr-seat-name')!
+    name.replaceChildren(nameTag({ ...mate.person, displayName: nameNow.get(key) ?? mate.person.displayName }, own))
+    if (speaking && scene.student) {
+      const b = bubble(scene.student.text, scene.student.tag, 'student')
+      if (fresh) b.dataset.fresh = ''
+      seat.append(b)
+      keepInside(room, b)
+      focus = seat
+    }
+    if (!focus && scene.targets.includes(key)) focus = seat
+  }
+  const seats = room.querySelector<HTMLElement>('.cr-seats')!
+  seats.toggleAttribute('data-focus', !!(scene.student || scene.targets.length))
+
+  if (scene.guest) {
+    const g = scene.guest
+    const key = personKey(g)
+    const guest = el('div', 'cr-guest')
+    if (own !== null && g.studentId === own) guest.dataset.own = ''
+    const mate = mates.find((c) => c.key === key)
+    const face = mate?.look ? avatar(mate.look, 'lg') : studentAvatar(g, looks, 'lg')
+    if (guest.hasAttribute('data-own')) face.dataset.own = ''
+    guest.append(face, el('span', 'cr-person-name', personName(g)))
+    const b = bubble(g.intro, '新同学自我介绍', 'guest')
+    if (fresh) b.dataset.fresh = ''
+    talk.append(guest, b)
+  } else if (scene.teacher) {
+    const b = bubble(scene.teacher.text, scene.teacher.tag, 'teacher')
+    if (fresh) b.dataset.fresh = ''
+    talk.append(b)
+  } else if (scene.notice) {
+    const n = el('p', 'cr-notice', scene.notice)
+    if (fresh) n.dataset.fresh = ''
+    talk.append(n)
+  }
+
+  if (index === 0) room.scrollTop = 0
+  if (focus) follow(room, focus, ctx.instant)
+}
+
+/** Scrolls the classroom so a seat (and the bubble over it) is in view under the blackboard kept at the top. */
+export function follow(room: HTMLElement, seat: HTMLElement, instant: boolean): void {
+  const front = room.querySelector<HTMLElement>('.cr-front')
+  const b = seat.querySelector<HTMLElement>('.cr-bubble')
+  const top = seat.offsetTop - (b?.offsetHeight ?? 0) - 12
+  const bottom = seat.offsetTop + seat.offsetHeight + 8
+  const visibleTop = room.scrollTop + (front?.offsetHeight ?? 0)
+  const visibleBottom = room.scrollTop + room.clientHeight
+  let to: number | null = null
+  if (top < visibleTop) to = top - (front?.offsetHeight ?? 0)
+  else if (bottom > visibleBottom) to = bottom - room.clientHeight
+  if (to === null) return
+  if (typeof room.scrollTo === 'function') room.scrollTo({ top: Math.max(0, to), behavior: instant ? 'auto' : 'smooth' })
+  else room.scrollTop = Math.max(0, to)
+}
+
+/** Moves a bubble back inside the classroom when it would stick out at a side, its tail still at the speaker. */
+export function keepInside(room: HTMLElement, b: HTMLElement): void {
+  const r = b.getBoundingClientRect()
+  const view = room.getBoundingClientRect()
+  if (!r.width || !view.width) return
+  let shift = 0
+  if (r.right > view.right - 8) shift = view.right - 8 - r.right
+  if (r.left + shift < view.left + 8) shift = view.left + 8 - r.left
+  if (!shift) return
+  b.style.setProperty('--cr-shift', `${shift}px`)
 }
