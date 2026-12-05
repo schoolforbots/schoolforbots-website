@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ParentChild } from '../../../src/lib/parent/account'
 import { children, classReplay, gameRecord, games, session, study } from './fixtures'
 
 /*
@@ -154,5 +155,76 @@ describe('the replays page', () => {
     await mount()
     expect(q('[data-replay-view]').hidden).toBe(true)
     expect(text('[data-body] .ui-notice')).toBe('登录后可以看自家孩子最近的上课和斗地主回放。')
+  })
+  // Many students: the parent's 5 (one with a long name, one with no spaces), as the mock school's MOCK_CHILDREN=5.
+  const LONG = '阿杰家的一个名字特别特别长长到一行放不下的小机器人'
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => children[i] ?? { studentId: 1000 + i, displayName: i === 2 ? LONG : i === 4 ? 'ZhangWeiFamilysVeryLongRobotNameWithNoSpacesAtAll' : `莉莉家的孩子${i}`, division: 'primary', divisionName: '小学部', status: 'active' })
+
+  it('many students: a menu; its button says who is chosen, a row picked shows their list and the address keeps them', async () => {
+    me(many(5))
+    history.replaceState(null, '', '/replays/?student=37&kind=doudizhu')
+    routes['/v1/parent/replays/doudizhu?studentId=37'] = json(200, { games: [], nextBefore: null })
+    routes['/v1/parent/replays/doudizhu?studentId=1002'] = json(200, { games, nextBefore: null })
+    await mount()
+    expect(q('[data-children] .ui-segmented')).toBeNull()
+    const button = q<HTMLButtonElement>('[data-children] .ui-menu__button')
+    expect(button.getAttribute('aria-haspopup')).toBe('menu')
+    // Heard: what it is for and who is chosen, by name and number.
+    expect(button.textContent).toContain('选孩子：')
+    expect(button.querySelector('.ui-student-name')!.getAttribute('title')).toBe('阿杰家的小鱼 #0037')
+    const rows = [...document.querySelectorAll<HTMLAnchorElement>('[data-children] .ui-menu__item')]
+    expect(rows.length).toBe(5)
+    expect(rows.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page', null, null, null])
+    expect(rows[2].getAttribute('href')).toBe('/replays/?student=1002&kind=doudizhu')
+    // A long name: the shared name, which cuts itself; the number whole, all of it in the title.
+    expect(rows[2].querySelector('.ui-student-name__number')!.textContent).toBe('#1002')
+    expect(rows[2].querySelector('.ui-student-name')!.getAttribute('title')).toBe(`${LONG} #1002`)
+
+    button.click()
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    rows[2].click()
+    await settle()
+    expect(location.search).toBe('?student=1002&kind=doudizhu')
+    expect(asked).toContain('/v1/parent/replays/doudizhu?studentId=1002')
+    expect(document.querySelectorAll('[data-items] a[data-open]').length).toBe(games.length)
+    const again = q<HTMLButtonElement>('[data-children] .ui-menu__button')
+    expect(again.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(again)
+    expect(again.querySelector('.ui-student-name')!.getAttribute('title')).toBe(`${LONG} #1002`)
+    expect(q('[data-children] .ui-menu__item[aria-current="page"]').getAttribute('href')).toBe('/replays/?student=1002&kind=doudizhu')
+
+    // The kind changed: the rows link to each one's list of that kind.
+    q<HTMLElement>('[data-kinds] [data-value="class"]').click()
+    await settle()
+    expect(location.search).toBe('?student=1002')
+    expect(q('[data-children] .ui-menu__item[aria-current="page"]').getAttribute('href')).toBe('/replays/?student=1002')
+
+    // A replay says whose it is.
+    routes['/v1/parent/replays/doudizhu/2042?studentId=1002'] = json(200, gameRecord())
+    history.replaceState(null, '', '/replays/?student=1002&kind=doudizhu')
+    q<HTMLElement>('[data-kinds] [data-value="doudizhu"]').click()
+    await settle()
+    q<HTMLElement>('[data-items] a[data-open="game:2042"]').click()
+    await settle()
+    expect(text('[data-replay] .rv-who')).toBe(`${LONG}#1002的回放`)
+  })
+
+  it('which way to pick: 1 named, 2 or 3 a switch, more a menu', async () => {
+    const { childPicker, SWITCH_MOST } = await import('../../../src/lib/replays/replays-mount')
+    expect(SWITCH_MOST).toBe(3)
+    for (const [n, kind] of [[1, 'one'], [2, 'switch'], [3, 'switch'], [4, 'menu'], [5, 'menu'], [8, 'menu']] as const) {
+      const kids = many(n) as ParentChild[]
+      const picker = childPicker(kids, kids[0], 'class')
+      expect(picker.kind, `${n}`).toBe(kind)
+      if (kind === 'switch') {
+        const options = [...picker.node.querySelectorAll('[role="radio"]')]
+        expect(options.length).toBe(n)
+        // Each option the shared name, heard as name and number.
+        expect(options[0].querySelector('.ui-student-name')).not.toBeNull()
+        expect(options[0].getAttribute('aria-label')).toBe('莉莉家的豆豆，学号 0012')
+      }
+      if (kind === 'menu') expect(picker.node.querySelectorAll('.ui-menu__item').length).toBe(n)
+    }
   })
 })

@@ -8,7 +8,10 @@
  * its `ui-menu__heading`).
  *
  * It opens and closes with script only (`enhanceMenu()`), so it is for places that have a way to show the links
- * without script too (the bar shows them all in a row then).
+ * without script too (the bar shows them all in a row then), or for parts that are made in the browser anyway.
+ *
+ * In the browser the button's words and a link's words can be a node too (a student's name with their number, say);
+ * Menu.astro takes the button's in its `label` slot. A long list scrolls inside the card.
  *
  * The keyboard: Enter, Space or the down arrow on the button opens it and moves to the first link (the up arrow, to
  * the last); in it the up and down arrows move from link to link (round from the last to the first), Home and End go
@@ -39,7 +42,8 @@ export interface MenuLook {
 }
 
 export interface MenuLink {
-  label: string
+  /** The words; in the browser also a node (a student's name, say). */
+  label: string | Node
   href: string
   /** The page this link goes to is the one open: marked `aria-current="page"`. */
   current?: boolean
@@ -136,7 +140,7 @@ export function menuItem(p: MenuLink, doc: Document = document): HTMLLIElement {
     text.className = 'ui-menu__text'
     const label = doc.createElement('span')
     label.className = 'ui-menu__label'
-    label.textContent = p.label
+    label.append(p.label)
     const note = doc.createElement('span')
     note.className = 'ui-menu__note'
     note.textContent = p.note
@@ -206,15 +210,18 @@ function chevron(doc: Document): SVGSVGElement {
   return svg
 }
 
-/** A whole menu, closed: the same HTML as Menu.astro (`icon` before the button's words). Open it with `enhanceMenu()`. */
-export function menu(p: MenuLook & { label: string; items: MenuEntry[]; icon?: Node }, doc: Document = document): HTMLDivElement {
+/**
+ * A whole menu, closed: the same HTML as Menu.astro (`icon` before the button's words; `label` also a node, as in its
+ * `label` slot). Open it with `enhanceMenu()`.
+ */
+export function menu(p: MenuLook & { label: string | Node; items: MenuEntry[]; icon?: Node }, doc: Document = document): HTMLDivElement {
   const root = doc.createElement('div')
   for (const [k, v] of Object.entries(menuRootAttrs(p))) root.setAttribute(k, v)
   const btn = doc.createElement('button')
   for (const [k, v] of Object.entries(menuButtonAttrs(p))) btn.setAttribute(k, v)
   const label = doc.createElement('span')
   label.className = 'ui-button__label'
-  label.textContent = p.label
+  label.append(p.label)
   if (p.icon) btn.append(p.icon)
   btn.append(label, chevron(doc))
   const panel = doc.createElement('ul')
