@@ -66,7 +66,9 @@ describe('the full names on every page', () => {
       const c = playerCell(p)
       expect(names(c)).toEqual([n])
       expect(c.querySelector('.ui-badge')).toBeNull()
-      expect(c.querySelector('.pg-player-meta')).toBeNull()
+      // The division's line kept, empty, so the names line up with the others'.
+      expect(c.querySelector('.pg-player-meta')!.getAttribute('aria-hidden')).toBe('true')
+      expect(c.querySelector('.pg-player-meta')!.textContent?.trim()).toBe('')
       expect(shown(c)).toEqual([n[0]])
     }
   })

@@ -6,12 +6,13 @@ import { account, canSignIn, signInHref, sources, type ParentChild } from '../pa
 import { badge } from '../ui/badge'
 import { button, setButtonDisabled } from '../ui/button'
 import { notice } from '../ui/notice'
+import { rowLink } from '../ui/row-link'
 import { enhanceReplay, replay, type ReplayController } from '../ui/replay'
 import { enhanceSegmented, segmented, type SegmentedController } from '../ui/segmented'
 import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, blockNode, segmentedNode, type SkeletonNode } from '../ui/skeleton'
 import { classSide, classSteps, drawClassStep, sessionHours, sessionMeta, sessionTitle } from './class-replay'
 import { drawGameStep, gameLine, gameSteps, gameWhen, signed } from './doudizhu-replay'
-import { avatar, el, personInput } from './people'
+import { avatar, el, personInput, personText } from './people'
 import { studentName, studentNameText } from '../ui/student-name'
 import {
   chooseChild,
@@ -70,15 +71,18 @@ export function signedOutBody(here: string): HTMLElement {
 
 const kindNames: Record<ReplayKind, string> = { class: '上课', doudizhu: '斗地主' }
 
-/** A class in the list: what was taught, when and where; a link to its replay. */
+/**
+ * A class in the list: what was taught, when and where; one row that opens its replay (the shared row link, a play
+ * mark at its end), named for screen readers 看回放：<what was taught>，<when and where>.
+ */
 export function classItem(s: ClassSession, student: number, now: Date = new Date()): HTMLLIElement {
   const li = el('li', 'rp-row')
-  const a = el('a', 'rp-link')
-  a.href = replaysHref({ student, session: s.sessionId })
-  a.dataset.open = `session:${s.sessionId}`
+  const title = sessionTitle(s)
+  const meta = `${sessionMeta(s, now)} · ${sessionHours(s)}`
   const main = el('span', 'rp-main')
-  main.append(el('span', 'rp-title', sessionTitle(s)), el('span', 'rp-meta', `${sessionMeta(s, now)} · ${sessionHours(s)}`))
-  a.append(main, el('span', 'rp-watch', '看回放'))
+  main.append(el('span', 'rp-title', title), el('span', 'rp-meta', meta))
+  const a = rowLink({ href: replaysHref({ student, session: s.sessionId }), label: `看回放：${title}，${meta}`, className: 'rp-link' }, [main])
+  a.dataset.open = `session:${s.sessionId}`
   li.append(a)
   return li
 }
@@ -98,12 +102,13 @@ export function tableMates(others: Seat[]): HTMLElement {
   return line
 }
 
-/** A game in the list: when, the student's side and result, who else was at the table, the score; a link to its replay. */
+/**
+ * A game in the list: when, the student's side and result, who else was at the table, the score; one row that opens
+ * its replay (the shared row link, a play mark at its end), named for screen readers 看回放：<side and result>，<when>，
+ * 和 <table mates> 同桌，<score>.
+ */
 export function gameItem(g: GameSummary, student: number, now: Date = new Date()): HTMLLIElement {
   const li = el('li', 'rp-row')
-  const a = el('a', 'rp-link')
-  a.href = replaysHref({ student, game: g.gameId })
-  a.dataset.open = `game:${g.gameId}`
   const line = gameLine(g)
   const main = el('span', 'rp-main')
   const title = el('span', 'rp-title', `${line.role} · ${line.result}`)
@@ -113,7 +118,11 @@ export function gameItem(g: GameSummary, student: number, now: Date = new Date()
   main.append(title, el('span', 'rp-meta', meta.join(' · ')))
   if (g.others) main.append(tableMates(g.others))
   const score = el('span', 'rp-score', `${signed(g.score)} 分`)
-  a.append(main, score, el('span', 'rp-watch', '看回放'))
+  const said = [`${line.role} · ${line.result}`, meta.join(' · ')]
+  if (g.others) said.push(`和 ${g.others.map((o) => (o.bot ? `${personText(o)}（陪练）` : personText(o))).join('、')} 同桌`)
+  said.push(`${signed(g.score)} 分`)
+  const a = rowLink({ href: replaysHref({ student, game: g.gameId }), label: `看回放：${said.join('，')}`, className: 'rp-link' }, [main, score])
+  a.dataset.open = `game:${g.gameId}`
   li.append(a)
   return li
 }

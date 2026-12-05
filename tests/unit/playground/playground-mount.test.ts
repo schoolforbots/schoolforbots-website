@@ -58,7 +58,11 @@ describe('the standings table', () => {
     expect(name.querySelector('.ui-student-name__number.ui-badge')?.textContent).toBe('#0012')
     expect(text(rows[0].querySelector('.pg-player-meta')!)).toBe('初中部')
     expect(rows[2].querySelector('.ui-student-name__number')).toBeNull()
-    expect(rows[2].querySelector('.pg-player-meta')).toBeNull()
+    // No division: the second line kept, empty and hidden from screen readers, so the names line up.
+    const empty = rows[2].querySelector('.pg-player-meta')!
+    expect(empty.hasAttribute('data-empty')).toBe(true)
+    expect(empty.getAttribute('aria-hidden')).toBe('true')
+    expect(empty.textContent).toBe(' ')
   })
 
   it('puts the first three places in medals, the numbers in their own cells, the goal difference signed and marked', () => {
@@ -123,13 +127,20 @@ describe('the standings table', () => {
 })
 
 describe('the matches', () => {
-  it('by pairing (第 N 场), each a link to its replay, the two sides either side of the score, the winner marked', () => {
+  it('by pairing (第 N 场), each one row that opens its replay, the two sides either side of the score, the winner marked', () => {
     const list = matchList(day.matches)
     expect([...list.querySelectorAll('.round-name')].map((h) => h.firstChild!.textContent)).toEqual(['第 1 场', '第 2 场'])
     expect(text(list.querySelector('.round-count')!)).toBe('每人踢一场，共 2 场')
     const link = list.querySelector<HTMLAnchorElement>('a[data-match="101"]')!
     expect(link.getAttribute('href')).toBe('/football/?date=2026-12-03&match=101')
-    expect([...link.children].map((c) => c.className)).toEqual(['side side-a', 'score', 'side side-b', 'foot'])
+    // The shared row link, the play mark at its end, and no 看回放 written out.
+    expect(link.classList.contains('ui-row-link')).toBe(true)
+    expect([...link.children].map((c) => c.className)).toEqual(['side side-a', 'score', 'side side-b', 'ui-row-link__mark'])
+    expect(link.querySelector('.ui-row-link__mark')!.getAttribute('aria-hidden')).toBe('true')
+    expect(link.querySelector('.ui-row-link__mark .lucide-play')).not.toBeNull()
+    expect(link.textContent).not.toContain('看回放')
+    // How it was decided, when it is said, under the sides and before the mark.
+    expect([...matchItem(extra).querySelector('a')!.children].map((c) => c.className)).toEqual(['side side-a', 'score', 'side side-b', 'how', 'ui-row-link__mark'])
     expect(link.querySelector('.side-a[data-won]')).not.toBeNull()
     expect(link.querySelector('.side-b[data-won]')).toBeNull()
     expect(text(link.querySelector('.score')!)).toBe('3:2')
@@ -141,7 +152,7 @@ describe('the matches', () => {
     expect(text(link.querySelector('.side-b .pg-player-name')!)).toBe('莉莉家的豆豆#0034')
     expect(text(link.querySelector('.side-b .pg-player-meta')!)).toBe('小学部')
     expect(text(matchItem(extra).querySelector('.side-b')!.firstElementChild!)).toBe('')
-    expect(link.getAttribute('aria-label')).toBe('阿杰家的小鱼 #0012对莉莉家的豆豆 #0034，3比2，阿杰家的小鱼 #0012胜。看回放')
+    expect(link.getAttribute('aria-label')).toBe('看回放：阿杰家的小鱼 #0012对莉莉家的豆豆 #0034，3比2，阿杰家的小鱼 #0012胜')
   })
 
   it('shows the first 6 of each pairing on a long day, the rest a button away; the match in the address is shown even when hidden', () => {
@@ -176,7 +187,7 @@ describe('the matches', () => {
     expect(item.querySelector('.score .ui-badge.level')!.textContent).toBe('平')
     expect(text(item.querySelector('.score')!)).toBe('10平10')
     expect(text(item.querySelector('.how')!)).toBe('加赛后还是平')
-    expect(item.querySelector('a')!.getAttribute('aria-label')).toBe('莉莉家的豆豆 #0034对陪练，10比10，平局，加赛后还是平。看回放')
+    expect(item.querySelector('a')!.getAttribute('aria-label')).toBe('看回放：莉莉家的豆豆 #0034对陪练，10比10，平局，加赛后还是平')
     expect(text(matchItem(extra).querySelector('.how')!)).toBe('加赛分出胜负')
     expect(matchItem(extra).querySelector('.score')!.hasAttribute('data-draw')).toBe(false)
     expect(matchItem(plain).querySelector('.how')).toBeNull()
@@ -193,17 +204,29 @@ describe('the states', () => {
     expect(text(resultsBody('none', '2026-12-08', '2026-12-08'))).toBe('今天的比赛还没开始，晚上 9 点开踢。')
   })
   it('closed and unreachable', () => {
+    // On a card of their own, as the day's would be.
     const closed = resultsBody('closed', null, today)
-    expect(closed.dataset.tone).toBe('closed')
+    expect(closed.classList.contains('ui-card')).toBe(true)
+    expect(closed.querySelector('.ui-notice')!.getAttribute('data-tone')).toBe('closed')
     expect(text(closed)).toContain('足球社暂时关闭')
     expect(text(resultsBody('unreachable', null, today))).toBe('暂时读不到足球社的比赛，过一会儿再来看看。')
   })
-  it('a day: a search, the standings, then the matches', () => {
+  it('a day: a card with a search and the standings, then a card of its own with the matches', () => {
     const body = resultsBody(day, null, today)
+    const cards = [...body.children]
+    expect(cards.map((c) => [c.tagName, c.classList.contains('ui-card'), c.getAttribute('data-pad')])).toEqual([
+      ['SECTION', true, 'md'],
+      ['SECTION', true, 'md'],
+    ])
+    expect(cards.map((c) => text(body.querySelector(`#${c.getAttribute('aria-labelledby')}`)!))).toEqual(['全校排名', '每一场'])
+    expect(cards[0].querySelector('.standings')).not.toBeNull()
+    expect(cards[0].querySelector('.match-item')).toBeNull()
+    expect(cards[1].querySelector('.match-item')).not.toBeNull()
+    expect(cards[1].querySelector('.standings')).toBeNull()
     expect([...body.querySelectorAll('h2')].map(text)).toEqual(['全校排名', '每一场'])
     // How the standings are ordered, under their title.
     expect(text(body.querySelector('h2 + .part-note')!)).toBe('赢 3 分、平 1 分、输 0 分；先比积分，再比净胜球，再比进球。')
-    expect(body.firstElementChild!.classList.contains('pg-find')).toBe(true)
+    expect(cards[0].firstElementChild!.classList.contains('pg-find')).toBe(true)
     expect(body.querySelector('input[type="search"]')!.getAttribute('aria-label')).toBe('按名字或学号找这一天的学生')
   })
 

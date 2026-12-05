@@ -77,7 +77,8 @@ describe('loading placeholders', () => {
     expect(said('/library/', '[data-months]')).toBe(`正在读取${LIBRARY_WHAT.months}`)
     expect(said('/library/', '[data-subjects]')).toBe(`正在读取${LIBRARY_WHAT.subjects}`)
     expect(said('/wall/', '[data-wall-page] [data-body]')).toBe(`正在读取${WALL_WHAT}`)
-    expect(said('/football/', '[data-playground-page] [data-body]')).toBe(`正在读取${PLAYGROUND_WHAT}`)
+    // On a card, as the day's cards will be.
+    expect(said('/football/', '[data-playground-page] [data-body] > .results-card')).toBe(`正在读取${PLAYGROUND_WHAT}`)
     expect(said('/replays/', '[data-replays-page] [data-body]')).toBe(`正在读取${REPLAYS_WHAT}`)
     expect(said('/art/', '[data-art-page] [data-body]')).toBe(`正在读取${ART_WHAT.gallery}`)
     expect(said('/live/', '[data-wall-feed]')).toBe(`正在读取${WALL_WHAT}`)

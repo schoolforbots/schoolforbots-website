@@ -1,0 +1,77 @@
+/*
+ * A row that is one link as a whole (lib/ui/row-link.ts, components/ui/RowLink.astro): a block of its own on the
+ * surface with a hairline edge, so it can be seen to be one thing to tap without the pointer over it, and a small
+ * round mark at its end. Under the pointer the ground turns old paper, the edge warms and the mark fills with the
+ * button colour; pressed, the ground is deeper still; with the keyboard's focus, the focus ring around it and the
+ * ground left as it is, so the two are told apart. Only colours change, never a size, so nothing moves. How the parts
+ * inside are laid out is the page's (it sets `display` and the columns).
+ */
+@layer ui {
+  .ui-row-link {
+    box-sizing: border-box;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-surface);
+    color: var(--sfb-ink);
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--sfb-duration-fast) var(--sfb-ease-out),
+      border-color var(--sfb-duration-fast) var(--sfb-ease-out);
+  }
+  .ui-row-link__mark {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: var(--sfb-radius-pill);
+    background: var(--sfb-num-bg);
+    color: var(--sfb-num-ink);
+    transition:
+      background-color var(--sfb-duration-fast) var(--sfb-ease-out),
+      color var(--sfb-duration-fast) var(--sfb-ease-out);
+  }
+  /* The play icon is drawn a little left of its box's middle: nudged so it looks centred in the round. */
+  .ui-row-link__mark .lucide-play {
+    margin-inline-start: 0.125rem;
+  }
+
+  @media (hover: hover) {
+    .ui-row-link:hover {
+      border-color: var(--sfb-card-line-hover);
+      background: var(--sfb-bg-soft);
+      color: var(--sfb-ink);
+    }
+    .ui-row-link:hover .ui-row-link__mark {
+      background: var(--sfb-btn);
+      color: var(--sfb-btn-ink);
+    }
+  }
+  .ui-row-link:active {
+    border-color: var(--sfb-card-line-hover);
+    background: color-mix(in srgb, var(--sfb-line) 70%, var(--sfb-bg-soft));
+  }
+  .ui-row-link:focus-visible {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-row-link,
+    .ui-row-link__mark {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .ui-row-link {
+      border-color: LinkText;
+    }
+    .ui-row-link__mark {
+      border: 1px solid LinkText;
+    }
+  }
+}

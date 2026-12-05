@@ -142,10 +142,15 @@ describe('reading', () => {
 })
 
 describe('the lists', () => {
-  it('a class: what was taught, when and where, a link to its replay', () => {
+  it('a class: what was taught, when and where, one row that opens its replay', () => {
     const li = classItem(parseSession(session)!, 12, now)
     const a = li.querySelector('a')!
     expect(a.getAttribute('href')).toBe('/replays/?student=12&session=500')
+    // The shared row link: the play mark at its end, no 看回放 written out, the whole sentence its name.
+    expect(a.classList.contains('ui-row-link')).toBe(true)
+    expect([...a.children].map((c) => c.className)).toEqual(['rp-main', 'ui-row-link__mark'])
+    expect(a.textContent).not.toContain('看回放')
+    expect(a.getAttribute('aria-label')).toBe('看回放：科学：为什么秋天叶子会变黄，12月4日 周五 · 下午班 · 小学部 · 小学部下午班 1 班 · 15:00–15:30')
     expect(text(li.querySelector('.rp-title')!)).toBe('科学：为什么秋天叶子会变黄')
     expect(text(li.querySelector('.rp-meta')!)).toBe('12月4日 周五 · 下午班 · 小学部 · 小学部下午班 1 班 · 15:00–15:30')
     expect(text(classItem(parseSession(study)!, 12, now).querySelector('.rp-title')!)).toBe('自习')
@@ -154,6 +159,9 @@ describe('the lists', () => {
   it('a game: when, the student’s side and result, the score', () => {
     const [lost, won, none] = games.map((g) => gameItem(parseGameSummary(g)!, 12, now))
     expect(lost.querySelector('a')!.getAttribute('href')).toBe('/replays/?student=12&game=2042')
+    expect([...lost.querySelector('a')!.children].map((c) => c.className)).toEqual(['rp-main', 'rp-score', 'ui-row-link__mark'])
+    expect(lost.querySelector('a')!.getAttribute('aria-label')).toBe('看回放：地主 · 输了，12月4日 20:04 · 倍数 ×2，和 阿杰家的跳跳 #0026、陪练小白（陪练） 同桌，-12 分')
+    expect(won.querySelector('a')!.getAttribute('aria-label')).toBe(`看回放：农民 · 赢了，${text(won.querySelector('.rp-meta')!)}，${text(won.querySelector('.rp-score')!)}`)
     expect(text(lost.querySelector('.rp-title')!)).toBe('地主 · 输了')
     expect(text(lost.querySelector('.rp-score')!)).toBe('-12 分')
     expect(text(lost.querySelector('.rp-meta')!)).toBe('12月4日 20:04 · 倍数 ×2')
