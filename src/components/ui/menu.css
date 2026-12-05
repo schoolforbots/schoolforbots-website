@@ -3,7 +3,9 @@
  * The card fades in and drops into place quickly (`data-open`) and fades out the same way, so it never just vanishes;
  * under reduced motion it only fades. Hidden with visibility while closed, so its links are out of the Tab order and
  * out of what screen readers read. The button's chevron turns over while it is open. A link under the pointer or with
- * the keyboard's focus takes the old-paper ground; the page that is open is in the link colour, 600.
+ * the keyboard's focus takes the old-paper ground; the page that is open is in the link colour, 600. A link with a
+ * note has it in a smaller, muted line under its name. A separator is a hairline; a group's title is small and muted
+ * above its rows.
  */
 @layer ui {
   .ui-menu {
@@ -40,16 +42,41 @@
   .ui-menu[data-align='end'] > .ui-menu__panel {
     inset-inline: auto 0;
   }
+  /* Shown at once on opening (not at the end of a fade), so the keyboard's focus can move into it straight away. */
   .ui-menu__panel[data-open] {
     opacity: 1;
     visibility: visible;
     transform: none;
+    transition-property: opacity, transform;
   }
   .ui-menu__panel > li {
     margin: 0;
   }
   .ui-menu__panel > li[hidden] {
     display: none;
+  }
+  .ui-menu__group > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-menu__group li {
+    margin: 0;
+  }
+  .ui-menu__group li[hidden] {
+    display: none;
+  }
+  .ui-menu__heading {
+    padding: 0.375rem 0.75rem 0.25rem;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ui-menu li.ui-menu__separator {
+    height: 0;
+    margin: 0.375rem 0.5rem;
+    border-top: 1px solid var(--sfb-line);
   }
 
   .ui-menu__item {
@@ -68,6 +95,19 @@
   .ui-menu__item svg {
     flex: none;
     color: var(--sfb-mute);
+  }
+  .ui-menu__item:has(.ui-menu__note) {
+    gap: 0.625rem;
+    padding-block: 0.375rem;
+  }
+  .ui-menu__text {
+    display: grid;
+    line-height: 1.35;
+  }
+  .ui-menu__note {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 400;
   }
   @media (hover: hover) {
     .ui-menu__item:hover {

@@ -17,6 +17,7 @@ import Bubble from '../../components/ui/Bubble.astro'
 import { look } from '../../lib/live/look'
 import { BUBBLE_WAIT, waitingBubbles } from '../../lib/ui/bubble'
 import Goal from '@lucide/astro/icons/goal'
+import Shapes from '@lucide/astro/icons/shapes'
 import MessagesSquare from '@lucide/astro/icons/messages-square'
 import RadioTower from '@lucide/astro/icons/radio-tower'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
@@ -315,6 +316,29 @@ const games = [
       <div class="row end" data-demo-menu-host></div>
     </section>
 
+    <section>
+      <h3>按钮带图标，每项一行小字说明，分隔线（Menu.astro）</h3>
+      <div class="row">
+        <Menu
+          id="demo-menu-notes"
+          label="课外活动"
+          icon={Shapes}
+          data-demo-menu
+          items={[
+            { label: '留言墙', href: '#menu', icon: MessagesSquare, note: '学生留言、互相回复' },
+            { label: '足球社', href: '#menu', icon: Goal, note: '点球大战的排名和回放', current: true },
+            'separator',
+            { label: '一个很长很长的名字也不换行', href: '#menu', icon: RadioTower, note: '说明也只有一行' },
+          ]}
+        />
+      </div>
+    </section>
+
+    <section>
+      <h3>带标题的小节（浏览器里拼出来的）：前后用分隔线和别的项隔开</h3>
+      <div class="row" data-demo-menu-group-host></div>
+    </section>
+
     <h2>气泡</h2>
     <p class="note">左边是形象，右边是带小尾巴的气泡；同一个人连着说的只有第一条画形象和名字（名字留给读屏软件）。气泡放在柔和的底上。</p>
 
@@ -384,7 +408,7 @@ const games = [
   import { badge } from '../../lib/ui/badge'
   import { avatar } from '../../lib/replays/people'
 
-  enhanceMenu(document.querySelector<HTMLElement>('[data-demo-menu]')!)
+  for (const el of document.querySelectorAll<HTMLElement>('[data-demo-menu]')) enhanceMenu(el)
   const builtMenu = menu({
     id: 'demo-menu-ts',
     label: '更多',
@@ -394,6 +418,28 @@ const games = [
   })
   document.querySelector('[data-demo-menu-host]')!.append(builtMenu)
   enhanceMenu(builtMenu)
+  const groupMenu = menu({
+    id: 'demo-menu-group',
+    label: '更多',
+    items: [
+      { label: '校园实况', href: '#menu' },
+      'separator',
+      {
+        title: '课外活动',
+        id: 'demo-menu-group-activities',
+        items: [
+          { label: '留言墙', href: '#menu', note: '学生留言、互相回复' },
+          { label: '美术社', href: '#menu', note: '像素画和大家的猜测' },
+          'separator',
+          { label: '回放', href: '#menu', note: '家长登录后看孩子的上课和牌局' },
+        ],
+      },
+      'separator',
+      { label: 'GitHub', href: '#menu' },
+    ],
+  })
+  document.querySelector('[data-demo-menu-group-host]')!.append(groupMenu)
+  enhanceMenu(groupMenu)
 
   // Bubbles made in the browser: one student twice in a row, then an anonymous one answering.
   const bubbleHost = document.querySelector<HTMLElement>('[data-demo-bubbles]')!

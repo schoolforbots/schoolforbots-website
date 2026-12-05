@@ -1,0 +1,43 @@
+---
+// One row of Menu.astro: a link, or a line between rows. The same HTML as `menuItem()` / `menuSeparator()` in
+// lib/ui/menu.ts.
+import { menuItemAttrs, menuSeparatorAttrs } from '../../lib/ui/menu'
+
+export type Icon = (props: Record<string, unknown>) => unknown
+export interface Item {
+  label: string
+  href: string
+  current?: boolean
+  icon?: Icon
+  note?: string
+}
+export type Separator = 'separator'
+
+interface Props {
+  entry: Item | Separator
+}
+
+const { entry } = Astro.props
+const item = entry === 'separator' ? undefined : entry
+const ItemIcon = item?.icon
+---
+
+{
+  item ? (
+    <li role="none">
+      <a href={item.href} {...menuItemAttrs(item.current)}>
+        {ItemIcon && <ItemIcon size={16} aria-hidden="true" />}
+        {item.note ? (
+          <span class="ui-menu__text">
+            <span class="ui-menu__label">{item.label}</span>
+            <span class="ui-menu__note">{item.note}</span>
+          </span>
+        ) : (
+          item.label
+        )}
+      </a>
+    </li>
+  ) : (
+    <li {...menuSeparatorAttrs()} />
+  )
+}

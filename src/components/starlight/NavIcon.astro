@@ -1,17 +1,9 @@
 ---
 // The icon before each link of the top bar, by where the link goes. Decorative: the link's words are its name.
-import School from '@lucide/astro/icons/school'
-import BookOpen from '@lucide/astro/icons/book-open'
-import CircleQuestion from '@lucide/astro/icons/circle-question-mark'
-import ScrollText from '@lucide/astro/icons/scroll-text'
-import Megaphone from '@lucide/astro/icons/megaphone'
-import RadioTower from '@lucide/astro/icons/radio-tower'
-import MessagesSquare from '@lucide/astro/icons/messages-square'
-import Goal from '@lucide/astro/icons/goal'
-import Palette from '@lucide/astro/icons/palette'
 import Backpack from '@lucide/astro/icons/backpack'
 import BrandIcon from '../BrandIcon.astro'
 import { site } from '../../config/site'
+import { linkIcons } from './nav-icons'
 
 interface Props {
   href: string
@@ -19,18 +11,7 @@ interface Props {
   cta?: boolean
 }
 const { href, size = 16, cta = false } = Astro.props
-const icons: Record<string, typeof School> = {
-  '/docs/enroll/': School,
-  '/docs/tutorials/': BookOpen,
-  '/docs/faq/': CircleQuestion,
-  '/docs/rules/': ScrollText,
-  '/docs/notices/': Megaphone,
-  '/live/': RadioTower,
-  '/wall/': MessagesSquare,
-  '/football/': Goal,
-  '/art/': Palette,
-}
-const Icon = cta ? Backpack : icons[href]
+const Icon = cta ? Backpack : linkIcons[href]
 ---
 
 {
