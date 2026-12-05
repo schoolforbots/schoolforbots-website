@@ -72,7 +72,7 @@ describe('the replays page', () => {
     await mount()
     expect(q('[data-body]').hidden).toBe(false)
     expect(q('[data-list]').hidden).toBe(true)
-    expect(text('[data-body] .ui-notice')).toBe('登录后可以看自家孩子的上课、斗地主和点球大战回放。')
+    expect(text('[data-body] .ui-notice')).toBe('登录后可以看自家孩子的回放。')
     expect(q('[data-body] a').getAttribute('href')).toBe('/login/?next=%2Freplays%2F%3Fkind%3Ddoudizhu')
   })
 
@@ -207,7 +207,7 @@ describe('the replays page', () => {
     history.replaceState(null, '', '/replays/?student=12&game=7')
     await mount()
     expect(q('[data-replay-view]').hidden).toBe(true)
-    expect(text('[data-body] .ui-notice')).toBe('登录后可以看自家孩子的上课、斗地主和点球大战回放。')
+    expect(text('[data-body] .ui-notice')).toBe('登录后可以看自家孩子的回放。')
   })
   // Many students: the parent's 5 (one with a long name, one with no spaces), as the mock school's MOCK_CHILDREN=5.
   const LONG = '阿杰家的一个名字特别特别长长到一行放不下的小机器人'
