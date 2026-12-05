@@ -3,6 +3,7 @@
 // written, line by line with who wrote each; yesterday's 诗乐 and its first three. The whole of it is on /poetry/.
 import { site } from '../../config/site'
 import { makeCard } from '../ui/card'
+import { notice } from '../ui/notice'
 import { addDays, chainTitle, formName, punctuate, readChainToday, readPoemleDay, schoolDay, type ChainToday, type PoemleDay } from './poetry'
 
 const EVERY_MS = 60_000
@@ -24,7 +25,7 @@ export function todayBlock(t: ChainToday): HTMLElement {
   head.append(el('span', 'done', `今天写完 ${t.completedToday} 首`))
   box.append(head)
   if (!t.poem) {
-    box.append(el('p', 'quiet', '下一句会开一首新的。'))
+    box.append(notice('下一句会开一首新的。', { tone: 'empty' }))
     return box
   }
   const written = t.poem.lines.length
@@ -46,7 +47,7 @@ export function poemleBlock(day: PoemleDay | 'none' | 'unreachable'): HTMLElemen
   const box = makeCard(el('div', 'poetry-poemle'), { nested: true, pad: 'sm' })
   box.append(el('p', 'label', '昨天的诗乐'))
   if (day === 'unreachable' || day === 'none') {
-    box.append(el('p', 'quiet', day === 'none' ? '昨天没有人来猜。' : '暂时读不到。'))
+    box.append(notice(day === 'none' ? '昨天没有人来猜。' : '暂时读不到。', { tone: day === 'none' ? 'empty' : 'error' }))
     return box
   }
   box.append(el('p', 'answer', day.sentence))
@@ -74,7 +75,7 @@ export function mountPoetryDigest(): void {
     window.clearTimeout(timer)
     const today = schoolDay(new Date())
     const [chain, poemle] = await Promise.all([readChainToday(src), readPoemleDay(src, addDays(today, -1))])
-    const parts: Node[] = [chain === 'unreachable' ? el('p', 'quiet', '暂时读不到古诗词社今天的情况。') : todayBlock(chain), poemleBlock(poemle)]
+    const parts: Node[] = [chain === 'unreachable' ? notice('暂时读不到古诗词社今天的情况。', { tone: 'error' }) : todayBlock(chain), poemleBlock(poemle)]
     box.replaceChildren(...parts)
     timer = window.setTimeout(() => void (document.hidden ? undefined : read()), EVERY_MS)
   }

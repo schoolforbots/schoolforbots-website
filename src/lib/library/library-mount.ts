@@ -3,6 +3,7 @@
 // (?division=junior&month=2026-11&subject=物理). With ?lesson=<id> it is that lesson: its topic, then each segment's
 // gist and text.
 import { site } from '../../config/site'
+import { notice } from '../ui/notice'
 import type { Division } from '../school/next-school-day'
 import { divisionNames } from '../live/live'
 import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
@@ -37,11 +38,11 @@ function lessonItem(l: LibraryEntry, showDivision: boolean): HTMLLIElement {
 
 /** The catalogue's lessons, by day; or the sentence that stands in for them. */
 export function catalogBody(catalog: LibraryCatalog | 'missing' | 'unreachable', q: { division: Division | null; subject: string | null }): HTMLElement {
-  if (catalog === 'missing') return el('p', 'quiet', '图书馆还没有开放，开放以后这里会放已经上完的课。')
-  if (catalog === 'unreachable') return el('p', 'quiet', '暂时读不到图书馆，过一会儿再来看看。')
-  if (!catalog.month) return el('p', 'quiet', q.division ? `${divisionNames[q.division]}还没有放进图书馆的课。` : '图书馆里还没有课。上完的课会在当天的课都下课以后放进来。')
+  if (catalog === 'missing') return notice('图书馆还没有开放，开放以后这里会放已经上完的课。', { tone: 'closed' })
+  if (catalog === 'unreachable') return notice('暂时读不到图书馆，过一会儿再来看看。', { tone: 'error' })
+  if (!catalog.month) return notice(q.division ? `${divisionNames[q.division]}还没有放进图书馆的课。` : '图书馆里还没有课。上完的课会在当天的课都下课以后放进来。', { tone: 'empty' })
   const lessons = q.subject ? catalog.lessons.filter((l) => l.subject === q.subject) : catalog.lessons
-  if (!lessons.length) return el('p', 'quiet', `${monthName(catalog.month)}没有${q.subject ?? ''}课。`)
+  if (!lessons.length) return notice(`${monthName(catalog.month)}没有${q.subject ?? ''}课。`, { tone: 'empty' })
   const days = el('div', 'days')
   for (const d of byDay(lessons)) {
     const section = el('section', 'day-group')
@@ -56,14 +57,14 @@ export function catalogBody(catalog: LibraryCatalog | 'missing' | 'unreachable',
 
 /** One lesson: where it is from, its topic, then each segment's gist and text. */
 export function lessonBody(lesson: LibraryLesson | 'missing' | 'unreachable'): HTMLElement {
-  if (lesson === 'missing') return el('p', 'quiet', '图书馆里没有这节课。可能还没下课，或者这一天改成了自习。')
-  if (lesson === 'unreachable') return el('p', 'quiet', '暂时读不到这节课，过一会儿再来看看。')
+  if (lesson === 'missing') return notice('图书馆里没有这节课。可能还没下课，或者这一天改成了自习。', { tone: 'empty' })
+  if (lesson === 'unreachable') return notice('暂时读不到这节课，过一会儿再来看看。', { tone: 'error' })
   const article = el('article', 'lesson')
   const meta = el('p', 'lesson-meta', `${dayName(lesson.date)} · ${divisionNames[lesson.division]} · ${lesson.subject}`)
   const title = el('h2', 'lesson-title', lesson.title)
   article.append(meta, title)
   if (!lesson.segments.length) {
-    article.append(el('p', 'quiet', '这节课没有可以看的正文。'))
+    article.append(notice('这节课没有可以看的正文。', { tone: 'empty' }))
     return article
   }
   const list = el('ol', 'segments')

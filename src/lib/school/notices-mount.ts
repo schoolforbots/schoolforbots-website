@@ -3,6 +3,7 @@
 // page) or full (the notices page: each notice with its text, at #notice-<id>).
 import { site } from '../../config/site'
 import { makeCard } from '../ui/card'
+import { notice, type NoticeTone } from '../ui/notice'
 import { safeSessionStorage } from '../status/mount'
 import { renderBody } from './notice-body'
 import { noticeTag, pickForHome, readCachedNotices, resolveNotices, writeCachedNotices, type Notice, type NoticesView } from './notices'
@@ -77,14 +78,8 @@ function full(list: Notice[], now: Date): HTMLElement {
   return wrap
 }
 
-function stateLine(text: string, link?: { href: string; label: string }): HTMLElement {
-  const p = el('p', 'state', text)
-  if (link) {
-    const a = el('a', 'hl', link.label)
-    a.href = link.href
-    p.append(' ', a)
-  }
-  return p
+function stateLine(text: string, tone: NoticeTone, link?: { href: string; label: string }): HTMLElement {
+  return notice(text, { tone, link, className: 'state' })
 }
 
 export function renderNotices(root: HTMLElement, view: NoticesView, now: Date): void {
@@ -93,15 +88,15 @@ export function renderNotices(root: HTMLElement, view: NoticesView, now: Date): 
   root.replaceChildren()
   root.dataset.state = view.kind
   if (view.kind === 'unreachable') {
-    root.append(stateLine('暂时连不上学校，公告读不到。', { href: '/docs/help/cannot-connect/', label: '怎么办' }))
+    root.append(stateLine('暂时连不上学校，公告读不到。', 'error', { href: '/docs/help/cannot-connect/', label: '怎么办' }))
     return
   }
   if (view.kind === 'sentinel') {
-    root.append(stateLine(`暂时连不上学校。下面是 ${schoolDateTime(new Date(view.fetchedAt), now)} 留下的最近几条公告。`))
+    root.append(stateLine(`暂时连不上学校。下面是 ${schoolDateTime(new Date(view.fetchedAt), now)} 留下的最近几条公告。`, 'info'))
   }
   const list = mode === 'brief' ? pickForHome(view.notices, limit) : view.notices.slice(0, limit)
   if (list.length === 0) {
-    root.append(stateLine('还没有公告。'))
+    root.append(stateLine('还没有公告。', 'empty'))
     return
   }
   root.append(mode === 'full' ? full(list, now) : brief(list, now))

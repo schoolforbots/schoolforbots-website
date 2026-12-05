@@ -10,6 +10,7 @@
 //   GET /v1/timetable?days=2  today and tomorrow: a holiday, or the slots' times
 //   GET /v1/school-calendar   the maintenance, and when the clubs are closed in the next 24 hours
 import { site } from '../../config/site'
+import { notice } from '../ui/notice'
 import { fetchJson } from '../status/fetch-json'
 import { divisionNames, slotNames, type Division, type Slot } from '../school/next-school-day'
 import { schoolParts } from '../school/time'
@@ -261,7 +262,7 @@ export function lessonLines(day: DayPlan): string[] {
 }
 
 export function renderTimeline(root: HTMLElement, data: TimelineData | null, now: number): void {
-  if (!data) return void root.replaceChildren(el('p', 'quiet', '暂时读不到今天的课表。'))
+  if (!data) return void root.replaceChildren(notice('暂时读不到今天的课表。', { tone: 'error' }))
   const date = schoolDateOf(now)
   const today = data.days.find((d) => d.date === date)
   const start = dayStart(date)

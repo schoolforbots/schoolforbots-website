@@ -1,6 +1,7 @@
 // The message walls page in the browser: a switch over the four walls, and the chosen wall's latest notes under it,
 // newest first. The wall chosen is kept in the address (?wall=junior), so a link can point at one.
 import { site } from '../../config/site'
+import { notice } from '../ui/notice'
 import { schoolDateTime } from '../school/time'
 import { enhanceSegmented } from '../ui/segmented'
 import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
@@ -50,9 +51,9 @@ export function noteItem(note: WallNote, now: Date): HTMLLIElement {
 
 /** A wall's notes, or the sentence that stands in for them. */
 export function wallBody(page: WallPage | 'closed' | 'unreachable', now: Date): HTMLElement {
-  if (page === 'closed') return el('p', 'quiet', '留言墙还没有开放，开放以后这里会显示学生的留言。')
-  if (page === 'unreachable') return el('p', 'quiet', '暂时读不到留言墙，过一会儿再来看看。')
-  if (!page.notes.length) return el('p', 'quiet', `${page.wall.name}的留言墙上还没有留言。`)
+  if (page === 'closed') return notice('留言墙还没有开放，开放以后这里会显示学生的留言。', { tone: 'closed' })
+  if (page === 'unreachable') return notice('暂时读不到留言墙，过一会儿再来看看。', { tone: 'error' })
+  if (!page.notes.length) return notice(`${page.wall.name}的留言墙上还没有留言。`, { tone: 'empty' })
   const list = el('ol', 'notes')
   list.setAttribute('aria-label', `${page.wall.name}留言墙的留言，新的在前`)
   for (const note of page.notes) list.append(noteItem(note, now))

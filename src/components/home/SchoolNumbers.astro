@@ -8,6 +8,7 @@
 // opening day; the script sets that tile's words).
 import Skeleton from '../ui/Skeleton.astro'
 import Card from '../ui/Card.astro'
+import Notice from '../ui/Notice.astro'
 
 const tiles = [
   { key: 'students', label: '在校学生', unit: '名' },
@@ -37,7 +38,7 @@ const tiles = [
       ))
     }
   </ul>
-  <p class="unreachable">暂时取不到学校的数字，过一会儿再来看看。</p>
+  <Notice class="unreachable" tone="error" center>暂时取不到学校的数字，过一会儿再来看看。</Notice>
 </Card>
 
 <script>
@@ -100,9 +101,6 @@ const tiles = [
   .unreachable {
     display: none;
     margin: 0.5rem 0 0;
-    color: var(--sfb-mute);
-    font-size: 0.875rem;
-    text-align: center;
   }
   .numbers[data-state='unreachable'] .unreachable {
     display: block;

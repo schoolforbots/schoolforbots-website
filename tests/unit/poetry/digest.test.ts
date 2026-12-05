@@ -50,7 +50,7 @@ describe('the poetry club on the live page', () => {
   it('says when no poem is being written', () => {
     const box = todayBlock({ ...today, poem: null })
     expect(box.querySelector('.poetry-lines')).toBeNull()
-    expect(text(box.querySelector('.quiet'))).toBe('下一句会开一首新的。')
+    expect(text(box.querySelector('.ui-notice'))).toBe('下一句会开一首新的。')
   })
 
   it('shows yesterday’s 诗乐 with its first three, or says why not', () => {
@@ -61,7 +61,7 @@ describe('the poetry club on the live page', () => {
     expect(text(box.querySelector('.quiet'))).toBe('王之涣 《登鹳雀楼》 · 12 名猜过，9 名猜出')
     const rows = [...box.querySelectorAll('.poetry-top li')].map((li) => [...li.children].map(text))
     expect(rows).toEqual([['1', '阿杰家的小鱼', '猜了 2 次'], ['2', '匿名同学', '猜了 3 次'], ['3', '阿杰家的小鱼', '猜了 4 次']])
-    expect(text(poemleBlock('none').querySelector('.quiet'))).toBe('昨天没有人来猜。')
-    expect(text(poemleBlock('unreachable').querySelector('.quiet'))).toBe('暂时读不到。')
+    expect(text(poemleBlock('none').querySelector('.ui-notice[data-tone="empty"]'))).toBe('昨天没有人来猜。')
+    expect(text(poemleBlock('unreachable').querySelector('.ui-notice[data-tone="error"]'))).toBe('暂时读不到。')
   })
 })

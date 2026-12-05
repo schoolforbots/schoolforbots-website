@@ -8,6 +8,7 @@ import { site } from '../config/site'
 import Skeleton from './ui/Skeleton.astro'
 import { rowNode, wordNode, linesNode } from '../lib/ui/skeleton'
 import { cardAttrs } from '../lib/ui/card'
+import Notice from './ui/Notice.astro'
 
 interface Props {
   mode?: 'brief' | 'full'
@@ -23,7 +24,7 @@ const rows = Array.from({ length: Math.min(limit ?? 3, 3) }, (_, i) => rowNode(w
 
 <div {...box} data-notice-list data-mode={mode} data-limit={limit} aria-live="polite">
   {mode === 'brief' ? <Skeleton class="wait" shapes={rows} what="公告" /> : <Skeleton class="wait" shape="cards" count={2} lines={3} what="公告" />}
-  <noscript><p class="state">公告要在浏览器里打开脚本才能看到。学校现在的状态见 <a href={site.statusFile}>状态文件</a>。</p></noscript>
+  <noscript><Notice class="state" tone="info">公告要在浏览器里打开脚本才能看到。学校现在的状态见 <a class="hl" href={site.statusFile}>状态文件</a>。</Notice></noscript>
 </div>
 
 <script>
@@ -33,11 +34,7 @@ const rows = Array.from({ length: Math.min(limit ?? 3, 3) }, (_, i) => rowNode(w
 
 <style>
   .notices :global(.state) {
-    margin: 0;
     padding: 1.25rem;
-    color: var(--sfb-mute);
-    font-size: 0.9375rem;
-    line-height: 1.6;
     text-align: center;
   }
   .full :global(.state) {

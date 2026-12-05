@@ -4,6 +4,7 @@
 // to the next day by itself.
 import { site } from '../../config/site'
 import { makeCard } from '../ui/card'
+import { notice } from '../ui/notice'
 import { divisionNames, resolveSchoolDay, slotNames, type SchoolDay, type SchoolDayView } from './next-school-day'
 import { schoolDateWeekday, schoolNearDay, schoolParts } from './time'
 
@@ -65,8 +66,8 @@ export function renderSchoolDay(root: HTMLElement, view: SchoolDayView, now: Dat
   const body = root.querySelector<HTMLElement>('[data-next-school-day-body]')
   if (!body) return
   if (view.kind === 'day') body.replaceChildren(...dayNodes(view.day, now))
-  else if (view.kind === 'none') body.replaceChildren(el('p', 'quiet', '学校在放假，开学的日子还没定。定下来以后，这里会显示那一天的课。'))
-  else body.replaceChildren(el('p', 'quiet', '暂时连不上学校，下一个上课日的安排读不到。'))
+  else if (view.kind === 'none') body.replaceChildren(notice('学校在放假，开学的日子还没定。定下来以后，这里会显示那一天的课。', { tone: 'closed' }))
+  else body.replaceChildren(notice('暂时连不上学校，下一个上课日的安排读不到。', { tone: 'error' }))
 }
 
 // When to read again: as a slot's doors open or it is dismissed, or in an hour at most.
