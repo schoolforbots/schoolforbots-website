@@ -127,9 +127,9 @@ describe('the library page', () => {
     expect(box.classList.contains('ui-search')).toBe(true)
     expect(box.getAttribute('role')).toBe('search')
     expect(page.querySelector('[data-divisions]')!.compareDocumentPosition(box) & 4).toBe(4)
-    const input = box.querySelector<HTMLInputElement>('input.ui-search__input')!
+    const input = box.querySelector('input.ui-search__input')!
     expect(input.getAttribute('type')).toBe('search')
-    const label = box.querySelector(`label[for="${input.id}"]`)!
+    const label = box.querySelector(`label[for="${input.getAttribute('id')}"]`)!
     expect(label.textContent).toBe('找一节课')
     expect(label.classList.contains('sr-only')).toBe(false)
     expect(box.getAttribute('aria-labelledby')).toBe(label.id)
