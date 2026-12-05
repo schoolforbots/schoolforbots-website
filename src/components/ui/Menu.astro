@@ -1,0 +1,47 @@
+---
+// A menu of links opened from a button: the same HTML as `menu()` in lib/ui/menu.ts (see there for the keyboard). It
+// only opens with script: the page runs `enhanceMenu(el)` on it, and shows the links some other way without script.
+//
+//   <Menu id="more-links" label="更多" align="end" items={[{ label: '操场', href: '/playground/', icon: Goal }]} />
+//   enhanceMenu(document.querySelector('.ui-menu'))
+//
+// `items` may be left empty for a page's script to fill with `makeMenuItem()` / `menuItem()`.
+import ChevronDown from '@lucide/astro/icons/chevron-down'
+import { menuButtonAttrs, menuItemAttrs, menuPanelAttrs, menuRootAttrs } from '../../lib/ui/menu'
+import type { ButtonVariant } from '../../lib/ui/button'
+
+interface Item {
+  label: string
+  href: string
+  current?: boolean
+  icon?: (props: Record<string, unknown>) => unknown
+}
+
+interface Props {
+  id: string
+  label: string
+  items?: Item[]
+  align?: 'start' | 'end'
+  variant?: ButtonVariant
+  class?: string
+  [data: `data-${string}`]: string | undefined
+}
+
+const { id, label, items = [], align, variant, class: className, ...rest } = Astro.props
+---
+
+<div {...rest} {...menuRootAttrs({ align, className })}>
+  <button {...menuButtonAttrs({ id, variant })}><span class="ui-button__label">{label}</span><ChevronDown size={16} aria-hidden="true" /></button>
+  <ul {...menuPanelAttrs({ id })}>
+    {
+      items.map(({ label: words, href, current, icon: Icon }) => (
+        <li role="none">
+          <a href={href} {...menuItemAttrs(current)}>
+            {Icon && <Icon size={16} aria-hidden="true" />}
+            {words}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</div>

@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
 /*
  * The site has one of each of these, in components/ui/ (for pages) and lib/ui/ (for what scripts make): a switch
  * between options (Segmented), a loading placeholder (Skeleton), a button (Button), a card (Card), a sentence standing
- * in for content (Notice), a badge (Badge) and a tooltip (Tooltip). Outside those, this test finds ones made by hand,
- * so a new one is not added:
+ * in for content (Notice), a badge (Badge), a tooltip (Tooltip) and a menu of links (Menu). Outside those, this test
+ * finds ones made by hand, so a new one is not added:
  *
  * - a switch: `aria-pressed`, a tab list or radio group by role (`role="tab"`, `tablist`, `radio`, `radiogroup`,
  *   also as a selector or set from code), a native radio input, or the old `sfb-segmented` class;
@@ -17,7 +17,9 @@ import { describe, expect, it } from 'vitest'
  * - a notice: a p, li or div made with one of the classes such sentences had before (quiet, empty, state, …);
  * - a badge: a CSS rule with a pill's radius, a font size and a ground;
  * - a tooltip: `role="tooltip"` written out, or a CSS rule for a card the pointer passes through, with a ground and a
- *   shadow.
+ *   shadow;
+ * - a menu of links: `role="menu"` or `menuitem` written out or set from code, or a button saying it opens a menu
+ *   (`aria-haspopup="menu"`).
  *
  * The ones there were before the components are listed below, file by file, with how many each has. A file not listed,
  * or with more than listed, fails; so does one with fewer (then lower its number, or take it off the list).
@@ -76,6 +78,15 @@ function scanRules(declarations: RegExp[]): Counts {
 // passes through (pointer-events: none) with a ground and a shadow.
 const TOOLTIP_ROLE = [/\brole=["']tooltip["']/g, /\brole:\s*["']tooltip["']/g, /setAttribute\(\s*["']role["']\s*,\s*["']tooltip["']/g]
 const FLOATING = [/pointer-events:\s*none/, /\bbox-shadow:/, /\bbackground(?:-color)?:/]
+
+// A menu made by hand: its roles or its button's mark, in HTML, a selector or code.
+const MENU = [
+  /\brole=["']?(?:menu|menuitem|menubar)\b/g,
+  /setAttribute\(\s*["']role["']\s*,\s*["'](?:menu|menuitem|menubar)["']/g,
+  /\brole:\s*["'](?:menu|menuitem|menubar)["']/g,
+  /aria-haspopup=["']?menu\b/g,
+  /setAttribute\(\s*["']aria-haspopup["']\s*,\s*["'](?:menu|true)["']/g,
+]
 
 // A badge made by hand: words (a font size) on a ground (a background) in a pill.
 const PILL = [/border-radius:\s*(?:999px|var\(--sfb-radius-pill\))/, /\bfont-size:/, /\bbackground(?:-color)?:/]
@@ -170,6 +181,11 @@ describe('no hand-made switches or loading lines', () => {
     expect(compare(scanRules(FLOATING), { 'components/live/LiveCampus.astro': 4 }, 'hand-made floating cards', 'components/ui/Tooltip.astro or lib/ui/tooltip.ts')).toEqual([])
   })
 
+  it('menus of links use the shared one', () => {
+    // On the map: the club centre's label opens the choice of its clubs, drawn on the map, not a menu of links.
+    expect(compare(scan(MENU), { 'lib/live/map.ts': 1 }, 'hand-made menu marks', 'components/ui/Menu.astro or lib/ui/menu.ts')).toEqual([])
+  })
+
   it('loading states use the shared placeholder', () => {
     expect(compare(scan(LOADING), LOADING_ALLOWED, 'hand-made loading marks', 'components/ui/Skeleton.astro or lib/ui/skeleton.ts')).toEqual([])
   })
@@ -200,6 +216,11 @@ describe('no hand-made switches or loading lines', () => {
     expect(count(TOOLTIP_ROLE, `<span role="tooltip" id="t">`)).toBe(1)
     expect(count(TOOLTIP_ROLE, `tip.setAttribute('role', 'tooltip')`)).toBe(1)
     expect(count(TOOLTIP_ROLE, `// its role is tooltip`)).toBe(0)
+    expect(count(MENU, `<ul role="menu"><li role="none"><a role="menuitem">`)).toBe(2)
+    expect(count(MENU, `b.setAttribute('aria-haspopup', 'menu')`)).toBe(1)
+    expect(count(MENU, `<button aria-haspopup="menu">`)).toBe(1)
+    expect(count(MENU, `<details class="menu">`)).toBe(0)
+    expect(count(MENU, `label.setAttribute('aria-haspopup', 'dialog')`)).toBe(0)
     const pill = (css: string) => PILL.every((d) => d.test(css))
     expect(pill('padding: 0 0.5rem; border-radius: 999px; background: var(--sfb-bg-soft); font-size: 0.75rem;')).toBe(true)
     expect(pill('height: 0.5rem; border-radius: 999px; background: var(--sfb-bg-soft);')).toBe(false)
