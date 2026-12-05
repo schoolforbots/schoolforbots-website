@@ -476,3 +476,15 @@ summary {
   }
 }
 
+/*
+ * While the next page comes (lib/page-placeholder.ts): the page's content put
+ * away, and the placeholder shaped like a page of text in its place.
+ */
+main[data-leaving] > :not([data-page-placeholder]) {
+  display: none;
+}
+/* <main> keeps its height meanwhile, so the window does not move; the placeholder stays in view under the top bar. */
+main[data-leaving] > [data-page-placeholder] {
+  position: sticky;
+  top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height));
+}

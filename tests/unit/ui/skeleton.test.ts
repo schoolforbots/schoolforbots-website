@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   blockNode,
   circleNode,
+  documentNode,
+  headingNode,
   linesNode,
   listNode,
   markBusy,
@@ -14,6 +16,7 @@ import {
   skeleton,
   skeletonBlock,
   skeletonCards,
+  skeletonDocument,
   skeletonHtml,
   skeletonLabel,
   skeletonLines,
@@ -116,6 +119,32 @@ describe('skeleton: the HTML', () => {
     expect(widths(skeleton([segmentedNode([])]))).toEqual(['3em'])
   })
 
+  it('a heading: one line, its level for its size', () => {
+    const h = skeleton([headingNode(30, 1), headingNode()]).querySelectorAll('.ui-skeleton__heading')
+    expect([...h].map((e) => e.getAttribute('data-level'))).toEqual(['1', '2'])
+    expect([...h].map((e) => e.getAttribute('aria-hidden'))).toEqual(['true', 'true'])
+    expect(widths(h[0])).toEqual(['30%'])
+    expect(widths(h[1])).toEqual(['40%'])
+  })
+
+  it('a page of text: its title, a paragraph, then a heading and a paragraph for each section', () => {
+    const kinds = (n: ReturnType<typeof documentNode>) => n.map((c) => `${c.attrs.class}${c.attrs['data-level'] ?? ''}`)
+    expect(kinds(documentNode())).toEqual([
+      'ui-skeleton__heading1',
+      'ui-skeleton__lines',
+      'ui-skeleton__heading2',
+      'ui-skeleton__lines',
+      'ui-skeleton__heading2',
+      'ui-skeleton__lines',
+    ])
+    expect(kinds(documentNode({ sections: 0 }))).toEqual(['ui-skeleton__heading1', 'ui-skeleton__lines'])
+    expect(documentNode({ sections: 3 })).toHaveLength(8)
+    const el = skeletonDocument({ what: '页面' })
+    expect(el.getAttribute('aria-busy')).toBe('true')
+    expect(el.querySelector('.sr-only')?.textContent).toBe('正在读取页面')
+    expect(el.querySelectorAll('.ui-skeleton__heading')).toHaveLength(3)
+  })
+
   it('says an element is busy, and no longer', () => {
     const box = document.createElement('div')
     markBusy(box, true)
@@ -125,7 +154,7 @@ describe('skeleton: the HTML', () => {
   })
 
   it('the HTML for the .astro component is the same as the elements', () => {
-    const shapes = [linesNode(2, { widths: [70] }), blockNode(4), ...listNode(2, { avatar: true }), stackNode(wordNode(5))]
+    const shapes = [linesNode(2, { widths: [70] }), blockNode(4), ...listNode(2, { avatar: true }), stackNode(wordNode(5)), ...documentNode()]
     const host = document.createElement('div')
     host.innerHTML = skeletonHtml(shapes, { label: 'a "quoted" <label>' })
     expect(host.innerHTML).toBe(skeleton(shapes, { label: 'a "quoted" <label>' }).outerHTML)
