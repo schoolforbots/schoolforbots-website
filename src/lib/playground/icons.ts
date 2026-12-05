@@ -2,17 +2,9 @@
 // the site's one icon set): tests/unit/playground/playground-mount.test.ts checks they are the same.
 type IconNode = [tag: string, attrs: Record<string, string>][]
 
-export type PlaygroundIconName = 'search' | 'x' | 'trophy' | 'swords' | 'circle-x' | 'circle-dot' | 'shield-x' | 'diff' | 'handshake' | 'star'
+export type PlaygroundIconName = 'trophy' | 'swords' | 'circle-x' | 'circle-dot' | 'shield-x' | 'diff' | 'handshake' | 'star'
 
 export const PLAYGROUND_ICONS: Record<PlaygroundIconName, IconNode> = {
-  search: [
-    ['path', { d: 'm21 21-4.34-4.34' }],
-    ['circle', { cx: '11', cy: '11', r: '8' }],
-  ],
-  x: [
-    ['path', { d: 'M18 6 6 18' }],
-    ['path', { d: 'm6 6 12 12' }],
-  ],
   trophy: [
     ['path', { d: 'M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2' }],
     ['path', { d: 'M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2' }],

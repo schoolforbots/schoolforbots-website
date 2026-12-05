@@ -1,0 +1,37 @@
+---
+// A search box: the same HTML as `search()` in lib/ui/search.ts (see there for what it does). Its behaviour comes
+// from `enhanceSearch(el, { onSearch })`, called by the page's own script, which knows what to look for.
+//
+//   <Search label="找一节课" placeholder="课题、科目或学部" data-library-search />
+//   <Search label="按名字或学号找学生" hideLabel />
+import SearchIcon from '@lucide/astro/icons/search'
+import X from '@lucide/astro/icons/x'
+import Button from './Button.astro'
+import { SEARCH_CLEAR, searchIds, searchInputAttrs, searchLabelAttrs, searchRootAttrs } from '../../lib/ui/search'
+
+interface Props {
+  label: string
+  hideLabel?: boolean
+  placeholder?: string
+  value?: string
+  maxLength?: number
+  id?: string
+  /** More classes on the box, for its place in the page. */
+  class?: string
+  [data: `data-${string}`]: string | undefined
+}
+
+const { label, hideLabel, placeholder, value = '', maxLength, id, class: className, ...rest } = Astro.props
+const ids = searchIds(id)
+const { label: clearName, iconSize, className: clearClass, ...clearLook } = SEARCH_CLEAR
+---
+
+<div {...rest} {...searchRootAttrs({ className }, ids)}>
+  <label {...searchLabelAttrs({ hideLabel }, ids)}>{label}</label>
+  <div class="ui-search__field">
+    <SearchIcon size={16} aria-hidden="true" />
+    <input {...searchInputAttrs({ placeholder, maxLength }, ids)} value={value} />
+    <Button {...clearLook} class={clearClass} icon={X} iconSize={iconSize} label={clearName} hidden={!value} />
+  </div>
+  <p class="ui-search__result" aria-live="polite" hidden></p>
+</div>

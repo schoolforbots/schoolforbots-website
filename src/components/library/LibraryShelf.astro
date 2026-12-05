@@ -1,7 +1,8 @@
 ---
 // The library: the lessons already taught, by month and day, of one division or all; one lesson at a time, its topic
 // and each segment's gist and text. Read in the browser (lib/library/library-mount.ts); the choices and the lesson
-// open are kept in the address (?division=junior&month=2026-11, ?lesson=<id>).
+// open are kept in the address (?division=junior&month=2026-11, ?lesson=<id>). The search box looks through every
+// month of the division chosen (?q=…).
 import LibraryBig from '@lucide/astro/icons/library-big'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import Segmented from '../ui/Segmented.astro'
@@ -9,6 +10,7 @@ import Skeleton from '../ui/Skeleton.astro'
 import Button from '../ui/Button.astro'
 import { catalogShapes, LIBRARY_WHAT, monthShapes, subjectShapes } from '../../lib/library/library-mount'
 import Card from '../ui/Card.astro'
+import Search from '../ui/Search.astro'
 
 const DIVISIONS = [
   { value: '', label: '全部' },
@@ -24,6 +26,7 @@ const DIVISIONS = [
     <header class="head" data-controls>
       <p class="about"><LibraryBig size={20} aria-hidden="true" />已经上完的课都在这里：每节课的课题，每一段的要点和正文。当天的课，等这个学部当天的课都下课以后放进来。</p>
       <Segmented class="choice" label="选一个学部" options={DIVISIONS} value="" size="sm" data-divisions />
+      <Search class="find" id="library-search" label="找一节课" placeholder="课题、科目或学部" data-library-search />
       {/* The months and the subjects of the division chosen, from what is read (lib/library/library-mount.ts); until then their trays. */}
       <div data-months><Skeleton shapes={monthShapes()} what={LIBRARY_WHAT.months} /></div>
       <div data-subjects><Skeleton shapes={subjectShapes()} what={LIBRARY_WHAT.subjects} /></div>
@@ -72,6 +75,9 @@ const DIVISIONS = [
   }
   .choice {
     justify-self: start;
+  }
+  .find {
+    margin-block: 0.25rem;
   }
   .back {
     margin-bottom: 1rem;
@@ -148,6 +154,10 @@ const DIVISIONS = [
   .body :global(.lesson-link .title) {
     font-weight: 600;
     overflow-wrap: anywhere;
+  }
+  /* What a search found: by month, the number found beside it. */
+  .body :global(.month-count) {
+    font-weight: 400;
   }
 
   /* A lesson: its topic, then each segment. */

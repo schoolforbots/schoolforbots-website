@@ -13,6 +13,7 @@ import { studentName } from '../ui/student-name'
 import { button, setButtonDisabled, setButtonLabel } from '../ui/button'
 import { enhanceReplay, replay, type ReplayController } from '../ui/replay'
 import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
+import { enhanceSearch, search, type SearchController } from '../ui/search'
 import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
 import { captionNode, drawFrame, pauseFrame, resumeFrame, setFrameSpeed, whoNode } from './pitch'
 import { playgroundIcon, type PlaygroundIconName } from './icons'
@@ -277,36 +278,11 @@ export function matchList(matches: PlaygroundMatch[], o: { query?: PlayerQuery |
   return box
 }
 
-/** The box to look for a student in the day's standings and matches: by name or student number. */
-function findBox(value: string, onInput: (value: string) => void): { node: HTMLElement; result: HTMLElement } {
-  const node = el('div', 'pg-find')
-  node.setAttribute('role', 'search')
-  node.setAttribute('aria-label', '找学生')
-  const field = el('label', 'pg-find-box')
-  const input = el('input')
-  input.type = 'search'
-  input.value = value
-  input.placeholder = '找学生：名字或学号'
-  input.maxLength = 40
-  input.autocomplete = 'off'
-  input.setAttribute('aria-label', '按名字或学号找这一天的学生')
-  field.append(playgroundIcon('search', 16), input)
-  const clear = button({ variant: 'ghost', size: 'sm', pill: true, iconOnly: true, icon: playgroundIcon('x', 15), ariaLabel: '清除', className: 'pg-find-clear' })
-  clear.hidden = !value
-  clear.addEventListener('click', () => {
-    input.value = ''
-    clear.hidden = true
-    onInput('')
-    input.focus()
-  })
-  input.addEventListener('input', () => {
-    clear.hidden = !input.value
-    onInput(input.value)
-  })
-  const result = el('p', 'pg-find-result')
-  result.setAttribute('aria-live', 'polite')
-  node.append(field, clear, result)
-  return { node, result }
+/** The box to look for a student in the day's standings and matches: by name or student number (the shared search box). */
+function findBox(value: string, onInput: (value: string) => void): { node: HTMLElement; find: SearchController } {
+  // The card's title says what is searched, so the label is for screen readers; the list filters on every keystroke.
+  const node = search({ label: '按名字或学号找这一天的学生', hideLabel: true, placeholder: '找学生：名字或学号', value, className: 'pg-find' })
+  return { node, find: enhanceSearch(node, { onSearch: onInput, delayMs: 0 }) }
 }
 
 /** The sentence under the search: how many students and matches were found. */
@@ -355,8 +331,7 @@ export function resultsBody(answer: ResultsAnswer, asked: string | null, today: 
     const q = playerQuery(raw)
     standings.replaceChildren(standingsTitle, standingsRule, standingsTable(answer.standings, { query: q }))
     matches.replaceChildren(matchesTitle, matchList(answer.matches, { query: q }))
-    find.result.textContent = foundText(answer, q)
-    find.result.hidden = !q
+    find.find.say(foundText(answer, q))
   }
   const find = findBox(o.query ?? '', (v) => {
     o.onQuery?.(v)
