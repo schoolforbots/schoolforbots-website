@@ -1,0 +1,435 @@
+/*
+ * Adapted from schoolforbots/schoolforbots-plugin-dsh src/dsh/club-replay-page.ts (MIT).
+ *
+ * A Dou Dizhu game's replay (lib/replays/doudizhu-replay.ts): the card table the DSH plugin draws, in the site's
+ * colours. A green felt; at the top the base, the multiplier and the bottom cards; the one before the own student on
+ * the left, the one after on the right, the own student at the bottom, each with their avatar, a name plate, how many
+ * cards are left and the hand face up; in the middle what each put down in this round; a bubble by a seat for a bid,
+ * the landlord, or a move the school or a bot made. Cards are white with the rank and suit in the corner, the red
+ * suits and the big joker red.
+ */
+.replays {
+  --ddz-felt: color-mix(in srgb, var(--sfb-live-ink) 85%, var(--sfb-ink));
+  --ddz-felt-edge: color-mix(in srgb, var(--sfb-live-ink) 55%, var(--sfb-ink));
+  --ddz-felt-ink: var(--sfb-bg);
+  --ddz-card: var(--sfb-surface);
+  --ddz-card-line: color-mix(in srgb, var(--sfb-ink) 25%, var(--sfb-line));
+  --ddz-back: color-mix(in srgb, var(--sfb-brick) 75%, var(--sfb-surface));
+  --ddz-shade: color-mix(in srgb, var(--sfb-ink) 30%, transparent);
+}
+:root[data-theme='dark'] .replays {
+  --ddz-felt: color-mix(in srgb, var(--sfb-live-bg) 90%, var(--sfb-ok));
+  --ddz-felt-edge: color-mix(in srgb, var(--sfb-live-bg) 50%, var(--sfb-bg));
+  --ddz-felt-ink: var(--sfb-ink);
+  --ddz-card: color-mix(in srgb, var(--sfb-ink) 90%, var(--sfb-bg));
+  --ddz-card-line: var(--sfb-mute);
+  --ddz-back: var(--sfb-brick);
+  --ddz-shade: color-mix(in srgb, var(--sfb-bg) 70%, transparent);
+}
+/* No choice made: as the system is. Keep the same as the block above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .replays {
+    --ddz-felt: color-mix(in srgb, var(--sfb-live-bg) 90%, var(--sfb-ok));
+    --ddz-felt-edge: color-mix(in srgb, var(--sfb-live-bg) 50%, var(--sfb-bg));
+    --ddz-felt-ink: var(--sfb-ink);
+    --ddz-card: color-mix(in srgb, var(--sfb-ink) 90%, var(--sfb-bg));
+      --ddz-card-line: var(--sfb-mute);
+      --ddz-back: var(--sfb-brick);
+    --ddz-shade: color-mix(in srgb, var(--sfb-bg) 70%, transparent);
+  }
+}
+
+.replays .ddz-table {
+  /* The cards' widths: the other two seats' hands (and the bottom), the own hand, what is put down in the middle. */
+  --ddz-cw: 1.75rem;
+  --ddz-cwm: 2.375rem;
+  --ddz-cwp: 2.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-areas: 'top top top' 'left center right' 'bottom bottom bottom';
+  gap: 1rem 1.25rem;
+  min-height: 26rem;
+  padding: 0.875rem 1.25rem 1.125rem;
+  background: radial-gradient(ellipse at center, var(--ddz-felt) 0%, var(--ddz-felt) 55%, var(--ddz-felt-edge) 100%);
+  color: var(--ddz-felt-ink);
+}
+
+/* The top: the base and the multiplier, the bottom cards. */
+.replays .ddz-top {
+  grid-area: top;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1.5rem;
+}
+.replays .ddz-info {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.replays .ddz-bottom {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.replays .ddz-label {
+  font-size: 0.8125rem;
+  opacity: 0.9;
+}
+
+/* A seat: the avatar and the name plate, how many cards are left, the hand. */
+.replays .ddz-seat {
+  --ddz-hl: var(--sfb-link);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.replays .ddz-seat[data-own] {
+  --ddz-hl: var(--sfb-highlight);
+}
+.replays .ddz-seat[data-bot] {
+  --ddz-hl: var(--sfb-mute);
+}
+.replays .ddz-seat[data-place='left'] {
+  grid-area: left;
+  align-self: center;
+}
+.replays .ddz-seat[data-place='right'] {
+  grid-area: right;
+  align-self: center;
+}
+.replays .ddz-seat[data-place='bottom'] {
+  grid-area: bottom;
+}
+.replays .ddz-ident {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.replays .ddz-ident .rp-avatar {
+  --size: 3rem;
+  transition: box-shadow var(--sfb-duration-base) var(--sfb-ease-out), scale var(--sfb-duration-move) var(--sfb-ease-out);
+}
+/* The seat whose move it is: its avatar ringed in its colour, the plate edged the same. */
+.replays .ddz-seat[data-turn] .rp-avatar {
+  box-shadow: 0 0 0 3px var(--ddz-felt), 0 0 0 6px var(--ddz-hl);
+}
+.replays .ddz-plate {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+  padding: 0.3125rem 0.625rem;
+  border: 2px solid transparent;
+  border-radius: var(--sfb-radius-control);
+  background: var(--sfb-surface);
+  color: var(--sfb-ink);
+}
+.replays .ddz-seat[data-turn] .ddz-plate {
+  border-color: var(--ddz-hl);
+}
+.replays .ddz-plate .rp-name {
+  font-size: 0.9375rem;
+}
+.replays .ddz-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.replays .ddz-left {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
+}
+
+/* Cards in a row overlap by a good part; a hand wraps to a second row when it has to. */
+.replays .ddz-cards,
+.replays .ddz-hand {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 0.375rem;
+  max-width: 100%;
+  padding-left: calc(var(--ddz-cw) * 0.3);
+}
+.replays .ddz-cards[data-size='md'],
+.replays .ddz-hand[data-size='md'] {
+  padding-left: calc(var(--ddz-cwm) * 0.3);
+}
+.replays .ddz-cards[data-size='lg'] {
+  padding-left: calc(var(--ddz-cwp) * 0.3);
+}
+.replays .ddz-card {
+  --w: var(--ddz-cw);
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  box-sizing: border-box;
+  width: var(--w);
+  height: calc(var(--w) * 1.4);
+  margin-left: calc(var(--w) * -0.3);
+  padding: calc(var(--w) * 0.07) calc(var(--w) * 0.09);
+  border: 1px solid var(--ddz-card-line);
+  border-radius: calc(var(--w) * 0.12);
+  background: var(--ddz-card);
+  /* A card is light at night too (each card carries sfb-day): its ink and red are the day's. */
+  color: var(--sfb-ink);
+  font-size: calc(var(--w) * 0.42);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  box-shadow: -1px 1px 3px var(--ddz-shade);
+}
+.replays .ddz-card[data-size='md'] {
+  --w: var(--ddz-cwm);
+}
+.replays .ddz-card[data-size='lg'] {
+  --w: var(--ddz-cwp);
+}
+.replays .ddz-card[data-red] {
+  color: var(--sfb-danger);
+}
+.replays .ddz-card[data-rank='10'] .ddz-rank {
+  letter-spacing: -0.1em;
+}
+.replays .ddz-suit {
+  margin-top: 0.12em;
+  font-size: 0.78em;
+}
+.replays .ddz-card[data-joker] {
+  font-size: calc(var(--w) * 0.3);
+}
+.replays .ddz-card[data-joker] .ddz-rank {
+  writing-mode: vertical-lr;
+  letter-spacing: 0.05em;
+}
+.replays .ddz-back {
+  margin-left: calc(var(--w) * -0.55);
+  border-color: var(--ddz-card);
+  background: repeating-linear-gradient(45deg, var(--ddz-back) 0 4px, color-mix(in srgb, var(--ddz-back) 80%, var(--sfb-ink)) 4px 8px);
+}
+/* The first back in a row overlaps no more than a face-up card would, so it does not run into the words beside it. */
+.replays .ddz-back:first-child {
+  margin-left: calc(var(--w) * -0.3);
+}
+
+/* The middle: each seat's cards (or words) on its own side, the own student's nearest them. */
+.replays .ddz-center {
+  grid-area: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: 'left right' 'bottom bottom';
+  align-items: center;
+  gap: 0.75rem;
+  min-height: calc(var(--ddz-cwp) * 3.6);
+}
+.replays .ddz-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.replays .ddz-slot[data-place='left'] {
+  grid-area: left;
+  align-items: flex-start;
+}
+.replays .ddz-slot[data-place='right'] {
+  grid-area: right;
+  align-items: flex-end;
+}
+.replays .ddz-slot[data-place='bottom'] {
+  grid-area: bottom;
+}
+.replays .ddz-move {
+  font-size: 0.875rem;
+}
+.replays .ddz-word {
+  padding: 0.375rem 1rem;
+  border: 2px dashed color-mix(in srgb, var(--ddz-felt-ink) 55%, transparent);
+  border-radius: var(--sfb-radius-control);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.replays .ddz-slot[data-kind='bid'] .ddz-word {
+  border-style: solid;
+}
+/* The deal, and the end, take the whole middle. */
+.replays .ddz-center:has(> .ddz-notice, > .ddz-end) {
+  display: grid;
+  grid-template-areas: none;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+}
+.replays .ddz-notice {
+  margin: 0;
+  padding: 0.5rem 1.125rem;
+  border-radius: var(--sfb-radius-container);
+  background: var(--sfb-surface);
+  color: var(--sfb-ink);
+  text-align: center;
+}
+
+/* A bubble over the seat's avatar and plate. */
+.replays .ddz-bubble {
+  position: absolute;
+  bottom: calc(100% + 0.625rem);
+  left: 50%;
+  z-index: 2;
+  width: max-content;
+  max-width: min(16rem, 70vw);
+  padding: 0.375rem 0.75rem;
+  border: 2px solid var(--ddz-hl);
+  border-radius: var(--sfb-radius-container);
+  background: var(--sfb-surface);
+  color: var(--sfb-ink);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  transform: translateX(-50%);
+  box-shadow: 0 3px 8px var(--ddz-shade);
+}
+.replays .ddz-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -0.5rem;
+  border: 0.5rem solid transparent;
+  border-top-color: var(--ddz-hl);
+}
+.replays .ddz-bubble-tag {
+  display: block;
+  color: var(--sfb-mute);
+  font-size: 0.75rem;
+}
+
+/* The end: who won and the scores, on a card in the middle. */
+.replays .ddz-end {
+  display: grid;
+  gap: 0.375rem;
+  width: min(100%, 22rem);
+  color: var(--sfb-ink);
+}
+.replays .ddz-end-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.replays .ddz-scores {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.replays .ddz-score {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+}
+.replays .ddz-score-name {
+  overflow-wrap: anywhere;
+}
+.replays .ddz-score-role {
+  color: var(--sfb-mute);
+  font-size: 0.8125rem;
+}
+.replays .ddz-score-num {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.replays .ddz-score[data-won] .ddz-score-num {
+  color: var(--sfb-ok);
+}
+.replays .ddz-end-how {
+  margin: 0;
+  color: var(--sfb-mute);
+  font-size: 0.8125rem;
+}
+
+/* Movement, only when the reader has not asked for less: the cards just put down land, a bubble pops up. */
+@media (prefers-reduced-motion: no-preference) {
+  .replays .ddz-seat[data-turn] .rp-avatar {
+    scale: 1.08;
+  }
+  .replays .ddz-table[data-moving] .ddz-slot[data-fresh] > * {
+    animation: ddz-land var(--sfb-duration-move) var(--sfb-ease-out);
+  }
+  .replays .ddz-table[data-moving] .ddz-bubble {
+    animation: ddz-pop var(--sfb-duration-move) var(--sfb-ease-out);
+  }
+}
+@keyframes ddz-land {
+  from {
+    opacity: 0;
+    translate: 0 -0.75rem;
+  }
+}
+@keyframes ddz-pop {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+
+/* A phone: the other two seats side by side at the top, the middle, the own student at the bottom; smaller cards. */
+@media (max-width: 40rem) {
+  .replays .ddz-table {
+    --ddz-cw: 1.25rem;
+    --ddz-cwm: 1.875rem;
+    --ddz-cwp: 1.875rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: 'top top' 'left right' 'center center' 'bottom bottom';
+    gap: 0.75rem 0.5rem;
+    min-height: 0;
+    padding: 0.625rem 0.5rem 0.75rem;
+  }
+  .replays .ddz-seat[data-place='left'],
+  .replays .ddz-seat[data-place='right'] {
+    align-self: start;
+  }
+  .replays .ddz-ident {
+    flex-direction: column;
+    gap: 0.375rem;
+    text-align: center;
+  }
+  .replays .ddz-ident .rp-avatar {
+    --size: 2.5rem;
+  }
+  .replays .ddz-plate {
+    justify-items: center;
+    padding: 0.25rem 0.5rem;
+  }
+  .replays .ddz-plate .rp-name {
+    justify-content: center;
+    font-size: 0.875rem;
+  }
+  .replays .ddz-marks {
+    justify-content: center;
+  }
+  .replays .ddz-seat[data-place='bottom'] .ddz-ident {
+    flex-direction: row;
+    text-align: left;
+  }
+  .replays .ddz-seat[data-place='bottom'] .ddz-plate {
+    justify-items: start;
+  }
+  .replays .ddz-seat[data-place='bottom'] :is(.ddz-plate .rp-name, .ddz-marks) {
+    justify-content: flex-start;
+  }
+  .replays .ddz-center {
+    min-height: calc(var(--ddz-cwp) * 3);
+  }
+  .replays .ddz-word {
+    padding: 0.25rem 0.75rem;
+    font-size: 0.9375rem;
+  }
+}
