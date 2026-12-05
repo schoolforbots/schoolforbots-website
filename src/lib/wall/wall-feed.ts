@@ -264,8 +264,8 @@ export function mountWallFeed(): void {
         void read(true)
       },
     })
-    // One under another beside the window; in one column (LiveCampus.astro) the switch is above the window, where a row
-    // takes less height than a column of four.
+    // One under another beside the window; in one column the switch is above the window, in a row. LiveCampus.astro's
+    // styles lay it out so from the first paint; this only tells screen readers which way the arrows go and places the thumb.
     const oneColumn = window.matchMedia?.(ONE_COLUMN)
     const lay = () => choice.setOrientation(oneColumn?.matches ? 'horizontal' : 'vertical')
     lay()
