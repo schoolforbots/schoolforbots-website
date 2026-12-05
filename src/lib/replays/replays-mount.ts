@@ -1,11 +1,14 @@
 // The replays page (/replays/) in the browser: only for a signed-in parent, and only their own students. Signed out,
 // a sentence and the way to sign in (and back here after). Signed in: the student (chosen at once when there is one;
 // ?student= for another), the kind (上课 or 斗地主, ?kind=), and the list, newest first, 20 at a time. A replay opens
-// in the page (?session=<id> or ?game=<id>), and the browser's back button returns to the list.
+// in the page (?session=<id> or ?game=<id>), and the browser's back button returns to the list. A parent with a few
+// students picks one on a switch; with more, from a menu (`childPicker()`); a replay says whose it is when there are
+// several.
 import { account, canSignIn, signInHref, sources, type ParentChild } from '../parent/account'
 import { badge } from '../ui/badge'
 import { button, setButtonDisabled } from '../ui/button'
 import { notice } from '../ui/notice'
+import { menu, enhanceMenu } from '../ui/menu'
 import { rowLink } from '../ui/row-link'
 import { enhanceReplay, replay, type ReplayController } from '../ui/replay'
 import { enhanceSegmented, segmented, type SegmentedController } from '../ui/segmented'
@@ -13,7 +16,7 @@ import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, blockN
 import { classSide, classSteps, drawClassStep, sessionHours, sessionMeta, sessionTitle } from './class-replay'
 import { drawGameStep, gameLine, gameSteps, gameWhen, signed } from './doudizhu-replay'
 import { avatar, el, personInput, personText } from './people'
-import { studentName, studentNameText } from '../ui/student-name'
+import { studentName, studentNameLabel, type StudentNameInput } from '../ui/student-name'
 import {
   chooseChild,
   readClassList,
@@ -65,6 +68,55 @@ export function signedOutBody(here: string): HTMLElement {
   const box = el('div', 'gate')
   box.append(notice(SIGNED_OUT, { tone: 'info', center: true }), button({ label: '去登录', href: signInHref(here), variant: 'strong', size: 'lg' }))
   return box
+}
+
+/* --- The student. --- */
+
+/** Up to this many students, a switch shows them all; more, and they are in a menu. */
+export const SWITCH_MOST = 3
+
+export type ChildPicker = { kind: 'one' | 'switch' | 'menu'; node: HTMLElement }
+
+const childName = (c: ParentChild, className: string): StudentNameInput => ({ name: c.displayName, studentId: c.studentId, className })
+
+/**
+ * How the parent picks a student: one student is named; up to `SWITCH_MOST`, a switch (a radio group, each option
+ * the student's name and number); more, a menu: its button shows the one chosen (heard as "选孩子：阿杰家的小鱼，学号
+ * 0037"), its rows link to each one's list (the one chosen marked), so a long list of long names stays in its place.
+ */
+export function childPicker(children: ParentChild[], chosen: ParentChild, kind: ReplayKind): ChildPicker {
+  if (children.length === 1) {
+    const one = el('p', 'child-one')
+    one.append(studentName(childName(children[0], 'child-name')))
+    if (children[0].divisionName) one.append(badge(children[0].divisionName, { tone: 'outline', size: 'sm' }))
+    return { kind: 'one', node: one }
+  }
+  if (children.length <= SWITCH_MOST) {
+    const node = segmented({
+      label: '选孩子',
+      options: children.map((c) => ({ value: String(c.studentId), label: studentName(childName(c, 'child-option')), ariaLabel: studentNameLabel(childName(c, '')) })),
+      value: String(chosen.studentId),
+    })
+    return { kind: 'switch', node }
+  }
+  const label = el('span', 'child-chosen')
+  label.append(el('span', 'sr-only', '选孩子：'), studentName(childName(chosen, 'child-name')))
+  const node = menu({
+    id: 'replays-child',
+    label,
+    variant: 'secondary',
+    className: 'child-menu',
+    items: children.map((c) => ({ label: studentName(childName(c, 'child-name')), href: replaysHref({ student: c.studentId, kind }), current: c.studentId === chosen.studentId })),
+  })
+  node.querySelectorAll<HTMLAnchorElement>('.ui-menu__item').forEach((a, i) => (a.dataset.student = String(children[i].studentId)))
+  return { kind: 'menu', node }
+}
+
+/** Whose replay this is, above it, for a parent with several students. */
+export function whoseLine(c: ParentChild): HTMLElement {
+  const p = el('p', 'rv-who')
+  p.append(studentName(childName(c, 'rv-who-name')), el('span', 'rv-who-tail', '的回放'))
+  return p
 }
 
 /* --- The lists. --- */
@@ -310,29 +362,34 @@ export function mountReplaysPage(): void {
     if (answer.kind === 'not-found') return void replayBox.replaceChildren(notice(NOT_FOUND, { tone: 'empty' }))
     if (answer.kind === 'unreachable') return void replayBox.replaceChildren(notice(UNREACHABLE, { tone: 'error' }))
     const made = w.game ? gameView(answer.value as GameRecord, id, { autoplay: !still.matches }) : classView(answer.value as ClassReplay, id, { autoplay: !still.matches })
+    if (children.length > 1) made.node.prepend(whoseLine(student))
     player = made.player
     replayBox.replaceChildren(made.node)
     document.title = `${w.game ? '斗地主' : sessionTitle(answer.value as ClassReplay)}的回放 · ${PAGE_TITLE}`
     if (focus) made.node.querySelector<HTMLElement>('.rv-title')?.focus()
   }
 
-  // The student: a switch when there are several, their name when one.
-  const drawChildren = () => {
-    if (children.length === 1) {
-      const one = el('p', 'child-one')
-      one.append(studentName({ name: children[0].displayName, studentId: children[0].studentId, className: 'child-name' }))
-      if (children[0].divisionName) one.append(badge(children[0].divisionName, { tone: 'outline', size: 'sm' }))
-      childrenBox.replaceChildren(one)
-      return
-    }
-    const row = segmented({ label: '选孩子', options: children.map((c) => ({ value: String(c.studentId), label: studentNameText({ name: c.displayName, studentId: c.studentId }) })), value: String(student!.studentId) })
-    childrenBox.replaceChildren(row)
-    enhanceSegmented(row, {
-      onChange: (v) => {
-        student = children.find((c) => c.studentId === Number(v)) ?? student
-        history.replaceState(null, '', listHref())
-        void loadList()
-      },
+  // The student: their name when one, a switch when a few, a menu when more (childPicker()).
+  const chooseStudent = (id: number) => {
+    student = children.find((c) => c.studentId === id) ?? student
+    history.replaceState(null, '', listHref())
+    void loadList()
+  }
+  const drawChildren = (focus = false) => {
+    const picker = childPicker(children, student!, kind)
+    childrenBox.replaceChildren(picker.node)
+    if (picker.kind === 'switch') enhanceSegmented(picker.node, { onChange: (v) => chooseStudent(Number(v)) })
+    if (picker.kind !== 'menu') return
+    const m = enhanceMenu(picker.node)
+    if (focus) m.button.focus()
+    // A row picked: that student's list here, without leaving the page (a click with a key held opens it apart).
+    m.panel.addEventListener('click', (e) => {
+      const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-student]')
+      if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      m.close()
+      chooseStudent(Number(a.dataset.student))
+      drawChildren(true)
     })
   }
 
@@ -392,6 +449,8 @@ export function mountReplaysPage(): void {
       onChange: (v) => {
         kind = v === 'doudizhu' ? 'doudizhu' : 'class'
         history.replaceState(null, '', listHref())
+        // The menu's rows link to each student's list of this kind.
+        if (children.length > SWITCH_MOST) drawChildren()
         void loadList()
       },
     })

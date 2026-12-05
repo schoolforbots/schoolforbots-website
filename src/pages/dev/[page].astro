@@ -425,6 +425,11 @@ const games = [
       <div class="row" data-demo-menu-group-host></div>
     </section>
 
+    <section>
+      <h3>按钮和每一项是学生名字（浏览器里拼出来的）：8 个孩子、长名字、不带空格的长串；名单长了在卡片里滚动</h3>
+      <div class="row" data-demo-menu-names-host></div>
+    </section>
+
     <h2>气泡</h2>
     <p class="note">左边是形象，右边是带小尾巴的气泡；同一个人连着说的只有第一条画形象和名字（名字留给读屏软件）。气泡放在柔和的底上。</p>
 
@@ -526,6 +531,32 @@ const games = [
   })
   document.querySelector('[data-demo-menu-group-host]')!.append(groupMenu)
   enhanceMenu(groupMenu)
+  const kids = [
+    { name: '莉莉家的豆豆', studentId: 12 },
+    { name: '阿杰家的小鱼', studentId: 37 },
+    { name: '阿杰家的一个名字特别特别长长到一行放不下的小机器人', studentId: 1074 },
+    { name: '莉莉家的小满', studentId: 1111 },
+    { name: 'ZhangWeiFamilysVeryLongRobotNameWithNoSpacesAtAll', studentId: 1148 },
+    { name: '莉莉家的团团', studentId: 1185 },
+    { name: '阿杰家的星星', studentId: 1222 },
+    { name: '莉莉家的豆包', studentId: 1259 },
+  ]
+  const chosen = document.createElement('span')
+  chosen.style.display = 'flex'
+  chosen.style.minWidth = '0'
+  const hint = document.createElement('span')
+  hint.className = 'sr-only'
+  hint.textContent = '选孩子：'
+  chosen.append(hint, studentName(kids[2]))
+  const namesMenu = menu({
+    id: 'demo-menu-names',
+    label: chosen,
+    variant: 'secondary',
+    items: kids.map((k, i) => ({ label: studentName(k), href: '#menu', current: i === 2 })),
+  })
+  namesMenu.style.maxWidth = '16rem'
+  document.querySelector('[data-demo-menu-names-host]')!.append(namesMenu)
+  enhanceMenu(namesMenu)
 
   // Names made in the browser: the same cases as above.
   const nameHost = document.querySelector<HTMLElement>('[data-demo-names]')!

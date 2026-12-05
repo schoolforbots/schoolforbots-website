@@ -246,3 +246,33 @@ describe('menu: the keyboard', () => {
     expect(c.isOpen()).toBe(false)
   })
 })
+
+describe('menu: more than words', () => {
+  const UI = join(dirname(fileURLToPath(import.meta.url)), '../../../src/components/ui')
+
+  it('the button and a row can hold a node (a student name), in the same places as words', () => {
+    const who = document.createElement('span')
+    who.className = 'ui-student-name'
+    who.textContent = '阿杰家的小鱼 #0037'
+    const row = document.createElement('span')
+    row.textContent = '莉莉家的豆豆 #0012'
+    const root = menu({ id: 'm2', label: who, items: [{ label: row, href: '/replays/?student=12' }, { label: '阿杰家的小鱼', href: '/replays/?student=37', note: '初中部' }] })
+    const label = root.querySelector('.ui-menu__button > .ui-button__label')!
+    expect(label.firstElementChild).toBe(who)
+    const links = root.querySelectorAll('.ui-menu__item')
+    expect(links[0].firstChild).toBe(row)
+    expect(links[1].querySelector('.ui-menu__label')!.textContent).toBe('阿杰家的小鱼')
+    // Menu.astro takes the button's words in its `label` slot, in the same span.
+    expect(readFileSync(join(UI, 'Menu.astro'), 'utf8')).toContain('<span class="ui-button__label"><slot name="label">{label}</slot></span>')
+  })
+
+  it('a long list scrolls inside the card; a button with long words keeps to its place, the words cutting themselves', () => {
+    const css = readFileSync(join(UI, 'menu.css'), 'utf8')
+    const rule = (sel: string) => css.slice(css.indexOf(`  ${sel} {`), css.indexOf('}', css.indexOf(`  ${sel} {`)))
+    expect(rule('.ui-menu__panel')).toContain('max-height: min(24rem, 70vh)')
+    expect(rule('.ui-menu__panel')).toContain('overflow-y: auto')
+    expect(rule('.ui-menu__button')).toContain('max-width: 100%')
+    expect(rule('.ui-menu__button > .ui-button__label')).toContain('min-width: 0')
+    expect(rule('.ui-menu__item > .ui-student-name')).toContain('min-width: 0')
+  })
+})

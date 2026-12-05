@@ -7,6 +7,7 @@
 //
 // An entry of `items` is a link (with an icon and a short `note` under its name if it has them), 'separator' for a
 // line between rows, or a group of them under a title: { title, id, items }. `icon` goes before the button's words.
+// The button's words can be more than words in the `label` slot (<span slot="label">…</span>); `label` is then unused.
 // `items` may be left empty for a page's script to fill with `makeMenuItem()` / `menuItem()`.
 import ChevronDown from '@lucide/astro/icons/chevron-down'
 import MenuRow, { type Icon, type Item, type Separator } from './MenuRow.astro'
@@ -36,7 +37,7 @@ const isGroup = (e: Entry): e is Group => typeof e === 'object' && 'items' in e
 ---
 
 <div {...rest} {...menuRootAttrs({ align, className })}>
-  <button {...menuButtonAttrs({ id, variant })}>{ButtonIcon && <ButtonIcon size={16} aria-hidden="true" />}<span class="ui-button__label">{label}</span><ChevronDown size={16} aria-hidden="true" /></button>
+  <button {...menuButtonAttrs({ id, variant })}>{ButtonIcon && <ButtonIcon size={16} aria-hidden="true" />}<span class="ui-button__label"><slot name="label">{label}</slot></span><ChevronDown size={16} aria-hidden="true" /></button>
   <ul {...menuPanelAttrs({ id })}>
     {
       items.map((entry) =>
