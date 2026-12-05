@@ -14,7 +14,7 @@ describe('the replays page', () => {
     const doc = page()
     expect(doc.querySelector('title')?.textContent).toBe('回放 · 机器人网校 School for Bots')
     expect(doc.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex')
-    expect(doc.querySelector('[data-replays-page] .about')?.textContent?.trim()).toBe('自家孩子最近 7 天上过的课和打过的斗地主，都能一步一步回看。只有登录的家长看得到。')
+    expect(doc.querySelector('[data-replays-page] .about')?.textContent?.trim()).toBe('自家孩子最近 7 天的课，和以往每一局斗地主、每一场点球大战，都能一步一步回看。只有登录的家长看得到。')
   })
 
   it('shows a placeholder until the sign-in is read; the list and the replay hidden', () => {
@@ -25,17 +25,18 @@ describe('the replays page', () => {
     expect(doc.querySelector('[data-replay-view] [data-back]')?.getAttribute('href')).toBe('/replays/')
   })
 
-  it('chooses the kind with the shared switch: 上课 or 斗地主', () => {
+  it('chooses the kind with the shared switch: 上课, 斗地主 or 点球大战', () => {
     const kinds = page().querySelector('[data-kinds] .ui-segmented')!
     expect(kinds.getAttribute('aria-label')).toBe('回放的类别')
     expect([...kinds.querySelectorAll('.ui-segmented__option')].map((o) => [o.getAttribute('data-value'), o.textContent?.trim()])).toEqual([
       ['class', '上课'],
       ['doudizhu', '斗地主'],
+      ['football', '点球大战'],
     ])
   })
 
   it('is last in the top bar’s 课外活动, saying it is for parents, and in the signed-in parent’s card and on the sign-in page', () => {
-    expect(activities.sections.at(-1)).toEqual([{ label: '回放', href: '/replays/', note: '家长登录后看孩子的上课和牌局' }])
+    expect(activities.sections.at(-1)).toEqual([{ label: '回放', href: '/replays/', note: '家长登录后看孩子的课、牌局和比赛' }])
     const home = readPage('/')
     expect(home.querySelector('header [data-nav-group] .ui-menu__panel a[href="/replays/"]')).not.toBeNull()
     const cards = [...home.querySelectorAll('[data-parent-account] [data-account-in]')]

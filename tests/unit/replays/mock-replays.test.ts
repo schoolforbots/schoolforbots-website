@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { parseClassReplay, parseGameRecord } from '../../../src/lib/replays/replays'
+import { parseClassReplay, parseFootballReplay, parseFootballSummary, parseGameRecord, parsePage } from '../../../src/lib/replays/replays'
 import { classSteps } from '../../../src/lib/replays/class-replay'
 
 /*
@@ -66,10 +66,49 @@ describe('the stand-in school’s replays', () => {
           expect(game.seats.some((s) => s.studentId === c.studentId)).toBe(true)
           const cls = await get(api, cookie, `/v1/parent/replays/classes/${classes.sessions[0].sessionId}?studentId=${c.studentId}`)
           expect(JSON.stringify(cls.events)).toContain(`"studentId":${c.studentId}`)
+          const football = await get(api, cookie, `/v1/parent/replays/football?studentId=${c.studentId}`)
+          expect(football.matches.length).toBeGreaterThan(0)
+          const match = parseFootballReplay(await get(api, cookie, `/v1/parent/replays/football/${football.matches[0].matchId}?studentId=${c.studentId}`))!
+          expect(match[match.side].studentId).toBe(c.studentId)
         }
       }
       child?.kill()
     }
+  }, 30_000)
+
+  it('football matches: two pages, won, lost and drawn, the sparring partner and long names; strategies with their rules used; none when empty', async () => {
+    const api = await startMock()
+    const { cookie } = await signIn(api)
+    const first = parsePage(await get(api, cookie, '/v1/parent/replays/football?studentId=12'), 'matches', parseFootballSummary)!
+    expect(first.items.length).toBe(20)
+    expect(first.nextBefore).toBe(first.items.at(-1)!.matchId)
+    const second = parsePage(await get(api, cookie, `/v1/parent/replays/football?studentId=12&before=${first.nextBefore}`), 'matches', parseFootballSummary)!
+    expect(second.items.length).toBeGreaterThan(0)
+    expect(second.nextBefore).toBeNull()
+    const all = [...first.items, ...second.items]
+    expect(new Set(all.map((m) => m.result))).toEqual(new Set(['won', 'lost', 'drawn']))
+    expect(all.some((m) => m.opponent.sparring)).toBe(true)
+    expect(all.some((m) => m.opponent.displayName.length > 30)).toBe(true)
+    expect(all.some((m) => /^[^\s]{40,}$/.test(m.opponent.displayName))).toBe(true)
+    expect(new Set(all.map((m) => m.side))).toEqual(new Set(['a', 'b']))
+    // Each match whole agrees with its row; the newest has a kick of the student's chosen by one of their rules.
+    for (const m of all.slice(0, 8)) {
+      const r = parseFootballReplay(await get(api, cookie, `/v1/parent/replays/football/${m.matchId}?studentId=12`))!
+      expect(r.side).toBe(m.side)
+      expect(r.strategy).not.toBeNull()
+      expect([r.side === 'a' ? r.goalsA : r.goalsB, r.side === 'a' ? r.goalsB : r.goalsA]).toEqual([m.goalsFor, m.goalsAgainst])
+      for (const k of r.kicks) {
+        const src = k.shooter === r.side ? k.shotBy : k.diveBy
+        if (src && 'rule' in src) expect(src.rule).toBeLessThanOrEqual(r.strategy!.rules.length)
+      }
+    }
+    const newest = parseFootballReplay(await get(api, cookie, `/v1/parent/replays/football/${all[0].matchId}?studentId=12`))!
+    expect(newest.kicks.some((k) => { const src = k.shooter === newest.side ? k.shotBy : k.diveBy; return !!src && 'rule' in src })).toBe(true)
+    child?.kill()
+
+    const empty = await startMock({ MOCK_REPLAYS: 'empty' })
+    const signed = await signIn(empty)
+    expect(await get(empty, signed.cookie, '/v1/parent/replays/football?studentId=12')).toEqual({ matches: [], nextBefore: null })
   }, 30_000)
 
   it('MOCK_REPLAY_STRESS=1, with the other switches on: classes of 120, 23 and 100; the 100 with 30 introductions in several events and many askers', async () => {

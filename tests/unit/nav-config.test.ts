@@ -17,7 +17,7 @@ describe('the top nav’s items', () => {
       ],
       [['回放', '/replays/']],
     ])
-    expect(activities.sections[1][0].note).toBe('家长登录后看孩子的上课和牌局')
+    expect(activities.sections[1][0].note).toBe('家长登录后看孩子的课、牌局和比赛')
   })
 
   it('every link of the group has a short note', () => {

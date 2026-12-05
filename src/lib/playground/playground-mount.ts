@@ -31,6 +31,7 @@ import {
   playerQuery,
   readResults,
   recentMatchDays,
+  type AB,
   type PlayerQuery,
   type PlaygroundMatch,
   type PlaygroundPlayer,
@@ -38,7 +39,8 @@ import {
   type PlaygroundStanding,
   type ResultsAnswer,
 } from './playground'
-import { SHOOTOUT_TIMING, shootoutFrames } from './shootout'
+import { SHOOTOUT_TIMING, shootoutFrames, type ShootoutFrame } from './shootout'
+import { OWN_MARK } from '../replays/people'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
@@ -375,32 +377,57 @@ export function resultsLoading(): HTMLElement {
 
 /* --- A match's replay. --- */
 
-/** The heading over a replay, and the player with the match's kicks in it. */
-export function matchView(m: PlaygroundMatch, o: { autoplay?: boolean } = {}): { node: HTMLElement; player: ReplayController } {
+export interface MatchViewOptions {
+  autoplay?: boolean
+  /** The side that is the parent's own student: marked 自家孩子 in the heading and on the scoreboard. */
+  own?: AB | null
+  /** The steps as the page tells them (`shootoutFrames(m)` unless given). */
+  frames?: ShootoutFrame[]
+  /** Beside the player on a wide screen, under it on a narrow one. */
+  aside?: HTMLElement | null
+  /** Called after each step is drawn. */
+  onStep?: (index: number, frame: ShootoutFrame) => void
+}
+
+/**
+ * The heading over a replay, and the player with the match's kicks in it: on the football club's page, and in a
+ * parent's replays (with their student's side marked, and their strategy beside it). Its look: components/playground/
+ * shootout.css.
+ */
+export function matchView(m: PlaygroundMatch, o: MatchViewOptions = {}): { node: HTMLElement; player: ReplayController } {
   const box = el('article', 'match-view')
   const meta = el('p', 'match-meta', `${matchDayName(m.date)} · ${pairingName(m.round)}`)
   const title = el('h2', 'match-title')
   title.tabIndex = -1
-  title.append(whoNode(m.a), el('span', 'versus', '对'), whoNode(m.b))
+  const own = o.own ?? null
+  const side = (s: AB) => (s === own ? [whoNode(m[s]), badge(OWN_MARK, { tone: 'outline', size: 'sm', className: 'pg-own' })] : [whoNode(m[s])])
+  title.append(...side('a'), el('span', 'versus', '对'), ...side('b'))
   const root = replay({ label: `${playerText(m.a)}对${playerText(m.b)}的回放` })
   root.classList.add('shootout')
-  const frames = shootoutFrames(m)
+  const frames = o.frames ?? shootoutFrames(m)
   const note = el('p', 'match-note', '左、中、右按罚球的人看向球门的方向。')
-  box.append(meta, title, root, note)
+  if (o.aside) {
+    const layout = el('div', 'pg-layout')
+    const main = el('div', 'pg-layout-main')
+    main.append(root, note)
+    layout.append(main, o.aside)
+    box.append(meta, title, layout)
+  } else box.append(meta, title, root, note)
   const stage = root.querySelector<HTMLElement>('.ui-replay__stage')!
   // Not there yet while it is made (when it plays at once): then it is at the first step, at 1×.
   let made: ReplayController | null = null
   const player = enhanceReplay(root, {
     steps: frames,
     timing: SHOOTOUT_TIMING,
-    render: (stage, i, _step, ctx) => drawFrame(stage, m, frames[i], ctx),
+    render: (stage, i, _step, ctx) => drawFrame(stage, m, frames[i], ctx, { own }),
+    onStep: o.onStep ? (i) => o.onStep!(i, frames[i]) : undefined,
     // A pause stops the kick where it is, playing again goes on from there. Played from the first step: the players
     // come on (it was shown at once, before playing).
     onPlayChange: (on) => {
       if (!on) return pauseFrame(stage)
       if ((made?.index ?? 0) !== 0) return resumeFrame(stage)
       const still = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      drawFrame(stage, m, frames[0], { instant: still, jump: false, reducedMotion: still, playing: true, speed: made?.speed ?? 1 })
+      drawFrame(stage, m, frames[0], { instant: still, jump: false, reducedMotion: still, playing: true, speed: made?.speed ?? 1 }, { own })
     },
     onSpeedChange: (speed) => setFrameSpeed(stage, speed),
     caption: (i) => captionNode(m, frames[i].caption),

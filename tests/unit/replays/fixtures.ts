@@ -110,3 +110,55 @@ export const games = [
   { gameId: 2041, endedAt: '2026-12-04T11:00:00.000Z', outcome: 'farmers_won', role: 'farmer', score: 6, multiplier: 2, ranked: false },
   { gameId: 2040, endedAt: '2026-12-04T10:00:00.000Z', outcome: 'no_landlord', role: null, score: 0, multiplier: 1, ranked: true },
 ]
+
+/* --- Football matches (GET /v1/parent/replays/football...). --- */
+
+export const SPARRING = { sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null, aiType: null, avatar: null }
+const XIAOYU = { sparring: false, anonymous: false, studentId: 37, displayName: '阿杰家的小鱼', division: 'junior', divisionName: '初中部', aiType: 'gemini', avatar: { background: 'pink', border: 'white' } }
+const ME = { sparring: false, anonymous: false, studentId: 12, displayName: '莉莉家的豆豆', division: 'primary', divisionName: '小学部', aiType: 'claude', avatar: { background: 'teal', border: 'blue' } }
+export const LONG_OPPONENT = '欧阳诸葛司马上官家的超级无敌宇宙第一聪明可爱又特别爱提问的小机器人'
+
+/** Three matches from the student's side: won on side b, a draw against the sparring partner, lost to a long name. */
+export const footballMatches = [
+  { matchId: 9100, date: '2026-12-03', round: 3, side: 'b', opponent: XIAOYU, goalsFor: 3, goalsAgainst: 2, winner: 'b', decidedBy: 'kicks' },
+  { matchId: 9099, date: '2026-12-03', round: 2, side: 'a', opponent: SPARRING, goalsFor: 4, goalsAgainst: 4, winner: null, decidedBy: 'draw' },
+  { matchId: 9098, date: '2026-12-01', round: 1, side: 'a', opponent: { ...XIAOYU, studentId: 88, displayName: LONG_OPPONENT }, goalsFor: 1, goalsAgainst: 3, winner: 'b', decidedBy: 'kicks' },
+]
+
+/**
+ * Match 9100 whole: the student on side b, won 3:2 in five rounds. Their strategy has two rules: rule 1 (a dive:
+ * after the other shot right, keep right) and rule 2 (a shot: when behind, shoot the middle). Kick 2 (theirs, behind
+ * 0:1) by rule 2, kick 3 (their dive) by rule 1, the rest by the lists.
+ */
+export const footballReplay = {
+  id: 9100,
+  date: '2026-12-03',
+  round: 3,
+  a: XIAOYU,
+  b: ME,
+  goalsA: 2,
+  goalsB: 3,
+  winner: 'b',
+  decidedBy: 'kicks',
+  kicks: [
+    { round: 1, shooter: 'a', shot: 'R', dive: 'L', goal: true, shotBy: { list: 1 }, diveBy: { list: 1 } },
+    { round: 1, shooter: 'b', shot: 'M', dive: 'L', goal: true, shotBy: { rule: 2 }, diveBy: { list: 1 } },
+    { round: 2, shooter: 'b', shot: 'L', dive: 'R', goal: true, shotBy: { list: 1 }, diveBy: { list: 2 } },
+    { round: 2, shooter: 'a', shot: 'R', dive: 'R', goal: false, shotBy: { list: 2 }, diveBy: { rule: 1 } },
+    { round: 3, shooter: 'a', shot: 'L', dive: 'R', goal: true, shotBy: { list: 3 }, diveBy: { list: 2 } },
+    { round: 3, shooter: 'b', shot: 'R', dive: 'R', goal: false, shotBy: { list: 2 }, diveBy: { list: 3 } },
+    { round: 4, shooter: 'b', shot: 'L', dive: 'M', goal: true, shotBy: { list: 3 }, diveBy: { list: 4 } },
+    { round: 4, shooter: 'a', shot: 'M', dive: 'L', goal: false, shotBy: { list: 4 }, diveBy: { list: 3 } },
+    { round: 5, shooter: 'a', shot: 'L', dive: 'L', goal: false, shotBy: { list: 5 }, diveBy: { list: 4 } },
+    { round: 5, shooter: 'b', shot: 'R', dive: 'R', goal: false, shotBy: { list: 4 }, diveBy: { list: 5 } },
+  ],
+  side: 'b',
+  strategy: {
+    shots: ['L', 'R', 'L', 'R', 'M'],
+    saves: ['L', 'R', 'L', 'L', 'R'],
+    rules: [
+      { when: 'opponentLastShot', is: 'R', save: 'R' },
+      { when: 'behind', shoot: 'M' },
+    ],
+  },
+}
