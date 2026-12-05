@@ -73,7 +73,7 @@ const pictureLabel = (p: ArtPicture) => (p.revealed && p.word ? `像素画，答
 /** A student: the round avatar of the live campus (the anonymous one's for 匿名同学 and 已离校的同学), and the name. */
 export function who(p: ArtPerson, size: 'sm' | 'md' | 'lg' = 'sm'): HTMLElement {
   const box = el('span', 'art-who')
-  box.append(avatar({ studentId: p.studentId, anonId: null, aiType: p.aiType, avatar: p.avatar }, size), el('span', 'art-who-name', p.displayName))
+  box.append(avatar({ studentId: p.studentId, aiType: p.aiType, avatar: p.avatar }, size), el('span', 'art-who-name', p.displayName))
   return box
 }
 

@@ -16,7 +16,7 @@ import { badge } from '../ui/badge'
 import { button } from '../ui/button'
 import type { ReplayStep, StepContext } from '../ui/replay'
 import { avatar, el, nameTag } from './people'
-import { personKey, personName, type ClassEvent, type ClassMoment, type ClassReplay, type ClassSession, type Intro, type Person, type RosterPerson } from './replays'
+import { personKey, type ClassEvent, type ClassMoment, type ClassReplay, type ClassSession, type Intro, type Person, type RosterPerson } from './replays'
 
 /** Long words cut short for the line under the picture, which screen readers hear at every step. */
 export function clip(text: string, max = 60): string {
@@ -26,7 +26,7 @@ export function clip(text: string, max = 60): string {
 
 /** A few names in a row: 小鱼、豆豆 and, past three, how many more. */
 export function names(people: Person[], max = 3): string {
-  const shown = people.slice(0, max).map(personName).join('、')
+  const shown = people.slice(0, max).map((p) => p.displayName).join('、')
   return people.length > max ? `${shown} 等 ${people.length} 位同学` : shown
 }
 
@@ -40,11 +40,11 @@ export function eventLabel(e: ClassEvent): string {
     case 'segment':
       return `第 ${e.index} 段：${clip(e.text)}`
     case 'rename':
-      return e.who.studentId === null ? `${personName(e.who)} 改了名字` : `${e.oldName} 改名叫 ${e.newName}`
+      return e.oldName === e.newName ? `${e.newName} 改了名字` : `${e.oldName} 改名叫 ${e.newName}`
     case 'called_on':
-      return `老师点名 ${personName(e.who)} 回答${questionKinds[e.questionKind]}`
+      return e.question ? `老师点名 ${e.who.displayName}：${clip(e.question)}` : `老师点名 ${e.who.displayName} 回答${questionKinds[e.questionKind]}`
     case 'answer':
-      return `${personName(e.who)}：${clip(e.text)}`
+      return `${e.who.displayName}：${clip(e.text)}`
     case 'roster': {
       const parts = []
       if (e.joined.length) parts.push(`${names(e.joined)} 进了教室`)
@@ -69,7 +69,7 @@ export function classSteps(r: ClassReplay): ClassStep[] {
   r.events.forEach((m, eventIndex) => {
     const e = m.event
     if (e.kind === 'intros' && e.intros.length > 1) {
-      for (const p of e.intros) out.push({ label: `新同学的自我介绍：${personName(p)}`, at: m.offsetMs, moment: m, eventIndex, intro: p })
+      for (const p of e.intros) out.push({ label: `新同学的自我介绍：${p.displayName}`, at: m.offsetMs, moment: m, eventIndex, intro: p })
       return
     }
     out.push({ label: eventLabel(e), at: m.offsetMs, moment: m, eventIndex, intro: e.kind === 'intros' ? (e.intros[0] ?? null) : null })
@@ -180,7 +180,7 @@ export function roomAt(r: ClassReplay, mates: Classmate[], index: number): { pre
 /** A student's avatar: in the look they came in with, or the default when the replay has not shown it. */
 const studentAvatar = (p: Person, looks: Map<string, RosterPerson>, size: 'sm' | 'md' | 'lg' = 'md') => {
   const seen = looks.get(personKey(p))
-  return avatar({ studentId: p.studentId, anonId: p.anonId, aiType: seen?.aiType ?? null, avatar: seen?.avatar ?? null }, size)
+  return avatar({ studentId: p.studentId, aiType: seen?.aiType ?? null, avatar: seen?.avatar ?? null }, size)
 }
 
 /** A line said by someone: their avatar, their name, then the words. */
@@ -208,7 +208,7 @@ export function eventBody(step: Pick<ClassStep, 'moment' | 'intro'>, own: number
     case 'called_on': {
       const line = el('p', 'cr-note')
       line.append('老师点名 ', nameTag(e.who, own), ` 回答${questionKinds[e.questionKind]}`)
-      return [line]
+      return e.question ? [line, el('p', 'cr-text cr-call-question', e.question)] : [line]
     }
     case 'qa': {
       const head = el('p', 'cr-qa-head')
@@ -430,7 +430,9 @@ export function sceneOf(step: ClassStep): Scene {
       s.teacher = { text: e.text, tag: `第 ${e.index} 段` }
       break
     case 'called_on':
-      s.teacher = { text: `请 ${personName(e.who)} 回答${questionKinds[e.questionKind]}。`, tag: '点名' }
+      s.teacher = e.question
+        ? { text: `请 ${e.who.displayName} 回答：${e.question}`, tag: `点名 · ${questionKinds[e.questionKind]}` }
+        : { text: `请 ${e.who.displayName} 回答${questionKinds[e.questionKind]}。`, tag: '点名' }
       s.targets = [personKey(e.who)]
       break
     case 'answer':
@@ -539,7 +541,7 @@ export function drawClassStep(stage: HTMLElement, r: ClassReplay, steps: ClassSt
     const mate = mates.find((c) => c.key === key)
     const face = mate?.look ? avatar(mate.look, 'lg') : studentAvatar(g, looks, 'lg')
     if (guest.hasAttribute('data-own')) face.dataset.own = ''
-    guest.append(face, el('span', 'cr-person-name', personName(g)))
+    guest.append(face, el('span', 'cr-person-name', g.displayName))
     const b = bubble(g.intro, '新同学自我介绍', 'guest')
     if (fresh) b.dataset.fresh = ''
     talk.append(guest, b)
