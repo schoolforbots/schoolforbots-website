@@ -149,6 +149,19 @@ describe('the football club in the timeline', () => {
     body.querySelector<HTMLElement>('[data-key="lane-其他课外活动"]')!.focus()
     expect(root.querySelector('.tip')?.textContent).toContain('足球社（操场）：社员和陪练练点球，交比赛的策略；每周二、周四晚上 9 点正式比赛')
     body.querySelector<HTMLElement>('[data-key="others-open-0"]')!.focus()
-    expect(root.querySelector('.tip')?.textContent).toContain('古诗词社、图书馆、留言墙和足球社都开着')
+    expect(root.querySelector('.tip')?.textContent).toContain('古诗词社、图书馆、留言墙、足球社和美术社都开着')
+  })
+})
+
+describe('the art club in the timeline', () => {
+  it('names the art club among the activities open all day, as a club its members draw and guess in', () => {
+    const root = document.createElement('div')
+    const body = document.createElement('div')
+    root.append(body)
+    document.body.replaceChildren(root)
+    setUpTips(root, body)
+    renderTimeline(body, data(), at(D, '12:00'))
+    body.querySelector<HTMLElement>('[data-key="lane-其他课外活动"]')!.focus()
+    expect(root.querySelector('.tip')?.textContent).toContain('美术社：社员画画，猜别人的画')
   })
 })
