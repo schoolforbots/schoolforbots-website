@@ -16,7 +16,7 @@ import manifest from '../../data/school-assets.json'
 import { placeNames, placeSummary, placeTag, PLACES, type Figure, type PlaceKey, type Scene } from './live'
 import { Camera } from './camera'
 import { People } from './people'
-import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
+import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, PLAYGROUND_HREF, PLAYGROUND_PAGE, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
 import { button } from '../ui/button'
 import { badge } from '../ui/badge'
 import { look } from './look'
@@ -25,7 +25,14 @@ export { capacity, slots } from './rooms'
 export { look } from './look'
 
 const locations = manifest.campus.locations as unknown as Record<string, { label: string; labelAt: Point; reserved?: boolean }>
+/**
+ * Where a place's label goes when not where the picture's notes put it. The playground's name is on its stands, at the
+ * map's top right, under the search (on a phone, across the whole top): it goes under the track's right end instead.
+ */
+const LABEL_AT: Readonly<Record<string, Point>> = { playground: [0.87, 0.255] }
 const PANEL_KEY = 'sfb-live-panel'
+/** Under the playground's list: its page of matches. */
+const PLAYGROUND_LINK = { href: PLAYGROUND_PAGE, label: '看比赛结果' }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
@@ -107,6 +114,8 @@ export class LiveMap {
   /** The student the reader looked for (a figure's key), marked wherever they are; and whether their card was shown. */
   private found: string | null = null
   private foundShown = false
+  /** Whether the list open is the playground's, opened by the address (#playground). */
+  private playgroundOpen = false
 
   constructor(private readonly root: HTMLElement) {
     this.picture = root.querySelector<HTMLImageElement>('img.scene')!
@@ -243,6 +252,7 @@ export class LiveMap {
     this.title.textContent = title ?? ''
     this.renderPanel(panelFor(scene, layout))
     this.people?.update(scene.figures)
+    this.showPlayground(layout.view)
     this.root.dataset.view = layout.view.kind
     this.startFidgeting()
   }
@@ -253,7 +263,7 @@ export class LiveMap {
     const p = layout.picture
     if (this.picture.getAttribute('src') !== p.image) this.picture.src = p.image
     this.picture.alt = {
-      campus: '学校的鸟瞰图：三个学部的教学楼、社团活动中心、广场、图书馆和宿舍楼',
+      campus: '学校的鸟瞰图：三个学部的教学楼、社团活动中心、广场、图书馆、操场和宿舍楼',
       building: '教室：讲台和一排排座位',
       hall: '斗地主社的大厅：几张斗地主牌桌',
       table: '一张斗地主牌桌的近景',
@@ -285,15 +295,17 @@ export class LiveMap {
           label.setAttribute('aria-haspopup', 'dialog')
           label.addEventListener('click', () => this.openDorm(label))
         }
-        // The club centre's label opens the choice of its clubs.
-        if (enter) (label as HTMLAnchorElement).href = key === 'club' ? CLUBS_HREF : `#${key}`
+        // The club centre's label opens the choice of its clubs; the playground's, the list of who is on it.
+        if (enter) (label as HTMLAnchorElement).href = key === 'club' ? CLUBS_HREF : key === 'playground' ? PLAYGROUND_HREF : `#${key}`
         if (key === 'club') label.setAttribute('aria-haspopup', 'true')
+        if (key === 'playground') label.setAttribute('aria-haspopup', 'dialog')
         label.dataset.place = key
         // labelAt is the middle of the label's bottom edge: the label sits just above the place's ground.
         label.dataset.anchor = 'bottom'
         if (!live) label.dataset.quiet = ''
-        label.style.left = `${loc.labelAt[0] * 100}%`
-        label.style.top = `${loc.labelAt[1] * 100}%`
+        const [x, y] = LABEL_AT[key] ?? loc.labelAt
+        label.style.left = `${x * 100}%`
+        label.style.top = `${y * 100}%`
         label.append(el('strong', undefined, loc.label || placeNames[key as PlaceKey] || key))
         if (live) label.append(el('span'))
         this.labelLayer.append(label)
@@ -403,6 +415,7 @@ export class LiveMap {
       more.type = 'button'
       more.setAttribute('aria-haspopup', 'dialog')
       more.setAttribute('aria-label', `还有 ${count} 名，打开名单`)
+      more.dataset.extra = String(i)
       more.addEventListener('click', () => this.openExtra(i, more))
       sizeAs(more, size)
       more.style.left = `${at[0] * 100}%`
@@ -433,10 +446,9 @@ export class LiveMap {
 
   private markFound(): void {
     for (const [key, m] of this.mounted) m.el.toggleAttribute('data-found', key === this.found)
-    // In the dorm with no spot of their own: the dorm's "+N" holds them.
-    const inDorm = this.scene?.figures.some((f) => f.key === this.found && f.place === 'dorm') ?? false
-    const folded = inDorm && this.found !== null && !this.shows(this.found)
-    this.layer.querySelectorAll<HTMLElement>('.more[data-sized]').forEach((n) => n.toggleAttribute('data-found', folded))
+    // With no spot of their own (a crowded dorm or playground): the "+N" that holds them.
+    const holding = this.found === null ? -1 : (this.layout?.extra.findIndex((x) => x.figures.some((f) => f.key === this.found)) ?? -1)
+    this.layer.querySelectorAll<HTMLElement>('.more').forEach((n) => n.toggleAttribute('data-found', holding >= 0 && n.dataset.extra === String(holding)))
     const m = this.found ? this.mounted.get(this.found) : undefined
     if (!m || this.foundShown || this.moving) return
     this.foundShown = true
@@ -661,6 +673,29 @@ export class LiveMap {
     }, opener)
   }
 
+  // The playground's list, open while the address says so (#playground): the reader closing it goes back to the campus.
+  private showPlayground(view: View): void {
+    const want = view.kind === 'campus' && view.list === 'playground'
+    if (want === this.playgroundOpen) return
+    this.playgroundOpen = want
+    if (!want) return this.people?.closeList()
+    const opener = this.labelLayer.querySelector<HTMLElement>('[data-place="playground"]')
+    this.people?.openList(
+      () => {
+        if (!this.scene) return null
+        const figures = this.scene.figures.filter((f) => f.place === 'playground')
+        const title = this.scene.playgroundKnown ? `${placeNames.playground} · ${figures.length} 名` : `${placeNames.playground} · ${placeSummary(this.scene, 'playground')}`
+        return { title, figures, link: PLAYGROUND_LINK, ...(this.scene.playgroundKnown ? {} : { empty: '暂时看不到谁在操场上。' }) }
+      },
+      opener,
+      () => {
+        this.playgroundOpen = false
+        const v = this.currentView
+        if (v.kind === 'campus' && v.list === 'playground') this.navigate?.('#')
+      },
+    )
+  }
+
   // The list of those in the `i`th "+N" of the view shown; it closes when that "+N" is gone.
   private openExtra(i: number, opener: HTMLElement): void {
     const shown = shownKey(this.currentView)
@@ -670,6 +705,8 @@ export class LiveMap {
       // On the campus the "+N" is in one place; inside, it is in the room shown.
       const first = extra.figures[0]?.place
       const where = this.layout?.view.kind === 'campus' && first ? placeNames[first === 'poetry' ? 'club' : first] : this.whereName
+      // The playground is open ground, and its list leads to its matches.
+      if (first === 'playground' && this.layout?.view.kind === 'campus') return { title: `${where}上另外 ${extra.count} 名`, figures: extra.figures, link: PLAYGROUND_LINK }
       return { title: `${where}里另外 ${extra.count} 名`, figures: extra.figures }
     }, opener)
   }

@@ -184,6 +184,7 @@ describe('the panel', () => {
       ['斗地主社', '2', false],
       ['古诗词社', '', false],
       ['图书馆', '', false],
+      ['操场', '—', false],
     ])
 
     const atTable = panelFor(s, layoutFor(s, { kind: 'table', tableId: 't1' }, NOON))

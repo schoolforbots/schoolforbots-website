@@ -43,13 +43,14 @@ export function searchStudents(figures: readonly Figure[], input: string, limit 
     .map((x) => x.f)
 }
 
-/** The view that shows where `f` is: their classroom, their table up close, or the campus. */
+/** The view that shows where `f` is: their classroom, their table up close, their club's room, or the campus. */
 export function viewOf(f: Figure): View {
   if (f.place === 'primary' || f.place === 'junior' || f.place === 'senior') return { kind: 'building', division: f.place, room: f.room }
   if (f.place === 'club' && f.tableId) return { kind: 'table', tableId: f.tableId }
   if (f.place === 'club') return { kind: 'hall', page: 1 }
   if (f.place === 'poetry') return { kind: 'poetry' }
   if (f.place === 'library') return { kind: 'library' }
+  // The playground has no picture of its own: the campus, where its avatar (or its "+N") is marked.
   return { kind: 'campus' }
 }
 

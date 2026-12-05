@@ -5,7 +5,7 @@
 // club every half minute for the head count only.
 import { site } from '../../config/site'
 import { mountTimeline } from './timeline'
-import { readLive, type Figure, type Scene, type Seat } from './live'
+import { placeNames, readLive, type Figure, type Scene, type Seat } from './live'
 import { LiveMap } from './map'
 import { CampusReader } from './residents'
 import { findStudent, parseStudentNumber, searchStudents, viewOf } from './find'
@@ -153,8 +153,10 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
       }
     }
     map?.mark(found.figure?.key ?? null)
-    const folded = found.figure?.place === 'dorm' && map !== null && !map.shows(found.figure.key)
-    out.textContent = found.text + (folded ? '（宿舍楼人多，地图上收在"+N"里，点开能看到）' : '')
+    // On the campus with no avatar of their own: in the "+N" of a crowded dorm or playground.
+    const place = found.figure?.place
+    const folded = (place === 'dorm' || place === 'playground') && map !== null && !map.shows(found.figure!.key)
+    out.textContent = found.text + (folded ? `（${placeNames[place]}人多，地图上收在"+N"里，点开能看到）` : '')
     out.hidden = false
   }
 

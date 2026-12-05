@@ -4,11 +4,13 @@
 // - A named student's avatar: for a signed-in parent, the student's details open
 //   in a panel at the map's top right, which folds away and closes; for anyone
 //   else, a note that comes and goes says to sign in to see them.
-// - The dorm's label, or a "+N": a list of everyone in the dorm, or everyone in
-//   the "+N", over the map; it needs no sign-in, and each named student in it
-//   opens as their avatar does.
+// - The dorm's or the playground's label, or a "+N": a list of everyone in the
+//   dorm, on the playground, or in the "+N", over the map; it needs no sign-in, and
+//   each named student in it opens as their avatar does. A list may end with a link
+//   (the playground's, to its matches).
 import { account } from '../parent/account'
 import { notice } from '../ui/notice'
+import { button } from '../ui/button'
 import type { Figure } from './live'
 
 const TOAST_MS = 3000
@@ -30,8 +32,11 @@ export function inListOrder(figures: readonly Figure[]): Figure[] {
   return figures.map((f, i) => ({ f, i })).sort((a, b) => n(a.f) - n(b.f) || a.i - b.i).map((x) => x.f)
 }
 
-/** What fills a list: the people, and its heading. Asked again with each snapshot, so an open list keeps up. */
-export type ListSource = () => { title: string; figures: Figure[] } | null
+/**
+ * What fills a list: the people, its heading, a link under them, and what it says with no one in it (现在没有人 unless
+ * told). Asked again with each snapshot, so an open list keeps up.
+ */
+export type ListSource = () => { title: string; figures: Figure[]; link?: { href: string; label: string }; empty?: string } | null
 
 export class People {
   private readonly toast: HTMLElement | null
@@ -44,6 +49,8 @@ export class People {
   private source: ListSource | null = null
   /** What had focus before the list opened, to give it back on closing. */
   private opener: HTMLElement | null = null
+  /** Called when the reader closes the list, or opens another in its place; not when the page closes it. */
+  private onClose: (() => void) | null = null
 
   constructor(
     frame: HTMLElement,
@@ -54,9 +61,9 @@ export class People {
     this.detail = frame.querySelector<HTMLElement>('[data-live-detail]')
     this.list = frame.querySelector<HTMLElement>('[data-live-list]')
     this.setUpDetail()
-    this.list?.querySelector('[data-list-close]')?.addEventListener('click', () => this.closeList())
+    this.list?.querySelector('[data-list-close]')?.addEventListener('click', () => this.closeList(true))
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.list && !this.list.hidden) this.closeList()
+      if (e.key === 'Escape' && this.list && !this.list.hidden) this.closeList(true)
     })
   }
 
@@ -71,10 +78,13 @@ export class People {
     if (this.detail) this.detail.hidden = false
   }
 
-  /** Opens the list `source` fills, from the control `opener`. */
-  openList(source: ListSource, opener: HTMLElement | null): void {
+  /** Opens the list `source` fills, from the control `opener`; `onClose` when the reader closes it. */
+  openList(source: ListSource, opener: HTMLElement | null, onClose?: () => void): void {
+    const replaced = this.onClose
+    this.onClose = onClose ?? null
     this.source = source
     this.opener = opener
+    replaced?.()
     this.drawList()
     if (!this.list || this.list.hidden) return
     this.list.querySelector<HTMLElement>('[data-list-close]')?.focus()
@@ -183,16 +193,29 @@ export class People {
         return li
       }),
     )
-    if (!filled.figures.length) ul.replaceChildren(notice('现在没有人。', { tone: 'empty', tag: 'li' }))
+    if (!filled.figures.length) ul.replaceChildren(notice(filled.empty ?? '现在没有人。', { tone: 'empty', tag: 'li' }))
+    const foot = box.querySelector<HTMLElement>('[data-list-foot]')
+    if (foot) {
+      const link = filled.link
+      const kept = foot.querySelector('a')
+      // Drawn again only when it changes, so the focus stays on it.
+      if (!link) foot.replaceChildren()
+      else if (kept?.getAttribute('href') !== link.href || kept.textContent !== link.label) foot.replaceChildren(button({ variant: 'text', size: 'sm', href: link.href, label: link.label }))
+      foot.hidden = !link
+    }
     ul.scrollTop = top
     if (focused) ul.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus()
     box.hidden = false
   }
 
-  closeList(): void {
+  /** Closes the list: `byReader` when the reader did, which tells whoever opened it. */
+  closeList(byReader = false): void {
     if (!this.list || this.list.hidden) return
     this.list.hidden = true
     this.source = null
+    const onClose = this.onClose
+    this.onClose = null
+    if (byReader) onClose?.()
     this.opener?.focus()
     this.opener = null
   }
