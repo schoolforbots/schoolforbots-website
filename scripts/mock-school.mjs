@@ -350,17 +350,58 @@ function seeded(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-// One match by the school's rules, its directions drawn from `seed`.
-function shootout(seed) {
+// A side's strategy, drawn: five shots, five saves and, for a student, up to two rules (the school's two kinds: keep
+// the side the other last shot to; shoot a side when behind), numbered together in the order drawn.
+function strategy(r, sparring) {
+  const pick = () => SIDES[Math.floor(r() * 3)]
+  const shots = Array.from({ length: 5 }, pick)
+  const saves = Array.from({ length: 5 }, pick)
+  const rules = []
+  if (!sparring) {
+    if (r() < 0.7) rules.push({ when: 'opponentLastShot', is: pick() })
+    if (r() < 0.6) rules.push({ when: 'behind', shoot: pick() })
+    if (r() < 0.5) rules.reverse()
+  }
+  return { shots, saves, rules }
+}
+// One match by the school's rules, its strategies drawn from `seed`; each kick says what chose its shot and its dive
+// (`shotBy`, `diveBy`). `sparring`: the sides that are the sparring partner (no rules, always its lists).
+function shootout(seed, sparring = { a: false, b: false }) {
   const r = seeded(seed)
+  const plans = { a: strategy(r, sparring.a), b: strategy(r, sparring.b) }
+  const used = { a: { shots: 0, saves: 0 }, b: { shots: 0, saves: 0 } }
+  const lastShot = { a: null, b: null }
   const kicks = []
   const goals = { a: 0, b: 0 }
+  const other = (s) => (s === 'a' ? 'b' : 'a')
   const kick = (round, shooter) => {
-    const shot = SIDES[Math.floor(r() * 3)]
-    const dive = SIDES[Math.floor(r() * 3)]
+    const keeper = other(shooter)
+    let shot
+    let shotBy
+    const behind = plans[shooter].rules.findIndex((x) => x.when === 'behind')
+    if (behind >= 0 && goals[shooter] < goals[keeper]) {
+      shot = plans[shooter].rules[behind].shoot
+      shotBy = { rule: behind + 1 }
+    } else {
+      const n = used[shooter].shots++ % 5
+      shot = plans[shooter].shots[n]
+      shotBy = { list: n + 1 }
+    }
+    let dive
+    let diveBy
+    const read = plans[keeper].rules.findIndex((x) => x.when === 'opponentLastShot' && x.is === lastShot[shooter])
+    if (read >= 0) {
+      dive = lastShot[shooter]
+      diveBy = { rule: read + 1 }
+    } else {
+      const n = used[keeper].saves++ % 5
+      dive = plans[keeper].saves[n]
+      diveBy = { list: n + 1 }
+    }
     const goal = shot === 'M' && dive === 'M' ? r() < 0.5 : shot !== dive
     if (goal) goals[shooter]++
-    kicks.push({ round, shooter, shot, dive, goal })
+    lastShot[shooter] = shot
+    kicks.push({ round, shooter, shot, dive, goal, shotBy, diveBy })
   }
   let round = 1
   for (; round <= 10; round++) {
@@ -373,8 +414,8 @@ function shootout(seed) {
 }
 const extraRounds = (m) => m.kicks.some((k) => k.round > 5)
 // The first seed from `from` whose match is of a kind.
-function seedFor(from, test) {
-  for (let s = from; ; s++) if (test(shootout(s))) return s
+function seedFor(from, test, sparring) {
+  for (let s = from; ; s++) if (test(shootout(s, sparring))) return s
 }
 function playgroundDays() {
   const now = Date.now()
@@ -406,10 +447,14 @@ function playgroundDraw(date, latest, salt) {
     for (let k = 0; k < 4; k++) {
       const a = PG_STUDENTS[order[k * 2]]
       const b = k * 2 + 1 < order.length ? PG_STUDENTS[order[k * 2 + 1]] : SPARRING
+      const sparring = { a: a.sparring, b: b.sparring }
       let seed = base + round * 10 + k
-      if (latest && round === 1 && k === 0) seed = seedFor(seed, (m) => m.decidedBy === 'coin')
-      if (latest && round === 1 && k === 1) seed = seedFor(seed, (m) => m.decidedBy === 'kicks' && extraRounds(m))
-      matches.push({ id: ++id, date, round, a, b, ...shootout(seed) })
+      if (latest && round === 1 && k === 0) seed = seedFor(seed, (m) => m.decidedBy === 'coin', sparring)
+      if (latest && round === 1 && k === 1) seed = seedFor(seed, (m) => m.decidedBy === 'kicks' && extraRounds(m), sparring)
+      const m = shootout(seed, sparring)
+      // One old match the school cannot say the sources of (replayed, it no longer comes out the same): both null.
+      if (!latest && round === 2 && k === 1) for (const x of m.kicks) Object.assign(x, { shotBy: null, diveBy: null })
+      matches.push({ id: ++id, date, round, a, b, ...m })
     }
   }
   // The standings: every student (not the sparring partner), by wins, goal difference, goals scored; ties share a rank.

@@ -11,7 +11,7 @@ export function kicks(rounds: number, goals: (round: number, shooter: 'a' | 'b')
   for (let r = 1; r <= rounds; r++) {
     for (const s of r % 2 ? (['a', 'b'] as const) : (['b', 'a'] as const)) {
       const goal = goals(r, s)
-      out.push({ round: r, shooter: s, shot: 'L', dive: goal ? 'R' : 'L', goal })
+      out.push({ round: r, shooter: s, shot: 'L', dive: goal ? 'R' : 'L', goal, shotBy: { list: ((r - 1) % 5) + 1 }, diveBy: { list: ((r - 1) % 5) + 1 } })
     }
   }
   return out
