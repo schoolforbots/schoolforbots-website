@@ -53,7 +53,7 @@ const lineCount = (p: Pick<Shape, 'lineChars'>) => p.lineChars.length
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.35-9.33-8.7C1.1 8.3 2.9 4.5 6.5 4.5c2.1 0 3.5 1.2 4.5 2.6 1-1.4 2.4-2.6 4.5-2.6 3.6 0 5.4 3.8 3.83 6.8C19 15.65 12 20 12 20z"/></svg>'
 
 /** What a like button does: the poem, and whether the parent is signed in (and can be, on this host). */
-interface LikeContext {
+export interface LikeContext {
   signedIn: boolean
   canSignIn: boolean
 }
@@ -62,7 +62,7 @@ interface LikeContext {
  * A poem's like button: the count, filled once liked. Signed out, it leads to signing in; past the poem's days to be
  * liked (`likeUntil`), it is greyed and says so. A school without likes: none.
  */
-function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: LikeContext): HTMLElement | null {
+export function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: LikeContext): HTMLElement | null {
   if (p.likes === null) return null
   const foot = el('div', 'poem-foot')
   const button = uiButton({ variant: 'quiet', pill: true, className: 'like' }) as HTMLButtonElement

@@ -33,7 +33,10 @@ describe("a parent's sign-in", () => {
     expect(await ask(src(200, { email: 'a@b.c' }), 'POST', '/v1/parent/login', { email: 'a@b.c', code: '123456' })).toEqual({ kind: 'ok', body: { email: 'a@b.c' } })
     expect(init?.credentials).toBe('include')
     expect(init?.headers).toEqual({ 'Content-Type': 'application/json' })
-    expect(await ask(src(410, { error: 'code_expired' }), 'POST', '/v1/parent/login', {})).toEqual({ kind: 'refused', status: 410, code: 'code_expired' })
+    expect(await ask(src(410, { error: { code: 'code_expired', message: '验证码已过期。' } }), 'POST', '/v1/parent/login', {})).toEqual({ kind: 'refused', status: 410, code: 'code_expired' })
+    // An older answer, the code as the error itself.
+    expect(await ask(src(400, { error: 'code_invalid' }), 'POST', '/v1/parent/login', {})).toEqual({ kind: 'refused', status: 400, code: 'code_invalid' })
+    expect(await ask(src(500, null), 'POST', '/v1/parent/login', {})).toEqual({ kind: 'refused', status: 500, code: null })
     const down = { api: 'https://api.test', timeoutMs: 1000, fetch: (async () => Promise.reject(new TypeError('network'))) as typeof fetch }
     expect(await ask(down, 'GET', '/v1/parent/me')).toEqual({ kind: 'unreachable' })
   })

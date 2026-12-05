@@ -1,0 +1,37 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { likeButton } from '../../../src/lib/poetry/poetry-mount'
+
+const failure = (code: string, message = '') => ({ error: { code, message } })
+const poem = { id: 7, likes: 2, liked: false, likeUntil: new Date(Date.now() + 86_400_000).toISOString() }
+
+/** A signed-in parent's like button, with the school answering `status` and `body`. */
+function liking(status: number, body: unknown) {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })))
+  const wrap = likeButton(poem, { signedIn: true, canSignIn: true })!
+  document.body.replaceChildren(wrap)
+  const button = wrap.querySelector<HTMLButtonElement>('button.like')!
+  const note = wrap.querySelector<HTMLElement>('.like-note')!
+  button.click()
+  return { button, note }
+}
+
+describe('liking a poem', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('past its days to be liked (409 like_closed): back to the count before, greyed, and says so', async () => {
+    const { button, note } = liking(409, failure('like_closed', '已经过了点赞的时间。'))
+    await vi.waitFor(() => expect(note.hidden).toBe(false))
+    expect(note.textContent).toBe('这首诗已经过了点赞的 3 天。')
+    expect(button.disabled).toBe(true)
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(button.textContent).toContain('2')
+  })
+
+  it('any other refusal: try again later, and the button stays usable', async () => {
+    const { button, note } = liking(500, failure('internal_error'))
+    await vi.waitFor(() => expect(note.hidden).toBe(false))
+    expect(note.textContent).toBe('没有点上，过一会儿再试。')
+    expect(button.disabled).toBe(false)
+  })
+})
