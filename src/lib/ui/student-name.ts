@@ -16,6 +16,8 @@
  * - 匿名同学, one who has left the school and the sparring partner (`anonymous`) have their name only.
  * - A long name is cut with an ellipsis; the number always shows whole. The full text is the title, and screen
  *   readers hear "阿杰家的小鱼，学号 0037".
+ * - `wrap`, for a narrow place where a cut name would say too little (the two sides of a match on a phone): the name
+ *   runs on to the next line instead, and the number follows its last word, never split from it.
  */
 
 /** A student number as the site shows it: `#0037`; `#12345` for five digits. */
@@ -40,6 +42,8 @@ export interface StudentNameInput {
   studentId?: number | null
   /** 匿名同学, one who has left, the sparring partner: the name alone, no number. */
   anonymous?: boolean
+  /** Let a long name run on to more lines instead of cutting it; the number still follows it. */
+  wrap?: boolean
   /** More classes, for its place in the page. */
   className?: string
 }
@@ -77,7 +81,9 @@ const ROOT = 'ui-student-name'
 
 /** The outer span's class and title; StudentName.astro spreads the same. */
 export function studentNameAttrs(p: StudentNameInput): Record<string, string> {
-  return { class: [ROOT, p.className ?? ''].filter(Boolean).join(' '), title: studentNameParts(p).text }
+  const a: Record<string, string> = { class: [ROOT, p.className ?? ''].filter(Boolean).join(' '), title: studentNameParts(p).text }
+  if (p.wrap) a['data-wrap'] = ''
+  return a
 }
 
 /** The number's class and badge attributes (a quiet small badge). */

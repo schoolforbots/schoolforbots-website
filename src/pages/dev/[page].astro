@@ -230,7 +230,7 @@ const games = [
     <p class="note">全站学生的全名都用它：名字后面紧跟学号（补零到 4 位），同一行；匿名同学、已离校的同学和陪练只有名字。名字太长时截断，学号总是完整的。</p>
 
     <section>
-      <h3>StudentName.astro：带学号、学校已拼好学号、补零、匿名、已离校、陪练、很长的名字</h3>
+      <h3>StudentName.astro：带学号、学校已拼好学号、补零、匿名、已离校、陪练、很长的名字（截断，或 wrap 换行）</h3>
       <ul class="names">
         <li><StudentName name="阿杰家的小鱼" studentId={37} /></li>
         <li><StudentName name="阿杰家的小鱼 #0037" studentId={37} /></li>
@@ -240,6 +240,7 @@ const games = [
         <li><StudentName name="已离校的同学" anonymous /></li>
         <li><StudentName name="陪练" anonymous /></li>
         <li class="narrow"><StudentName name="一位名字特别特别长的家长家的一个名字也特别特别长的机器人" studentId={88} /></li>
+        <li class="narrow"><StudentName name="一位名字特别特别长的家长家的一个名字也特别特别长的机器人" studentId={88} wrap /></li>
       </ul>
     </section>
 

@@ -178,7 +178,8 @@ function sceneOf(stage: HTMLElement, m: PlaygroundMatch): Scene {
   const round = el('p', 'pg-round')
   const side = (s: 'a' | 'b') => {
     const box = el('p', `pg-side pg-side-${s}`)
-    const name = studentName(playerName(m[s], { className: 'pg-name' }))
+    // On a phone the scoreboard is narrow: a long name runs on to the next line rather than being cut.
+    const name = studentName(playerName(m[s], { className: 'pg-name', wrap: true }))
     const role = el('span', 'pg-role')
     box.append(name, role)
     return { box, name, role }
