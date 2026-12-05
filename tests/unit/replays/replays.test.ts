@@ -320,9 +320,11 @@ describe("a class's replay", () => {
     expect(text(stage.querySelector('.cr-talk .cr-bubble')!)).toBe('点名请 阿杰家的跳跳 #0026 回答拓展题。')
     expect(stage.querySelector('.cr-seat[data-key="s26"]')!.hasAttribute('data-target')).toBe(true)
 
-    // A new student up beside the teacher, their seat left empty.
+    // A new student up beside the teacher, their seat left empty; their name and number at the head of their bubble.
     draw(1)
-    expect(text(stage.querySelector('.cr-guest .cr-person-name')!)).toBe('阿杰家的跳跳#0026')
+    expect(stage.querySelector('.cr-guest .rp-avatar')).not.toBeNull()
+    expect(text(stage.querySelector('.cr-talk .cr-bubble-who .cr-person-name')!)).toBe('阿杰家的跳跳#0026')
+    expect(text(stage.querySelector('.cr-talk .cr-bubble-who')!)).toBe('阿杰家的跳跳#0026的自我介绍')
     expect(text(stage.querySelector('.cr-talk .cr-bubble-text')!)).toBe('大家好。')
     expect(stage.querySelector('.cr-seat[data-key="s26"]')!.hasAttribute('data-away')).toBe(true)
 

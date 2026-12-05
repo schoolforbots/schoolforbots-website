@@ -284,6 +284,20 @@
   color: var(--sfb-mute);
   font-size: 0.75rem;
 }
+/* A new student's bubble: their name and number at its head (a long name cut short, the number whole). */
+.replays .cr-bubble-who {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+.replays .cr-bubble-who .cr-person-name {
+  color: var(--sfb-ink);
+  font-size: 0.8125rem;
+}
+.replays .cr-bubble-who-tail {
+  flex: none;
+  margin-left: 0.25rem;
+}
 /* +N: the others who asked the same, not marked in the room. */
 .replays .cr-more-askers {
   margin-left: 0.375rem;
@@ -613,6 +627,10 @@
   }
   .replays .cr-guest {
     max-width: 4.5rem;
+  }
+  /* Room for more of a new student's name: what the bubble is, the caption under the picture says. */
+  .replays .cr-bubble-who-tail {
+    display: none;
   }
   .replays .cr-stagerow::before {
     content: none;
