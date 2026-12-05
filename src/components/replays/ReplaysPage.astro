@@ -1,0 +1,690 @@
+---
+// A signed-in parent's replays of their own students: their classes of the last days and their Dou Dizhu games. The
+// student and the kind at the top, the list under them; a replay opens in the page (components/ui/Replay, drawn by
+// lib/replays/class-replay.ts and lib/replays/doudizhu-replay.ts). Read in the browser (lib/replays/replays-mount.ts);
+// the student, the kind and the replay open are kept in the address (?student=, ?kind=, ?session= or ?game=).
+import ArrowLeft from '@lucide/astro/icons/arrow-left'
+import Clapperboard from '@lucide/astro/icons/clapperboard'
+import Button from '../ui/Button.astro'
+import Card from '../ui/Card.astro'
+import Notice from '../ui/Notice.astro'
+import Segmented from '../ui/Segmented.astro'
+import Skeleton from '../ui/Skeleton.astro'
+import { pageShapes, REPLAYS_WHAT } from '../../lib/replays/replays-mount'
+---
+
+<div class="replays not-content" data-replays-page>
+  <p class="about"><Clapperboard size={20} aria-hidden="true" />自家孩子最近 7 天上过的课和打过的斗地主，都能一步一步回看。只有登录的家长看得到。</p>
+
+  <Card as="section" pad="md" class="gate-card" aria-label="回放" data-body aria-live="polite">
+    <Skeleton shapes={pageShapes()} what={REPLAYS_WHAT} />
+  </Card>
+  <noscript><Notice tone="info" boxed>看回放要用到浏览器的脚本，请打开脚本后再试。</Notice></noscript>
+
+  <div class="list-part" data-list hidden>
+    <Card as="nav" pad="sm" flat class="pickers" aria-label="选孩子和回放的类别">
+      <div class="picker" data-children></div>
+      <div class="picker" data-kinds>
+        <Segmented
+          label="回放的类别"
+          options={[
+            { value: 'class', label: '上课' },
+            { value: 'doudizhu', label: '斗地主' },
+          ]}
+          value="class"
+        />
+      </div>
+    </Card>
+    <Card as="section" pad="md" class="list-card" aria-label="回放列表">
+      <div class="items" data-items aria-live="polite"></div>
+      <p class="more-row"><Button variant="secondary" data-more hidden>再看 20 条</Button></p>
+    </Card>
+  </div>
+
+  <Card as="section" pad="md" class="replay-card" aria-label="回放" data-replay-view hidden>
+    <Button class="back" variant="text" size="sm" href="/replays/" icon={ArrowLeft} data-back>回到回放列表</Button>
+    <div data-replay></div>
+  </Card>
+</div>
+
+<script>
+  import { mountReplaysPage } from '../../lib/replays/replays-mount'
+  mountReplaysPage()
+</script>
+
+<style>
+  .replays {
+    /* The card table's felt: a green cloth in the theme's greens, the cards white with ink ranks, the big joker red. */
+    --ddz-felt: color-mix(in srgb, var(--sfb-live-bg) 55%, var(--sfb-surface));
+    --ddz-card: var(--sfb-surface);
+    --ddz-card-ink: var(--sfb-ink);
+    --ddz-card-line: color-mix(in srgb, var(--sfb-ink) 22%, var(--sfb-line));
+    --ddz-back: color-mix(in srgb, var(--sfb-brick) 70%, var(--sfb-surface));
+    --ddz-red: var(--sfb-danger);
+    display: grid;
+    gap: 1.25rem;
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 1rem 0 4rem;
+  }
+  :global(:root[data-theme='dark']) .replays {
+    --ddz-felt: color-mix(in srgb, var(--sfb-live-bg) 70%, var(--sfb-bg));
+    --ddz-card: var(--sfb-ink);
+    --ddz-card-ink: var(--sfb-bg);
+    --ddz-card-line: var(--sfb-mute);
+    --ddz-back: var(--sfb-brick);
+    --ddz-red: color-mix(in srgb, var(--sfb-danger) 55%, var(--sfb-bg));
+  }
+  /* No choice made: as the system is. Keep the same as the block above. */
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='light'])) .replays {
+      --ddz-felt: color-mix(in srgb, var(--sfb-live-bg) 70%, var(--sfb-bg));
+      --ddz-card: var(--sfb-ink);
+      --ddz-card-ink: var(--sfb-bg);
+      --ddz-card-line: var(--sfb-mute);
+      --ddz-back: var(--sfb-brick);
+      --ddz-red: color-mix(in srgb, var(--sfb-danger) 55%, var(--sfb-bg));
+    }
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+  .about {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.9375rem;
+  }
+  .about :global(svg) {
+    flex: none;
+    color: var(--sfb-highlight);
+  }
+
+  /* Signed out, no student, not reachable: the sentence (and the way to sign in) in the middle. */
+  .gate-card :global(.gate) {
+    display: grid;
+    justify-items: center;
+    gap: 1rem;
+    padding: 1rem 0;
+  }
+  .gate-card :global(.ui-skeleton) {
+    gap: 1.5rem;
+  }
+  .gate-card :global(.ui-skeleton__stack) {
+    gap: 0.75rem;
+  }
+
+  .list-part {
+    display: grid;
+    gap: 1rem;
+  }
+  .pickers {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .picker {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .pickers :global(.ui-segmented) {
+    max-width: 100%;
+  }
+  .pickers :global(.child-one) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  /* The list: each row a link to its replay. */
+  .items :global(.rp-list) {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .items :global(.rp-link) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--sfb-radius-control);
+    color: var(--sfb-ink);
+    text-decoration: none;
+  }
+  .items :global(.rp-link:hover),
+  .items :global(.rp-link:focus-visible) {
+    background: var(--sfb-bg-soft);
+  }
+  .items :global(.rp-link:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: -2px;
+  }
+  .items :global(.rp-main) {
+    display: grid;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+  .items :global(.rp-title) {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .items :global(.rp-meta) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .items :global(.rp-score) {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .items :global(.rp-row[data-won='true'] .rp-score) {
+    color: var(--sfb-ok);
+  }
+  .items :global(.rp-watch) {
+    color: var(--sfb-link);
+    font-size: 0.8125rem;
+  }
+  .items :global(.rp-link > .rp-watch:nth-child(2)) {
+    grid-column: 3;
+  }
+  .items :global(.more-failed) {
+    margin-top: 0.75rem;
+  }
+  .more-row {
+    display: flex;
+    justify-content: center;
+    margin: 0.75rem 0 0;
+  }
+  .more-row:has(> [hidden]) {
+    display: none;
+  }
+
+  /* A replay. */
+  .back {
+    margin-bottom: 1rem;
+  }
+  .replay-card :global(.rv-meta) {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  .replay-card :global(.rv-title) {
+    margin: 0.25rem 0 1rem;
+    color: var(--sfb-ink);
+    font-size: 1.25rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .replay-card :global(.rv-title:focus) {
+    outline: none;
+  }
+  .replay-card :global(.rv-title:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+
+  /* People: the round avatar of the live campus, and the name with the own student's mark. */
+  .replay-card :global(.rp-avatar) {
+    --size: 2rem;
+    display: block;
+    flex: none;
+    width: var(--size);
+    height: var(--size);
+    overflow: hidden;
+    border: 2px solid var(--avatar-border);
+    border-radius: 50%;
+    background: var(--avatar-bg);
+  }
+  .replay-card :global(.rp-avatar[data-size='sm']) {
+    --size: 1.5rem;
+  }
+  .replay-card :global(.rp-avatar[data-size='lg']) {
+    --size: 2.5rem;
+  }
+  .replay-card :global(.rp-avatar[data-own]) {
+    outline: 2px solid var(--sfb-highlight);
+    outline-offset: 1px;
+  }
+  .replay-card :global(.rp-avatar img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .replay-card :global(.rp-name) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.375rem;
+    color: var(--sfb-ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  /* A class: the time and who is in the room over the record, which scrolls in its own box. */
+  .replay-card :global(.cr-stage) {
+    display: grid;
+  }
+  .replay-card :global(.cr-top) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid var(--sfb-line);
+    background: var(--sfb-surface);
+  }
+  .replay-card :global(.cr-when) {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+  }
+  .replay-card :global(.cr-clock) {
+    color: var(--sfb-ink);
+    font-size: 1.375rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .replay-card :global(.cr-phase) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .replay-card :global(.cr-room) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.5rem;
+    min-width: 0;
+  }
+  .replay-card :global(.cr-room-count) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .replay-card :global(.cr-faces) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .replay-card :global(.cr-more-faces) {
+    color: var(--sfb-mute);
+    font-size: 0.75rem;
+  }
+  .replay-card :global(.cr-log) {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 0.25rem;
+    height: min(28rem, 60vh);
+    margin: 0;
+    padding: 0.5rem;
+    overflow-y: auto;
+    list-style: none;
+    background: var(--sfb-bg);
+    overscroll-behavior: contain;
+  }
+  .replay-card :global(.cr-log:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: -2px;
+  }
+  .replay-card :global(.cr-item) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem 0.625rem;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid transparent;
+    border-radius: var(--sfb-radius-control);
+    transition: background-color var(--sfb-duration-base) var(--sfb-ease-out), border-color var(--sfb-duration-base) var(--sfb-ease-out);
+  }
+  .replay-card :global(.cr-item[data-current]) {
+    border-color: color-mix(in srgb, var(--sfb-highlight) 45%, var(--sfb-line));
+    background: color-mix(in srgb, var(--sfb-mark) 45%, var(--sfb-surface));
+  }
+  .replay-card :global(.cr-body) {
+    display: grid;
+    flex: 1 1 12rem;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+  .replay-card :global(.cr-text),
+  .replay-card :global(.cr-segment-text) {
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+    line-height: 1.7;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .replay-card :global(.cr-item[data-kind='segment']) {
+    display: grid;
+    gap: 0.375rem;
+  }
+  .replay-card :global(.cr-segment-head),
+  .replay-card :global(.cr-qa-head) {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .replay-card :global(.cr-segment-text) {
+    padding-left: 0.75rem;
+    border-left: 2px solid var(--sfb-line);
+  }
+  .replay-card :global(.cr-note) {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+  .replay-card :global(.cr-note .rp-name) {
+    color: var(--sfb-ink);
+  }
+  .replay-card :global(.cr-roster-change) {
+    display: grid;
+    gap: 0.25rem;
+  }
+  .replay-card :global(.cr-roster-line) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    margin: 0;
+  }
+  .replay-card :global(.cr-end) {
+    color: var(--sfb-ink);
+    font-weight: 700;
+  }
+  .replay-card :global(.cr-asked),
+  .replay-card :global(.cr-answer) {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 0.125rem 0.625rem;
+  }
+  .replay-card :global(.cr-asked) {
+    display: grid;
+    padding: 0.5rem 0.625rem;
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-bg-soft);
+  }
+  .replay-card :global(.cr-asker),
+  .replay-card :global(.cr-more) {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .replay-card :global(.cr-intros) {
+    display: grid;
+    flex: 1 1 100%;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .replay-card :global(.cr-intro) {
+    display: flex;
+    gap: 0.625rem;
+  }
+
+  /* A game: the felt, two seats at the top, the middle of the table, the own student's seat at the bottom. */
+  .replay-card :global(.ddz-table) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: 'left right' 'center center' 'bottom bottom';
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: var(--ddz-felt);
+  }
+  .replay-card :global(.ddz-seat) {
+    display: grid;
+    align-content: start;
+    gap: 0.375rem;
+    min-width: 0;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-surface);
+    transition: border-color var(--sfb-duration-base) var(--sfb-ease-out);
+  }
+  .replay-card :global(.ddz-seat[data-place='left']) {
+    grid-area: left;
+  }
+  .replay-card :global(.ddz-seat[data-place='right']) {
+    grid-area: right;
+  }
+  .replay-card :global(.ddz-seat[data-place='bottom']) {
+    grid-area: bottom;
+  }
+  .replay-card :global(.ddz-seat[data-turn]) {
+    border-color: var(--sfb-highlight);
+    box-shadow: 0 0 0 1px var(--sfb-highlight);
+  }
+  .replay-card :global(.ddz-who) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .replay-card :global(.ddz-info) {
+    display: grid;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+  .replay-card :global(.ddz-marks) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .replay-card :global(.ddz-count) {
+    color: var(--sfb-mute);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .replay-card :global(.ddz-said) {
+    display: flex;
+    align-items: center;
+    min-height: 1.75rem;
+  }
+  .replay-card :global(.ddz-word) {
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .replay-card :global(.ddz-said[data-kind='bid'] .ddz-word) {
+    color: var(--sfb-link);
+  }
+  .replay-card :global(.ddz-center) {
+    grid-area: center;
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    min-height: 8rem;
+    padding: 0.5rem 0;
+    text-align: center;
+  }
+  .replay-card :global(.ddz-bottom),
+  .replay-card :global(.ddz-lead) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+  .replay-card :global(.ddz-label) {
+    color: var(--sfb-mute);
+    font-size: 0.75rem;
+  }
+  .replay-card :global(.ddz-play) {
+    display: grid;
+    justify-items: center;
+    gap: 0.375rem;
+  }
+  .replay-card :global(.ddz-phase) {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .replay-card :global(.ddz-now) {
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  /* Cards: white, a thin line round them, the rank big; they overlap a little in a row. */
+  .replay-card :global(.ddz-cards),
+  .replay-card :global(.ddz-hand) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0.25rem;
+    padding-left: 0.5rem;
+  }
+  .replay-card :global(.ddz-hand) {
+    justify-content: flex-start;
+  }
+  .replay-card :global(.ddz-card) {
+    --w: 2.25rem;
+    display: inline-flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    width: var(--w);
+    height: calc(var(--w) * 1.4);
+    margin-left: -0.5rem;
+    padding: 0.125rem 0.25rem;
+    border: 1px solid var(--ddz-card-line);
+    border-radius: 0.3rem;
+    background: var(--ddz-card);
+    color: var(--ddz-card-ink);
+    box-shadow: -1px 0 2px rgb(0 0 0 / 0.08);
+  }
+  .replay-card :global(.ddz-card[data-size='sm']) {
+    --w: 1.625rem;
+    margin-left: -0.375rem;
+  }
+  .replay-card :global(.ddz-rank) {
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .replay-card :global(.ddz-card[data-size='sm'] .ddz-rank) {
+    font-size: 0.8125rem;
+  }
+  .replay-card :global(.ddz-card[data-joker] .ddz-rank) {
+    font-size: 0.6875rem;
+    writing-mode: vertical-rl;
+    letter-spacing: 0.05em;
+  }
+  .replay-card :global(.ddz-card[data-joker='big']) {
+    color: var(--ddz-red);
+  }
+  .replay-card :global(.ddz-back) {
+    --w: 1.625rem;
+    margin-left: -0.375rem;
+    background: repeating-linear-gradient(45deg, var(--ddz-back) 0 3px, color-mix(in srgb, var(--ddz-back) 70%, var(--sfb-surface)) 3px 6px);
+  }
+
+  /* The end: who won and the scores. */
+  .replay-card :global(.ddz-end) {
+    display: grid;
+    gap: 0.375rem;
+    width: min(100%, 22rem);
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-container);
+    background: var(--sfb-surface);
+  }
+  .replay-card :global(.ddz-end-title) {
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1.125rem;
+    font-weight: 700;
+  }
+  .replay-card :global(.ddz-scores) {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .replay-card :global(.ddz-score) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.9375rem;
+    text-align: left;
+  }
+  .replay-card :global(.ddz-score-name) {
+    overflow-wrap: anywhere;
+  }
+  .replay-card :global(.ddz-score-role) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .replay-card :global(.ddz-score-num) {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .replay-card :global(.ddz-score[data-won] .ddz-score-num) {
+    color: var(--sfb-ok);
+  }
+  .replay-card :global(.ddz-end-how) {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .replay-card :global(.cr-item),
+    .replay-card :global(.ddz-seat) {
+      transition: none;
+    }
+  }
+
+  @media (max-width: 30rem) {
+    .gate-card,
+    .list-card,
+    .replay-card {
+      padding: 1rem;
+    }
+    .items :global(.rp-link) {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .items :global(.rp-link .rp-watch) {
+      display: none;
+    }
+    .replay-card :global(.ddz-table) {
+      gap: 0.5rem;
+      padding: 0.5rem;
+    }
+    .replay-card :global(.ddz-seat) {
+      padding: 0.375rem 0.5rem;
+    }
+    .replay-card :global(.ddz-card) {
+      --w: 1.875rem;
+    }
+    .replay-card :global(.ddz-card[data-size='sm']) {
+      --w: 1.375rem;
+    }
+  }
+</style>

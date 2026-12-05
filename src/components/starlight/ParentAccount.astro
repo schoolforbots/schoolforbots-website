@@ -1,10 +1,11 @@
 ---
 // The parent's sign-in in the top bar. Signed out (and without script): a link to /login/, back to this page after.
-// Signed in: a button that opens a small card with the address and the way out. `popup` for the wide bar; otherwise a
-// line for the narrow screens' menu. The state comes from the school (lib/parent/account.ts); nothing is kept here.
+// Signed in: a button that opens a small card with the address, the way to the children's replays and the way out.
+// `popup` for the wide bar; otherwise a line for the narrow screens' menu. The state comes from the school (lib/parent/account.ts); nothing is kept here.
 import UserRound from '@lucide/astro/icons/user-round'
 import UserRoundCheck from '@lucide/astro/icons/user-round-check'
 import LogOut from '@lucide/astro/icons/log-out'
+import Clapperboard from '@lucide/astro/icons/clapperboard'
 import Button from '../ui/Button.astro'
 import Card from '../ui/Card.astro'
 
@@ -36,6 +37,7 @@ const { popup = false } = Astro.props
         <Card float pad="sm" class="card">
           <p class="who">已用这个邮箱登录</p>
           <p class="email" data-account-email translate="no" />
+          <Button class="replays" variant="quiet" size="sm" href="/replays/" icon={Clapperboard} data-account-replays>看孩子的回放</Button>
           <Button class="out" variant="quiet" size="sm" icon={LogOut} data-sign-out>退出登录</Button>
         </Card>
       </details>
@@ -43,6 +45,7 @@ const { popup = false } = Astro.props
       <div class="signed-in-line" data-account-in hidden>
         <UserRoundCheck size={18} aria-hidden="true" />
         <span class="email" data-account-email translate="no" />
+        <Button class="replays" variant="quiet" size="sm" href="/replays/" data-account-replays>看回放</Button>
         <Button class="out" variant="quiet" size="sm" data-sign-out>退出</Button>
       </div>
     )
@@ -94,8 +97,11 @@ const { popup = false } = Astro.props
     font-weight: 600;
     text-overflow: ellipsis;
   }
+  .replays,
   .out {
     justify-self: start;
+  }
+  .replays {
     margin-top: 0.25rem;
   }
   /* In the compact bar (Header.astro), only the icon; the link and the button keep their names. */
@@ -137,7 +143,7 @@ const { popup = false } = Astro.props
     min-width: 0;
     font-weight: 400;
   }
-  .signed-in-line .out {
+  .signed-in-line .replays {
     margin: 0 0 0 auto;
   }
 </style>
