@@ -9,8 +9,10 @@
  * suits and the big joker red.
  *
  * The table keeps its size from step to step: the player keeps the stage as tall as the tallest step, the table fills
- * it, its top and bottom rows keep their height (a row of cards never wraps: the more cards, the more they overlap; a
- * seat keeps the line for its marks before it has any) and the middle row takes the rest.
+ * it, its top and bottom rows keep their height (a seat keeps the line for its marks before it has any) and the middle
+ * row takes the rest. A row of cards stays on one line while it can: the more cards, the more they overlap, but each
+ * keeps its corner (rank and suit) in sight; when even that does not fit, the row goes on to a second line laid over
+ * the lower half of the first, so no card is hidden.
  */
 .replays {
   --ddz-felt: color-mix(in srgb, var(--sfb-live-ink) 85%, var(--sfb-ink));
@@ -51,6 +53,10 @@
   --ddz-cw: 1.75rem;
   --ddz-cwm: 2.375rem;
   --ddz-cwp: 2.5rem;
+  /* How much of a card at least stays in sight beside the next one: its corner, a "10" and the suit under it. */
+  --ddz-peek: 0.53;
+  /* How much of a card stays in sight above the line of cards laid over it. */
+  --ddz-peek-y: 0.9;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -158,19 +164,30 @@
 }
 
 /*
- * Cards in a row overlap by a good part, and stay on one line: when there are more (`--n`, set by the script) than fit,
- * they overlap more, down to a sliver of each card. A hand, and the cards put down in the middle, take their row's width.
+ * Cards in a row overlap by a good part: when there are more (`--n`, set by the script) than fit on one line, they
+ * overlap more, down to `--ddz-peek` of each card in sight; past that the row wraps, each new line over the lower part
+ * of the one before (`--ddz-peek-y`). Every card, the first of a line too, sits `--ddz-lap` to the left of where its
+ * box is, and the row's padding gives that back, so all lines start at the row's start. A hand, and the cards put down
+ * in the middle, take their row's width. Face-down cards have no corner to show, and overlap more.
  */
 .replays .ddz-cards,
 .replays .ddz-hand {
+  --w: var(--ddz-cw);
+  --ddz-lap: calc(var(--w) * (1 - var(--ddz-peek)));
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: center;
+  align-content: flex-start;
+  box-sizing: border-box;
   max-width: 100%;
+  padding-top: calc(var(--w) * (1.4 - var(--ddz-peek-y)));
+  padding-inline-start: var(--ddz-lap);
+}
+.replays :is(.ddz-cards, .ddz-hand)[data-backs] {
+  --ddz-peek: 0.2;
 }
 .replays .ddz-hand,
 .replays .ddz-slot .ddz-cards {
-  box-sizing: border-box;
   width: 100%;
 }
 /* A card's height, even with no cards left. */
@@ -195,8 +212,10 @@
   box-sizing: border-box;
   width: var(--w);
   height: calc(var(--w) * 1.4);
-  /* The overlap: 30% of a card, more when the row would not fit (100% is the row's width), at most 85%. */
-  margin-left: max(calc(var(--w) * -0.85), min(calc(var(--w) * -0.3), calc((100% - var(--n, 1) * var(--w)) / max(var(--n, 1) - 1, 1))));
+  /* The overlap: 30% of a card, more when the row would not fit on one line (100% is the row's width, less its
+     padding; 1px kept for rounding, or a row that just fits would wrap), at most --ddz-lap; then the row wraps. */
+  margin-top: calc(var(--w) * (var(--ddz-peek-y) - 1.4));
+  margin-left: max(calc(-1 * var(--ddz-lap)), min(calc(var(--w) * -0.3), calc((100% - 1px - var(--w) * var(--ddz-peek) - (var(--n, 1) - 1) * var(--w)) / max(var(--n, 1) - 1, 1))));
   padding: calc(var(--w) * 0.07) calc(var(--w) * 0.09);
   border: 1px solid var(--ddz-card-line);
   border-radius: calc(var(--w) * 0.12);
@@ -209,17 +228,17 @@
   letter-spacing: -0.04em;
   box-shadow: -1px 1px 3px var(--ddz-shade);
 }
-.replays .ddz-card[data-size='md'] {
+.replays :is(.ddz-card, .ddz-cards, .ddz-hand)[data-size='md'] {
   --w: var(--ddz-cwm);
 }
-.replays .ddz-card[data-size='lg'] {
+.replays :is(.ddz-card, .ddz-cards, .ddz-hand)[data-size='lg'] {
   --w: var(--ddz-cwp);
 }
 .replays .ddz-card[data-red] {
   color: var(--sfb-danger);
 }
 .replays .ddz-card[data-rank='10'] .ddz-rank {
-  letter-spacing: -0.1em;
+  letter-spacing: -0.16em;
 }
 .replays .ddz-suit {
   margin-top: 0.12em;
@@ -233,13 +252,21 @@
   letter-spacing: 0.05em;
 }
 .replays .ddz-back {
-  margin-left: max(calc(var(--w) * -0.85), min(calc(var(--w) * -0.55), calc((100% - var(--n, 1) * var(--w)) / max(var(--n, 1) - 1, 1))));
+  margin-left: max(calc(-1 * var(--ddz-lap)), min(calc(var(--w) * -0.55), calc((100% - 1px - var(--w) * var(--ddz-peek) - (var(--n, 1) - 1) * var(--w)) / max(var(--n, 1) - 1, 1))));
   border-color: var(--ddz-card);
   background: repeating-linear-gradient(45deg, var(--ddz-back) 0 4px, color-mix(in srgb, var(--ddz-back) 80%, var(--sfb-ink)) 4px 8px);
 }
-/* The first card in a row starts at the row's start. */
+/* The first card in a row starts at the row's start (its padding given back). */
 .replays .ddz-card:first-child {
-  margin-left: 0;
+  margin-left: calc(-1 * var(--ddz-lap));
+}
+/* The bottom cards: only three, side by side in full. */
+.replays .ddz-bottom .ddz-cards {
+  gap: 0.1875rem;
+  padding: 0;
+}
+.replays .ddz-bottom .ddz-card {
+  margin: 0;
 }
 
 /* The middle: each seat's cards (or words) on its own side, the own student's nearest them. */

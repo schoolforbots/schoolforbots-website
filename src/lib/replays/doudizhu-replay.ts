@@ -13,9 +13,9 @@
 // the way the plugin does: always the same for the same record, each rank's four dealt ♠ ♥ ♣ ♦ in turn, to seat 0, 1
 // and 2 and then the bottom; a card played keeps its suit from the hand.
 //
-// The table keeps its size from step to step: the player keeps it as tall as its tallest step, a row of cards never
-// wraps (the cards overlap more when there are many, `--n` in card-table.css), and a seat keeps the line for its marks
-// (地主, 农民, 托管中) when it has none yet.
+// The table keeps its size from step to step: the player keeps it as tall as its tallest step, and a seat keeps the
+// line for its marks (地主, 农民, 托管中) when it has none yet. A row of cards overlaps more when there are many (`--n`
+// in card-table.css), each card's corner still in sight, and goes on to a second line only when even that does not fit.
 import { schoolDateTime } from '../school/time'
 import { badge } from '../ui/badge'
 import { makeCard } from '../ui/card'
@@ -278,6 +278,8 @@ export function cardsEl(cards: HeldCard[], size: 'sm' | 'md' | 'lg' = 'md', clas
 export function backsEl(n: number, size: 'sm' | 'md' = 'sm', className = 'ddz-cards'): HTMLElement {
   const box = el('span', className)
   box.dataset.size = size
+  // Face down: no corner to keep in sight, so they may overlap more (card-table.css).
+  box.dataset.backs = ''
   box.style.setProperty('--n', String(n))
   for (let i = 0; i < n; i++) {
     const back = el('span', 'ddz-card ddz-back sfb-day')
