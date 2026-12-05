@@ -12,7 +12,7 @@ import { classView, gameView } from '../../../src/lib/replays/replays-mount'
 import { lookOf } from '../../../src/lib/replays/people'
 import { DOUDOU, OLD1, OLD2, gameRecord, session } from './fixtures'
 
-const text = (n: Element) => n.textContent?.replace(/\s+/g, ' ').trim()
+const text = (n: Element) => seen(n).textContent?.replace(/\s+/g, ' ').trim()
 const here = dirname(fileURLToPath(import.meta.url))
 const css = (name: string) => readFileSync(join(here, '../../../src/components/replays', name), 'utf8')
 /** The declarations of a rule, by its exact selector. */
@@ -44,6 +44,13 @@ function stressClass(size: number) {
   return parseClassReplay({ ...session, events: events.map((event, i) => ({ seq: i + 1, ...at(i * 60), event })) })!
 }
 
+// What the eye reads: a student name's sentence for screen readers left out.
+function seen<T extends Node>(n: T): T {
+  const c = n.cloneNode(true) as Element
+  c.querySelectorAll?.('.ui-student-name .sr-only').forEach((x) => x.remove())
+  return c as unknown as T
+}
+
 describe('a full class', () => {
   const r = stressClass(FULL)
   const steps = classSteps(r)
@@ -66,13 +73,14 @@ describe('a full class', () => {
   it('long names are whole in the page (cut short only by the styles), in the tooltip too, the number still there', () => {
     draw(0)
     for (const name of [LONG_CN, LONG_LATIN]) {
-      const seat = [...stage.querySelectorAll('.cr-seat')].find((s) => s.querySelector('.rp-name-text')?.textContent === name)!
+      const seat = [...stage.querySelectorAll('.cr-seat')].find((s) => s.querySelector('.rp-name-text .ui-student-name__name')?.textContent === name)!
       const words = seat.querySelector<HTMLElement>('.rp-name-text')!
-      expect(words.title).toBe(name)
-      expect(seat.querySelector('.rp-number')).not.toBeNull()
+      expect(words.title.startsWith(`${name} #`)).toBe(true)
+      expect(seat.querySelector('.rp-name-text .ui-student-name__number')).not.toBeNull()
     }
-    const names = css('../replays/ReplaysPage.astro')
-    expect(rule(names, '.replay-card :global(.rp-name-text)')).toMatch(/text-overflow: ellipsis[\s\S]*white-space: nowrap/)
+    // The shared student name cuts a long name on its line, the number kept.
+    const names = css('../ui/student-name.css')
+    expect(rule(names, '  .ui-student-name__name')).toMatch(/white-space: nowrap[\s\S]*text-overflow: ellipsis/)
   })
 
   it('long lines are whole in the bubble for screen readers, cut to three lines for the eye; whole in the record', () => {
@@ -148,7 +156,7 @@ describe('old anonymous classmates', () => {
     expect(seats.length).toBe(2)
     for (const seat of seats) {
       expect(text(seat.querySelector('.cr-seat-name')!)).toBe('匿名同学')
-      expect(seat.querySelector('.rp-number, .ui-badge')).toBeNull()
+      expect(seat.querySelector('.ui-student-name__number, .ui-badge')).toBeNull()
       const anon = lookOf({ studentId: null })
       expect(seat.querySelector('.rp-avatar img')!.getAttribute('src')).toBe(anon.image)
       expect(seat.querySelector<HTMLElement>('.rp-avatar')!.style.getPropertyValue('--avatar-bg')).toBe(anon.background)
@@ -172,12 +180,12 @@ describe('a card table with long names', () => {
   it('the names whole in the page and the tooltip, the number kept; the end lists them the same way', () => {
     draw(0)
     for (const name of [LONG_CN, LONG_LATIN]) {
-      const plate = [...stage.querySelectorAll('.ddz-plate')].find((p) => p.querySelector('.rp-name-text')?.textContent === name)!
-      expect(plate.querySelector<HTMLElement>('.rp-name-text')!.title).toBe(name)
-      expect(plate.querySelector('.rp-number')).not.toBeNull()
+      const plate = [...stage.querySelectorAll('.ddz-plate')].find((p) => p.querySelector('.rp-name-text .ui-student-name__name')?.textContent === name)!
+      expect(plate.querySelector<HTMLElement>('.rp-name-text')!.title.startsWith(`${name} #`)).toBe(true)
+      expect(plate.querySelector('.rp-name-text .ui-student-name__number')).not.toBeNull()
     }
     draw(steps.length - 1)
-    const score = [...stage.querySelectorAll('.ddz-score-name .rp-name-text')].map((n) => (n as HTMLElement).title)
+    const score = [...stage.querySelectorAll('.ddz-score-name .rp-name-text .ui-student-name__name')].map((n) => n.textContent)
     expect(score).toEqual(['莉莉家的豆豆', LONG_LATIN, LONG_CN])
   })
 

@@ -8,6 +8,8 @@ import { noteItem } from '../../../src/lib/wall/wall-mount'
 import type { WallPerson } from '../../../src/lib/wall/wall'
 import { who } from '../../../src/lib/art/art-mount'
 import { lineItem, poemleRow } from '../../../src/lib/poetry/poetry-mount'
+import { nameTag } from '../../../src/lib/replays/people'
+import { tableMates } from '../../../src/lib/replays/replays-mount'
 
 /*
  * Every page that names students by their full name does it with the shared student name (lib/ui/student-name.ts):
@@ -114,5 +116,19 @@ describe('the full names on every page', () => {
     expect(line('等人来接').querySelector('.ui-student-name')).toBeNull()
     expect(names(poemleRow({ rank: 1, student: { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼 #0037' }, guesses: 3 }))).toEqual([NAMED])
     expect(names(poemleRow({ rank: 2, student: { anonymous: true, studentId: null, displayName: '匿名同学' }, guesses: 4 }))).toEqual([ANON])
+  })
+
+  it('the replays: classmates, the parent’s own with the mark after the number, a bot and an old school’s anonymous by name alone', () => {
+    expect(names(nameTag({ studentId: 37, displayName: '阿杰家的小鱼 #0037' }, null))).toEqual([NAMED])
+    const own = nameTag({ studentId: 37, displayName: '阿杰家的小鱼' }, 37)
+    expect(names(own)).toEqual([NAMED])
+    expect(own.lastElementChild!.textContent).toBe('自家孩子')
+    expect(names(nameTag({ studentId: null, displayName: '匿名同学' }, null))).toEqual([ANON])
+    expect(names(nameTag({ studentId: null, displayName: '陪练小白', bot: true }, null))).toEqual([['陪练小白', null, '陪练小白']])
+    const mates = tableMates([
+      { studentId: 37, anonId: null, displayName: '阿杰家的小鱼 #0037', bot: false, aiType: null, avatar: null },
+      { studentId: null, anonId: null, displayName: '陪练小白', bot: true, aiType: null, avatar: null },
+    ])
+    expect(names(mates)).toEqual([NAMED, ['陪练小白', null, '陪练小白']])
   })
 })

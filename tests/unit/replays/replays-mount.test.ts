@@ -6,6 +6,13 @@ import { children, classReplay, gameRecord, games, session, study } from './fixt
  * The replays page in the browser: who is signed in decides what it shows; the student and the kind are kept in the
  * address; a replay opens in the page and the back link returns to the list.
  */
+// What the eye reads: a student name's sentence for screen readers left out.
+function seen<T extends Node>(n: T): T {
+  const c = n.cloneNode(true) as Element
+  c.querySelectorAll?.('.ui-student-name .sr-only').forEach((x) => x.remove())
+  return c as unknown as T
+}
+
 describe('the replays page', () => {
   let routes: Record<string, () => Response>
   let asked: string[]
@@ -47,7 +54,7 @@ describe('the replays page', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   const q = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!
-  const text = (s: string) => q(s).textContent?.replace(/\s+/g, ' ').trim()
+  const text = (s: string) => seen(q(s)).textContent?.replace(/\s+/g, ' ').trim()
   const settle = () => new Promise((r) => setTimeout(r, 0)).then(() => new Promise((r) => setTimeout(r, 0)))
   const mount = async () => {
     const { mountReplaysPage } = await import('../../../src/lib/replays/replays-mount')
@@ -81,7 +88,7 @@ describe('the replays page', () => {
     expect(q('[data-list]').hidden).toBe(false)
     expect(q('[data-body]').hidden).toBe(true)
     expect(q('[data-children] .ui-segmented')).toBeNull()
-    expect(text('[data-children]')).toBe('莉莉家的豆豆小学部')
+    expect(text('[data-children]')).toBe('莉莉家的豆豆#0012小学部')
     expect(location.search).toBe('?student=12')
     expect(document.querySelectorAll('[data-items] a[data-open]').length).toBe(1)
     expect(q('[data-more]').hidden).toBe(false)

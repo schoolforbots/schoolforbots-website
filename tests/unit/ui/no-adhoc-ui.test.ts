@@ -170,15 +170,8 @@ function scanAll(patterns: RegExp[], own: string[]): Counts {
 
 describe('student numbers', () => {
   it('are written only by the shared student name', () => {
-    // These only go down: each is taken off when its file uses lib/ui/student-name.ts.
-    const allowed: Counts = {
-      // The replays, being reworked: their names and numbers move to the shared student name after that. Remove then.
-      'lib/replays/people.ts': 6,
-      'lib/replays/replays-mount.ts': 2,
-      // The name the replays (lib/replays/people.ts) still import formatStudentNumber() by. Remove with them.
-      'lib/live/live.ts': 1,
-    }
-    expect(compare(scanAll(STUDENT_NUMBER, ['lib/ui/student-name.ts']), allowed, 'hand-written student numbers', 'lib/ui/student-name.ts (formatStudentNumber, studentName) or components/ui/StudentName.astro')).toEqual([])
+    // None is allowed: every file uses lib/ui/student-name.ts.
+    expect(compare(scanAll(STUDENT_NUMBER, ['lib/ui/student-name.ts']), {}, 'hand-written student numbers', 'lib/ui/student-name.ts (formatStudentNumber, studentName) or components/ui/StudentName.astro')).toEqual([])
   })
 
   it('the patterns find what they are meant to, and leave the rest', () => {
