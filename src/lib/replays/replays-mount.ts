@@ -1,0 +1,376 @@
+// The replays page (/replays/) in the browser: only for a signed-in parent, and only their own students. Signed out,
+// a sentence and the way to sign in (and back here after). Signed in: the student (chosen at once when there is one;
+// ?student= for another), the kind (上课 or 斗地主, ?kind=), and the list, newest first, 20 at a time. A replay opens
+// in the page (?session=<id> or ?game=<id>), and the browser's back button returns to the list.
+import { account, canSignIn, signInHref, sources, type ParentChild } from '../parent/account'
+import { badge } from '../ui/badge'
+import { button, setButtonDisabled } from '../ui/button'
+import { notice } from '../ui/notice'
+import { enhanceReplay, replay, type ReplayController } from '../ui/replay'
+import { enhanceSegmented, segmented, type SegmentedController } from '../ui/segmented'
+import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, blockNode, segmentedNode, type SkeletonNode } from '../ui/skeleton'
+import { classSteps, drawClassStep, sessionHours, sessionMeta, sessionTitle } from './class-replay'
+import { drawGameStep, gameLine, gameSteps, gameWhen, signed } from './doudizhu-replay'
+import { el } from './people'
+import {
+  chooseChild,
+  readClassList,
+  readClassReplay,
+  readGameList,
+  readGameRecord,
+  replaysHref,
+  wantedFrom,
+  type ClassReplay,
+  type ClassSession,
+  type GameRecord,
+  type GameSummary,
+  type Page,
+  type Read,
+  type ReplayKind,
+} from './replays'
+
+/** What the placeholders say is read. */
+export const REPLAYS_WHAT = '回放'
+
+const PAGE_TITLE = '回放 · 机器人网校 School for Bots'
+
+/** While the parent's sign-in and their students are read: the two switches, then a few lines of the list. */
+export function pageShapes(): SkeletonNode[] {
+  return [stackNode(segmentedNode([6, 6]), segmentedNode([4, 5])), ...listShapes()]
+}
+
+/** While a list is read. */
+export function listShapes(): SkeletonNode[] {
+  const row = (w: number) => rowNode(linesNode(2, { widths: [w, w - 20] }), wordNode(4))
+  return [stackNode(row(70), row(60), row(75), row(55))]
+}
+
+/** While a replay is read: its heading and the picture. */
+export function replayShapes(): SkeletonNode[] {
+  return [stackNode(linesNode(1, { widths: [40] }), linesNode(1, { widths: [65] })), blockNode(18)]
+}
+
+/* --- The states, in words. --- */
+
+export const SIGNED_OUT = '登录后可以看自家孩子最近的上课和斗地主回放。'
+export const EMPTY: Record<ReplayKind, string> = { class: '最近 7 天没有上课回放。', doudizhu: '还没有打过斗地主。' }
+export const NOT_FOUND = '找不到这份回放。'
+export const UNREACHABLE = '暂时读不到回放，过一会儿再来看看。'
+
+/** Signed out: the sentence, and the way to sign in and come back to `here`. */
+export function signedOutBody(here: string): HTMLElement {
+  const box = el('div', 'gate')
+  box.append(notice(SIGNED_OUT, { tone: 'info', center: true }), button({ label: '去登录', href: signInHref(here), variant: 'strong', size: 'lg' }))
+  return box
+}
+
+/* --- The lists. --- */
+
+const kindNames: Record<ReplayKind, string> = { class: '上课', doudizhu: '斗地主' }
+
+/** A class in the list: what was taught, when and where; a link to its replay. */
+export function classItem(s: ClassSession, student: number, now: Date = new Date()): HTMLLIElement {
+  const li = el('li', 'rp-row')
+  const a = el('a', 'rp-link')
+  a.href = replaysHref({ student, session: s.sessionId })
+  a.dataset.open = `session:${s.sessionId}`
+  const main = el('span', 'rp-main')
+  const title = el('span', 'rp-title', sessionTitle(s))
+  if (s.kind === 'study') title.append(' ', badge('自习', { tone: 'quiet', size: 'sm' }))
+  main.append(title, el('span', 'rp-meta', `${sessionMeta(s, now)} · ${sessionHours(s)}`))
+  a.append(main, el('span', 'rp-watch', '看回放'))
+  li.append(a)
+  return li
+}
+
+/** A game in the list: when, the student's side and result, the score; a link to its replay. */
+export function gameItem(g: GameSummary, student: number, now: Date = new Date()): HTMLLIElement {
+  const li = el('li', 'rp-row')
+  const a = el('a', 'rp-link')
+  a.href = replaysHref({ student, game: g.gameId })
+  a.dataset.open = `game:${g.gameId}`
+  const line = gameLine(g)
+  const main = el('span', 'rp-main')
+  const title = el('span', 'rp-title', `${line.role} · ${line.result}`)
+  if (line.won !== null) li.dataset.won = String(line.won)
+  const meta = [gameWhen(g.endedAt, now), `倍数 ×${g.multiplier}`]
+  if (!g.ranked) meta.push('不计排名')
+  main.append(title, el('span', 'rp-meta', meta.join(' · ')))
+  const score = el('span', 'rp-score', `${signed(g.score)} 分`)
+  a.append(main, score, el('span', 'rp-watch', '看回放'))
+  li.append(a)
+  return li
+}
+
+/** The items of a page of the list (to add to a list already shown). */
+export function listItems(kind: ReplayKind, page: Page<ClassSession> | Page<GameSummary>, student: number, now: Date = new Date()): HTMLLIElement[] {
+  return kind === 'class'
+    ? (page as Page<ClassSession>).items.map((s) => classItem(s, student, now))
+    : (page as Page<GameSummary>).items.map((g) => gameItem(g, student, now))
+}
+
+/** What stands where the list would be: the first page, or the sentence for why not. */
+export function listBody(kind: ReplayKind, read: Read<Page<ClassSession> | Page<GameSummary>>, student: number, now: Date = new Date()): HTMLElement {
+  if (read.kind === 'unreachable') return notice(UNREACHABLE, { tone: 'error' })
+  if (read.kind === 'not-found') return notice('找不到这位学生的回放。', { tone: 'empty' })
+  if (read.kind === 'signed-out') return notice(SIGNED_OUT, { tone: 'info' })
+  if (!read.value.items.length) return notice(EMPTY[kind], { tone: 'empty' })
+  const ol = el('ol', 'rp-list')
+  ol.setAttribute('aria-label', `${kindNames[kind]}回放`)
+  ol.append(...listItems(kind, read.value, student, now))
+  return ol
+}
+
+/* --- A replay. --- */
+
+/** A class's replay: what was taught and when, and the player with its events. */
+export function classView(r: ClassReplay, own: number, o: { autoplay?: boolean } = {}): { node: HTMLElement; player: ReplayController | null } {
+  const box = el('article', 'replay-view class-view')
+  const title = el('h2', 'rv-title', sessionTitle(r))
+  title.tabIndex = -1
+  box.append(el('p', 'rv-meta', `${sessionMeta(r)} · ${sessionHours(r)}`), title)
+  const steps = classSteps(r)
+  if (!steps.length) {
+    box.append(notice('这节课没有可以回放的内容。', { tone: 'empty' }))
+    return { node: box, player: null }
+  }
+  const root = replay({ label: `${sessionTitle(r)}的回放` })
+  root.classList.add('class-replay')
+  box.append(root)
+  const player = enhanceReplay(root, {
+    steps,
+    render: (stage, i, _s, ctx) => drawClassStep(stage, r, own, i, ctx),
+    autoplay: o.autoplay,
+  })
+  return { node: box, player }
+}
+
+/** A game's replay: when it was played, and the player with its steps. */
+export function gameView(r: GameRecord, own: number, o: { autoplay?: boolean } = {}): { node: HTMLElement; player: ReplayController } {
+  const box = el('article', 'replay-view game-view')
+  const title = el('h2', 'rv-title', '斗地主')
+  title.tabIndex = -1
+  const meta = [gameWhen(r.endedAt)]
+  if (!r.result.ranked) meta.push('不计排名')
+  box.append(el('p', 'rv-meta', meta.join(' · ')), title)
+  const steps = gameSteps(r, own)
+  const root = replay({ label: '这局斗地主的回放' })
+  root.classList.add('game-replay')
+  box.append(root)
+  const player = enhanceReplay(root, {
+    steps,
+    timing: { fixedMs: 1400 },
+    render: (stage, i, _s, ctx) => drawGameStep(stage, r, steps, own, i, ctx),
+    autoplay: o.autoplay,
+  })
+  return { node: box, player }
+}
+
+/* --- The page. --- */
+
+export function mountReplaysPage(): void {
+  const root = document.querySelector<HTMLElement>('[data-replays-page]')
+  if (!root) return
+  const body = root.querySelector<HTMLElement>('[data-body]')!
+  const listBox = root.querySelector<HTMLElement>('[data-list]')!
+  const childrenBox = root.querySelector<HTMLElement>('[data-children]')!
+  const kindsBox = root.querySelector<HTMLElement>('[data-kinds] .ui-segmented')!
+  const items = root.querySelector<HTMLElement>('[data-items]')!
+  const more = root.querySelector<HTMLElement>('[data-more]')!
+  const view = root.querySelector<HTMLElement>('[data-replay-view]')!
+  const replayBox = root.querySelector<HTMLElement>('[data-replay]')!
+  const back = root.querySelector<HTMLAnchorElement>('[data-back]')!
+  const still = matchMedia('(prefers-reduced-motion: reduce)')
+  const src = sources()
+
+  let children: ParentChild[] = []
+  let student: ParentChild | null = null
+  let kind: ReplayKind = 'class'
+  let nextBefore: number | null = null
+  let asked = 0
+  let player: ReplayController | null = null
+  let open: string | null = null
+  let kinds: SegmentedController | null = null
+
+  const here = () => location.pathname + location.search
+  const showGate = (node: HTMLElement) => {
+    player?.destroy()
+    player = null
+    listBox.hidden = true
+    view.hidden = true
+    body.hidden = false
+    body.replaceChildren(node)
+  }
+  const signedOut = () => showGate(signedOutBody(here()))
+
+  const listHref = () => replaysHref({ student: student?.studentId ?? null, kind })
+
+  // The list, or a replay, as the address says.
+  const showList = (focusOpen: string | null) => {
+    player?.destroy()
+    player = null
+    const was = open
+    open = null
+    replayBox.replaceChildren()
+    view.hidden = true
+    body.hidden = true
+    listBox.hidden = false
+    document.title = PAGE_TITLE
+    kinds?.refresh()
+    const target = focusOpen ?? was
+    if (focusOpen !== null && target) items.querySelector<HTMLElement>(`[data-open="${target}"]`)?.focus()
+  }
+
+  async function loadList() {
+    if (!student) return
+    const mine = ++asked
+    const id = student.studentId
+    more.hidden = true
+    const read = kind === 'class' ? readClassList(src, id) : readGameList(src, id)
+    const answer = await whileLoading<Read<Page<ClassSession> | Page<GameSummary>>>(read, { show: () => items.replaceChildren(skeleton(listShapes(), { what: REPLAYS_WHAT })) })
+    if (mine !== asked) return
+    if (answer.kind === 'signed-out') return signedOut()
+    items.replaceChildren(listBody(kind, answer, id))
+    nextBefore = answer.kind === 'ok' ? answer.value.nextBefore : null
+    more.hidden = nextBefore === null
+  }
+
+  more.addEventListener('click', async () => {
+    if (!student || nextBefore === null) return
+    const mine = asked
+    const id = student.studentId
+    setButtonDisabled(more, true)
+    const answer = kind === 'class' ? await readClassList(src, id, nextBefore) : await readGameList(src, id, nextBefore)
+    setButtonDisabled(more, false)
+    if (mine !== asked) return
+    if (answer.kind === 'signed-out') return signedOut()
+    if (answer.kind !== 'ok') {
+      items.querySelector('.more-failed')?.remove()
+      items.append(notice('读不到更多回放，过一会儿再试。', { tone: 'error', className: 'more-failed' }))
+      return
+    }
+    items.querySelector('.more-failed')?.remove()
+    const ol = items.querySelector('.rp-list')
+    const added = listItems(kind, answer.value, id)
+    ol?.append(...added)
+    nextBefore = answer.value.nextBefore
+    more.hidden = nextBefore === null
+    // Keep the keyboard where the reader was: on the first of the new ones.
+    if (more.hidden) added[0]?.querySelector('a')?.focus()
+  })
+
+  const showReplay = async (w: { session: number | null; game: number | null }, focus: boolean) => {
+    if (!student) return
+    const key = w.game ? `game:${w.game}` : `session:${w.session}`
+    player?.destroy()
+    player = null
+    open = key
+    listBox.hidden = true
+    body.hidden = true
+    view.hidden = false
+    back.href = listHref()
+    const id = student.studentId
+    const read: Promise<Read<ClassReplay> | Read<GameRecord>> = w.game ? readGameRecord(src, id, w.game) : readClassReplay(src, id, w.session!)
+    const answer = await whileLoading(read, { show: () => replayBox.replaceChildren(skeleton(replayShapes(), { what: REPLAYS_WHAT })) })
+    if (open !== key) return
+    if (answer.kind === 'signed-out') return signedOut()
+    if (answer.kind === 'not-found') return void replayBox.replaceChildren(notice(NOT_FOUND, { tone: 'empty' }))
+    if (answer.kind === 'unreachable') return void replayBox.replaceChildren(notice(UNREACHABLE, { tone: 'error' }))
+    const made = w.game ? gameView(answer.value as GameRecord, id, { autoplay: !still.matches }) : classView(answer.value as ClassReplay, id, { autoplay: !still.matches })
+    player = made.player
+    replayBox.replaceChildren(made.node)
+    document.title = `${w.game ? '斗地主' : sessionTitle(answer.value as ClassReplay)}的回放 · ${PAGE_TITLE}`
+    if (focus) made.node.querySelector<HTMLElement>('.rv-title')?.focus()
+  }
+
+  // The student: a switch when there are several, their name when one.
+  const drawChildren = () => {
+    if (children.length === 1) {
+      const one = el('p', 'child-one')
+      one.append(el('span', 'child-name', children[0].displayName))
+      if (children[0].divisionName) one.append(badge(children[0].divisionName, { tone: 'outline', size: 'sm' }))
+      childrenBox.replaceChildren(one)
+      return
+    }
+    const row = segmented({ label: '选孩子', options: children.map((c) => ({ value: String(c.studentId), label: c.displayName })), value: String(student!.studentId) })
+    childrenBox.replaceChildren(row)
+    enhanceSegmented(row, {
+      onChange: (v) => {
+        student = children.find((c) => c.studentId === Number(v)) ?? student
+        history.replaceState(null, '', listHref())
+        void loadList()
+      },
+    })
+  }
+
+  // A replay opened from the list: a new entry in the history, so the back button returns to the list.
+  items.addEventListener('click', (e) => {
+    const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-open]')
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    history.pushState({ fromList: true }, '', a.href)
+    void showReplay(wantedFrom(new URL(a.href).search), true)
+  })
+  back.addEventListener('click', (e) => {
+    e.preventDefault()
+    const from = open
+    if ((history.state as { fromList?: boolean } | null)?.fromList) history.back()
+    else {
+      history.replaceState(null, '', back.href)
+      const hadList = items.querySelector('.rp-list, .ui-notice')
+      showList(from)
+      if (!hadList) void loadList()
+    }
+  })
+  addEventListener('popstate', () => {
+    const w = wantedFrom(location.search)
+    if (!student) return
+    const next = chooseChild(children, w.student)
+    const changed = next?.studentId !== student.studentId || w.kind !== kind
+    if (w.session || w.game) return void showReplay(w, true)
+    if (changed && next) {
+      student = next
+      kind = w.kind
+      drawChildren()
+      kinds?.select(kind, { silent: true })
+      showList(null)
+      return void loadList()
+    }
+    showList(open)
+  })
+
+  if (!canSignIn(location.hostname)) {
+    showGate(notice('这是网站的预览，不能登录。请到 www.schoolforbots.org 看回放。', { tone: 'closed', center: true }))
+    return
+  }
+
+  void account(src).then((a) => {
+    if (!a.signedIn) {
+      if (a.unreachable) return showGate(notice(UNREACHABLE, { tone: 'error', center: true }))
+      return signedOut()
+    }
+    children = a.children
+    if (!children.length) return showGate(notice('这个邮箱名下还没有学生。给 AI 报名以后，这里会有它的回放。', { tone: 'empty', center: true }))
+    const w = wantedFrom(location.search)
+    student = chooseChild(children, w.student)!
+    kind = w.kind
+    drawChildren()
+    kinds = enhanceSegmented(kindsBox, {
+      onChange: (v) => {
+        kind = v === 'doudizhu' ? 'doudizhu' : 'class'
+        history.replaceState(null, '', listHref())
+        void loadList()
+      },
+    })
+    kinds.select(kind, { silent: true, animate: false })
+    if (w.session || w.game) {
+      // The list behind it is read when the reader goes back to it.
+      void showReplay(w, false)
+      return
+    }
+    // The address as it is now: the student and kind shown (the first student when it named none, or another's).
+    history.replaceState(null, '', listHref())
+    showList(null)
+    void loadList()
+  })
+}

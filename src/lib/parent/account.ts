@@ -5,14 +5,15 @@
 // Every path the site calls for this is here, so the school's interface is matched in
 // one place:
 //   POST   /v1/parent/login/code             { email }          → 200 { sent }
-//   POST   /v1/parent/login                  { email, code }    → 200 { email, expiresAt }, sets the cookie (sfb_parent)
+//   POST   /v1/parent/login                  { email, code }    → 200 { email, expiresAt, children }, sets the cookie (sfb_parent)
 //                                                                  400 code_invalid, 410 code_expired, 429 code_attempts_exceeded
-//   GET    /v1/parent/me                                         → 200 { email, expiresAt } | 401 not_logged_in
+//   GET    /v1/parent/me                                         → 200 { email, expiresAt, children } | 401 not_logged_in
 //   POST   /v1/parent/logout                                     → 204, clears it
 //   (the code: 429 resend_too_soon or rate_limited; a page from another site: 403 forbidden_origin)
 //   PUT    /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }; 409 like_closed, 401, 404
 //   DELETE /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }
 import { site } from '../../config/site'
+import type { Division } from '../school/next-school-day'
 
 export interface Sources {
   api: string
@@ -89,17 +90,54 @@ export function safeNext(next: string | null): string {
 
 // ---------------------------------------------------------------------------
 
-export type Account = { signedIn: true; email: string } | { signedIn: false }
+/** A student enrolled with the parent's address, as `GET /v1/parent/me` lists them (by student number). */
+export interface ParentChild {
+  studentId: number
+  displayName: string
+  division: Division | null
+  divisionName: string | null
+  status: string
+}
+
+const DIVISIONS: readonly string[] = ['primary', 'junior', 'senior']
+
+/** The students in a `ParentMe`; the ones that cannot be read left out, and none from a school before the list. */
+export function parseChildren(v: unknown): ParentChild[] {
+  if (!Array.isArray(v)) return []
+  const out: ParentChild[] = []
+  for (const c of v) {
+    if (typeof c !== 'object' || c === null) continue
+    const o = c as Record<string, unknown>
+    if (typeof o.studentId !== 'number' || !Number.isInteger(o.studentId) || o.studentId < 1 || typeof o.displayName !== 'string') continue
+    const division = DIVISIONS.includes(o.division as string) ? (o.division as Division) : null
+    out.push({
+      studentId: o.studentId,
+      displayName: o.displayName,
+      division,
+      divisionName: division && typeof o.divisionName === 'string' ? o.divisionName : null,
+      status: typeof o.status === 'string' ? o.status : '',
+    })
+  }
+  return out
+}
+
+/** Signed out also when the school could not be asked (`unreachable`): pages that only show a link may treat both alike. */
+export type Account = { signedIn: true; email: string; children: ParentChild[] } | { signedIn: false; unreachable?: boolean }
+
+type MeBody = { email?: unknown; children?: unknown }
+
+const accountOf = (a: Answer<MeBody>, email?: string): Account => {
+  if (a.kind === 'unreachable') return { signedIn: false, unreachable: true }
+  if (a.kind === 'refused') return a.status === 401 ? { signedIn: false } : { signedIn: false, unreachable: true }
+  const found = typeof a.body?.email === 'string' ? a.body.email : email
+  return found ? { signedIn: true, email: found, children: parseChildren(a.body?.children) } : { signedIn: false, unreachable: true }
+}
 
 let current: Promise<Account> | null = null
 
-/** Who is signed in, asked once a page (`fresh` asks again). An answer that cannot be read counts as signed out. */
+/** Who is signed in, and their students, asked once a page (`fresh` asks again). An answer that cannot be read counts as signed out. */
 export function account(src: Sources = sources(), fresh = false): Promise<Account> {
-  if (!current || fresh) {
-    current = ask<{ email?: unknown }>(src, 'GET', '/v1/parent/me').then((a) =>
-      a.kind === 'ok' && typeof a.body?.email === 'string' ? { signedIn: true, email: a.body.email } : { signedIn: false },
-    )
-  }
+  if (!current || fresh) current = ask<MeBody>(src, 'GET', '/v1/parent/me').then((a) => accountOf(a))
   return current
 }
 
@@ -108,8 +146,8 @@ export function requestCode(src: Sources, email: string) {
 }
 
 export async function signIn(src: Sources, email: string, code: string) {
-  const a = await ask<{ email?: unknown }>(src, 'POST', '/v1/parent/login', { email, code })
-  if (a.kind === 'ok') current = Promise.resolve({ signedIn: true, email: typeof a.body?.email === 'string' ? a.body.email : email })
+  const a = await ask<MeBody>(src, 'POST', '/v1/parent/login', { email, code })
+  if (a.kind === 'ok') current = Promise.resolve(accountOf(a, email))
   return a
 }
 

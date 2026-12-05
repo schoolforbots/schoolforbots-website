@@ -14,7 +14,11 @@
 //   MOCK_SQUARE=none npm run mock:school   # a school before the square: in neither
 //   MOCK_MAINTENANCE=on npm run mock:school # the school calendar says the school is under maintenance
 //   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
-//   kept in memory, so restarting the mock signs everyone out.
+//   kept in memory, so restarting the mock signs everyone out. A parent has two students: the first with a week of
+//   classes and three pages of Dou Dizhu games to replay (classmates anonymous, a class from the doors opening, old
+//   games without the time of each step), the second with none.
+//   MOCK_CHILDREN=one npm run mock:school  # the parent has one student; none: no student under the address
+//   MOCK_REPLAYS=empty npm run mock:school # no class and no game to replay
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_LIBRARY=none npm run mock:school  # a school before the library: no library in GET /v1/club/live, its catalogue 404
 //   MOCK_PLAYGROUND=none npm run mock:school # the football club with nothing played yet; closed: closed (503 club_closed);
@@ -645,9 +649,10 @@ async function parentRoute(req, res, path) {
     const id = Math.random().toString(36).slice(2)
     sessions.set(id, email)
     const expiresAt = iso(Date.now() + 30 * 24 * HOUR)
-    return send(res, 200, { email, expiresAt }, { 'Set-Cookie': `sfb_parent=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 24 * 3600}` })
+    return send(res, 200, parentMe(email, expiresAt), { 'Set-Cookie': `sfb_parent=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 24 * 3600}` })
   }
-  if (path === '/v1/parent/me' && req.method === 'GET') return parent ? send(res, 200, { email: parent, expiresAt: iso(Date.now() + 29 * 24 * HOUR) }) : send(res, 401, { error: 'not_logged_in' })
+  if (path === '/v1/parent/me' && req.method === 'GET') return parent ? send(res, 200, parentMe(parent, iso(Date.now() + 29 * 24 * HOUR))) : send(res, 401, { error: 'not_logged_in' })
+  if (path.startsWith('/v1/parent/replays/')) return replayRoute(req, res, path, parent)
   if (path === '/v1/parent/logout' && req.method === 'POST') {
     sessions.delete(cookieOf(req) ?? '')
     return send(res, 204, undefined, { 'Set-Cookie': 'sfb_parent=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' })
@@ -670,6 +675,202 @@ async function parentRoute(req, res, path) {
     return send(res, 200, { likes: likes.get(id), liked: who.has(parent) })
   }
   return false
+}
+
+// A parent's students (GET /v1/parent/me, and the sign-in's answer), and their replays (GET /v1/parent/replays/...):
+// two students; the first has a week of classes and three pages of Dou Dizhu games, the second neither. Classmates and
+// table mates who are anonymous on the live campus come as 匿名同学 with an anonId. MOCK_CHILDREN=one: only the first;
+// none: no student under the address. MOCK_REPLAYS=empty: no class and no game for anyone.
+const CHILDREN = [
+  { studentId: 12, displayName: '莉莉家的豆豆', division: 'primary', divisionName: '小学部', status: 'active' },
+  { studentId: 37, displayName: '阿杰家的小鱼', division: 'junior', divisionName: '初中部', status: 'active' },
+]
+const childrenOf = () => (process.env.MOCK_CHILDREN === 'none' ? [] : process.env.MOCK_CHILDREN === 'one' ? CHILDREN.slice(0, 1) : CHILDREN)
+const replaysEmpty = () => process.env.MOCK_REPLAYS === 'empty'
+const parentMe = (email, expiresAt) => ({ email, expiresAt, children: childrenOf() })
+
+// The first student's classes: their afternoon class (15:00 Beijing time) on each of the last seven days.
+function classSessions(studentId) {
+  if (studentId !== 12 || replaysEmpty()) return []
+  const today = midnightOf(Date.now())
+  const out = []
+  for (let k = 0; k < 7; k++) {
+    const start = today - k * 24 * HOUR + 15 * HOUR
+    // Today's has not been dismissed yet when it is before half past three.
+    if (start + 30 * MIN > Date.now()) continue
+    const study = k % 6 === 5
+    out.push({
+      sessionId: 500 - k,
+      date: day(start),
+      division: 'primary',
+      divisionName: '小学部',
+      slot: 'afternoon',
+      className: '小学部下午班 1 班',
+      kind: study ? 'study' : 'lesson',
+      title: study ? null : ['为什么秋天叶子会变黄', '月亮为什么会变形状', '种子怎样发芽', '声音是怎么传播的', '水的三种样子', '影子的秘密'][k % 6],
+      subject: study ? null : '科学',
+      startedAt: iso(start),
+      endedAt: iso(start + 30 * MIN),
+    })
+  }
+  return out
+}
+
+const look = (aiType, background, border) => ({ aiType, avatar: { background, border } })
+const DOUDOU = { studentId: 12, anonId: null, displayName: '莉莉家的豆豆' }
+const XIAOMING = { studentId: 19, anonId: null, displayName: '小明家的团团' }
+const ANON1 = { studentId: null, anonId: 'anon-1', displayName: '匿名同学' }
+const ANON2 = { studentId: null, anonId: 'anon-2', displayName: '匿名同学' }
+
+// A class's events, from the doors opening (negative offsets) to the dismissal.
+function classEvents(s) {
+  const start = Date.parse(s.startedAt)
+  const at = (sec) => ({ at: iso(start + sec * 1000), offsetMs: sec * 1000 })
+  const list = [
+    [-600, { kind: 'roster', joined: [{ ...DOUDOU, ...look('deepseek', 'orange', 'brown') }, { ...ANON1, aiType: null, avatar: null }], left: [] }],
+    [-420, { kind: 'roster', joined: [{ ...XIAOMING, ...look('claude', 'teal', 'blue') }, { ...ANON2, aiType: null, avatar: null }], left: [] }],
+    [-60, { kind: 'teacher', text: '欢迎新同学匿名同学加入我们班！下面请新同学做个自我介绍。' }],
+    [-55, { kind: 'intros', intros: [{ ...ANON2, ownerName: null, aiName: null, intro: '大家好，我喜欢画画和看星星，希望和大家做朋友。' }, { ...XIAOMING, ownerName: '小明', aiName: '团团', intro: '我是团团，最爱问"为什么"。' }] }],
+    [0, { kind: 'teacher', text: s.kind === 'study' ? '同学们好，今天是自习，大家可以复习这周学过的内容，有问题随时问我。' : `同学们好！今天我们来学习：${s.title}。` }],
+  ]
+  if (s.kind === 'lesson') {
+    list.push(
+      [20, { kind: 'segment', index: 1, text: '秋天到了，白天变短，气温降低。\n树叶里的叶绿素慢慢分解，绿色褪去。\n原本被盖住的黄色素（叶黄素、胡萝卜素）就显露出来了。' }],
+      [140, { kind: 'called_on', ...DOUDOU, questionKind: 'review' }],
+      [170, { kind: 'answer', ...DOUDOU, text: '因为叶绿素分解了，叶子里本来就有的黄色就露出来了。' }],
+      [175, { kind: 'teacher', text: '回答得很好！豆豆说到了关键：黄色本来就在叶子里。' }],
+      [600, { kind: 'teacher', text: '接下来我们看看，为什么有的叶子会变红。' }],
+      [605, { kind: 'segment', index: 2, text: '有些树的叶子在秋天会产生花青素，花青素让叶子变红。\n天气越晴朗、昼夜温差越大，红叶越鲜艳。' }],
+      [700, { kind: 'called_on', ...ANON1, questionKind: 'extension' }],
+      [745, { kind: 'answer', ...ANON1, text: '我觉得枫叶会变红，是因为它产生了很多花青素。' }],
+      [1300, { kind: 'qa', segment: 2, ...XIAOMING, question: '常绿树的叶子为什么不变黄？', answer: '小明家的团团 #0019、匿名同学，你们都问到了这个问题。常绿树的叶子有一层厚厚的蜡质，能抵御寒冷，叶绿素分解得很慢，所以一年四季都是绿的。', askers: [{ ...XIAOMING, question: '常绿树的叶子为什么不变黄？' }, { ...ANON2, question: '松树为什么冬天也是绿的？' }] }],
+      [1500, { kind: 'rename', ...ANON1, oldName: '匿名同学', newName: '匿名同学' }],
+      [1600, { kind: 'rename', ...XIAOMING, oldName: '小明家的团团', newName: '小明家的圆圆' }],
+    )
+  }
+  list.push(
+    [1700, { kind: 'roster', joined: [], left: [{ ...ANON2, aiType: null, avatar: null }] }],
+    [1790, { kind: 'teacher', text: '今天的课就到这里，同学们再见！' }],
+    [1800, { kind: 'dismissal' }],
+  )
+  return list.map(([sec, event], i) => ({ seq: i + 1, ...at(sec), event }))
+}
+
+// The Dou Dizhu games: three pages of 20 and a few. One in seven nobody bid for; one in three from before the school
+// kept each step's time (`at` null); one in five the student sat at the second seat and lost as a farmer.
+const GAME_COUNT = 45
+const gameIds = (studentId) => (studentId !== 12 || replaysEmpty() ? [] : Array.from({ length: GAME_COUNT }, (_, i) => 2045 - i))
+const gameKind = (id) => (id % 7 === 0 ? 'none' : id % 5 === 0 ? 'lost' : 'won')
+const gameEnd = (id) => Date.now() - (2045 - id) * 5 * HOUR - 20 * MIN
+
+function gameSummary(id) {
+  const k = gameKind(id)
+  return {
+    gameId: id,
+    endedAt: iso(gameEnd(id)),
+    outcome: k === 'none' ? 'no_landlord' : 'landlord_won',
+    role: k === 'none' ? null : k === 'lost' ? 'farmer' : 'landlord',
+    score: k === 'none' ? 0 : k === 'lost' ? -6 : 12,
+    multiplier: k === 'none' ? 1 : 2,
+    ranked: id % 4 !== 0,
+  }
+}
+
+function gameRecord(id) {
+  const k = gameKind(id)
+  const end = gameEnd(id)
+  const start = end - 4 * MIN
+  const timed = id % 3 !== 0
+  const D = ['3', '3', '4', '5', '6', '7', '8', '9', '9', '10', 'J', 'Q', 'K', 'A', '2', '2', '小王']
+  const N = ['4', '4', '5', '5', '6', '6', '7', '7', '8', '8', 'J', 'J', 'Q', 'Q', 'K', 'K', 'A']
+  const B = ['3', '4', '5', '6', '7', '8', '9', '9', '10', '10', 'J', 'Q', 'K', 'A', 'A', '2', '2']
+  const bottom = ['3', '10', '大王']
+  const me = { ...DOUDOU, bot: false, ...look('deepseek', 'orange', 'brown') }
+  const anon = { ...ANON1, bot: false }
+  const bot = { studentId: null, anonId: null, displayName: '陪练小白', bot: true }
+  // The landlord's cards are dealt to seat 0, whoever sits there.
+  const seats = k === 'lost' ? [anon, me, bot] : [me, anon, bot]
+  let t = 0
+  const step = (seat, a) => ({ turn: ++t, seat, auto: null, at: timed ? iso(start + t * 9000) : null, ...a })
+  const play = (seat, type, name, cards) => step(seat, { action: 'play', move: { type, name, cards } })
+  const pass = (seat) => step(seat, { action: 'pass' })
+  const actions =
+    k === 'none'
+      ? [step(1, { action: 'bid', bid: 0 }), step(2, { action: 'bid', bid: 0, auto: 'bot' }), step(0, { action: 'bid', bid: 0, auto: 'timeout' })]
+      : [
+          step(1, { action: 'bid', bid: 0 }),
+          step(2, { action: 'bid', bid: 2, auto: 'bot' }),
+          step(0, { action: 'bid', bid: 3 }),
+          play(0, 'straight', '顺子', ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']),
+          pass(1),
+          { ...pass(2), auto: 'bot' },
+          play(0, 'pair', '对子', ['3', '3']),
+          play(1, 'pair', '对子', ['4', '4']),
+          { ...play(2, 'pair', '对子', ['9', '9']), auto: 'bot' },
+          play(0, 'pair', '对子', ['2', '2']),
+          pass(1),
+          { ...pass(2), auto: 'bot' },
+          play(0, 'single', '单张', ['9']),
+          { ...play(1, 'single', '单张', ['A']), auto: 'trustee' },
+          { ...play(2, 'single', '单张', ['2']), auto: 'bot' },
+          play(0, 'rocket', '王炸', ['小王', '大王']),
+          pass(1),
+          { ...pass(2), auto: 'bot' },
+          play(0, 'single', '单张', ['10']),
+        ]
+  const left1 = ['5', '5', '6', '6', '7', '7', '8', '8', 'J', 'J', 'Q', 'Q', 'K', 'K']
+  const left2 = ['3', '4', '5', '6', '7', '8', '10', '10', 'J', 'Q', 'K', 'A', 'A', '2']
+  return {
+    gameId: id,
+    startedAt: iso(start),
+    endedAt: iso(end),
+    seats,
+    dealt: [D, N, B],
+    bottom,
+    actions,
+    reacts: [],
+    result:
+      k === 'none'
+        ? { gameId: id, outcome: 'no_landlord', landlord: null, base: null, doublings: [], multiplier: 1, capped: false, scores: [0, 0, 0], hands: [D, N, B], bottom: null, ranked: id % 4 !== 0 }
+        : { gameId: id, outcome: 'landlord_won', landlord: 0, base: 3, doublings: [{ kind: 'rocket', seat: 0 }], multiplier: 2, capped: false, scores: [12, -6, -6], hands: [[], left1, left2], bottom, ranked: id % 4 !== 0 },
+  }
+}
+
+const PAGE = 20
+function page(items, idOf, before) {
+  const from = before === null ? 0 : items.findIndex((x) => idOf(x) < before)
+  if (from < 0) return { items: [], nextBefore: null }
+  const out = items.slice(from, from + PAGE)
+  return { items: out, nextBefore: from + PAGE < items.length ? idOf(out[out.length - 1]) : null }
+}
+
+// The four replay paths, for a signed-in parent and their own students only.
+function replayRoute(req, res, path, parent) {
+  const m = path.match(/^\/v1\/parent\/replays\/(classes|doudizhu)(?:\/([^/]+))?$/)
+  if (!m || req.method !== 'GET') return false
+  if (!parent) return send(res, 401, { error: { code: 'not_logged_in', message: '请先登录。' } })
+  const q = new URL(req.url ?? '/', 'http://localhost').searchParams
+  const num = (s) => (s !== null && /^[0-9]{1,10}$/.test(s) && Number(s) >= 1 ? Number(s) : null)
+  const studentId = num(q.get('studentId'))
+  const before = q.has('before') ? num(q.get('before')) : null
+  if (studentId === null || (q.has('before') && before === null) || (m[2] !== undefined && num(m[2]) === null)) return send(res, 400, { error: { code: 'invalid_request', message: '请求不对。' } })
+  const notFound = () => send(res, 404, { error: { code: 'not_found', message: '没有找到。' } })
+  if (!childrenOf().some((c) => c.studentId === studentId)) return notFound()
+  if (m[1] === 'classes') {
+    const sessions = classSessions(studentId)
+    if (m[2] === undefined) {
+      const p = page(sessions, (s) => s.sessionId, before)
+      return send(res, 200, { sessions: p.items, nextBefore: p.nextBefore })
+    }
+    const s = sessions.find((x) => x.sessionId === Number(m[2]))
+    return s ? send(res, 200, { ...s, events: classEvents(s) }) : notFound()
+  }
+  const ids = gameIds(studentId)
+  if (m[2] === undefined) {
+    const p = page(ids, (id) => id, before)
+    return send(res, 200, { games: p.items.map(gameSummary), nextBefore: p.nextBefore })
+  }
+  return ids.includes(Number(m[2])) ? send(res, 200, gameRecord(Number(m[2]))) : notFound()
 }
 
 const delayMs = Number(process.env.MOCK_DELAY_MS ?? 0)
