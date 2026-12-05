@@ -14,7 +14,8 @@ import {
   kickRoundName,
   pairingName,
   playerFound,
-  playerNumber,
+  playerName,
+  playerText,
   playerQuery,
   recentMatchDays,
   recordText,
@@ -114,8 +115,8 @@ describe('reading a day', () => {
     const parsed = parseResults(raw)!
     const level = parsed.matches[2]
     expect(level).toMatchObject({ winner: 'a', decidedBy: 'kicks' })
-    expect(endTitle(level)).toBe('莉莉家的豆豆赢了')
-    expect(endText(level)).toBe('莉莉家的豆豆赢，10:10，加赛后判定胜负')
+    expect(endTitle(level)).toBe('莉莉家的豆豆 #0034赢了')
+    expect(endText(level)).toBe('莉莉家的豆豆 #0034赢，10:10，加赛后判定胜负')
     expect(howDecided(level)).toBe('加赛后判定胜负')
     expect(parsed.standings.map((s) => [s.draws, s.points])).toEqual([
       [0, 6],
@@ -214,9 +215,9 @@ describe('a match as replay steps', () => {
 
   it('says who shot where, where the keeper dived, in or saved, and the score', () => {
     const f = shootoutFrames(plain)
-    expect(f[1].label).toBe('第 1 轮罚球：阿杰家的小鱼（#0012）罚球，射向左边；莉莉家的豆豆（#0034）扑向右边，进了。比分 阿杰家的小鱼 1:0 莉莉家的豆豆。')
+    expect(f[1].label).toBe('第 1 轮罚球：阿杰家的小鱼 #0012罚球，射向左边；莉莉家的豆豆 #0034扑向右边，进了。比分 阿杰家的小鱼 1:0 莉莉家的豆豆。')
     expect(f[7].label).toContain('扑向左边，扑出')
-    expect(f[0].label).toContain('第 1 轮罚球由阿杰家的小鱼（#0012）先罚')
+    expect(f[0].label).toContain('第 1 轮罚球由阿杰家的小鱼 #0012先罚')
     // The parts for the eye say the same as the sentence.
     expect(f[1].label.startsWith(captionText(plain, f[1].caption))).toBe(true)
     expect(f[1].caption).toContainEqual({ who: 'a' })
@@ -237,9 +238,9 @@ describe('a match as replay steps', () => {
   })
 
   it('ends with who won, and how; or a draw', () => {
-    expect(endText(plain)).toBe('阿杰家的小鱼赢，3:2')
-    expect(endText(extra)).toBe('阿杰家的小鱼赢，3:4，在加赛里分出胜负')
-    expect([endTitle(plain), endTitle(extra), endTitle(draw)]).toEqual(['阿杰家的小鱼赢了', '阿杰家的小鱼赢了', '平局'])
+    expect(endText(plain)).toBe('阿杰家的小鱼 #0012赢，3:2')
+    expect(endText(extra)).toBe('阿杰家的小鱼 #0012赢，3:4，在加赛里分出胜负')
+    expect([endTitle(plain), endTitle(extra), endTitle(draw)]).toEqual(['阿杰家的小鱼 #0012赢了', '阿杰家的小鱼 #0012赢了', '平局'])
     expect(endText(draw)).toBe('踢满 10 轮罚球还是 10:10，平局')
     expect(shootoutFrames(draw).at(-1)!.label).toBe('比赛结束：踢满 10 轮罚球还是 10:10，平局。')
     expect(shootoutFrames(draw).at(-1)!.caption.some((p) => 'who' in p)).toBe(false)
@@ -269,9 +270,13 @@ describe('a match as replay steps', () => {
 })
 
 describe('looking for a student', () => {
-  it('has a number for a named student only', () => {
-    expect(playerNumber(fish)).toBe('#0012')
-    expect([playerNumber(anon), playerNumber(sparring)]).toEqual([null, null])
+  it('has a number for a named student only: not the anonymous, one who has left or the sparring partner', () => {
+    expect(playerName(fish)).toEqual({ name: fish.displayName, studentId: 12, anonymous: false })
+    expect(playerText(fish)).toBe('阿杰家的小鱼 #0012')
+    expect([playerText(anon), playerText(sparring)]).toEqual([anon.displayName, '陪练'])
+    expect(playerText({ ...anon, displayName: '已离校的同学' })).toBe('已离校的同学')
+    // The school's clubs put the number on the name already: it is said once.
+    expect(playerText({ ...fish, displayName: '阿杰家的小鱼 #0012' })).toBe('阿杰家的小鱼 #0012')
   })
 
   it('finds by a part of the name, or by the number however it is written', () => {

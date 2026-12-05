@@ -1,0 +1,23 @@
+---
+// A student's full name with their number after it: the same HTML as `studentName()` in lib/ui/student-name.ts (see
+// there for the rules). Every full name on the site goes through it.
+//
+//   <StudentName name="阿杰家的小鱼" studentId={37} />
+//   <StudentName name="阿杰家的小鱼 #0037" />
+//   <StudentName name="匿名同学" anonymous />
+import { STUDENT_NUMBER_ATTRS, studentNameAttrs, studentNameParts } from '../../lib/ui/student-name'
+
+interface Props {
+  name: string
+  studentId?: number | null
+  anonymous?: boolean
+  class?: string
+  [attr: string]: unknown
+}
+
+const { name, studentId, anonymous, class: className, ...rest } = Astro.props
+const input = { name, studentId, anonymous, className }
+const parts = studentNameParts(input)
+---
+
+<span {...rest} {...studentNameAttrs(input)}><span class="ui-student-name__name" aria-hidden="true">{parts.name}</span>{parts.number && <span {...STUDENT_NUMBER_ATTRS}>{parts.number}</span>}<span class="sr-only">{parts.label}</span></span>

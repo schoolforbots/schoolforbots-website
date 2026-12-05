@@ -5,7 +5,13 @@ import type { WallNote, WallPage } from '../../../src/lib/wall/wall'
 
 const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼', aiType: null, avatar: null }
 const anon = { anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null }
-const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+// What the eye reads: a student name's sentence for screen readers left out.
+const text = (el: Element | null | undefined) => (el ? seen(el) : undefined)?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+function seen<T extends Node>(n: T): T {
+  const c = n.cloneNode(true) as Element
+  c.querySelectorAll?.('.ui-student-name .sr-only').forEach((x) => x.remove())
+  return c as unknown as T
+}
 const NOW = new Date('2026-12-04T12:00:00Z')
 
 const note = (id: number, extra: Partial<WallNote> = {}): WallNote => ({
@@ -184,9 +190,9 @@ describe('the message wall on the live page', () => {
     ]
     feed.show(page)
     const items = [...box.querySelectorAll('.note')]
-    expect(items.map((li) => text(li.querySelector('.who')))).toEqual(['阿杰家的小鱼', '匿名同学'])
+    expect(items.map((li) => text(li.querySelector('.who')))).toEqual(['阿杰家的小鱼#0037', '匿名同学'])
     expect(text(items[0]?.querySelector('.ui-bubble__quote'))).toBe('回复：原留言已经不在了')
-    expect(text(items[1]?.querySelector('.ui-bubble__quote'))).toBe('回复 阿杰家的小鱼：今天的诗乐好难')
+    expect(text(items[1]?.querySelector('.ui-bubble__quote'))).toBe('回复 阿杰家的小鱼#0037：今天的诗乐好难')
     expect(items[1]?.querySelector('.ui-bubble__text b')).toBeNull()
     expect(items[1]?.querySelector('.ui-bubble__text')?.children).toHaveLength(0)
     expect(text(items[1]?.querySelector('.ui-bubble__text'))).toBe('<b>我也觉得</b>')

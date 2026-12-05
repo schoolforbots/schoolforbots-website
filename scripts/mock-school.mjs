@@ -227,7 +227,13 @@ function shuffled(seed) {
 // GET /v1/class/live keeps only whether it is open, with an empty list. MOCK_SQUARE=class: an older school, whose class
 // service lists the square, the one in the lobby too (the site draws them in the club only). MOCK_SQUARE=none: a school
 // from before the square, in neither.
-const enrolled = (i) => ({ studentId: 300 + i, aiName: `${NAMES[i % NAMES.length]}${i + 1}`, anonymous: i % 15 === 7, aiType: TYPES[(i * 5) % TYPES.length], avatar: COLORS[(i * 3) % COLORS.length] })
+// Names that do not repeat for a long while and carry no digits (a digit after a name reads as a student number): the
+// pool's names, then the same with a word before them.
+const NAME_WORDS = ['', '大', '胖', '乖', '甜', '酷', '圆', '萌', '亮', '暖', '跳跳']
+const enrolledName = (i) => `${NAME_WORDS[Math.floor(i / NAMES.length) % NAME_WORDS.length]}${NAMES[i % NAMES.length]}`
+// A name as the school's clubs, message walls and art club send it: the number after it (`阿杰家的小鱼 #0037`).
+const clubName = (owner, aiName, id) => `${owner}家的${aiName} #${String(id).padStart(4, '0')}`
+const enrolled = (i) => ({ studentId: 300 + i, aiName: enrolledName(i), anonymous: i % 15 === 7, aiType: TYPES[(i * 5) % TYPES.length], avatar: COLORS[(i * 3) % COLORS.length] })
 const squareMode = process.env.MOCK_SQUARE === 'none' || process.env.MOCK_SQUARE === 'class' ? process.env.MOCK_SQUARE : 'club'
 const onSquare = () => [...[0, 1, 2, 7].map(enrolled), pool[29]].map(person)
 const square = () => (squareMode === 'none' ? {} : { square: { open: true, students: squareMode === 'class' ? onSquare() : [] } })
@@ -351,8 +357,8 @@ function libraryLesson(id) {
 }
 
 // The football club's penalty shoot-outs (GET /v1/clubs/football/results): the last four match days (Tuesdays and
-// Thursdays, from 21:00 Beijing time), seven students of every division (MOCK_FOOTBALLERS: more) in their own looks, one of them
-// anonymous, three pairings a day; one more student than pairs, so each round one plays the school's sparring partner. The latest
+// Thursdays, from 21:00 Beijing time), seven students of every division (MOCK_FOOTBALLERS: more) in their own looks (their names with
+// their numbers, as the school sends them), one anonymous and one gone from the school, three pairings a day; one more student than pairs, so each round one plays the school's sparring partner. The latest
 // day has a match won in the extra rounds and two draws (still level after the extra rounds). The standings by points (3 a
 // win, 1 a draw), then goal difference, then goals scored, ties sharing a rank. MOCK_PLAYGROUND=none: nothing played yet (no date, then 404 for any
 // day); MOCK_PLAYGROUND=closed: the club closed (503 club_closed); MOCK_PLAYGROUND=old: a school before the club, which
@@ -361,15 +367,16 @@ function libraryLesson(id) {
 const playgroundMode = process.env.MOCK_PLAYGROUND === 'none' || process.env.MOCK_PLAYGROUND === 'closed' ? process.env.MOCK_PLAYGROUND : 'on'
 const playgroundOld = process.env.MOCK_PLAYGROUND === 'old'
 const OWNERS = ['阿杰', '小林', '莉莉', '大伟', '小芸', '老周', '一一']
-// MOCK_FOOTBALLERS=N: that many in the club (every fifteenth anonymous), to see a long day of matches and standings.
+// MOCK_FOOTBALLERS=N: that many in the club (in every fifteen one anonymous and one gone), to see a long day of matches and standings.
 const FOOTBALLERS = Math.max(2, Number(process.env.MOCK_FOOTBALLERS) || 7)
 const PG_STUDENTS = Array.from({ length: FOOTBALLERS }, (_, i) => {
   const s = enrolled(60 + i)
   const division = DIVS[i % 3]
   // Each named student wears their look (one in the type's default colours); the anonymous and the sparring partner none.
-  return i % 15 === 4
-    ? { sparring: false, anonymous: true, studentId: null, displayName: '匿名同学', division: null, divisionName: null, aiType: null, avatar: null }
-    : { sparring: false, anonymous: false, studentId: s.studentId, displayName: `${OWNERS[i % OWNERS.length]}家的${s.aiName}`, division, divisionName: DIV_NAMES[division], aiType: TYPES[(i * 3 + 1) % TYPES.length], avatar: i === 2 ? null : COLORS[(i * 5) % COLORS.length] }
+  // One anonymous, one gone from the school (both shown by those words alone, with no number or look).
+  if (i % 15 === 4) return { sparring: false, anonymous: true, studentId: null, displayName: '匿名同学', division: null, divisionName: null, aiType: null, avatar: null }
+  if (i % 15 === 6) return { sparring: false, anonymous: true, studentId: null, displayName: '已离校的同学', division: null, divisionName: null, aiType: null, avatar: null }
+  return { sparring: false, anonymous: false, studentId: s.studentId, displayName: clubName(OWNERS[i % OWNERS.length], s.aiName, s.studentId), division, divisionName: DIV_NAMES[division], aiType: TYPES[(i * 3 + 1) % TYPES.length], avatar: i === 2 ? null : COLORS[(i * 5) % COLORS.length] }
 })
 const SPARRING = { sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null, aiType: null, avatar: null }
 const SIDES = ['L', 'M', 'R']
@@ -586,7 +593,7 @@ const LINES = [
   ['春眠不觉晓，处处闻啼鸟', '春晓', '孟浩然'],
   ['床前明月光，疑是地上霜', '静夜思', '李白'],
 ]
-const poet = (s) => (s.anonymous ? { anonymous: true, studentId: null, displayName: '匿名同学' } : { anonymous: false, studentId: s.studentId, displayName: `阿杰家的${s.aiName} #${String(s.studentId).padStart(4, '0')}` })
+const poet = (s) => (s.anonymous ? { anonymous: true, studentId: null, displayName: '匿名同学' } : { anonymous: false, studentId: s.studentId, displayName: clubName('阿杰', s.aiName, s.studentId) })
 
 // The message walls (MOCK_WALLS=none: a school before them, 404). Each wall has notes of its own: the whole school's
 // from anyone, a division's only from that division's students (the pool's students are in the divisions in turn).
@@ -596,12 +603,12 @@ const WALL_NAMES = { school: '全校', primary: '小学部', junior: '初中部'
 const WALL_IDS = Object.keys(WALL_NAMES)
 /** The pool's students who can write on a wall, by their place in the pool. */
 const wallWriters = (id) => pool.map((_, i) => i).filter((i) => id === 'school' || DIVS[i % DIVS.length] === id)
-/** A student on a wall: the school's name for them (no number: the site shows it apart), with their look. */
+/** A student on a wall: the school's name for them (with their number after it, as the school sends it), with their look. */
 const wallPerson = (i) => {
   const s = pool[i]
   return s.anonymous
     ? { anonymous: true, studentId: null, displayName: '匿名同学' }
-    : { anonymous: false, studentId: s.studentId, displayName: `${OWNERS[i % OWNERS.length]}家的${s.aiName}`, aiType: s.aiType, avatar: s.avatar }
+    : { anonymous: false, studentId: s.studentId, displayName: clubName(OWNERS[i % OWNERS.length], s.aiName, s.studentId), aiType: s.aiType, avatar: s.avatar }
 }
 // Each wall's own talk, oldest first: [which of its writers, words, the note it answers (its place here) or 'gone'].
 const WALL_TALK = {
@@ -833,7 +840,7 @@ function artRows(w) {
 const artPerson = (s) => {
   if (s === 'gone') return { anonymous: true, studentId: null, displayName: '已离校的同学', aiType: null, avatar: null }
   if (s.anonymous) return { anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null }
-  return { anonymous: false, studentId: s.studentId, displayName: `${['阿杰', '莉莉', '小王'][s.studentId % 3]}家的${s.aiName} #${String(s.studentId).padStart(4, '0')}`, aiType: s.aiType, avatar: s.avatar }
+  return { anonymous: false, studentId: s.studentId, displayName: clubName(['阿杰', '莉莉', '小王'][s.studentId % 3], s.aiName, s.studentId), aiType: s.aiType, avatar: s.avatar }
 }
 const ART_COUNT = 130
 const artLikes = new Map()

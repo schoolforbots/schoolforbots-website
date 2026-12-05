@@ -12,7 +12,13 @@ import { skeleton } from '../../../src/lib/ui/skeleton'
 import { button } from '../../../src/lib/ui/button'
 import { anon, bean, day, draw, extra, fish, plain, sparring } from './fixtures'
 
-const text = (n: Element) => n.textContent?.replace(/\s+/g, ' ').trim()
+// What the eye reads: a student name's sentence for screen readers left out.
+const text = (n: Element) => seen(n).textContent?.replace(/\s+/g, ' ').trim()
+function seen<T extends Node>(n: T): T {
+  const c = n.cloneNode(true) as Element
+  c.querySelectorAll?.('.ui-student-name .sr-only').forEach((x) => x.remove())
+  return c as unknown as T
+}
 const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../node_modules/@lucide/astro/src/icons')
 
 /** A long day: `n` students, each in three matches (ids from 1), and the standings of them all. */
@@ -38,17 +44,21 @@ describe('the standings table', () => {
     expect(heads.every((th) => th.getAttribute('scope') === 'col')).toBe(true)
     const rows = [...box.querySelectorAll('tbody tr')]
     expect(rows.map((r) => [...r.children].map(text))).toEqual([
-      ['1', '阿杰家的小鱼初中部#0012', '6', '2', '2', '0', '0', '7', '4', '+3'],
-      ['2', '莉莉家的豆豆小学部#0034', '1', '2', '0', '1', '1', '12', '13', '-1'],
+      ['1', '阿杰家的小鱼#0012初中部', '6', '2', '2', '0', '0', '7', '4', '+3'],
+      ['2', '莉莉家的豆豆#0034小学部', '1', '2', '0', '1', '1', '12', '13', '-1'],
       // The same rank as the school gave, and the anonymous with no division and no number.
       ['2', '匿名同学', '1', '1', '0', '1', '0', '4', '5', '-1'],
     ])
     // The points, what the standings go by, marked to stand out; numbers right-aligned in their own cells.
     expect(rows.map((r) => r.querySelector('td.points')?.textContent)).toEqual(['6', '1', '1'])
     expect(rows[0].querySelectorAll('td.num')).toHaveLength(8)
-    expect(text(rows[0].querySelector('.pg-player-name')!)).toBe('阿杰家的小鱼')
-    expect(text(rows[0].querySelector('.pg-division')!)).toBe('初中部')
-    expect(rows[0].querySelector('.pg-number.ui-badge')?.textContent).toBe('#0012')
+    // The name and number on one line (the shared student name), the division alone under it.
+    const name = rows[0].querySelector('.pg-player > .ui-student-name.pg-player-name')!
+    expect(name.querySelector('.ui-student-name__name')!.textContent).toBe('阿杰家的小鱼')
+    expect(name.querySelector('.ui-student-name__number.ui-badge')?.textContent).toBe('#0012')
+    expect(text(rows[0].querySelector('.pg-player-meta')!)).toBe('初中部')
+    expect(rows[2].querySelector('.ui-student-name__number')).toBeNull()
+    expect(rows[2].querySelector('.pg-player-meta')).toBeNull()
   })
 
   it('puts the first three places in medals, the numbers in their own cells, the goal difference signed and marked', () => {
@@ -93,7 +103,7 @@ describe('the standings table', () => {
     // A short one has no button.
     expect(standingsTable(day.standings).querySelector('.pg-more')).toBeNull()
     const found = standingsTable(big.standings, { query: { text: '#0150', id: 150 } })
-    expect(visible(found, 'tbody tr').map((r) => text(r.querySelector('.pg-player-name')!))).toEqual(['学生150'])
+    expect(visible(found, 'tbody tr').map((r) => text(r.querySelector('.pg-player-name')!))).toEqual(['学生150#0150'])
     expect(found.querySelector('tbody tr')!.hasAttribute('data-found')).toBe(true)
     expect(found.querySelector('.pg-more')).toBeNull()
     expect(standingsTable(big.standings, { query: { text: '没有这个人', id: null } }).classList.contains('ui-notice')).toBe(true)
@@ -124,13 +134,14 @@ describe('the matches', () => {
     expect(link.querySelector('.side-b[data-won]')).toBeNull()
     expect(text(link.querySelector('.score')!)).toBe('3:2')
     expect(link.querySelector('.score .goals[data-won]')!.textContent).toBe('3')
-    // The winner by a cup beside the name (towards the score), no 胜 badge; name, division and number each on their own.
+    // The winner by a cup beside the name (towards the score), no 胜 badge; the name and number on a line, the division under it.
     expect(link.querySelector('.side-a .pg-player + .cup .lucide-trophy')).not.toBeNull()
     expect(link.querySelectorAll('.cup')).toHaveLength(1)
     expect([...link.querySelectorAll('.ui-badge')].map((b) => b.textContent)).toEqual(['#0012', '#0034'])
-    expect(text(link.querySelector('.side-b .pg-player-meta')!)).toBe('小学部#0034')
+    expect(text(link.querySelector('.side-b .pg-player-name')!)).toBe('莉莉家的豆豆#0034')
+    expect(text(link.querySelector('.side-b .pg-player-meta')!)).toBe('小学部')
     expect(text(matchItem(extra).querySelector('.side-b')!.firstElementChild!)).toBe('')
-    expect(link.getAttribute('aria-label')).toBe('阿杰家的小鱼对莉莉家的豆豆，3比2，阿杰家的小鱼胜。看回放')
+    expect(link.getAttribute('aria-label')).toBe('阿杰家的小鱼 #0012对莉莉家的豆豆 #0034，3比2，阿杰家的小鱼 #0012胜。看回放')
   })
 
   it('shows the first 6 of each pairing on a long day, the rest a button away; the match in the address is shown even when hidden', () => {
@@ -165,7 +176,7 @@ describe('the matches', () => {
     expect(item.querySelector('.score .ui-badge.level')!.textContent).toBe('平')
     expect(text(item.querySelector('.score')!)).toBe('10平10')
     expect(text(item.querySelector('.how')!)).toBe('加赛后还是平')
-    expect(item.querySelector('a')!.getAttribute('aria-label')).toBe('莉莉家的豆豆对陪练，10比10，平局，加赛后还是平。看回放')
+    expect(item.querySelector('a')!.getAttribute('aria-label')).toBe('莉莉家的豆豆 #0034对陪练，10比10，平局，加赛后还是平。看回放')
     expect(text(matchItem(extra).querySelector('.how')!)).toBe('加赛分出胜负')
     expect(matchItem(extra).querySelector('.score')!.hasAttribute('data-draw')).toBe(false)
     expect(matchItem(plain).querySelector('.how')).toBeNull()
@@ -263,7 +274,7 @@ describe('the picture', () => {
     expect(text(stage.querySelector('.pg-round')!)).toBe('加赛 第 6 轮罚球')
     expect(stage.querySelector('.pg-round .ui-badge')!.textContent).toBe('加赛')
     drawFrame(stage, extra, frames.at(-1)!, { instant: true })
-    expect(text(stage.querySelector('.pg-result')!)).toBe('阿杰家的小鱼赢了阿杰家的小鱼赢，3:4，在加赛里分出胜负')
+    expect(text(stage.querySelector('.pg-result')!)).toBe('阿杰家的小鱼 #0012赢了阿杰家的小鱼 #0012赢，3:4，在加赛里分出胜负')
     expect(text(stage.querySelector('.pg-score')!)).toBe('3:4')
     // The same picture all along.
     expect(stage.querySelectorAll('.pg-pitch')).toHaveLength(1)
@@ -289,8 +300,9 @@ describe('the picture', () => {
   it('a match’s view: the heading and the shared replay player, a step a kick', () => {
     const { node, player } = matchView(draw)
     expect(text(node.querySelector('.match-meta')!)).toBe('12 月 3 日 周四 · 第 2 场')
-    expect([...node.querySelectorAll('.match-title .pg-who-name')].map(text)).toEqual(['莉莉家的豆豆', '陪练'])
-    expect(text(node.querySelector('.match-title .pg-number')!)).toBe('#0034')
+    expect([...node.querySelectorAll('.match-title .pg-who .ui-student-name__name')].map(text)).toEqual(['莉莉家的豆豆', '陪练'])
+    // The sparring partner has no number.
+    expect([...node.querySelectorAll('.match-title .ui-student-name__number')].map(text)).toEqual(['#0034'])
     expect(node.querySelector('.ui-replay')).not.toBeNull()
     expect(text(node.querySelector('.ui-replay__count')!)).toBe(`1 / ${draw.kicks.length + 2}`)
     player.goTo(99)
@@ -306,18 +318,18 @@ describe('the picture', () => {
     const seen = caption.querySelector('.ui-replay__caption-seen')!
     expect(seen.getAttribute('aria-hidden')).toBe('true')
     expect(text(seen.querySelector('.pg-cap-round')!)).toBe('第 1 轮罚球')
-    expect([...seen.querySelectorAll('.pg-who-name')].map((n) => [n.tagName, n.textContent])).toEqual([
+    expect([...seen.querySelectorAll('.pg-who')].map((n) => [n.tagName, n.querySelector('.ui-student-name__name')!.textContent])).toEqual([
       ['STRONG', '阿杰家的小鱼'],
       ['STRONG', '莉莉家的豆豆'],
     ])
-    expect([...seen.querySelectorAll('.pg-number')].map((n) => n.textContent)).toEqual(['#0012', '#0034'])
+    expect([...seen.querySelectorAll('.pg-who .ui-student-name__number')].map((n) => n.textContent)).toEqual(['#0012', '#0034'])
     expect([...seen.querySelectorAll('.pg-dir')].map((n) => n.textContent)).toEqual(['左边', '右边'])
     expect(seen.querySelector('.ui-badge[data-tone="live"]')!.textContent).toBe('进了')
     // Screen readers hear the whole sentence, the score too.
-    expect(caption.querySelector('.sr-only')!.textContent).toBe(shootoutFrames(plain)[1].label)
+    expect(caption.querySelector(':scope > .sr-only')!.textContent).toBe(shootoutFrames(plain)[1].label)
     player.goTo(99)
     expect(text(caption.querySelector('.ui-replay__caption-seen')!)).toBe('比赛结束：阿杰家的小鱼#0012赢，3:2')
-    expect(caption.querySelector('.ui-replay__caption-seen .pg-who-name')!.textContent).toBe('阿杰家的小鱼')
+    expect(caption.querySelector('.ui-replay__caption-seen .pg-who .ui-student-name__name')!.textContent).toBe('阿杰家的小鱼')
     player.destroy()
   })
 })

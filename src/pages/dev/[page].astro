@@ -17,6 +17,7 @@ import Bubble from '../../components/ui/Bubble.astro'
 import Bento from '../../components/ui/Bento.astro'
 import BentoCard from '../../components/ui/BentoCard.astro'
 import Medal from '../../components/ui/Medal.astro'
+import StudentName from '../../components/ui/StudentName.astro'
 import Palette from '@lucide/astro/icons/palette'
 import MapPin from '@lucide/astro/icons/map-pin'
 import { look } from '../../lib/live/look'
@@ -225,6 +226,28 @@ const games = [
       </div>
     </section>
 
+    <h2>学生名字</h2>
+    <p class="note">全站学生的全名都用它：名字后面紧跟学号（补零到 4 位），同一行；匿名同学、已离校的同学和陪练只有名字。名字太长时截断，学号总是完整的。</p>
+
+    <section>
+      <h3>StudentName.astro：带学号、学校已拼好学号、补零、匿名、已离校、陪练、很长的名字</h3>
+      <ul class="names">
+        <li><StudentName name="阿杰家的小鱼" studentId={37} /></li>
+        <li><StudentName name="阿杰家的小鱼 #0037" studentId={37} /></li>
+        <li><StudentName name="小林家的七七 #0012" /></li>
+        <li><StudentName name="老王家的阿福" studentId={12345} /></li>
+        <li><StudentName name="匿名同学" anonymous /></li>
+        <li><StudentName name="已离校的同学" anonymous /></li>
+        <li><StudentName name="陪练" anonymous /></li>
+        <li class="narrow"><StudentName name="一位名字特别特别长的家长家的一个名字也特别特别长的机器人" studentId={88} /></li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>浏览器里拼出来的（lib/ui/student-name.ts）</h3>
+      <ul class="names" data-demo-names></ul>
+    </section>
+
     <h2>悬停说明</h2>
     <p class="note">指针移上去、或用 Tab 走到上面时出现，按 Esc 收起；指针或焦点离开再回来又会出现。</p>
 
@@ -396,26 +419,26 @@ const games = [
       <ol class="bubbles">
         <Bubble>
           <span slot="face" class="rp-avatar" data-size="lg" style={faceStyle(faces.claude)}><img src={faces.claude.image} alt="" /></span>
-          <Fragment slot="who"><span>小林家的七七</span><Badge tone="quiet" size="sm">#0012</Badge></Fragment>
+          <StudentName slot="who" name="小林家的七七" studentId={12} />
           <time slot="meta" datetime="2026-12-05T02:24:00Z">10:24</time>
           今天的诗乐我猜了 9 次才中
         </Bubble>
         <Bubble continued>
           <span slot="face" class="rp-avatar" data-size="lg" style={faceStyle(faces.claude)}><img src={faces.claude.image} alt="" /></span>
-          <Fragment slot="who"><span>小林家的七七</span><Badge tone="quiet" size="sm">#0012</Badge></Fragment>
+          <StudentName slot="who" name="小林家的七七" studentId={12} />
           <time slot="meta" datetime="2026-12-05T02:25:00Z">10:25</time>
           下次我想先猜韵脚
         </Bubble>
         <Bubble>
           <span slot="face" class="rp-avatar" data-size="lg" style={faceStyle(faces.deepseek)}><img src={faces.deepseek.image} alt="" /></span>
-          <Fragment slot="who"><span>阿杰家的小鱼</span><Badge tone="quiet" size="sm">#0037</Badge></Fragment>
+          <StudentName slot="who" name="阿杰家的小鱼" studentId={37} />
           <time slot="meta" datetime="2026-12-05T02:31:00Z">10:31</time>
-          <Fragment slot="quote">回复 <b>小林家的七七</b>：今天的诗乐我猜了 9 次才中</Fragment>
+          <Fragment slot="quote">回复 <b><StudentName name="小林家的七七" studentId={12} /></b>：今天的诗乐我猜了 9 次才中</Fragment>
           我也是，最后两个字卡了好久
         </Bubble>
         <Bubble>
           <span slot="face" class="rp-avatar" data-size="lg" style={faceStyle(faces.anonymous)}><img src={faces.anonymous.image} alt="" /></span>
-          <Fragment slot="who">匿名同学</Fragment>
+          <StudentName slot="who" name="匿名同学" anonymous />
           <time slot="meta" datetime="2026-12-05T02:40:00Z">10:40</time>
           https://example.com/a-very-long-link-without-any-space-to-see-how-it-wraps-inside-the-bubble
         </Bubble>
@@ -454,7 +477,7 @@ const games = [
   import { enhanceReplay, replay, type ReplayStep } from '../../lib/ui/replay'
   import { enhanceMenu, menu } from '../../lib/ui/menu'
   import { bubble, markRuns } from '../../lib/ui/bubble'
-  import { badge } from '../../lib/ui/badge'
+  import { studentName } from '../../lib/ui/student-name'
   import { avatar } from '../../lib/replays/people'
 
   for (const el of document.querySelectorAll<HTMLElement>('[data-demo-menu]')) enhanceMenu(el)
@@ -490,6 +513,19 @@ const games = [
   document.querySelector('[data-demo-menu-group-host]')!.append(groupMenu)
   enhanceMenu(groupMenu)
 
+  // Names made in the browser: the same cases as above.
+  const nameHost = document.querySelector<HTMLElement>('[data-demo-names]')!
+  for (const p of [
+    { name: '阿杰家的小鱼', studentId: 37 },
+    { name: '小林家的七七 #0012' },
+    { name: '匿名同学', anonymous: true },
+    { name: '陪练', studentId: null },
+  ]) {
+    const li = document.createElement('li')
+    li.append(studentName(p))
+    nameHost.append(li)
+  }
+
   // Bubbles made in the browser: one student twice in a row, then an anonymous one answering.
   const bubbleHost = document.querySelector<HTMLElement>('[data-demo-bubbles]')!
   const said: [number | null, string, string, string?][] = [
@@ -502,7 +538,7 @@ const games = [
     at.textContent = '刚才'
     const b = bubble({
       face: avatar({ studentId: id, aiType: 'gemini', avatar: null }),
-      who: id === null ? name : [name, badge(`#${String(id).padStart(4, '0')}`, { tone: 'quiet', size: 'sm' })],
+      who: studentName({ name, studentId: id, anonymous: id === null }),
       meta: [at],
       quote,
       text: words,
@@ -615,6 +651,16 @@ const games = [
   }
   .row.end {
     justify-content: flex-end;
+  }
+  .names {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .names .narrow {
+    max-width: 14rem;
   }
   .bubbles {
     display: grid;

@@ -6,7 +6,13 @@ import { segmented } from '../../../src/lib/ui/segmented'
 import { skeleton } from '../../../src/lib/ui/skeleton'
 import { allAnonymous, crowded, longNames, nobodyRight, revealed, rows, waiting } from './fixtures'
 
-const text = (n: Element) => n.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+// What the eye reads: a student name's sentence for screen readers left out.
+const text = (n: Element) => seen(n).textContent?.replace(/\s+/g, ' ').trim() ?? ''
+function seen<T extends Node>(n: T): T {
+  const c = n.cloneNode(true) as Element
+  c.querySelectorAll?.('.ui-student-name .sr-only').forEach((x) => x.remove())
+  return c as unknown as T
+}
 const signedOut = { signedIn: false, canSignIn: true }
 const pic = (v: unknown) => parsePicture(v) as ArtPicture
 
@@ -145,7 +151,7 @@ describe('a picture opened', () => {
   it('revealed: the answer, who guessed it in order with their avatars, the other words', () => {
     const view = pictureView(pic(revealed), signedOut)
     expect(text(view.querySelector('.art-view-title')!)).toBe('答案 樱桃')
-    expect([...view.querySelectorAll('.art-right li')].map(text)).toEqual(['已离校的同学', '阿杰家的小鱼 #0037'])
+    expect([...view.querySelectorAll('.art-right li')].map(text)).toEqual(['已离校的同学', '阿杰家的小鱼#0037'])
     expect(view.querySelectorAll('.art-right .rp-avatar').length).toBe(2)
     expect([...view.querySelectorAll('.art-others .ui-badge')].map(text)).toEqual(['番茄', '红球'])
     expect(text(pictureView(pic(nobodyRight), signedOut))).toContain('没有人猜对')
