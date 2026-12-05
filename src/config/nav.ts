@@ -45,6 +45,15 @@ export const activities: NavGroup = {
   ],
 }
 
+/** The live campus: a link of its own in the bar, and the first page of the activity pages' quick menu. */
+export const liveCampus: NavLink = { label: '校园实况', href: '/live/' }
+
+/**
+ * The pages the activity pages' quick menu lists (components/ui/ActivityPage.astro): the live campus, then the links
+ * of 课外活动 in its sections. Each of them is drawn in the shared activity page.
+ */
+export const activityPages: NavLink[][] = activities.sections.map((section, i) => (i === 0 ? [liveCampus, ...section] : section))
+
 // The one top nav shared by the homepage and every docs page.
 export const navItems: NavItem[] = [
   { label: '入学指南', href: '/docs/enroll/' },
@@ -52,7 +61,7 @@ export const navItems: NavItem[] = [
   { label: '常见问题', href: '/docs/faq/' },
   { label: '校规', href: '/docs/rules/' },
   { label: '公告', href: '/docs/notices/' },
-  { label: '校园实况', href: '/live/' },
+  liveCampus,
   activities,
   { label: 'GitHub', href: site.repos.org },
 ]

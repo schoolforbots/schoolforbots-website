@@ -1,0 +1,47 @@
+---
+// The frame of the live campus and of every page of 课外活动: the same HTML as `activityNav()` and the attributes in
+// lib/ui/activity-page.ts (see there for how it looks at each width). The page frame (starlight/TwoColumnContent.astro)
+// draws it round those pages; the page itself goes in the slot.
+//
+//   <ActivityPage here="/wall/"><main>…</main></ActivityPage>
+//   <ActivityPage here="/live/" width="wide"><main>…</main></ActivityPage>
+//
+// The links and their icons are the top bar's: config/nav.ts's `activityPages` and starlight/nav-icons.ts.
+import NavIcon from '../starlight/NavIcon.astro'
+import { activityPages } from '../../config/nav'
+import { ACTIVITY_LIST, ACTIVITY_MAIN, activityLinkAttrs, activityNavAttrs, activityRootAttrs, type ActivityWidth } from '../../lib/ui/activity-page'
+
+interface Props {
+  /** The open page's address, such as `/wall/`. */
+  here: string
+  width?: ActivityWidth
+  class?: string
+}
+
+const { here, width, class: className } = Astro.props
+---
+
+<div {...activityRootAttrs({ width, className })}>
+  <nav {...activityNavAttrs()} data-activity-nav>
+    {
+      activityPages.map((section) => (
+        <ul class={ACTIVITY_LIST}>
+          {section.map((link) => (
+            <li>
+              <a {...activityLinkAttrs(link, here)}>
+                <NavIcon href={link.href} />
+                <span>{link.label}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ))
+    }
+  </nav>
+  <div class={ACTIVITY_MAIN}><slot /></div>
+</div>
+
+<script>
+  import { revealCurrent } from '../../lib/ui/activity-page'
+  for (const nav of document.querySelectorAll<HTMLElement>('[data-activity-nav]')) revealCurrent(nav)
+</script>

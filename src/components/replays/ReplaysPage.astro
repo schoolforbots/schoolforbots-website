@@ -59,15 +59,13 @@ import './card-table.css'
   .replays {
     display: grid;
     gap: 1.25rem;
-    max-width: 72rem;
-    margin: 0 auto;
     padding: 1rem 0 4rem;
   }
-  /* The words, the sign-in and the list keep a reading width; a replay takes the room it needs. */
+  /* The words, the sign-in and the list keep the activity pages' width, under the title; a replay takes the wider
+     width of the page (components/ui/ActivityPage.astro). */
   .replays > :global(:not(.replay-card)) {
     width: 100%;
-    max-width: 48rem;
-    justify-self: center;
+    max-width: var(--sfb-activity-width);
   }
 
   [hidden] {

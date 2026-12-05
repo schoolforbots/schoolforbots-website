@@ -40,6 +40,12 @@
 
   /* The tooltips (ui-tooltip): a soft warm shadow under the card. */
   --sfb-tooltip-shadow: 0 6px 16px -6px rgb(90 40 8 / 0.25);
+
+  /* The live campus and the pages of 课外活动 (ui-activity): one width for the page, a wider one for a page that needs
+     the room (the map, the replays), and the quick menu's column beside them on a wide screen. */
+  --sfb-activity-width: 60rem;
+  --sfb-activity-width-wide: 72rem;
+  --sfb-activity-nav-width: 10rem;
 }
 
 /*

@@ -1,0 +1,150 @@
+/*
+ * The frame of the live campus and the pages of 课外活动 (lib/ui/activity-page.ts, components/ui/ActivityPage.astro).
+ *
+ * The page (`ui-activity__main`) is as wide as `--sfb-activity-width`, or `--sfb-activity-width-wide` with
+ * `data-width="wide"`, plus Starlight's own padding at its sides; it sets Starlight's content width aside, so the
+ * title and the content fill it alike.
+ *
+ * From 72rem a column on the left holds the quick menu, which stays in view under the top bar as the page scrolls.
+ * The frame is as wide on every one of these pages (the menu's column and the wider width), so the menu stands in the
+ * same place on each and the page is centred in the room beside it. Narrower, the menu is a row of links above the
+ * page that scrolls sideways.
+ *
+ * A link is a row with its icon; under the pointer or with the keyboard's focus it takes the old-paper ground, and
+ * the open page's link has the docs sidebar's wash and the link colour. A line comes before every section after the
+ * first. The menu stays put while the page changes (the view transition in styles/starlight.css).
+ */
+@layer ui {
+  .ui-activity {
+    --ui-activity-content: var(--sfb-activity-width);
+  }
+  .ui-activity[data-width='wide'] {
+    --ui-activity-content: var(--sfb-activity-width-wide);
+  }
+
+  /* The row of links above the page lines up with it. */
+  .ui-activity__main,
+  .ui-activity__nav {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: calc(var(--ui-activity-content) + 2 * var(--sl-content-pad-x));
+    margin-inline: auto;
+  }
+  .ui-activity__main {
+    --sl-content-width: none;
+  }
+
+  .ui-activity__nav {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 1rem var(--sl-content-pad-x) 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    view-transition-name: activity-nav;
+  }
+  .ui-activity__nav::-webkit-scrollbar {
+    display: none;
+  }
+  .ui-activity__list {
+    display: flex;
+    flex: none;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-activity__list > li {
+    margin: 0;
+  }
+  .ui-activity__list + .ui-activity__list {
+    margin-inline-start: 0.25rem;
+    padding-inline-start: 0.5rem;
+    border-inline-start: 1px solid var(--sfb-line);
+  }
+
+  .ui-activity__link {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    border-radius: var(--sfb-radius-bar-link);
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color var(--sfb-duration-fast) ease;
+  }
+  .ui-activity__link svg {
+    flex: none;
+    color: var(--sfb-mute);
+  }
+  @media (hover: hover) {
+    .ui-activity__link:hover {
+      background: var(--sfb-bg-soft);
+      color: var(--sfb-ink);
+    }
+  }
+  .ui-activity__link:focus-visible {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: -2px;
+  }
+  .ui-activity__link[aria-current='page'],
+  .ui-activity__link[aria-current='page']:hover {
+    background: var(--sl-color-accent-low);
+    color: var(--sfb-link);
+    font-weight: 600;
+  }
+  .ui-activity__link[aria-current='page'] svg {
+    color: var(--sfb-link);
+  }
+
+  @media (min-width: 72rem) {
+    .ui-activity {
+      display: grid;
+      grid-template-columns: var(--sfb-activity-nav-width) minmax(0, 1fr);
+      box-sizing: border-box;
+      max-width: calc(var(--sfb-activity-nav-width) + var(--sfb-activity-width-wide) + 3 * var(--sl-content-pad-x));
+      margin-inline: auto;
+      padding-inline-start: var(--sl-content-pad-x);
+    }
+    /* Level with the page's title, and no taller than the window, so all of it can be reached while it sticks. */
+    .ui-activity__nav {
+      position: sticky;
+      top: var(--sl-nav-height);
+      align-self: start;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.5rem;
+      max-width: none;
+      max-height: calc(100vh - var(--sl-nav-height));
+      margin: 0;
+      padding: 2.25rem 0 1.5rem;
+      overflow: auto;
+    }
+    .ui-activity__list {
+      flex-direction: column;
+      gap: 0.125rem;
+    }
+    .ui-activity__list + .ui-activity__list {
+      margin-inline-start: 0;
+      padding: 0.5rem 0 0;
+      border-inline-start: 0;
+      border-top: 1px solid var(--sfb-line);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-activity__link {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .ui-activity__link[aria-current='page'] {
+      text-decoration: underline;
+    }
+  }
+}

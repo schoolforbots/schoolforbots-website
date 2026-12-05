@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activities, ACTIVITIES_LABEL, isNavGroup, navItemLinks, navItems } from '../../src/config/nav'
+import { activities, ACTIVITIES_LABEL, activityPages, isNavGroup, liveCampus, navItemLinks, navItems } from '../../src/config/nav'
 
 describe('the top nav’s items', () => {
   it('one group, 课外活动, holds the clubs, the wall, the library and then the replays', () => {
@@ -30,5 +30,12 @@ describe('the top nav’s items', () => {
   it('the rest of the bar stays plain links, the group between 校园实况 and GitHub', () => {
     expect(navItems.map((i) => i.label)).toEqual(['入学指南', '教程', '常见问题', '校规', '公告', '校园实况', '课外活动', 'GitHub'])
     expect(navItems.flatMap(navItemLinks).map((l) => l.href)).toHaveLength(7 + 6)
+  })
+
+  it('the activity pages’ quick menu: the live campus first, then the group’s sections, from the same links', () => {
+    expect(navItems).toContain(liveCampus)
+    expect(activityPages[0][0]).toBe(liveCampus)
+    expect(activityPages.slice(0, 1).map((s) => s.slice(1))).toEqual(activities.sections.slice(0, 1))
+    expect(activityPages.slice(1)).toEqual(activities.sections.slice(1))
   })
 })
