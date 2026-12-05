@@ -15,6 +15,11 @@
  *
  * Keys, anywhere in the player: Space plays or pauses, the left and right arrows go a step back or forth, Home and End
  * to the first and last step. When it reaches the last step it stops there; playing again starts from the first.
+ *
+ * Nothing in the player moves from step to step: the caption keeps the height of the tallest step's words (at most
+ * three lines, the rest cut short for the eye; screen readers hear all of it), and the stage the height of the tallest
+ * step (`steadyStage`). Both are measured once for the width the player has, by drawing every step out of sight, and
+ * again when the width changes; so the controls under them, and whatever is beside the player, stay where they are.
  */
 import { button, buttonAttrs, setButtonLabel } from './button'
 import { enhanceSegmented, segmented, type SegmentedController } from './segmented'
@@ -71,6 +76,11 @@ export interface ReplayOptions {
   start?: number
   /** Start playing at once. Default false. */
   autoplay?: boolean
+  /**
+   * Keep the stage as tall as its tallest step (measured by drawing each step out of sight). Default true; false when
+   * the page gives its stage a fixed height itself, so the steps need not be drawn twice.
+   */
+  steadyStage?: boolean
 }
 
 export interface ReplayController {
@@ -88,6 +98,11 @@ export interface ReplayController {
   setSpeed(speed: number): void
   /** New steps; the player shows `start` (default 0), paused. */
   setSteps(steps: ReplayStep[], start?: number): void
+  /**
+   * Measures again the tallest step (stage and caption) and keeps the player that tall. Done by itself when it is first
+   * shown and whenever its width changes; call it when something else changes the steps' size (fonts, say).
+   */
+  measure(): void
   /** Stops playing and listening; the HTML stays. */
   destroy(): void
 }
@@ -252,6 +267,10 @@ export function replay(p: ReplayLook, doc: Document = document): HTMLElement {
 
 const reducedMotion = (win: Window | null): boolean => !!win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
+/** The CSS variables (replay.css) the measured heights are kept in. */
+export const STAGE_HEIGHT_VAR = '--ui-replay-stage-height'
+export const CAPTION_HEIGHT_VAR = '--ui-replay-caption-height'
+
 const controllers = new WeakMap<HTMLElement, ReplayController>()
 
 /**
@@ -297,8 +316,19 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
     const where = steps.length ? positionText(index, steps.length) : ''
     scrubber.setAttribute('aria-valuetext', where)
     count.textContent = steps.length ? `${index + 1} / ${steps.length}` : ''
+    // As wide as the widest count ("12 / 12"), so the timeline beside it keeps its length.
+    root.style.setProperty('--ui-replay-count-digits', String(String(Math.max(1, steps.length)).length))
     // How far along, for the timeline's filled part (replay.css).
     root.style.setProperty('--ui-replay-progress', steps.length > 1 ? String(index / last()) : '0')
+  }
+
+  // The caption's words for the eye (the plain label is kept beside them for screen readers).
+  const seenCaption = (i: number, step: ReplayStep): HTMLElement => {
+    const seen = doc.createElement('span')
+    seen.className = 'ui-replay__caption-seen'
+    seen.setAttribute('aria-hidden', 'true')
+    seen.append(opts.caption!(i, step))
+    return seen
   }
 
   const show = (i: number, instant: boolean) => {
@@ -313,10 +343,7 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
     const ctx: StepContext = { instant: instant || reducedMotion(win), playing }
     opts.render?.(stage, index, step, ctx)
     if (opts.caption) {
-      const seen = doc.createElement('span')
-      seen.className = 'ui-replay__caption-seen'
-      seen.setAttribute('aria-hidden', 'true')
-      seen.append(opts.caption(index, step))
+      const seen = seenCaption(index, step)
       const heard = doc.createElement('span')
       heard.className = 'sr-only'
       heard.textContent = step.label
@@ -330,6 +357,52 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
     if (timer !== null) clearTimeout(timer)
     timer = null
   }
+
+  // Out of sight, as wide as the player: every step is drawn in it once to find the tallest (replay.css).
+  const probe = doc.createElement('div')
+  probe.className = 'ui-replay__probe'
+  probe.setAttribute('aria-hidden', 'true')
+  probe.inert = true
+  root.append(probe)
+  const steadyStage = opts.steadyStage !== false
+  let measuredWidth = -1
+
+  const measure = () => {
+    const probeStage = doc.createElement('div')
+    probeStage.className = 'ui-replay__stage'
+    const probeCaption = doc.createElement('p')
+    probeCaption.className = 'ui-replay__caption'
+    probe.replaceChildren(probeStage, probeCaption)
+    let stageHeight = 0
+    let captionHeight = 0
+    steps.forEach((step, i) => {
+      if (steadyStage && opts.render) {
+        opts.render(probeStage, i, step, { instant: true, playing: false })
+        stageHeight = Math.max(stageHeight, probeStage.getBoundingClientRect().height)
+      }
+      probeCaption.replaceChildren(opts.caption ? seenCaption(i, step) : doc.createTextNode(step.label))
+      captionHeight = Math.max(captionHeight, probeCaption.getBoundingClientRect().height)
+    })
+    probe.replaceChildren()
+    measuredWidth = probe.getBoundingClientRect().width
+    const keep = (name: string, px: number) => (px > 0 ? root.style.setProperty(name, `${Math.ceil(px)}px`) : root.style.removeProperty(name))
+    keep(STAGE_HEIGHT_VAR, stageHeight)
+    keep(CAPTION_HEIGHT_VAR, captionHeight)
+  }
+  // Measured when the player has a width (it may be made before it is in the page), and again when that changes.
+  const measureIfResized = () => {
+    const width = probe.getBoundingClientRect().width
+    if (width > 0 && width !== measuredWidth) measure()
+  }
+  const Observer = win?.ResizeObserver
+  // The probe is as wide as the player but has no height of its own, so measuring (which changes the player's height)
+  // does not set the observer off again.
+  const observer = typeof Observer === 'function' ? new Observer(() => measureIfResized()) : null
+  observer?.observe(probe)
+  let alive = true
+  void doc.fonts?.ready?.then(() => {
+    if (alive && measuredWidth > 0) measure()
+  })
 
   const schedule = () => {
     clear()
@@ -434,10 +507,16 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
     setSteps(list, start = 0) {
       setPlaying(false)
       steps = list
+      measuredWidth = -1
+      measureIfResized()
       show(start, true)
     },
+    measure,
     destroy() {
       clear()
+      alive = false
+      observer?.disconnect()
+      probe.remove()
       playing = false
       playButton.removeEventListener('click', onPlay)
       prevButton.removeEventListener('click', onPrev)
@@ -450,6 +529,7 @@ export function enhanceReplay(root: HTMLElement, opts: ReplayOptions): ReplayCon
   }
   controllers.set(root, controller)
 
+  measureIfResized()
   show(opts.start ?? 0, true)
   if (opts.autoplay) play()
   return controller
