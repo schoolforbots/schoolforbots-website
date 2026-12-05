@@ -52,8 +52,15 @@ export const SPOT = { x: 160, y: 156 }
 /** An avatar's radius at its own size (the keeper's); the one shooting, nearer, is `SHOOTER_SCALE` times as large. */
 export const AVATAR_R = 10
 const SHOOTER_SCALE = 1.3
+/** The ball's radius on the spot; flown into the goal it is smaller, further away (`BALL_SCALE`). */
+export const BALL_R = 5
+const BALL_SCALE = { goal: 0.62, saved: 0.72 }
 
-/** Where an avatar is (its centre), turned and sized: a CSS transform from the picture's top left, in its units. */
+/**
+ * Where an avatar or the ball is (its centre), turned and sized: a CSS transform from the picture's top left, in its
+ * units. All three are drawn round their own 0 0 and placed the same way (components/playground/shootout.css), so
+ * where the ball ends up and where the keeper does are in the same units, from the same corner.
+ */
 interface Pose {
   x: number
   y: number
@@ -75,7 +82,7 @@ const SHOT_AT: Pose = { x: SPOT.x - 9, y: SPOT.y + 4, scale: SHOOTER_SCALE }
 /** Before the first kick both come on from the sides, from beyond the picture. */
 const COME_ON_AT: Record<Speaker, Pose> = { shooter: { x: -16, y: SHOOTER_AT.y, scale: SHOOTER_SCALE }, keeper: { x: VIEW.width + 16, y: KEEPER_AT.y } }
 
-/** Where the keeper ends up: flung out to the side dived to and leaning into it, or up in the middle. */
+/** Where the keeper dives to: flung out to the side dived to and leaning into it, or up in the middle (a goal's end). */
 export function divePose(dive: Side): Pose {
   if (dive === 'L') return { x: KEEPER_AT.x - 42, y: KEEPER_AT.y + 2, turn: -20 }
   if (dive === 'R') return { x: KEEPER_AT.x + 42, y: KEEPER_AT.y + 2, turn: 20 }
@@ -90,24 +97,51 @@ export const PLACES: Record<Speaker, string> = { shooter: poseTransform(SHOOTER_
 export const SHOT = poseTransform(SHOT_AT)
 export const RUN_UP = poseTransform(RUN_UP_AT)
 
+/** The ball on the spot, resting on it, before a kick. */
+const BALL_AT: Pose = { x: SPOT.x, y: SPOT.y - 4 }
+export const BALL_SPOT = poseTransform(BALL_AT)
+
 /**
- * Where the ball ends up, from the spot: in the net on the side shot at, or in the keeper's hands, at his side, where
- * he dived. Both in the middle and in: over the keeper, under the bar.
+ * Where a saved ball is caught, on the side dived to: low by the post's side of the keeper's reach, or up in the middle
+ * of the goal. The keeper's end is worked out from it (`keeperEnd`), so the ball is always in his hands.
  */
-export function ballTarget(shot: Side, dive: Side, goal: boolean): { x: number; y: number } {
+const CATCH_AT: Record<Side, Pose> = {
+  L: { x: KEEPER_AT.x - 45, y: KEEPER_AT.y - 1 },
+  M: { x: KEEPER_AT.x, y: KEEPER_AT.y - 13 },
+  R: { x: KEEPER_AT.x + 45, y: KEEPER_AT.y - 1 },
+}
+/** Where the keeper's centre is from the ball he caught: a little in towards the goal's middle and down. */
+const HOLD = { in: 3, down: 3 }
+
+/**
+ * Where the ball ends up (its centre, and how large): in the net on the side shot at, or, saved, where it is caught on
+ * the side dived to. Both in the middle and in: over the keeper, under the bar.
+ */
+export function ballPose(shot: Side, dive: Side, goal: boolean): Pose {
   const x = { L: GOAL.left + 22, M: 160, R: GOAL.right - 22 }
-  if (goal) return { x: x[shot], y: shot === 'M' ? GOAL.top + 10 : GOAL.top + 26 }
-  // Saved: in the keeper's hands, beside him on the side he dived to (over his head in the middle).
-  const p = divePose(dive)
-  const reach = AVATAR_R + 4
-  return dive === 'M' ? { x: p.x, y: p.y - reach } : { x: p.x + (dive === 'L' ? -reach : reach), y: p.y - 4 }
+  if (goal) return { x: x[shot], y: shot === 'M' ? GOAL.top + 10 : GOAL.top + 26, scale: BALL_SCALE.goal }
+  return { ...CATCH_AT[dive], scale: BALL_SCALE.saved }
 }
 
-export function ballTransform(shot: Side, dive: Side, goal: boolean): string {
-  const t = ballTarget(shot, dive, goal)
-  // Further away, smaller.
-  return `translate(${t.x - SPOT.x}px, ${t.y - SPOT.y}px) scale(${goal ? 0.62 : 0.72})`
+/**
+ * Where the keeper ends a kick. In: flung out to the side he dived to (`divePose`). Saved: from where the ball is
+ * caught, his avatar over it, the ball's centre well inside it (on the side he dived to, leaning into it).
+ */
+export function keeperEnd(k: { shot: Side; dive: Side; goal: boolean }): Pose {
+  if (k.goal) return divePose(k.dive)
+  const ball = ballPose(k.shot, k.dive, false)
+  const out = k.dive === 'L' ? -1 : k.dive === 'R' ? 1 : 0
+  return { x: ball.x - out * HOLD.in, y: ball.y + HOLD.down, turn: divePose(k.dive).turn }
 }
+
+export const keeperEndTransform = (k: { shot: Side; dive: Side; goal: boolean }): string => poseTransform(keeperEnd(k))
+
+export const ballTarget = (shot: Side, dive: Side, goal: boolean): { x: number; y: number } => {
+  const { x, y } = ballPose(shot, dive, goal)
+  return { x, y }
+}
+
+export const ballTransform = (shot: Side, dive: Side, goal: boolean): string => poseTransform(ballPose(shot, dive, goal))
 
 /* --- The picture. --- */
 
@@ -185,10 +219,10 @@ function picture(): SVGSVGElement {
   const shooter = figure('pg-shooter')
   keeper.style.transform = PLACES.keeper
   shooter.style.transform = PLACES.shooter
-  const ball = svgEl('g', { transform: `translate(${SPOT.x} ${SPOT.y - 4})` })
-  const ballMove = svgEl('g', {}, 'pg-ball')
-  ballMove.append(svgEl('circle', { cx: 0, cy: 0, r: 5 }), svgEl('path', { d: 'M-2.5 -1.5 L0 -3.2 L2.5 -1.5 L1.6 1.6 L-1.6 1.6 Z' }, 'pg-ball-patch'))
-  ball.append(ballMove)
+  // The ball round its own 0 0, placed by its transform as the avatars are (on the spot, or where it flew).
+  const ball = svgEl('g', {}, 'pg-ball')
+  ball.append(svgEl('circle', { cx: 0, cy: 0, r: BALL_R }), svgEl('path', { d: 'M-2.5 -1.5 L0 -3.2 L2.5 -1.5 L1.6 1.6 L-1.6 1.6 Z' }, 'pg-ball-patch'))
+  ball.style.transform = BALL_SPOT
   svg.append(field(), keeper, shooter, ball)
   return svg
 }
@@ -350,7 +384,7 @@ export function captionNode(m: PlaygroundMatch, parts: readonly CaptionPart[]): 
 export const shootingSide = (frame: ShootoutFrame): AB => frame.shooter
 
 /** Where the two are at the end of a kick: the one shooting into the ball, the keeper where he dived. */
-const afterKick = (k: { dive: Side }): Record<Speaker, string> => ({ shooter: SHOT, keeper: diveTransform(k.dive) })
+const afterKick = (k: { shot: Side; dive: Side; goal: boolean }): Record<Speaker, string> => ({ shooter: SHOT, keeper: keeperEndTransform(k) })
 
 /**
  * Where the one shooting in a step and its keeper are as the step starts (`start`) and as it ends (`end`). A step
@@ -486,7 +520,7 @@ export function drawFrame(
   const resultLine = () => {
     if (!kick || !frame.said) return
     const who = frame.said.result.who
-    showLine(s, frame.said.result, who === 'shooter' ? SHOT_AT : divePose(kick.dive))
+    showLine(s, frame.said.result, who === 'shooter' ? SHOT_AT : keeperEnd(kick))
   }
 
   const showResult = (bump: boolean) => {
@@ -532,7 +566,7 @@ export function drawFrame(
   const placeAtStart = () => {
     s.shooter.style.transform = from.shooter
     s.keeper.style.transform = from.keeper
-    s.ball.style.transform = ''
+    s.ball.style.transform = BALL_SPOT
   }
 
   const setPhase = (phase: KickPhase | 'done') => {
@@ -558,7 +592,7 @@ export function drawFrame(
       move(s.shooter, SHOT, ms.fade, easeOut)
       move(s.ball, ballTransform(kick.shot, kick.dive, kick.goal), ms.flight, easeOut)
       svg.dataset.goal = String(kick.goal)
-    } else if (phase === 'dive' && kick) move(s.keeper, diveTransform(kick.dive), ms.dive, easeOut)
+    } else if (phase === 'dive' && kick) move(s.keeper, keeperEndTransform(kick), ms.dive, easeOut)
     else if (phase === 'result') showResult(true)
   }
 
@@ -567,7 +601,7 @@ export function drawFrame(
     s.shooter.style.transform = end.shooter
     s.keeper.style.transform = end.keeper
     const shot = kick ?? (frame.kind === 'end' ? frame.lastKick : null)
-    s.ball.style.transform = shot ? ballTransform(shot.shot, shot.dive, shot.goal) : ''
+    s.ball.style.transform = shot ? ballTransform(shot.shot, shot.dive, shot.goal) : BALL_SPOT
     if (shot) svg.dataset.goal = String(shot.goal)
     setPhase('done')
     showResult(false)

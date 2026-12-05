@@ -255,15 +255,12 @@
   fill: var(--pg-ball-ink);
 }
 /* A kick's phases (lib/playground/pitch.ts, `data-phase` on the scene; how long each takes in --pg-*-ms). The two
-   avatars and the ball move by Web Animations; the rest fades in and out here. An avatar's transform places it from
-   the picture's top left (its centre at its own 0 0); the ball moves from the spot, about its middle. */
-.match-view .pg-figure {
+   avatars and the ball move by Web Animations; the rest fades in and out here. The avatars and the ball are placed
+   alike: each drawn round its own 0 0, its transform from the picture's top left, so the ball caught and the keeper
+   catching it are measured from the same corner. */
+.match-view :is(.pg-figure, .pg-ball) {
   transform-box: view-box;
   transform-origin: 0 0;
-}
-.match-view .pg-ball {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
 }
 /* Paused: everything stops where it is. */
 .match-view .pg-scene[data-paused],
