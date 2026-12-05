@@ -4,6 +4,7 @@
 // new page in the sidebar shows up here too. The notices are news, not guides.
 import type {} from '@astrojs/starlight' // Starlight's types for Astro.locals
 import { getCollection } from 'astro:content'
+import Card from './ui/Card.astro'
 
 type Entry = (typeof Astro.locals.starlightRoute.sidebar)[number]
 type Group = Extract<Entry, { type: 'group' }>
@@ -24,7 +25,7 @@ const groups = Astro.locals.starlightRoute.sidebar.filter(
     groups.map((group, i) => (
       <section aria-labelledby={`tutorials-${i}`}>
         <h2 id={`tutorials-${i}`}>{group.label}</h2>
-        <ul class="sfb-card">
+        <Card as="ul">
           {links(group).map((link) => (
             <li>
               <a href={link.href}>
@@ -33,7 +34,7 @@ const groups = Astro.locals.starlightRoute.sidebar.filter(
               </a>
             </li>
           ))}
-        </ul>
+        </Card>
       </section>
     ))
   }
@@ -56,9 +57,6 @@ const groups = Astro.locals.starlightRoute.sidebar.filter(
   ul {
     margin: 0;
     padding: 0;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.875rem;
-    background: var(--sfb-surface);
     list-style: none;
   }
   li + li {

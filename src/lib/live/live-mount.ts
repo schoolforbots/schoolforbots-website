@@ -12,6 +12,7 @@ import { findStudent, parseStudentNumber, searchStudents, viewOf } from './find'
 import { hashOf, parseHash } from './rooms'
 import { enhanceSegmented } from '../ui/segmented'
 import { skeletonWord } from '../ui/skeleton'
+import { makeCard } from '../ui/card'
 
 const PAGE_EVERY_MS = 5000
 /** What the search's placeholder says is read, before the first snapshot. */
@@ -84,7 +85,7 @@ function renderClub(root: HTMLElement, scene: Scene): void {
   if (!scene.tables.length) return void box.replaceChildren(head, el('p', 'quiet', '还没有人开桌。'))
   const list = el('ul', 'tables')
   for (const t of scene.tables) {
-    const li = el('li', 'sfb-card')
+    const li = makeCard(el('li'), { nested: true, pad: 'sm' })
     const top = el('div', 'table-head')
     top.append(el('strong', undefined, `${t.table} 号桌`), el('span', t.playing ? 'badge live' : 'badge', t.playing ? `在打第 ${t.gamesPlayed + 1} 局` : '等开局'))
     li.append(top, el('p', 'seats', t.seats.map(seatText).join('、')))

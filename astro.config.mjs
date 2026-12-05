@@ -68,6 +68,7 @@ export default defineConfig({
         './src/components/ui/segmented.css',
         './src/components/ui/skeleton.css',
         './src/components/ui/button.css',
+        './src/components/ui/card.css',
       ],
       components: {
         Head: './src/components/starlight/Head.astro',

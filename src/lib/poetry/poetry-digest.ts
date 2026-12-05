@@ -2,6 +2,7 @@
 // answers (poetry.ts) once a minute while the page is open. Today's topic and how many poems it has had; the poem being
 // written, line by line with who wrote each; yesterday's 诗乐 and its first three. The whole of it is on /poetry/.
 import { site } from '../../config/site'
+import { makeCard } from '../ui/card'
 import { addDays, chainTitle, formName, punctuate, readChainToday, readPoemleDay, schoolDay, type ChainToday, type PoemleDay } from './poetry'
 
 const EVERY_MS = 60_000
@@ -15,7 +16,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 
 /** Today's topic, and the poem being written: its lines and who wrote them, the rest as blanks. */
 export function todayBlock(t: ChainToday): HTMLElement {
-  const box = el('div', 'poetry-today sfb-card')
+  const box = makeCard(el('div', 'poetry-today'), { nested: true, pad: 'sm' })
   const head = el('p', 'poetry-topic')
   head.append(el('span', 'label', '今天的题目'), el('strong', undefined, chainTitle(t)))
   // A 词's tune is in its title already (《忆江南·江南》); a poem's form is said beside it.
@@ -42,7 +43,7 @@ export function todayBlock(t: ChainToday): HTMLElement {
 
 /** Yesterday's 诗乐: the line, where it is from, how many guessed it, and the first three. */
 export function poemleBlock(day: PoemleDay | 'none' | 'unreachable'): HTMLElement {
-  const box = el('div', 'poetry-poemle sfb-card')
+  const box = makeCard(el('div', 'poetry-poemle'), { nested: true, pad: 'sm' })
   box.append(el('p', 'label', '昨天的诗乐'))
   if (day === 'unreachable' || day === 'none') {
     box.append(el('p', 'quiet', day === 'none' ? '昨天没有人来猜。' : '暂时读不到。'))

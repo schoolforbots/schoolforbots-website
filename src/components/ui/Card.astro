@@ -1,0 +1,28 @@
+---
+// A card: the same HTML as `card()` in lib/ui/card.ts (see there for the variants). Any element; a link when `href` is
+// given. The page lays out what is inside.
+//
+//   <Card as="section" pad="md" class="shelf" aria-label="课件">…</Card>
+//   <Card as="ul" class="rules">…</Card>                       rows to the edge, the page's own padding
+//   <Card href="/live/" pad="sm">…</Card>                       a card that is a link: it rises under the pointer
+import { cardAttrs, type CardPad, type CardTone } from '../../lib/ui/card'
+
+interface Props {
+  as?: string
+  href?: string
+  pad?: CardPad
+  tone?: CardTone
+  nested?: boolean
+  float?: boolean
+  flat?: boolean
+  class?: string
+  [attr: string]: unknown
+}
+
+const { as = 'div', href, pad, tone, nested, float, flat, class: className, ...rest } = Astro.props
+const Tag = (href !== undefined ? 'a' : as) as 'div'
+const attrs: Record<string, unknown> = { ...rest, ...cardAttrs({ pad, tone, nested, float, flat, className }) }
+if (href !== undefined) attrs.href = href
+---
+
+<Tag {...attrs}><slot /></Tag>

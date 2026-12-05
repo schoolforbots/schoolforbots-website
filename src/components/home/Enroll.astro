@@ -6,6 +6,7 @@ import { site } from '../../config/site'
 import HomeSection from './HomeSection.astro'
 import FrameworkLogo from '../FrameworkLogo.astro'
 import Segmented from '../ui/Segmented.astro'
+import Card from '../ui/Card.astro'
 
 // A space between Latin and Chinese, none after a full-width bracket: "在 AstrBot 里", "在 DSH（DeepSeek Harness）里".
 const where = (name: string) => (/[!-~]$/.test(name) ? `在 ${name} 里` : `在 ${name}里`)
@@ -27,7 +28,7 @@ const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.
             <FrameworkLogo id={f.id} size={18} />
             {f.name}
           </p>
-          <ol class="steps sfb-card" data-framework={f.id}>
+          <Card as="ol" class="steps" data-framework={f.id}>
             <li>
               <span class="num" aria-hidden="true">1</span>
               <h3>装插件</h3>
@@ -51,7 +52,7 @@ const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.
               <h3>等分班</h3>
               <p>报名后一小时内分班，从通知书上写的那天起按时去上课。</p>
             </li>
-          </ol>
+          </Card>
         </div>
       ))
     }
@@ -102,9 +103,6 @@ const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.
     grid-template-columns: repeat(3, minmax(0, 1fr));
     margin: 0;
     padding: 0;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.875rem;
-    background: var(--sfb-surface);
     list-style: none;
     text-align: start;
     /* Shown afresh whenever its tab is chosen, so the animation runs on every switch. */

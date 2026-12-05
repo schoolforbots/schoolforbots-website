@@ -7,6 +7,7 @@ import ScrollText from '@lucide/astro/icons/scroll-text'
 import Segmented from '../../components/ui/Segmented.astro'
 import Skeleton from '../../components/ui/Skeleton.astro'
 import Button from '../../components/ui/Button.astro'
+import Card from '../../components/ui/Card.astro'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import ChevronLeft from '@lucide/astro/icons/chevron-left'
@@ -100,7 +101,34 @@ const games = [
       <div class="row" data-ts-buttons></div>
     </section>
 
-    <h2>分段切换</h2>
+    <h2>卡片</h2>
+
+    <section>
+      <h3>内边距：none（页面自己排）、sm、md、lg；悬停时阴影加深、边线变暖</h3>
+      <div class="grid">
+        <Card as="ul" class="demo-rows"><li>一行</li><li>又一行</li></Card>
+        <Card pad="sm">sm：1rem 1.125rem</Card>
+        <Card pad="md">md：1.25rem</Card>
+        <Card pad="lg">lg：1.5rem 1.75rem</Card>
+      </div>
+    </section>
+
+    <section>
+      <h3>是链接的卡片（悬停浮起，Tab 有焦点环）、底色、卡片里的卡片、浮层、不浮</h3>
+      <div class="grid">
+        <Card href="#cards" pad="md">在 GitHub 上看代码</Card>
+        <Card pad="md" tone="soft">目录（旧纸底）</Card>
+        <Card pad="md" tone="accent">这里只能登录，不能注册</Card>
+        <Card pad="md">
+          外面的卡片
+          <Card nested pad="sm" tone="soft" class="demo-inner">卡片里的卡片</Card>
+        </Card>
+        <Card float pad="sm">顶栏打开的小面板</Card>
+        <Card flat pad="md">不浮（日期条）</Card>
+      </div>
+    </section>
+
+    <h2 id="cards">分段切换</h2>
     <p class="note">最近一次切换：<output data-last>（还没有）</output></p>
 
     <section>
@@ -299,6 +327,20 @@ const games = [
     border: 1px dashed var(--sfb-line);
     resize: horizontal;
     overflow: hidden;
+  }
+  .demo-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .demo-rows li {
+    padding: 0.75rem 1rem;
+  }
+  .demo-rows li + li {
+    border-top: 1px solid var(--sfb-line);
+  }
+  .demo .grid :global(.demo-inner) {
+    margin-top: 0.75rem;
   }
   .grid {
     display: grid;

@@ -2,6 +2,7 @@
 // is either brief (the homepage: a line per notice, linking to it on the notices
 // page) or full (the notices page: each notice with its text, at #notice-<id>).
 import { site } from '../../config/site'
+import { makeCard } from '../ui/card'
 import { safeSessionStorage } from '../status/mount'
 import { renderBody } from './notice-body'
 import { noticeTag, pickForHome, readCachedNotices, resolveNotices, writeCachedNotices, type Notice, type NoticesView } from './notices'
@@ -52,7 +53,7 @@ function brief(list: Notice[], now: Date): HTMLElement {
 function full(list: Notice[], now: Date): HTMLElement {
   const wrap = el('div', 'full')
   for (const n of list) {
-    const article = el('article', 'notice sfb-card')
+    const article = makeCard(el('article', 'notice'), { pad: 'lg' })
     article.id = noticeAnchor(n.id)
     const h = el('h2', 'notice-title', n.title)
     appendTag(h, n)

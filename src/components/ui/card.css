@@ -1,0 +1,87 @@
+/*
+ * Cards (lib/ui/card.ts, components/ui/Card.astro): a white board, a hairline edge, the container's corners, a light
+ * shadow that deepens under the pointer while the edge warms. A card that is a link also rises a little, and takes
+ * the focus ring. Under reduced motion nothing moves or fades: the shadow and the edge just change. The shadows'
+ * tokens (--sfb-card-*) are in styles/starlight.css, by day and at night.
+ */
+@layer ui {
+  .ui-card {
+    --ui-card-radius: var(--sfb-radius-container);
+    box-sizing: border-box;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--ui-card-radius);
+    background: var(--sfb-surface);
+    color: var(--sfb-ink);
+    box-shadow: var(--sfb-card-shadow);
+    transition:
+      transform var(--sfb-card-ease),
+      box-shadow var(--sfb-card-ease),
+      border-color var(--sfb-card-ease);
+  }
+  .ui-card[hidden] {
+    display: none;
+  }
+  .ui-card[data-pad='sm'] {
+    padding: 1rem 1.125rem;
+  }
+  .ui-card[data-pad='md'] {
+    padding: 1.25rem;
+  }
+  .ui-card[data-pad='lg'] {
+    padding: 1.5rem 1.75rem;
+  }
+  .ui-card[data-tone='soft'] {
+    background: var(--sfb-bg-soft);
+  }
+  .ui-card[data-tone='accent'] {
+    border-color: color-mix(in srgb, var(--sfb-highlight) 35%, var(--sfb-line));
+    background: color-mix(in srgb, var(--sfb-highlight) 7%, var(--sfb-bg));
+  }
+  .ui-card[data-nested] {
+    --ui-card-radius: 0.75rem;
+  }
+  .ui-card:is([data-nested], [data-flat]) {
+    box-shadow: none;
+  }
+  .ui-card[data-float] {
+    border-radius: 0.75rem;
+    background: var(--sfb-bg);
+    box-shadow: var(--sl-shadow-lg);
+  }
+
+  /* Under the pointer: a deeper shadow and a warmer edge; a card that is a link also rises. */
+  @media (hover: hover) {
+    .ui-card:not([data-nested], [data-flat], [data-float]):hover {
+      border-color: var(--sfb-card-line-hover);
+      box-shadow: var(--sfb-card-shadow-hover);
+    }
+    a.ui-card:hover {
+      transform: var(--sfb-card-lift);
+    }
+  }
+  a.ui-card {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+  a.ui-card:focus-visible {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+
+  /* On a phone, a little less round. */
+  @media (width < 40rem) {
+    .ui-card:not([data-nested]) {
+      --ui-card-radius: 0.75rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-card {
+      transition: none;
+    }
+    a.ui-card:hover {
+      transform: none;
+    }
+  }
+}

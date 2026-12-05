@@ -6,19 +6,20 @@
 import CalendarClock from '@lucide/astro/icons/calendar-clock'
 import Skeleton from '../ui/Skeleton.astro'
 import { cardNode, linesNode, rowNode, wordNode } from '../../lib/ui/skeleton'
+import Card from '../ui/Card.astro'
 
 // Until it is read: the day, the line of slots, and the three divisions' cards.
 const waiting = [rowNode(wordNode(4), wordNode(8)), linesNode(1, { widths: [55] }), rowNode(cardNode(1), cardNode(1), cardNode(1))]
 ---
 
-<section class="next-day sfb-card" data-next-school-day aria-labelledby="next-day-title" aria-live="polite">
+<Card as="section" pad="lg" class="next-day" data-next-school-day aria-labelledby="next-day-title" aria-live="polite">
   <h2 id="next-day-title" class="sr-only">下一个上课日</h2>
   <span class="mark" aria-hidden="true"><CalendarClock size={22} /></span>
   <div class="content" data-next-school-day-body>
     <Skeleton class="wait" shapes={waiting} what="下一个上课日" />
     <noscript><p class="quiet">下一个上课日的安排要在浏览器里打开脚本才能看到。</p></noscript>
   </div>
-</section>
+</Card>
 
 <script>
   import { mountNextSchoolDay } from '../../lib/school/next-school-day-mount'
@@ -34,10 +35,6 @@ const waiting = [rowNode(wordNode(4), wordNode(8)), linesNode(1, { widths: [55] 
     align-items: start;
     max-width: var(--sfb-home-width);
     margin: 0 auto;
-    padding: 1.5rem 1.75rem 1.75rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.875rem;
-    background: var(--sfb-surface);
     text-align: start;
   }
   .mark {
@@ -182,12 +179,6 @@ const waiting = [rowNode(wordNode(4), wordNode(8)), linesNode(1, { widths: [55] 
     padding: 0;
     list-style: none;
   }
-  .content :global(.divisions li) {
-    padding: 0.875rem 1rem 1rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.625rem;
-    background: var(--sfb-bg-soft);
-  }
   .content :global(.division-head) {
     display: flex;
     align-items: center;
@@ -224,7 +215,6 @@ const waiting = [rowNode(wordNode(4), wordNode(8)), linesNode(1, { widths: [55] 
       grid-template-columns: minmax(0, 1fr);
       row-gap: 0.875rem;
       padding: 1.25rem;
-      border-radius: 0.75rem;
     }
     .mark {
       display: none;

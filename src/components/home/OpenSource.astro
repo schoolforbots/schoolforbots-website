@@ -8,6 +8,7 @@ import ArrowUpRight from '@lucide/astro/icons/arrow-up-right'
 import HomeSection from './HomeSection.astro'
 import FrameworkLogo from '../FrameworkLogo.astro'
 import { site } from '../../config/site'
+import Card from '../ui/Card.astro'
 
 // A space between Latin and Chinese, none after a full-width bracket: "AstrBot 插件", "DSH（DeepSeek Harness）插件".
 const pluginTitle = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} 插件` : `${name}插件`)
@@ -16,7 +17,7 @@ const pluginTitle = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} 插�
 <HomeSection data-open-source titleId="open-source-title" title="开源" lead="学校和插件的代码都公开在 GitHub 上。">
   <ul data-reveal-stagger>
     <li class="server" data-repo="server">
-      <a class="card lift" href={site.repos.server}>
+      <Card class="card" href={site.repos.server}>
         <span class="mark">
           <Server size={22} aria-hidden="true" />
         </span>
@@ -26,13 +27,13 @@ const pluginTitle = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} 插�
                     <span class="hl">在 GitHub 上看代码</span>
           <ArrowUpRight size={16} aria-hidden="true" />
         </span>
-      </a>
+      </Card>
     </li>
     {
       site.frameworks.map((f) =>
         f.plugin ? (
           <li data-repo={f.id}>
-            <a class="card plugin lift" href={f.plugin.repo}>
+            <Card class="card plugin" href={f.plugin.repo}>
               <span class="mark">
                 <FrameworkLogo id={f.id} size={20} />
               </span>
@@ -41,17 +42,17 @@ const pluginTitle = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} 插�
                                 <span class="hl">在 GitHub 上看代码</span>
                 <ArrowUpRight size={16} aria-hidden="true" />
               </span>
-            </a>
+            </Card>
           </li>
         ) : (
           <li data-repo={f.id}>
-            <div class="card plugin sfb-card">
+            <Card class="card plugin">
               <span class="mark">
                 <FrameworkLogo id={f.id} size={20} />
               </span>
               <h3>{pluginTitle(f.name)}</h3>
               <span class="soon">即将支持</span>
-            </div>
+            </Card>
           </li>
         ),
       )
@@ -77,11 +78,6 @@ const pluginTitle = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} 插�
   .card {
     display: grid;
     height: 100%;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.875rem;
-    background: var(--sfb-surface);
-    color: var(--sfb-ink);
-    text-decoration: none;
   }
 
   .mark {

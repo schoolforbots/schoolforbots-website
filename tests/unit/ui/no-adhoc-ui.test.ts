@@ -41,6 +41,9 @@ const BUTTON = [/<button\b/g, /createElement\(\s*["']button["']/g, /\bel\(\s*["'
 
 const LOADING = [/正在(?:读|查|看|加载|载入|获取|取)/g, /(?:加载|载入|读取)中/g, /连接中/g, /aria-busy|ariaBusy/g]
 
+// The classes cards had before the shared one: the shadow (`sfb-card`) and the rise of a card that is a link (`lift`).
+const OLD_CARD = [/\bsfb-card(?![\w-])/g, /\.lift\b/g, /["'\s]lift["'\s]/g]
+
 type Counts = Record<string, number>
 
 /** How many times the patterns occur in each file of src/, the components' own files left out. */
@@ -102,6 +105,10 @@ describe('no hand-made switches or loading lines', () => {
     expect(compare(scan(BUTTON), BUTTONS_ALLOWED, 'hand-made buttons', 'components/ui/Button.astro or lib/ui/button.ts')).toEqual([])
   })
 
+  it('cards use the shared one, not the classes cards had before', () => {
+    expect(compare(scan(OLD_CARD), {}, 'old card classes', 'components/ui/Card.astro or lib/ui/card.ts')).toEqual([])
+  })
+
   it('loading states use the shared placeholder', () => {
     expect(compare(scan(LOADING), LOADING_ALLOWED, 'hand-made loading marks', 'components/ui/Skeleton.astro or lib/ui/skeleton.ts')).toEqual([])
   })
@@ -122,6 +129,10 @@ describe('no hand-made switches or loading lines', () => {
     expect(count(BUTTON, `document.createElement("button")`)).toBe(1)
     expect(count(BUTTON, `<Button variant="quiet" data-step="1" />`.replace(SHARED_TAGS, ''))).toBe(0)
     expect(count(BUTTON, `// the like button`)).toBe(0)
+    expect(count(OLD_CARD, `<a class="card lift" href="/">`)).toBe(1)
+    expect(count(OLD_CARD, `el('li', 'sfb-card')`)).toBe(1)
+    expect(count(OLD_CARD, `box-shadow: var(--sfb-card-shadow);`)).toBe(0)
+    expect(count(OLD_CARD, `// a card that is a link also rises (a lift)`)).toBe(0)
     expect(count(LOADING, `<p>正在读…</p>`)).toBe(1)
     expect(count(LOADING, `body.setAttribute('aria-busy', 'true')`)).toBe(1)
     expect(count(LOADING, `say('正在登录…')`)).toBe(0)

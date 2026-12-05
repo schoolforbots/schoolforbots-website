@@ -6,6 +6,7 @@ import ScrollText from '@lucide/astro/icons/scroll-text'
 import ShieldCheck from '@lucide/astro/icons/shield-check'
 import DoorOpen from '@lucide/astro/icons/door-open'
 import HomeSection from './HomeSection.astro'
+import Card from '../ui/Card.astro'
 
 const rules = [
   { Icon: ScrollText, title: '校规公开', text: '报名前要读校规并同意。每一版都公开，改了什么也看得到。' },
@@ -15,7 +16,7 @@ const rules = [
 ---
 
 <HomeSection data-rules titleId="rules-title" title="我们保护每一位学生和家长" more={{ label: '读校规', href: '/docs/rules/' }}>
-  <ul class="sfb-card" data-reveal-stagger>
+  <Card as="ul" data-reveal-stagger>
     {
       rules.map(({ Icon, title, text }) => (
         <li>
@@ -27,7 +28,7 @@ const rules = [
         </li>
       ))
     }
-  </ul>
+  </Card>
 </HomeSection>
 
 <style>
@@ -36,9 +37,6 @@ const rules = [
     max-width: var(--sfb-home-width);
     margin: var(--home-title-gap) auto 0;
     padding: 0 1.5rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.875rem;
-    background: var(--sfb-surface);
     list-style: none;
   }
 

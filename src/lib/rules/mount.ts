@@ -1,4 +1,5 @@
 import { fetchJson } from '../status/fetch-json'
+import { makeCard } from '../ui/card'
 import {
   articleId,
   parseRulesResponse,
@@ -58,7 +59,7 @@ function contents(el: HTMLElement, blocks: RulesBlock[]): HTMLElement | null {
     }
   }
   if (top.children.length < 2) return null
-  const nav = make(el, 'nav', undefined, 'rules-contents')
+  const nav = makeCard(make(el, 'nav', undefined, 'rules-contents'), { pad: 'md', tone: 'soft', flat: true })
   nav.setAttribute('aria-label', '校规目录')
   nav.append(make(el, 'p', '目录', 'rules-contents-title'), top)
   return nav
@@ -109,7 +110,7 @@ function renderBlocks(el: HTMLElement, blocks: RulesBlock[], known: Set<number>)
       }
       case 'term': {
         if (!terms) {
-          terms = make(el, 'dl', undefined, 'rules-terms sfb-card')
+          terms = makeCard(make(el, 'dl', undefined, 'rules-terms'), { pad: 'md' })
           body.appendChild(terms)
         }
         terms.append(make(el, 'dt', block.term), make(el, 'dd', block.definition))
@@ -144,7 +145,7 @@ function render(el: HTMLElement, rules: SchoolRules, serverRepo: string) {
   const known = new Set(blocks.flatMap((b) => (b.type === 'article' ? [b.n] : [])))
   const out: HTMLElement[] = []
 
-  const summary = make(el, 'div', undefined, 'rules-summary sfb-card')
+  const summary = makeCard(make(el, 'div', undefined, 'rules-summary'), { pad: 'md' })
   summary.appendChild(make(el, 'p', `当前版本：${rules.version}`, 'rules-version'))
   const changes = make(el, 'p', undefined, 'rules-changes')
   changes.appendChild(make(el, 'strong', '本次修改：'))

@@ -7,6 +7,7 @@
 // Each reads as a phrase: 在校学生 45 名, 注册家长 45 位, 开放班级 4 个, 已经开学 9 天 (离开学还有 2 天 before the
 // opening day; the script sets that tile's words).
 import Skeleton from '../ui/Skeleton.astro'
+import Card from '../ui/Card.astro'
 
 const tiles = [
   { key: 'students', label: '在校学生', unit: '名' },
@@ -16,7 +17,7 @@ const tiles = [
 ]
 ---
 
-<a class="numbers card lift" href="/live/" data-school-stats data-state="loading" aria-label="学校的数字，去看校园实况">
+<Card pad="sm" class="numbers card" href="/live/" data-school-stats data-state="loading" aria-label="学校的数字，去看校园实况">
   <ul>
     {
       tiles.map(({ key, label, unit }) => (
@@ -37,7 +38,7 @@ const tiles = [
     }
   </ul>
   <p class="unreachable">暂时取不到学校的数字，过一会儿再来看看。</p>
-</a>
+</Card>
 
 <script>
   import { mountSchoolStats } from '../../lib/school/stats-mount'
@@ -54,10 +55,6 @@ const tiles = [
   }
   .card {
     margin-top: 2rem;
-    padding: 1rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.875rem;
-    background: var(--sfb-surface);
   }
   ul {
     display: grid;

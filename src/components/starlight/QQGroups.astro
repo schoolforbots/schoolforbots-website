@@ -6,6 +6,7 @@ import BrandIcon from '../BrandIcon.astro'
 import Copy from '@lucide/astro/icons/copy'
 import { site } from '../../config/site'
 import Button from '../ui/Button.astro'
+import Card from '../ui/Card.astro'
 
 interface Props {
   popup?: boolean
@@ -21,7 +22,7 @@ const groups = site.qqGroups
         <BrandIcon name="qq" size={16} class="qq-icon" />
         <span class="word">QQ 群</span>
       </Button>
-      <div class="card" data-feedback-card>
+      <Card float pad="sm" class="card" data-feedback-card>
         {groups.map((g) => (
           <div class="group">
             <p class="title">{g.name}</p>
@@ -36,7 +37,7 @@ const groups = site.qqGroups
             <p class="note">{g.note}</p>
           </div>
         ))}
-      </div>
+      </Card>
     </details>
   ) : (
     <div class="lines" data-feedback>
@@ -117,11 +118,6 @@ const groups = site.qqGroups
     z-index: 10;
     width: max-content;
     max-width: 18rem;
-    padding: 0.875rem 1rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 0.75rem;
-    background: var(--sfb-bg);
-    box-shadow: var(--sl-shadow-lg);
   }
   .card p {
     margin: 0;
