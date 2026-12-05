@@ -9,7 +9,8 @@
 //   day not played, and then the old address, gone from the new school, answers 404 as well).
 //
 // The official matches are on Tuesdays and Thursdays at 21:00, school time. Each round both sides shoot once and keep
-// once; from the sixth round on they are extra rounds. A side is a student (shown as the school names them, or 匿名同学)
+// once; from the sixth round on they are extra rounds, at most five of them, and a match still level after them is a draw
+// (`winner` null, `decidedBy` 'draw'). A side is a student (shown as the school names them, or 匿名同学)
 // or the school's sparring partner (`sparring`, 陪练), who is not ranked. `L`, `M` and `R` are the sides of the goal as
 // the shooter sees it, for the shot and the keeper's dive alike.
 import type { Division } from '../school/next-school-day'
@@ -57,8 +58,10 @@ export interface PlaygroundMatch {
   b: PlaygroundPlayer
   goalsA: number
   goalsB: number
-  winner: AB
-  decidedBy: 'kicks' | 'coin'
+  /** Who won; null for a draw. */
+  winner: AB | null
+  /** `kicks`: won by the kicks; `draw`: still level after the extra rounds. */
+  decidedBy: 'kicks' | 'draw'
   kicks: PenaltyKick[]
 }
 
@@ -67,7 +70,10 @@ export interface PlaygroundStanding {
   player: PlaygroundPlayer
   played: number
   wins: number
+  draws: number
   losses: number
+  /** 3 for a win, 1 for a draw, 0 for a loss. */
+  points: number
   goalsFor: number
   goalsAgainst: number
   goalDifference: number
@@ -131,11 +137,15 @@ export function parseMatch(v: unknown): PlaygroundMatch | null {
   if (!isObject(v) || typeof v.id !== 'number' || !isDate(v.date) || !isCount(v.round) || !Array.isArray(v.kicks)) return null
   const a = parsePlayer(v.a)
   const b = parsePlayer(v.b)
-  if (!a || !b || !isCount(v.goalsA) || !isCount(v.goalsB) || !isAB(v.winner) || (v.decidedBy !== 'kicks' && v.decidedBy !== 'coin')) return null
+  if (!a || !b || !isCount(v.goalsA) || !isCount(v.goalsB)) return null
+  // A draw has no winner; a match with one was won. A school before draws settled a level match some other way, with a
+  // word of its own in `decidedBy`: it is read as won, by the winner it names.
+  const draw = v.winner === null && v.decidedBy === 'draw'
+  if (!draw && !(isAB(v.winner) && typeof v.decidedBy === 'string' && v.decidedBy !== 'draw')) return null
   const kicks = v.kicks.map(parseKick)
   // A match with a kick that cannot be read cannot be replayed as it was: left out whole.
   if (kicks.some((k) => k === null)) return null
-  return { id: v.id, date: v.date, round: v.round, a, b, goalsA: v.goalsA, goalsB: v.goalsB, winner: v.winner, decidedBy: v.decidedBy, kicks: kicks as PenaltyKick[] }
+  return { id: v.id, date: v.date, round: v.round, a, b, goalsA: v.goalsA, goalsB: v.goalsB, winner: draw ? null : (v.winner as AB), decidedBy: draw ? 'draw' : 'kicks', kicks: kicks as PenaltyKick[] }
 }
 
 export function parseStanding(v: unknown): PlaygroundStanding | null {
@@ -144,12 +154,17 @@ export function parseStanding(v: unknown): PlaygroundStanding | null {
   if (!player || player.sparring) return null
   const counts = [v.played, v.wins, v.losses, v.goalsFor, v.goalsAgainst]
   if (!counts.every(isCount) || typeof v.goalDifference !== 'number') return null
+  // A school before draws sends neither: no draws, and the points worked out the same way (3 a win, 1 a draw).
+  const draws = isCount(v.draws) ? v.draws : 0
+  const points = isCount(v.points) ? v.points : (v.wins as number) * 3 + draws
   return {
     rank: v.rank,
     player,
     played: v.played as number,
     wins: v.wins as number,
+    draws,
     losses: v.losses as number,
+    points,
     goalsFor: v.goalsFor as number,
     goalsAgainst: v.goalsAgainst as number,
     goalDifference: v.goalDifference,
@@ -280,32 +295,51 @@ export function kickRoundName(round: number, o: { extra?: boolean } = {}): strin
 export const wentToExtraRounds = (m: Pick<PlaygroundMatch, 'kicks'>): boolean => m.kicks.some((k) => k.round > REGULAR_ROUNDS)
 
 /*
- * How a match came to its winner, when not in the five rounds: `howDecided`, `endTitle` and `endParts` are the only
- * places that word it (a level match after the extra rounds is decided by a coin), for the list, the end of the replay and screen
- * readers alike.
+ * How a match ended, when not in the five rounds: `howDecided`, `endTitle` and `endParts` are the only places that word
+ * it, for the list, the end of the replay and screen readers alike. A match still level after the extra rounds is a draw.
  */
 
-/** A short note beside a match in the list: 踢平后抛硬币决定, 加赛分出胜负, or null for none. */
-export function howDecided(m: Pick<PlaygroundMatch, 'decidedBy' | 'kicks'>): string | null {
-  if (m.decidedBy === 'coin') return '踢平后抛硬币决定'
-  return wentToExtraRounds(m) ? '加赛分出胜负' : null
+/** Whether the match was a draw. */
+export const isDraw = (m: Pick<PlaygroundMatch, 'winner'>): boolean => m.winner === null
+
+/** The last round of penalties of a match: 10 for a draw, as the school plays them. */
+const lastRound = (m: Pick<PlaygroundMatch, 'kicks'>): number => m.kicks.at(-1)?.round ?? REGULAR_ROUNDS * 2
+
+/** A short note beside a match in the list: 加赛分出胜负, 加赛后还是平, or null for none. */
+export function howDecided(m: Pick<PlaygroundMatch, 'winner' | 'goalsA' | 'goalsB' | 'kicks'>): string | null {
+  if (isDraw(m)) return '加赛后还是平'
+  if (!wentToExtraRounds(m)) return null
+  // A school before draws named a winner of a level match too.
+  return m.goalsA === m.goalsB ? '加赛后判定胜负' : '加赛分出胜负'
 }
 
 /** The big words over the picture at the end of a replay. */
-export const endTitle = (m: Pick<PlaygroundMatch, 'a' | 'b' | 'winner'>): string => `${m[m.winner].displayName}赢了`
+export const endTitle = (m: Pick<PlaygroundMatch, 'a' | 'b' | 'winner'>): string => (m.winner === null ? '平局' : `${m[m.winner].displayName}赢了`)
 
 /** Words with a side's name in them, for the page to lay the name out its own way. */
 export type WordPart = { text: string } | { who: AB }
 
-/** The end of a match, in parts: who won, by the kicks (in the extra rounds or not) or by a coin. */
+/** The end of a match, in parts: who won, and whether in the extra rounds; or a draw after them. */
 export function endParts(m: PlaygroundMatch): WordPart[] {
   const score = `${m.goalsA}:${m.goalsB}`
-  if (m.decidedBy === 'coin') return [{ text: `${score} 踢平，加赛后还是平，抛硬币决定` }, { who: m.winner }, { text: '赢' }]
+  if (m.winner === null) return [{ text: `踢满 ${lastRound(m)} 轮罚球还是 ${score}，平局` }]
+  if (m.goalsA === m.goalsB) return [{ who: m.winner }, { text: `赢，${score}，加赛后判定胜负` }]
   return [{ who: m.winner }, { text: `赢，${score}${wentToExtraRounds(m) ? '，在加赛里分出胜负' : ''}` }]
 }
 
 /** The end of a match, in plain words. */
 export const endText = (m: PlaygroundMatch): string => endParts(m).map((p) => ('who' in p ? m[p.who].displayName : p.text)).join('')
+
+/** A student's day in short: 7 分 · 2 胜 1 平 (the counts that are not 0). */
+export function recordText(s: Pick<PlaygroundStanding, 'points' | 'wins' | 'draws' | 'losses'>): string {
+  const counts = [
+    [s.wins, '胜'],
+    [s.draws, '平'],
+    [s.losses, '负'],
+  ] as const
+  const parts = counts.filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`)
+  return parts.length ? `${s.points} 分 · ${parts.join(' ')}` : `${s.points} 分`
+}
 
 /* --- A student among the day's. --- */
 

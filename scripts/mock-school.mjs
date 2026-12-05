@@ -25,7 +25,9 @@
 //   MOCK_LIBRARY=none npm run mock:school  # a school before the library: no library in GET /v1/club/live, its catalogue 404
 //   MOCK_PLAYGROUND=none npm run mock:school # the football club with nothing played yet; closed: closed (503 club_closed);
 //                                          # old: a school before the football club: no playground in GET
-//                                          # /v1/club/live, its matches only at the old address (404 at the new one)
+//                                          # /v1/club/live, its matches only at the old address (404 at the new one),
+//                                          # in the fields before draws (a level match given a winner, no draws or
+//                                          # points in the standings, ranked by wins)
 //   MOCK_FOOTBALLERS=100 npm run mock:school # how many students are in the football club (7), to see a long match day
 //   MOCK_ART=none npm run mock:school      # the art club with no picture yet; closed: closed (503 club_closed). Otherwise
 //                                          # three pages of pictures waiting and three revealed, some by anonymous students
@@ -341,10 +343,13 @@ function libraryLesson(id) {
 // The football club's penalty shoot-outs (GET /v1/clubs/football/results): the last four match days (Tuesdays and
 // Thursdays, from 21:00 Beijing time), seven students of every division (MOCK_FOOTBALLERS: more) in their own looks, one of them
 // anonymous, three pairings a day; one more student than pairs, so each round one plays the school's sparring partner. The latest
-// day has a match won in the extra rounds and one decided by a coin. MOCK_PLAYGROUND=none: nothing played yet (no date, then 404 for any
+// day has a match won in the extra rounds and two draws (still level after the extra rounds). The standings by points (3 a
+// win, 1 a draw), then goal difference, then goals scored, ties sharing a rank. MOCK_PLAYGROUND=none: nothing played yet (no date, then 404 for any
 // day); MOCK_PLAYGROUND=closed: the club closed (503 club_closed); MOCK_PLAYGROUND=old: a school before the club, which
-// answered at GET /v1/activities/playground/results (and the new address is 404 not_found, as an unknown path).
+// answered at GET /v1/activities/playground/results (and the new address is 404 not_found, as an unknown path), in the
+// fields from before draws.
 const playgroundMode = process.env.MOCK_PLAYGROUND === 'none' || process.env.MOCK_PLAYGROUND === 'closed' ? process.env.MOCK_PLAYGROUND : 'on'
+const playgroundOld = process.env.MOCK_PLAYGROUND === 'old'
 const OWNERS = ['阿杰', '小林', '莉莉', '大伟', '小芸', '老周', '一一']
 // MOCK_FOOTBALLERS=N: that many in the club (every fifteenth anonymous), to see a long day of matches and standings.
 const FOOTBALLERS = Math.max(2, Number(process.env.MOCK_FOOTBALLERS) || 7)
@@ -429,7 +434,9 @@ function shootout(seed, sparring = { a: false, b: false }) {
     if (round >= 5 && goals.a !== goals.b) break
   }
   const level = goals.a === goals.b
-  return { goalsA: goals.a, goalsB: goals.b, winner: level ? (r() < 0.5 ? 'a' : 'b') : goals.a > goals.b ? 'a' : 'b', decidedBy: level ? 'coin' : 'kicks', kicks }
+  // Still level after the extra rounds: a draw. A school before draws named a winner anyway, with its own word for how.
+  if (level && playgroundOld) return { goalsA: goals.a, goalsB: goals.b, winner: r() < 0.5 ? 'a' : 'b', decidedBy: 'coin', kicks }
+  return { goalsA: goals.a, goalsB: goals.b, winner: level ? null : goals.a > goals.b ? 'a' : 'b', decidedBy: level ? 'draw' : 'kicks', kicks }
 }
 const extraRounds = (m) => m.kicks.some((k) => k.round > 5)
 // The first seed from `from` whose match is of a kind.
@@ -479,7 +486,8 @@ function playgroundDraw(date, latest, salt) {
       const b = k * 2 + 1 < order.length ? PG_STUDENTS[order[k * 2 + 1]] : SPARRING
       const sparring = { a: a.sparring, b: b.sparring }
       let seed = base + round * 10 + k
-      if (latest && round === 1 && k === 0) seed = seedFor(seed, (m) => m.decidedBy === 'coin', sparring)
+      const levelAtEnd = (m) => m.goalsA === m.goalsB
+      if (latest && (round === 1 || round === 3) && k === 0) seed = seedFor(seed, levelAtEnd, sparring)
       if (latest && round === 1 && k === 1) seed = seedFor(seed, (m) => m.decidedBy === 'kicks' && extraRounds(m), sparring)
       const m = shootout(seed, sparring)
       // One old match the school cannot say the sources of (replayed, it no longer comes out the same): both null.
@@ -487,7 +495,8 @@ function playgroundDraw(date, latest, salt) {
       matches.push({ id: ++id, date, round, a, b, ...m })
     }
   }
-  // The standings: every student (not the sparring partner), by wins, goal difference, goals scored; ties share a rank.
+  // The standings: every student (not the sparring partner), by points, goal difference, goals scored; ties share a rank.
+  // A school before draws: by wins, with neither draws nor points.
   const rows = new Map()
   for (const m of matches) {
     for (const [side, other] of [['a', 'b'], ['b', 'a']]) {
@@ -495,20 +504,28 @@ function playgroundDraw(date, latest, salt) {
       if (p.sparring) continue
       // By the player itself: the anonymous all have the same name.
       const key = p
-      const row = rows.get(key) ?? { player: p, played: 0, wins: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 }
+      const row = rows.get(key) ?? { player: p, played: 0, wins: 0, draws: 0, losses: 0, points: 0, goalsFor: 0, goalsAgainst: 0 }
       row.played++
-      if (m.winner === side) row.wins++
+      if (m.winner === null) row.draws++
+      else if (m.winner === side) row.wins++
       else row.losses++
+      row.points = row.wins * 3 + row.draws
       row.goalsFor += side === 'a' ? m.goalsA : m.goalsB
       row.goalsAgainst += other === 'a' ? m.goalsA : m.goalsB
       rows.set(key, row)
     }
   }
   const list = [...rows.values()].map((r) => ({ ...r, goalDifference: r.goalsFor - r.goalsAgainst }))
-  list.sort((x, y) => y.wins - x.wins || y.goalDifference - x.goalDifference || y.goalsFor - x.goalsFor)
+  const by = playgroundOld ? 'wins' : 'points'
+  list.sort((x, y) => y[by] - x[by] || y.goalDifference - x.goalDifference || y.goalsFor - x.goalsFor)
   const standings = list.map((r, i) => {
-    const same = list.findIndex((o) => o.wins === r.wins && o.goalDifference === r.goalDifference && o.goalsFor === r.goalsFor)
-    return { rank: (same === -1 ? i : same) + 1, ...r }
+    const same = list.findIndex((o) => o[by] === r[by] && o.goalDifference === r.goalDifference && o.goalsFor === r.goalsFor)
+    const row = { rank: (same === -1 ? i : same) + 1, ...r }
+    if (playgroundOld) {
+      delete row.draws
+      delete row.points
+    }
+    return row
   })
   return { date, standings, matches }
 }

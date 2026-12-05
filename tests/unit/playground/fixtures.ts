@@ -31,18 +31,18 @@ export const extra: PlaygroundMatch = (() => {
   return { id: 102, date: '2026-12-03', round: 1, a: anon, b: fish, goalsA: count(ks, 'a'), goalsB: count(ks, 'b'), winner: 'b', decidedBy: 'kicks', kicks: ks }
 })()
 
-/** Level after ten rounds, the coin for A. */
-export const coin: PlaygroundMatch = (() => {
+/** Still level after the five extra rounds: a draw, 10:10. */
+export const draw: PlaygroundMatch = (() => {
   const ks = kicks(10, () => true)
-  return { id: 103, date: '2026-12-03', round: 2, a: bean, b: sparring, goalsA: 10, goalsB: 10, winner: 'a', decidedBy: 'coin', kicks: ks }
+  return { id: 103, date: '2026-12-03', round: 2, a: bean, b: sparring, goalsA: 10, goalsB: 10, winner: null, decidedBy: 'draw', kicks: ks }
 })()
 
 export const day: PlaygroundResults = {
   date: '2026-12-03',
   standings: [
-    { rank: 1, player: fish, played: 2, wins: 2, losses: 0, goalsFor: 7, goalsAgainst: 4, goalDifference: 3 },
-    { rank: 2, player: bean, played: 2, wins: 1, losses: 1, goalsFor: 12, goalsAgainst: 13, goalDifference: -1 },
-    { rank: 2, player: anon, played: 1, wins: 1, losses: 0, goalsFor: 4, goalsAgainst: 5, goalDifference: -1 },
+    { rank: 1, player: fish, played: 2, wins: 2, draws: 0, losses: 0, points: 6, goalsFor: 7, goalsAgainst: 4, goalDifference: 3 },
+    { rank: 2, player: bean, played: 2, wins: 0, draws: 1, losses: 1, points: 1, goalsFor: 12, goalsAgainst: 13, goalDifference: -1 },
+    { rank: 2, player: anon, played: 1, wins: 0, draws: 1, losses: 0, points: 1, goalsFor: 4, goalsAgainst: 5, goalDifference: -1 },
   ],
-  matches: [plain, extra, coin],
+  matches: [plain, extra, draw],
 }
