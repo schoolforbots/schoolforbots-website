@@ -70,6 +70,7 @@ export default defineConfig({
         './src/components/ui/button.css',
         './src/components/ui/card.css',
         './src/components/ui/notice.css',
+        './src/components/ui/badge.css',
       ],
       components: {
         Head: './src/components/starlight/Head.astro',

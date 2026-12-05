@@ -7,6 +7,7 @@ import HomeSection from './HomeSection.astro'
 import FrameworkLogo from '../FrameworkLogo.astro'
 import Segmented from '../ui/Segmented.astro'
 import Card from '../ui/Card.astro'
+import Badge from '../ui/Badge.astro'
 
 // A space between Latin and Chinese, none after a full-width bracket: "在 AstrBot 里", "在 DSH（DeepSeek Harness）里".
 const where = (name: string) => (/[!-~]$/.test(name) ? `在 ${name} 里` : `在 ${name}里`)
@@ -38,7 +39,7 @@ const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.
                 </p>
               ) : (
                 <p>
-                  {where(f.name)}装好机器人网校插件<span class="sr-only">，</span><span class="soon">即将支持</span>
+                  {where(f.name)}装好机器人网校插件<span class="sr-only">，</span><Badge tone="soft" size="sm" class="soon">即将支持</Badge>
                 </p>
               )}
             </li>
@@ -165,14 +166,7 @@ const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.
     overflow-wrap: anywhere;
   }
   .soon {
-    display: inline-block;
     margin-inline-start: 0.5rem;
-    padding: 0.0625rem 0.5rem;
-    border: 1px solid var(--sfb-line);
-    border-radius: 999px;
-    background: var(--sfb-bg-soft);
-    color: var(--sfb-mute);
-    font-size: 0.75rem;
     line-height: 1.5;
     white-space: nowrap;
     vertical-align: 0.1em;

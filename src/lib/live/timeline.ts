@@ -11,6 +11,7 @@
 //   GET /v1/school-calendar   the maintenance, and when the clubs are closed in the next 24 hours
 import { site } from '../../config/site'
 import { notice } from '../ui/notice'
+import { badge } from '../ui/badge'
 import { fetchJson } from '../status/fetch-json'
 import { divisionNames, slotNames, type Division, type Slot } from '../school/next-school-day'
 import { schoolParts } from '../school/time'
@@ -270,7 +271,7 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
   const cut = m ? merge([m], start, start + DAY_MS)[0] : undefined
 
   const head = el('p', 'phase')
-  head.append(el('strong', 'now-at', `现在 ${clock(now)}`), ' ', el('span', undefined, phaseText(data, now)))
+  head.append(badge(`现在 ${clock(now)}`, { tone: 'num', size: 'lg', className: 'now-at' }), ' ', el('span', undefined, phaseText(data, now)))
 
   const lanes = el('div', 'lanes')
   // A lane's name may have a tooltip of its own: what the lane takes in.

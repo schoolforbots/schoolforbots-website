@@ -27,6 +27,7 @@ import { bubbleShapes } from '../../lib/wall/wall-feed'
 import { WALL_WHAT } from '../../lib/wall/wall-mount'
 import Card from '../ui/Card.astro'
 import Notice from '../ui/Notice.astro'
+import Badge from '../ui/Badge.astro'
 
 const VIEWS = [
   { value: 'map', label: '全景', id: 'tab-map', controls: 'panel-map' },
@@ -49,7 +50,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   <header class="bar">
     <Segmented label="看法" options={VIEWS} value="map" role="tab" data-live-views />
     <h2 class="title">机器人网校全景</h2>
-    <span class="count" data-live-count aria-live="polite"><Skeleton shape="word" width={14} inline what="校园里的人数" /></span>
+    <Badge tone="num" size="lg" class="count" data-live-count aria-live="polite"><Skeleton shape="word" width={14} inline what="校园里的人数" /></Badge>
     <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span><Skeleton shape="word" width={2} inline what="连接状态" /></span></span>
   </header>
 
@@ -193,14 +194,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     color: var(--sfb-ink);
     font-size: 1.25rem;
     font-weight: 700;
-  }
-  .count {
-    padding: 0.25rem 0.75rem;
-    border-radius: 999px;
-    background: var(--sfb-num-bg);
-    color: var(--sfb-num-ink);
-    font-size: 0.875rem;
-    font-variant-numeric: tabular-nums;
   }
   .status {
     display: inline-flex;
@@ -402,16 +395,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     background: #fff1e3;
     font-weight: 700;
   }
-  .panel-body :global(.links .tag) {
-    padding: 0 0.375rem;
-    border-radius: 999px;
-    background: rgb(94 77 67 / 0.08);
-    color: #5e4d43;
-    font-size: 0.75rem;
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
   /* The places to go: two columns of buttons, each count in a badge. */
   .panel-body :global(.places ul) {
     grid-template-columns: 1fr 1fr;
@@ -419,11 +402,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   /* An odd one out at the end takes the whole row. */
   .panel-body :global(.places li:last-child:nth-child(odd)) {
     grid-column: 1 / -1;
-  }
-  .panel-body :global(.places .tag) {
-    background: #f8dda4;
-    color: #813405;
-    font-weight: 700;
   }
   .panel-body :global(.pager) {
     display: flex;
@@ -1384,17 +1362,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     justify-content: space-between;
     gap: 0.5rem;
   }
-  .panel :global(.badge) {
-    padding: 0 0.5rem;
-    border-radius: 999px;
-    background: var(--sfb-bg-soft);
-    color: var(--sfb-mute);
-    font-size: 0.8125rem;
-  }
-  .panel :global(.badge.live) {
-    background: var(--sfb-live-bg);
-    color: var(--sfb-live-ink);
-  }
   .panel :global(.seats),
   .panel :global(.watchers) {
     margin: 0.375rem 0 0;
@@ -1553,11 +1520,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   }
   .day :global(.now-at) {
     margin-inline-end: 0.375rem;
-    padding: 0.125rem 0.625rem;
-    border-radius: 999px;
-    background: var(--sfb-num-bg);
-    color: var(--sfb-num-ink);
-    font-variant-numeric: tabular-nums;
   }
   .day :global(.lanes) {
     position: relative;

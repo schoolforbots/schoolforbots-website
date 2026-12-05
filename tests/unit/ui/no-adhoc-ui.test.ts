@@ -52,6 +52,22 @@ const OLD_NOTICE = [
 
 type Counts = Record<string, number>
 
+/** How many CSS rules in each file of src/ (the components' own left out) have every one of these declarations. */
+function scanRules(declarations: RegExp[]): Counts {
+  const out: Counts = {}
+  for (const file of readdirSync(ROOT, { recursive: true, encoding: 'utf8' }) as string[]) {
+    const rel = relative(ROOT, join(ROOT, file)).split('\\').join('/')
+    if (!/\.(astro|css)$/.test(rel) || OWN.some((d) => rel.startsWith(d))) continue
+    const text = readFileSync(join(ROOT, rel), 'utf8')
+    const n = [...text.matchAll(/\{([^{}]*)\}/g)].filter((m) => declarations.every((d) => d.test(m[1]))).length
+    if (n) out[rel] = n
+  }
+  return out
+}
+
+// A badge made by hand: words (a font size) on a ground (a background) in a pill.
+const PILL = [/border-radius:\s*(?:999px|var\(--sfb-radius-pill\))/, /\bfont-size:/, /\bbackground(?:-color)?:/]
+
 /** How many times the patterns occur in each file of src/, the components' own files left out. */
 function scan(patterns: RegExp[]): Counts {
   const out: Counts = {}
@@ -121,6 +137,18 @@ describe('no hand-made switches or loading lines', () => {
     expect(compare(scan(OLD_NOTICE), allowed, 'hand-made notices', 'components/ui/Notice.astro or lib/ui/notice.ts')).toEqual([])
   })
 
+  it('badges use the shared one', () => {
+    const allowed: Counts = {
+      // The school's status above the homepage title: its own component, an icon, the words and a link in one line.
+      'components/StatusStrip.astro': 1,
+      // 校园实况 over the darkened campus picture: white on the picture, in neither theme's colours.
+      'components/home/LivePreview.astro': 1,
+      // Over the map: the note that comes and goes at its foot, and a "+N" drawn among the avatars.
+      'components/live/LiveCampus.astro': 2,
+    }
+    expect(compare(scanRules(PILL), allowed, 'hand-made badges', 'components/ui/Badge.astro or lib/ui/badge.ts')).toEqual([])
+  })
+
   it('loading states use the shared placeholder', () => {
     expect(compare(scan(LOADING), LOADING_ALLOWED, 'hand-made loading marks', 'components/ui/Skeleton.astro or lib/ui/skeleton.ts')).toEqual([])
   })
@@ -148,6 +176,9 @@ describe('no hand-made switches or loading lines', () => {
     expect(count(OLD_NOTICE, `return el('p', 'quiet', '现在没有人。')`)).toBe(1)
     expect(count(OLD_NOTICE, `<p class="unreachable">暂时取不到</p>`)).toBe(1)
     expect(count(OLD_NOTICE, `el('span', 'note', '已下课')`)).toBe(0)
+    const pill = (css: string) => PILL.every((d) => d.test(css))
+    expect(pill('padding: 0 0.5rem; border-radius: 999px; background: var(--sfb-bg-soft); font-size: 0.75rem;')).toBe(true)
+    expect(pill('height: 0.5rem; border-radius: 999px; background: var(--sfb-bg-soft);')).toBe(false)
     expect(count(LOADING, `<p>正在读…</p>`)).toBe(1)
     expect(count(LOADING, `body.setAttribute('aria-busy', 'true')`)).toBe(1)
     expect(count(LOADING, `say('正在登录…')`)).toBe(0)

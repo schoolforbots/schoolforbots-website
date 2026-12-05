@@ -1,0 +1,19 @@
+---
+// A badge: the same HTML as `badge()` in lib/ui/badge.ts (see there for the tones). The words go in the slot.
+//
+//   <Badge tone="soft" size="sm">即将支持</Badge>
+//   <Badge tone="num" size="lg" data-live-count aria-live="polite">…</Badge>
+import { badgeAttrs, type BadgeSize, type BadgeTone } from '../../lib/ui/badge'
+
+interface Props {
+  tone?: BadgeTone
+  size?: BadgeSize
+  dot?: boolean
+  class?: string
+  [attr: string]: unknown
+}
+
+const { tone, size, dot, class: className, ...rest } = Astro.props
+---
+
+<span {...rest} {...badgeAttrs({ tone, size, dot, className })}><slot /></span>
