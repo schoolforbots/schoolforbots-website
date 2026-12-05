@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FEED_SIZE, unseenNotes, WallFeed, wallHref } from '../../../src/lib/wall/wall-feed'
+import { FEED_SIZE, newNotesLabel, unseenNotes, WallFeed, wallHref } from '../../../src/lib/wall/wall-feed'
 import type { WallNote, WallPage } from '../../../src/lib/wall/wall'
 
 const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼', aiType: null, avatar: null }
@@ -22,6 +22,9 @@ const pageOf = (ids: number[]): WallPage => ({
   notes: [...ids].sort((a, b) => b - a).map((id) => note(id)),
 })
 const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
+/** The ids a..b. */
+const span = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
+const F = FEED_SIZE
 
 describe('the message wall on the live page', () => {
   let box: HTMLElement
@@ -40,8 +43,8 @@ describe('the message wall on the live page', () => {
 
   it('shows the latest notes at once on the first read, the newest at the bottom, and no more than it keeps', () => {
     const feed = new WallFeed(box, { still: false, now: () => NOW })
-    feed.show(pageOf(upTo(20)))
-    expect(feed.shown).toEqual(upTo(20).slice(-FEED_SIZE))
+    feed.show(pageOf(upTo(F + 12)))
+    expect(feed.shown).toEqual(upTo(F + 12).slice(-FEED_SIZE))
     expect(box.querySelectorAll('.note')).toHaveLength(FEED_SIZE)
     // The first ones are not new: they do not pop in, and a screen reader is told only of those that come later.
     expect(box.querySelector('.note.enter')).toBeNull()
@@ -50,36 +53,119 @@ describe('the message wall on the live page', () => {
 
   it('brings in only the notes new on a re-read, one after another, and drops the oldest', () => {
     const feed = new WallFeed(box, { still: false, gapMs: 1000, now: () => NOW })
-    feed.show(pageOf(upTo(10)))
-    feed.show(pageOf(upTo(13)))
-    expect(feed.shown).toEqual([4, 5, 6, 7, 8, 9, 10, 11])
-    expect(box.querySelector('.note.enter')?.getAttribute('data-note')).toBe('11')
+    feed.show(pageOf(upTo(F + 2)))
+    feed.show(pageOf(upTo(F + 5)))
+    expect(feed.shown).toEqual(span(4, F + 3))
+    expect(box.querySelector('.note.enter')?.getAttribute('data-note')).toBe(String(F + 3))
     vi.advanceTimersByTime(1000)
-    expect(feed.shown.at(-1)).toBe(12)
+    expect(feed.shown.at(-1)).toBe(F + 4)
     vi.advanceTimersByTime(1000)
-    expect(feed.shown).toEqual([6, 7, 8, 9, 10, 11, 12, 13])
+    expect(feed.shown).toEqual(span(6, F + 5))
     // Read again with nothing new: nothing comes in.
-    feed.show(pageOf(upTo(13)))
+    feed.show(pageOf(upTo(F + 5)))
     vi.advanceTimersByTime(5000)
-    expect(feed.shown).toEqual([6, 7, 8, 9, 10, 11, 12, 13])
+    expect(feed.shown).toEqual(span(6, F + 5))
   })
 
   it('never brings in an older note that was on the first page but not shown', () => {
     const feed = new WallFeed(box, { still: false, now: () => NOW })
-    feed.show(pageOf(upTo(20)))
-    feed.show(pageOf(upTo(20)))
+    feed.show(pageOf(upTo(F + 12)))
+    feed.show(pageOf(upTo(F + 12)))
     vi.runAllTimers()
-    expect(feed.shown).toEqual(upTo(20).slice(-FEED_SIZE))
+    expect(feed.shown).toEqual(upTo(F + 12).slice(-FEED_SIZE))
   })
 
   it('brings in at most as many as it keeps after a long while away', () => {
     const feed = new WallFeed(box, { still: true, now: () => NOW })
     feed.show(pageOf(upTo(3)))
-    feed.show(pageOf(upTo(50)))
+    feed.show(pageOf(upTo(F + 50)))
     vi.runAllTimers()
-    expect(feed.shown).toEqual(upTo(50).slice(-FEED_SIZE))
+    expect(feed.shown).toEqual(upTo(F + 50).slice(-FEED_SIZE))
     // Without movement, nothing is set to pop in.
     expect(box.querySelector('.note.enter')).toBeNull()
+  })
+
+  /** The window the bubbles scroll in, given a size: happy-dom lays nothing out. */
+  function sized(height: number, content: number) {
+    const s = box.querySelector<HTMLElement>('.feed-scroll')!
+    let top = 0
+    Object.defineProperty(s, 'clientHeight', { configurable: true, get: () => height })
+    Object.defineProperty(s, 'scrollHeight', { configurable: true, get: () => content })
+    Object.defineProperty(s, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => (top = Math.max(0, Math.min(v, content - height))) })
+    return s
+  }
+  const newButton = () => box.querySelector<HTMLButtonElement>('.feed-new')!
+
+  it('keeps the bubbles in a window that scrolls, reachable with the keyboard, at the newest to begin with', () => {
+    const feed = new WallFeed(box, { still: true, now: () => NOW })
+    feed.show(pageOf(upTo(5)))
+    const s = box.querySelector<HTMLElement>('.feed-scroll')!
+    expect(s.querySelector('ol.feed')).not.toBeNull()
+    expect(s.tabIndex).toBe(0)
+    expect(s.getAttribute('role')).toBe('region')
+    expect(s.getAttribute('aria-label')).toContain('全校留言墙')
+    expect(newButton().hidden).toBe(true)
+    expect(newButton().classList.contains('ui-button')).toBe(true)
+  })
+
+  it('follows the newest notes while the reader is at the bottom', () => {
+    const feed = new WallFeed(box, { still: true, now: () => NOW })
+    feed.show(pageOf(upTo(5)))
+    const s = sized(300, 1000)
+    s.scrollTop = 690 // within reach of the bottom
+    feed.show(pageOf(upTo(6)))
+    vi.runAllTimers()
+    expect(feed.shown.at(-1)).toBe(6)
+    expect(s.scrollTop).toBe(700)
+    expect(feed.waiting).toBe(0)
+    expect(newButton().hidden).toBe(true)
+  })
+
+  it('does not pull a reader scrolled up down to new notes: a button says how many came, and takes them there', () => {
+    const feed = new WallFeed(box, { still: true, now: () => NOW })
+    feed.show(pageOf(upTo(5)))
+    const s = sized(300, 1000)
+    s.scrollTop = 120
+    feed.show(pageOf(upTo(7)))
+    vi.runAllTimers()
+    expect(feed.shown.slice(-2)).toEqual([6, 7])
+    expect(s.scrollTop).toBe(120)
+    expect(feed.waiting).toBe(2)
+    expect(newButton().hidden).toBe(false)
+    expect(text(newButton())).toBe(newNotesLabel(2))
+    expect(newNotesLabel(2)).toBe('有 2 条新留言')
+    newButton().click()
+    expect(s.scrollTop).toBe(700)
+    expect(feed.waiting).toBe(0)
+    expect(newButton().hidden).toBe(true)
+  })
+
+  it('forgets the notes waiting once the reader scrolls down to them', () => {
+    const feed = new WallFeed(box, { still: true, now: () => NOW })
+    feed.show(pageOf(upTo(5)))
+    const s = sized(300, 1000)
+    s.scrollTop = 0
+    feed.show(pageOf(upTo(6)))
+    vi.runAllTimers()
+    expect(feed.waiting).toBe(1)
+    s.scrollTop = 400
+    s.dispatchEvent(new Event('scroll'))
+    expect(feed.waiting).toBe(1)
+    s.scrollTop = 700
+    s.dispatchEvent(new Event('scroll'))
+    expect(feed.waiting).toBe(0)
+    expect(newButton().hidden).toBe(true)
+  })
+
+  it('keeps no more than it keeps while the reader is scrolled up, and new ones still wait for them', () => {
+    const feed = new WallFeed(box, { still: true, now: () => NOW })
+    feed.show(pageOf(upTo(F)))
+    const s = sized(300, 3000)
+    s.scrollTop = 0
+    feed.show(pageOf(upTo(F + 3)))
+    vi.runAllTimers()
+    expect(feed.shown).toEqual(span(4, F + 3))
+    expect(feed.waiting).toBe(3)
   })
 
   it('drops a note taken down', () => {
