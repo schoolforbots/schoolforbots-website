@@ -184,16 +184,81 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     color: var(--sfb-ink);
     font-size: 1.125rem;
   }
-  .body :global(.who) {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem 0.375rem;
+  /* A side in the list and the standings: the name, and under it the division and the student number, smaller. */
+  .body :global(.pg-player) {
+    display: grid;
+    gap: 0.125rem;
     min-width: 0;
   }
-  .body :global(.who .name),
-  .replay-card :global(.who .name) {
+  .body :global(.pg-player-name) {
     overflow-wrap: anywhere;
+  }
+  .body :global(.pg-player-meta) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.125rem 0.375rem;
+    color: var(--sfb-mute);
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+
+  /* Looking for a student: a field with a magnifier, a clear button, and how many were found under it. */
+  .body :global(.pg-find) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.375rem 0.5rem;
+    max-width: 26rem;
+  }
+  .body :global(.pg-find-box) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-bg);
+    color: var(--sfb-mute);
+    cursor: text;
+  }
+  .body :global(.pg-find-box:focus-within) {
+    border-color: var(--sfb-highlight);
+    outline: 2px solid color-mix(in srgb, var(--sfb-highlight) 35%, transparent);
+  }
+  .body :global(.pg-find-box svg) {
+    flex: none;
+    color: var(--sfb-highlight);
+  }
+  .body :global(.pg-find-box input) {
+    flex: 1;
+    min-width: 0;
+    min-height: 2.25rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--sfb-ink);
+    font: inherit;
+    font-size: 0.9375rem;
+    outline: none;
+  }
+  .body :global(.pg-find-box input::placeholder) {
+    color: var(--sfb-mute);
+  }
+  /* The browser's own clear button: this one is ours. */
+  .body :global(.pg-find-box input::-webkit-search-cancel-button) {
+    display: none;
+  }
+  .body :global(.pg-find-result) {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  /* "展开其余 N 场", "看完整排名": under what they open, on the left. */
+  .body :global(.pg-more) {
+    justify-self: start;
   }
 
   /* The standings: a plain table, scrolling sideways when the screen is narrower than it. */
@@ -205,9 +270,14 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     outline: 2px solid var(--sfb-focus);
     outline-offset: 2px;
   }
+  .body :global(.standings-box) {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+  }
   .body :global(.standings) {
     width: 100%;
-    min-width: 30rem;
+    min-width: 32rem;
     border-collapse: collapse;
     font-size: 0.9375rem;
     font-variant-numeric: tabular-nums;
@@ -228,6 +298,15 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
   .body :global(.standings abbr) {
     text-decoration: none;
   }
+  .body :global(.standings .th-inner) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .body :global(.standings .th-inner svg) {
+    flex: none;
+    color: var(--sfb-highlight);
+  }
   .body :global(.standings .rank) {
     width: 3rem;
     text-align: center;
@@ -240,7 +319,55 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     color: var(--sfb-ink);
   }
   .body :global(.standings .num) {
-    width: 2.75rem;
+    width: 3.25rem;
+  }
+  /* The first three places in medals: gold on straw, silver on a grey, bronze on a persimmon tint. */
+  .body :global(.standings .medal) {
+    display: inline-grid;
+    place-items: center;
+    width: 1.625rem;
+    height: 1.625rem;
+    border: 1.5px solid var(--medal-ring);
+    border-radius: 50%;
+    background: var(--medal-ground);
+    color: var(--medal-ink);
+    font-size: 0.8125rem;
+    font-weight: 700;
+  }
+  .body :global(.standings .medal[data-place='1']) {
+    --medal-ground: var(--sfb-num-bg);
+    --medal-ink: var(--sfb-num-ink);
+    --medal-ring: var(--sfb-highlight);
+  }
+  .body :global(.standings .medal[data-place='2']) {
+    --medal-ground: color-mix(in srgb, var(--sfb-mute) 16%, var(--sfb-surface));
+    --medal-ink: var(--sfb-ink);
+    --medal-ring: color-mix(in srgb, var(--sfb-mute) 55%, var(--sfb-surface));
+  }
+  .body :global(.standings .medal[data-place='3']) {
+    --medal-ground: color-mix(in srgb, var(--sfb-highlight) 20%, var(--sfb-surface));
+    --medal-ink: var(--sfb-link);
+    --medal-ring: color-mix(in srgb, var(--sfb-brick) 60%, var(--sfb-highlight));
+  }
+  /* The goal difference: green ahead, red behind, plain at 0 (the sign says it too). */
+  .body :global(.standings .gd) {
+    font-weight: 600;
+  }
+  .body :global(.standings .gd[data-sign='plus']) {
+    color: var(--sfb-live-ink);
+  }
+  .body :global(.standings .gd[data-sign='minus']) {
+    color: var(--sfb-danger);
+  }
+  .body :global(.standings .gd[data-sign='zero']) {
+    color: var(--sfb-mute);
+  }
+  /* The students looked for: a straw tint, a persimmon edge on the left. */
+  .body :global(.standings tr[data-found] > *) {
+    background: color-mix(in srgb, var(--sfb-num-bg) 45%, transparent);
+  }
+  .body :global(.standings tr[data-found] > :first-child) {
+    box-shadow: inset 3px 0 0 var(--sfb-highlight);
   }
   .body :global(.standings tbody tr:last-child > *) {
     border-bottom: 0;
@@ -251,11 +378,24 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     display: grid;
     gap: 1.25rem;
   }
+  .body :global(.round) {
+    display: grid;
+    gap: 0.25rem;
+  }
   .body :global(.round-name) {
-    margin: 0 0 0.375rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.625rem;
+    margin: 0 0 0.25rem;
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+    font-weight: 700;
+  }
+  .body :global(.round-count) {
     color: var(--sfb-mute);
     font-size: 0.8125rem;
-    font-weight: 600;
+    font-weight: 400;
   }
   .body :global(.matches) {
     display: grid;
@@ -264,36 +404,80 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     padding: 0;
     list-style: none;
   }
+  /* A match: the two sides either side of the score, mirrored (the left one set to the right), each a name over its
+     division and number; the winner in bold with a cup on the side towards the score. Under it how it was decided and
+     the way to the replay. */
   .body :global(.match-link) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
-    gap: 0.25rem 0.75rem;
+    gap: 0.25rem 1rem;
     padding: 0.625rem 0.75rem;
-    border-radius: 0.625rem;
+    border: 1px solid transparent;
+    border-radius: var(--sfb-radius-control);
     color: var(--sfb-ink);
     text-decoration: none;
   }
   .body :global(.match-link:hover),
   .body :global(.match-link:focus-visible) {
+    border-color: var(--sfb-line);
     background: var(--sfb-bg-soft);
   }
-  .body :global(.match-link .side-a) {
-    justify-content: flex-end;
+  .body :global(.match-link .side) {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+  }
+  .body :global(.match-link .side .pg-player) {
+    flex: 1;
+  }
+  .body :global(.match-link .side-a .pg-player) {
+    justify-items: end;
     text-align: right;
   }
-  .body :global(.match-link .side[data-won] .name) {
+  .body :global(.match-link .side-a .pg-player-meta) {
+    justify-content: flex-end;
+  }
+  .body :global(.match-link .side .pg-player-name) {
+    color: var(--sfb-mute);
+    font-weight: 400;
+  }
+  .body :global(.match-link .side[data-won] .pg-player-name) {
+    color: var(--sfb-ink);
     font-weight: 700;
   }
+  .body :global(.match-link .cup) {
+    display: inline-flex;
+    flex: none;
+    color: var(--sfb-highlight);
+  }
   .body :global(.match-link .score) {
+    display: flex;
+    gap: 0.25rem;
+    min-width: 3.5rem;
+    justify-content: center;
     font-size: 1.125rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
-  .body :global(.match-link .how),
-  .body :global(.match-link .watch) {
+  .body :global(.match-link .goals) {
+    color: var(--sfb-mute);
+    font-weight: 400;
+  }
+  .body :global(.match-link .goals[data-won]) {
+    color: var(--sfb-ink);
+    font-weight: 700;
+  }
+  .body :global(.match-link .colon) {
+    color: var(--sfb-mute);
+  }
+  .body :global(.match-link .foot) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 0.75rem;
     grid-column: 1 / -1;
-    justify-self: center;
     color: var(--sfb-mute);
     font-size: 0.8125rem;
   }
@@ -326,6 +510,35 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
   .replay-card :global(.match-title:focus-visible) {
     outline: 2px solid var(--sfb-focus);
     outline-offset: 2px;
+  }
+  .replay-card :global(.pg-who) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.125rem 0.375rem;
+    min-width: 0;
+    margin-inline: 0.125rem;
+    vertical-align: baseline;
+  }
+  .replay-card :global(.pg-who-name) {
+    overflow-wrap: anywhere;
+  }
+  .replay-card :global(.pg-cap-round) {
+    margin-right: 0.125rem;
+    color: var(--sfb-mute);
+    font-weight: 600;
+  }
+  /* Where the ball went and the keeper dived: underlined in the highlighter's colour, not louder than the names. */
+  .replay-card :global(.pg-dir) {
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--sfb-mark);
+    text-decoration-thickness: 0.3em;
+    text-underline-offset: -0.1em;
+    text-decoration-skip-ink: none;
+  }
+  .replay-card :global(.ui-replay__caption .ui-badge) {
+    vertical-align: 0.1em;
   }
   .replay-card :global(.versus) {
     color: var(--sfb-mute);
@@ -597,6 +810,25 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     }
     .body :global(.standings .num) {
       width: auto;
+    }
+    /* The headers' words alone, so every column fits. */
+    .body :global(.standings .th-inner svg) {
+      display: none;
+    }
+    .body :global(.standings .medal) {
+      width: 1.375rem;
+      height: 1.375rem;
+      font-size: 0.75rem;
+    }
+    .body :global(.match-link) {
+      gap: 0.25rem 0.5rem;
+      padding-inline: 0.5rem;
+    }
+    .body :global(.match-link .score) {
+      min-width: 2.75rem;
+    }
+    .body :global(.match-link .pg-player-name) {
+      font-size: 0.875rem;
     }
     /* The picture a little closer: its sides (beyond the penalty area) cut off, the goal and the players larger. */
     .replay-card :global(.pg-field-box) {

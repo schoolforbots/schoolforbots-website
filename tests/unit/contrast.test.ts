@@ -65,9 +65,10 @@ const textPairs: Array<[string, string[]]> = [
   ['link', ['bg', 'bg-soft', 'surface', 'mark']],
   ['btn-ink', ['btn', 'btn-hover']],
   ['nav-btn-ink', ['nav-btn']],
-  ['live-ink', ['live-bg']],
+  // Also the football standings' goal difference ahead (live-ink) and behind (danger), on the card.
+  ['live-ink', ['live-bg', 'bg', 'surface']],
   ['num-ink', ['num-bg']],
-  ['danger', ['bg', 'bg-soft']],
+  ['danger', ['bg', 'bg-soft', 'surface']],
 ]
 
 const graphicPairs: Array<[string, string[]]> = [
@@ -93,7 +94,30 @@ function check(pairs: Array<[string, string[]]>, min: number, only: Record<strin
   }
 }
 
+/** `color-mix(in srgb, a p%, b)`: the channels mixed as written (gamma-encoded), as browsers do for srgb. */
+function mix(a: string, p: number, b: string): string {
+  const [x, y] = [channels(a), channels(b)]
+  return `#${x.map((c, i) => Math.round((c * p + y[i] * (1 - p)) * 255).toString(16).padStart(2, '0')).join('')}`
+}
+
 describe('colour tokens', () => {
+  // components/playground/PlaygroundBoard.astro: the medals of the first three places in the football standings.
+  it('the football standings’ medals read in both themes', () => {
+    for (const [name, t] of Object.entries(themes)) {
+      const v = (n: string) => t[`--sfb-${n}`]
+      const medals: [string, string, string][] = [
+        ['gold', v('num-ink'), v('num-bg')],
+        ['silver', v('ink'), mix(v('mute'), 0.16, v('surface'))],
+        ['bronze', v('link'), mix(v('highlight'), 0.2, v('surface'))],
+      ]
+      for (const [medal, ink, ground] of medals) {
+        const ratio = contrast(ink, ground)
+        expect(ratio, `${name}: ${medal} medal is ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+
   it('the two dark blocks are the same', () => {
     expect(Object.keys(dark).length).toBeGreaterThan(20)
     expect(auto).toEqual(dark)

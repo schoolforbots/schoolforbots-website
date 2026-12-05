@@ -12,8 +12,8 @@
 import type { StepContext } from '../ui/replay'
 import { badge } from '../ui/badge'
 import { look, type Look } from '../live/look'
-import type { AB, PlaygroundMatch, PlaygroundPlayer, Side } from './playground'
-import { endText, roundName, type ShootoutFrame } from './shootout'
+import { endTitle, kickRoundName, playerNumber, type AB, type PlaygroundMatch, type PlaygroundPlayer, type Side } from './playground'
+import { endText, roundName, SIDE_WORDS, type CaptionPart, type ShootoutFrame } from './shootout'
 
 const NS = 'http://www.w3.org/2000/svg'
 
@@ -220,12 +220,34 @@ function setScore(s: Scene, a: number, b: number): void {
   s.score.replaceChildren(el('span', undefined, String(a)), el('span', 'pg-colon', ':'), el('span', undefined, String(b)))
 }
 
+/** A side's name as the replay's words show it: in bold, the student number in a quiet badge after it. */
+export function whoNode(p: PlaygroundPlayer): HTMLElement {
+  const box = el('span', 'pg-who')
+  box.append(el('strong', 'pg-who-name', p.displayName))
+  const n = playerNumber(p)
+  if (n) box.append(badge(n, { tone: 'quiet', size: 'sm', className: 'pg-number' }))
+  return box
+}
+
+/** A step's words laid out for the eye (the replay's caption): the round, the names, where to, in or saved. */
+export function captionNode(m: PlaygroundMatch, parts: readonly CaptionPart[]): DocumentFragment {
+  const out = document.createDocumentFragment()
+  for (const p of parts) {
+    if ('text' in p) out.append(p.text)
+    else if ('round' in p) out.append(el('span', 'pg-cap-round', roundName(p.round)))
+    else if ('who' in p) out.append(whoNode(m[p.who]))
+    else if ('side' in p) out.append(el('b', 'pg-dir', SIDE_WORDS[p.side]))
+    else out.append(badge(p.goal ? '进了' : '扑出', { tone: p.goal ? 'live' : 'num', size: 'sm' }))
+  }
+  return out
+}
+
 /** Draws step `frame` of match `m` in the replay's stage. */
 export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: ShootoutFrame, ctx: Pick<StepContext, 'instant'>): void {
   const s = sceneOf(stage, m)
-  // From the sixth round on, a 加赛 badge and the extra round's number (the round's own after it).
+  // From the sixth round on, a 加赛 badge before the round's number.
   const extraRound = frame.extra && frame.kind !== 'end'
-  s.round.replaceChildren(document.createTextNode(frame.kind === 'end' ? '比赛结束' : extraRound ? roundName(frame.round).replace(/^加赛/, '') : roundName(frame.round)))
+  s.round.replaceChildren(document.createTextNode(frame.kind === 'end' ? '比赛结束' : kickRoundName(frame.round, { extra: false })))
   if (extraRound) s.round.prepend(badge('加赛', { tone: 'num', size: 'sm' }), ' ')
   s.board.toggleAttribute('data-extra', frame.extra)
   setScore(s, frame.goalsA, frame.goalsB)
@@ -253,7 +275,7 @@ export function drawFrame(stage: HTMLElement, m: PlaygroundMatch, frame: Shootou
   if (frame.kind === 'end') {
     s.result.dataset.kind = 'end'
     const card = el('div', 'pg-end')
-    card.append(el('strong', 'pg-end-title', `${m[m.winner].displayName}赢了`), el('span', 'pg-end-how', endText(m)))
+    card.append(el('strong', 'pg-end-title', endTitle(m)), el('span', 'pg-end-how', endText(m)))
     s.result.append(card)
   } else if (kick) {
     s.result.dataset.kind = kick.goal ? 'goal' : 'saved'
