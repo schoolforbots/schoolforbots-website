@@ -6,7 +6,9 @@
  * browser shows the new page. A quick page shows no placeholder at all.
  *
  * The old content is only hidden, not removed, so it comes back as it was when the page is still there after all:
- * - coming back to it with the Back button, from the browser's back-forward cache (`pageshow`, `persisted`);
+ * - the page left after all (`pagehide`): put back as it was before it goes, so coming back to it with the Back
+ *   button, from the browser's back-forward cache, finds it as it was, scrolled where it was (and `pageshow` with
+ *   `persisted` checks again);
  * - the move stopped (Esc, or the browser's stop button: the Navigation API's `navigateerror` where there is one);
  * - nothing come after a long while (a link that answered with no page, say).
  *
@@ -25,6 +27,11 @@ export const GIVE_UP_MS = 20_000
 const LEAVING = 'data-leaving'
 /** Marks the placeholder in <main>. */
 const PLACEHOLDER = 'data-page-placeholder'
+/**
+ * Marks the whole page meanwhile, for what stands outside <main> and speaks of the old page: the name of the section
+ * read in the 本页内容 bar (styles/starlight.css hides it).
+ */
+const PAGE_LEAVING = 'data-page-leaving'
 
 /** Pages of the site that are not pages to read: the components' preview, under astro dev only. */
 const NOT_PAGES = /^\/dev\//
@@ -66,11 +73,14 @@ export function pageLink(event: MouseEvent, here: Location | URL = location): HT
  * sits in a copy of the page's first panel (Starlight's `.content-panel` and `.sl-container`, without their content),
  * so it lines up with the title and the text it stands in for.
  *
- * The window is not scrolled: the browser keeps where it was for coming back. <main> keeps its height instead, so
- * nothing moves, and the placeholder stays at the top of the window (styles/starlight.css) however far down it was.
+ * A window scrolled down past the top of the content goes up to it at once, so the placeholder shows whole from its
+ * title, under the top bar (its scroll-margin-top, styles/starlight.css); putting the content back scrolls the window
+ * back where it was.
  */
 export function showPlaceholder(main: HTMLElement, doc: Document = main.ownerDocument): () => void {
-  const focused = doc.activeElement instanceof doc.defaultView!.HTMLElement ? doc.activeElement : null
+  const win = doc.defaultView!
+  const focused = doc.activeElement instanceof win.HTMLElement ? doc.activeElement : null
+  const scrolled = win.scrollY
 
   const panel = main.querySelector('.content-panel')
   const container = panel?.querySelector('.sl-container')
@@ -82,10 +92,11 @@ export function showPlaceholder(main: HTMLElement, doc: Document = main.ownerDoc
   shell.setAttribute(PLACEHOLDER, '')
   inner.append(skeleton(documentNode(), { what: PAGE_WHAT }, doc))
 
-  const minHeight = main.style.minHeight
-  main.style.minHeight = `${main.offsetHeight}px`
   main.append(shell)
   main.setAttribute(LEAVING, '')
+  doc.documentElement.setAttribute(PAGE_LEAVING, '')
+  const top = shell.getBoundingClientRect().top - (parseFloat(win.getComputedStyle(shell).scrollMarginTop) || 0)
+  if (top < 0) win.scrollTo({ top: win.scrollY + top, behavior: 'instant' })
 
   let done = false
   return () => {
@@ -93,8 +104,8 @@ export function showPlaceholder(main: HTMLElement, doc: Document = main.ownerDoc
     done = true
     shell.remove()
     main.removeAttribute(LEAVING)
-    main.style.minHeight = minHeight
-    if (!main.getAttribute('style')) main.removeAttribute('style')
+    doc.documentElement.removeAttribute(PAGE_LEAVING)
+    win.scrollTo({ top: scrolled, behavior: 'instant' })
     if (focused?.isConnected && doc.activeElement !== focused) focused.focus({ preventScroll: true })
   }
 }
@@ -152,12 +163,9 @@ export function placeholderWhileLeaving(o: PlaceholderOptions = {}): () => void 
   const onShow = (event: PageTransitionEvent) => {
     if (event.persisted) reset()
   }
-  // Left, or put in the back-forward cache: nothing more to show here (a timer would otherwise run on return).
-  const onHide = () => {
-    clearTimeout(timer)
-    clearTimeout(giveUpTimer)
-    timer = giveUpTimer = undefined
-  }
+  // Left, or put in the back-forward cache: the page as it was, for coming back to (a timer would otherwise run on
+  // return). The new page is already shown by then, and the view transition has its picture of the old one.
+  const onHide = reset
 
   // Bubbling, so a script that handles the click itself (and stops the move) has had its turn.
   win.addEventListener('click', onClick)
