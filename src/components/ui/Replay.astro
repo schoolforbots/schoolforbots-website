@@ -1,0 +1,41 @@
+---
+// A replay player: the same HTML as `replay()` in lib/ui/replay.ts (see there for what it does). It only draws the
+// player; the page's script gives it its steps and draws each one in its stage:
+//
+//   <Replay label="这场比赛的回放" data-my-replay />
+//   enhanceReplay(el, { steps: [{ label: '开球' }, …], render: (stage, i, step, { instant }) => { … } })
+import Play from '@lucide/astro/icons/play'
+import Pause from '@lucide/astro/icons/pause'
+import RotateCcw from '@lucide/astro/icons/rotate-ccw'
+import StepBack from '@lucide/astro/icons/step-back'
+import StepForward from '@lucide/astro/icons/step-forward'
+import Button from './Button.astro'
+import Segmented from './Segmented.astro'
+import { DEFAULT_SPEEDS, playButtonAttrs, REPLAY_ICON_SIZE, replayRootAttrs, speedOptions } from '../../lib/ui/replay'
+
+interface Props {
+  label: string
+  speeds?: number[]
+  speed?: number
+  class?: string
+  [data: `data-${string}`]: string | undefined
+}
+
+const { label, speeds = DEFAULT_SPEEDS, speed = 1, class: className, ...rest } = Astro.props
+const px = REPLAY_ICON_SIZE
+---
+
+<div {...rest} {...replayRootAttrs({ label, className })}>
+  <div class="ui-replay__stage" tabindex="0" aria-label="回放画面；空格播放或暂停，左右方向键上一步、下一步"></div>
+  <p class="ui-replay__caption" aria-live="polite"></p>
+  <div class="ui-replay__controls">
+    <div class="ui-replay__buttons">
+      <Button variant="quiet" size="sm" pill iconOnly icon={StepBack} iconSize={px} label="上一步" class="ui-replay__prev" />
+      <button type="button" {...playButtonAttrs()}><Play size={px} aria-hidden="true" data-show="paused" /><Pause size={px} aria-hidden="true" data-show="playing" /><RotateCcw size={px} aria-hidden="true" data-show="ended" /><span class="ui-button__label">播放</span></button>
+      <Button variant="quiet" size="sm" pill iconOnly icon={StepForward} iconSize={px} label="下一步" class="ui-replay__next" />
+    </div>
+    <input type="range" class="ui-replay__scrubber" min="0" max="0" step="1" value="0" aria-label="跳到某一步" />
+    <span class="ui-replay__count" aria-hidden="true"></span>
+    <Segmented class="ui-replay__speed" label="播放速度" options={speedOptions(speeds)} value={String(speed)} size="sm" />
+  </div>
+</div>

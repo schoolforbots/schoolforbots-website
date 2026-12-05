@@ -11,6 +11,7 @@ import Card from '../../components/ui/Card.astro'
 import Notice from '../../components/ui/Notice.astro'
 import Badge from '../../components/ui/Badge.astro'
 import Tooltip from '../../components/ui/Tooltip.astro'
+import Replay from '../../components/ui/Replay.astro'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import ArrowLeft from '@lucide/astro/icons/arrow-left'
 import ChevronLeft from '@lucide/astro/icons/chevron-left'
@@ -276,6 +277,19 @@ const games = [
       </p>
       <div class="box" data-load-box aria-live="polite"></div>
     </section>
+
+    <h2>回放</h2>
+    <p class="note">播放、暂停、上一步、下一步、拖时间轴、换速度；点一下画面后用键盘：空格播放暂停，左右方向键，Home / End。</p>
+
+    <section>
+      <h3>没有时刻的步骤：固定间隔（Replay.astro）</h3>
+      <Replay label="示例回放：固定间隔" data-demo-replay="fixed" />
+    </section>
+
+    <section>
+      <h3>带时刻的步骤：按真实间隔，长的压到 3 秒（浏览器里拼出来的，lib/ui/replay.ts）</h3>
+      <div data-demo-replay-host></div>
+    </section>
   </div>
 </StarlightPage>
 
@@ -283,6 +297,26 @@ const games = [
   import { enhanceSegmented, segmented, type SegmentedController } from '../../lib/ui/segmented'
   import { skeletonList, whileLoading } from '../../lib/ui/skeleton'
   import { button, setButtonDisabled } from '../../lib/ui/button'
+  import { enhanceReplay, replay, type ReplayStep } from '../../lib/ui/replay'
+
+  // The replays: a dot that moves across the stage, one place a step.
+  const drawDot = (stage: HTMLElement, i: number, steps: ReplayStep[], instant: boolean) => {
+    let dot = stage.querySelector<HTMLElement>('.demo-dot')
+    if (!dot) {
+      dot = document.createElement('span')
+      dot.className = 'demo-dot'
+      stage.append(dot)
+    }
+    dot.toggleAttribute('data-instant', instant)
+    dot.style.left = `calc(${(i / Math.max(1, steps.length - 1)) * 100}% - ${(i / Math.max(1, steps.length - 1)) * 2}rem)`
+  }
+  const fixedSteps: ReplayStep[] = ['开始', '第一步', '第二步', '第三步', '第四步', '结束'].map((label) => ({ label }))
+  const fixedRoot = document.querySelector<HTMLElement>('[data-demo-replay="fixed"]')!
+  enhanceReplay(fixedRoot, { steps: fixedSteps, render: (stage, i, _s, ctx) => drawDot(stage, i, fixedSteps, ctx.instant) })
+  const timedSteps: ReplayStep[] = [0, 800, 1000, 4000, 60_000, 61_500].map((at, i) => ({ label: `第 ${i + 1} 步，在 ${at / 1000} 秒`, at }))
+  const timedRoot = replay({ label: '示例回放：按时间', speeds: [0.5, 1, 2, 4] })
+  document.querySelector('[data-demo-replay-host]')!.append(timedRoot)
+  enhanceReplay(timedRoot, { steps: timedSteps, render: (stage, i, _s, ctx) => drawDot(stage, i, timedSteps, ctx.instant) })
 
   for (const t of document.querySelectorAll<HTMLElement>('[data-demo-toggle]')) {
     t.addEventListener('click', () => t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true')))
@@ -368,6 +402,22 @@ const games = [
   }
   .narrow {
     max-width: 26rem;
+  }
+  .demo :global(.ui-replay__stage) {
+    height: 6rem;
+  }
+  .demo :global(.demo-dot) {
+    position: absolute;
+    top: calc(50% - 1rem);
+    left: 0;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: var(--sfb-highlight);
+    transition: left var(--sfb-duration-move) var(--sfb-ease-out);
+  }
+  .demo :global(.demo-dot[data-instant]) {
+    transition: none;
   }
   .resizable {
     width: 22rem;
