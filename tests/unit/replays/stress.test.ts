@@ -203,7 +203,7 @@ describe('a card table with long names', () => {
     }
     const table = css('card-table.css')
     expect(rule(table, '.replays .ddz-table')).toContain('grid-template-rows: auto minmax(0, 1fr) auto')
-    expect(rule(table, '.replays .ddz-cards,\n.replays .ddz-hand')).toContain('flex-wrap: nowrap')
+    expect(rule(table, '.replays .ddz-cards,\n.replays .ddz-hand')).toContain('flex-wrap: wrap')
     expect(rule(table, '.replays .game-replay .ui-replay__stage')).toContain('display: grid')
   })
 
