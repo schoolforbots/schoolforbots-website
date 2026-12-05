@@ -17,7 +17,9 @@
 //   kept in memory, so restarting the mock signs everyone out.
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_LIBRARY=none npm run mock:school  # a school before the library: no library in GET /v1/club/live, its catalogue 404
-//   MOCK_PLAYGROUND=none npm run mock:school # the playground with nothing played yet; closed: closed (503 activity_closed)
+//   MOCK_PLAYGROUND=none npm run mock:school # the playground with nothing played yet; closed: closed (503 activity_closed);
+//                                          # old: a school before the playground on the live campus (no playground
+//                                          # in GET /v1/club/live), its matches as usual
 //   MOCK_READERS=30 npm run mock:school    # how many read in the library (5), to see more than its chairs hold
 //   MOCK_RESIDENTS=300 npm run mock:school # how many students are enrolled (163), for the dorm on the live campus;
 //                                          # none: a school without that list (404)
@@ -271,8 +273,8 @@ function clubLive() {
   const sq = clubSquare()
   const squared = new Set((sq.square?.students ?? []).map((p) => p.studentId ?? p.anonId))
   const lobby = free.slice(7).map(person).filter((p) => !squared.has(p.studentId ?? p.anonId))
-  // The playground: a few who used its keyed routes lately (none while it is closed).
-  const playground = { playground: { students: playgroundMode === 'closed' ? [] : [50, 51, 52, 53].map(enrolled).map(person) } }
+  // The playground: a few who used its keyed routes lately (none while it is closed); MOCK_PLAYGROUND=old: not said.
+  const playground = process.env.MOCK_PLAYGROUND === 'old' ? {} : { playground: { students: playgroundMode === 'closed' ? [] : [50, 51, 52, 53].map(enrolled).map(person) } }
   return { generatedAt: iso(now), open: true, lobby, tables, ...poetry, ...library, ...playground, ...sq }
 }
 
