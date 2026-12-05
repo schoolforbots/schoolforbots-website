@@ -2,7 +2,15 @@
 // Starlight's page body without its right-hand column. A page's table of
 // contents is the bar above the page title at every width (PageSidebar.astro),
 // so the content column is centred in the space beside the docs sidebar.
+// The live campus and the pages of 课外活动 are drawn in their shared frame, with
+// the quick menu of those pages beside them (ui/ActivityPage.astro); a page of
+// them that needs more room says `activityWidth: wide` in its frontmatter.
 import type {} from '@astrojs/starlight' // Starlight's types for Astro.locals
+import ActivityPage from '../ui/ActivityPage.astro'
+import { isActivityPage } from '../../lib/ui/activity-page'
+
+const here = Astro.url.pathname
+const { activityWidth } = Astro.locals.starlightRoute.entry.data
 ---
 
 {
@@ -12,7 +20,17 @@ import type {} from '@astrojs/starlight' // Starlight's types for Astro.locals
     </div>
   )
 }
-<div class="main-pane"><slot /></div>
+{
+  isActivityPage(here) ? (
+    <ActivityPage here={here} width={activityWidth} class="main-pane">
+      <slot />
+    </ActivityPage>
+  ) : (
+    <div class="main-pane">
+      <slot />
+    </div>
+  )
+}
 
 <style>
   .main-pane {

@@ -308,11 +308,11 @@ summary {
 
 /*
  * Moving between pages of the site: the browser's cross-document view
- * transitions. The top bar and the docs sidebar stay put; the page itself fades
- * out quickly and the new one fades in, rising 0.5rem; the sidebar's
- * current-page wash slides from the old page's link to the new one. Browsers
- * without view transitions change pages as before, and reduced motion turns
- * them off.
+ * transitions. The top bar, the docs sidebar and the activity pages' quick
+ * menu stay put; the page itself fades out quickly and the new one fades in,
+ * rising 0.5rem; the sidebar's current-page wash slides from the old page's
+ * link to the new one. Browsers without view transitions change pages as
+ * before, and reduced motion turns them off.
  */
 @view-transition {
   navigation: auto;
@@ -331,15 +331,18 @@ summary {
   }
 }
 ::view-transition-old(site-header),
-::view-transition-old(docs-sidebar) {
+::view-transition-old(docs-sidebar),
+::view-transition-old(activity-nav) {
   display: none;
 }
 ::view-transition-new(site-header),
-::view-transition-new(docs-sidebar) {
+::view-transition-new(docs-sidebar),
+::view-transition-new(activity-nav) {
   animation: none;
 }
 ::view-transition-group(site-header),
-::view-transition-group(docs-sidebar) {
+::view-transition-group(docs-sidebar),
+::view-transition-group(activity-nav) {
   animation-duration: 0s;
 }
 ::view-transition-old(root) {
@@ -376,6 +379,7 @@ summary {
  */
 :root.sfb-theme-changing .header,
 :root.sfb-theme-changing .sidebar-pane,
+:root.sfb-theme-changing .ui-activity__nav,
 :root.sfb-theme-changing .current-mark {
   view-transition-name: none;
 }
