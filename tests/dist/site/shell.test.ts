@@ -90,6 +90,11 @@ describe('site shell', () => {
         expect(link && text(link), route).toBe('操场')
         expect(link?.querySelector('svg.lucide-goal'), route).not.toBeNull()
       }
+      // 更多 is there for the script to fold links into, hidden until then: without script every link stays in the bar.
+      const more = bar?.querySelector('[data-nav-more]')
+      expect(more?.hasAttribute('hidden'), route).toBe(true)
+      expect(more?.querySelector('button.ui-menu__button')?.getAttribute('aria-haspopup'), route).toBe('menu')
+      expect(more?.querySelectorAll('a').length, route).toBe(0)
     }
     const here = header('/playground/').querySelectorAll('a[href="/playground/"]')
     expect(here.length).toBeGreaterThan(0)

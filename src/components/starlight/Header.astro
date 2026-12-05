@@ -1,6 +1,9 @@
 ---
 // One top nav for the homepage and the docs. Below 67rem the links, the switch
 // and the main button fold into a <details> menu, so the menu works without script.
+// Above that, the links that do not fit beside the name and the tools fold, from
+// the right, into a 更多 menu (lib/nav-fold.ts); without script they all stay in
+// the bar, which scrolls sideways if it has to.
 import Search from '@astrojs/starlight/components/Search.astro'
 import ChevronDown from '@lucide/astro/icons/chevron-down'
 import Magnifier from '@lucide/astro/icons/search'
@@ -10,6 +13,7 @@ import ParentAccount from './ParentAccount.astro'
 import NavIcon from './NavIcon.astro'
 import Wordmark from '../Wordmark.astro'
 import Button from '../ui/Button.astro'
+import Menu from '../ui/Menu.astro'
 import { navCta, navLinks } from '../../config/nav'
 
 const here = Astro.url.pathname
@@ -17,13 +21,13 @@ const current = (href: string) => (href === here ? 'page' : undefined)
 ---
 
 <div class="site-header">
-  <a class="home" href="/" aria-current={current('/')}><Wordmark /></a>
+  <a class="home" href="/" aria-current={current('/')} data-bar-home><Wordmark /></a>
 
-  <nav class="links" aria-label="网站导航">
+  <nav class="links" aria-label="网站导航" data-nav-fold>
     <ul>
       {
         navLinks.map((link) => (
-          <li>
+          <li data-nav-item>
             <a href={link.href} aria-current={current(link.href)}>
               <NavIcon href={link.href} />
               {link.label}
@@ -31,10 +35,13 @@ const current = (href: string) => (href === here ? 'page' : undefined)
           </li>
         ))
       }
+      <li class="more" data-nav-more hidden>
+        <Menu id="nav-more" label="更多" align="end" variant="ghost" class="more-menu" />
+      </li>
     </ul>
   </nav>
 
-  <div class="tools">
+  <div class="tools" data-bar-tools>
     <div class="search" data-search>
       <Search />
       <Magnifier class="magnifier" aria-hidden="true" />
@@ -78,6 +85,13 @@ const current = (href: string) => (href === here ? 'page' : undefined)
   </div>
 </div>
 
+<script>
+  import { setUpNavFold } from '../../lib/nav-fold'
+
+  const nav = document.querySelector<HTMLElement>('[data-nav-fold]')
+  if (nav) setUpNavFold(nav)
+</script>
+
 <style>
   .site-header {
     display: flex;
@@ -102,9 +116,27 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     list-style: none;
   }
 
-  /* The links never shrink under the name: the breakpoints below fold them away before they would. */
+  /*
+   * The links never run under the name. With script the ones that do not fit fold into 更多, so the row is never
+   * squeezed; without, the row scrolls sideways (with room above and below for the focus ring).
+   */
   .links {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    padding-block: 0.25rem;
+    scrollbar-width: thin;
+  }
+  .links[data-folding] {
     flex: none;
+    overflow: visible;
+    padding-block: 0;
+  }
+  /* Nor does the name give way to them. */
+  @media (width >= 67rem) {
+    .home {
+      flex-shrink: 0;
+    }
   }
   .links ul {
     display: flex;
@@ -130,6 +162,31 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     color: var(--sfb-ink);
     font-weight: 600;
   }
+
+  /*
+   * 更多: the shared menu's button, drawn as one of the links (their size, colour and line under them). While the page
+   * that is open is in its menu it is marked as the links mark it.
+   */
+  .more :global(.ui-menu__button) {
+    --ui-button-inline: 0.55rem;
+    --ui-button-font: 0.9375rem;
+    position: relative;
+    gap: 0.2rem;
+    color: var(--sfb-mute);
+    font-weight: 400;
+  }
+  /* No ground under the pointer, as the links have none; an open menu keeps the button's pressed look. */
+  .more :global(.ui-menu__button:not([aria-expanded='true'])) {
+    background: transparent;
+  }
+  .more :global(.ui-menu__button:hover),
+  .more :global(.ui-menu__button[aria-expanded='true']),
+  .more :global(.more-menu[data-current] .ui-menu__button) {
+    color: var(--sfb-ink);
+  }
+  .more :global(.more-menu[data-current] .ui-menu__button) {
+    font-weight: 600;
+  }
   /* A short 柿子橙 line slides in under a link from the left on hover, and stays under the current page. */
   .links a {
     position: relative;
@@ -137,7 +194,8 @@ const current = (href: string) => (href === here ? 'page' : undefined)
   :global(.nav-icon) {
     flex: none;
   }
-  .links a::after {
+  .links a::after,
+  .more :global(.ui-menu__button)::after {
     content: '';
     position: absolute;
     inset-inline: 0.55rem;
@@ -150,11 +208,14 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     transition: transform 0.25s cubic-bezier(0.33, 1, 0.68, 1);
   }
   .links a:hover::after,
-  .links a[aria-current='page']::after {
+  .links a[aria-current='page']::after,
+  .more :global(.ui-menu__button:hover)::after,
+  .more :global(.more-menu[data-current] .ui-menu__button)::after {
     transform: scaleX(1);
   }
   @media (prefers-reduced-motion: reduce) {
-    .links a::after {
+    .links a::after,
+    .more :global(.ui-menu__button)::after {
       transition: none;
     }
   }
@@ -310,6 +371,10 @@ const current = (href: string) => (href === here ? 'page' : undefined)
     .links a {
       padding-inline: 0.4rem;
       font-size: 0.875rem;
+    }
+    .more :global(.ui-menu__button) {
+      --ui-button-inline: 0.4rem;
+      --ui-button-font: 0.875rem;
     }
     .tools,
     .wide {
