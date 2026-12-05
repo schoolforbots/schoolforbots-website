@@ -17,14 +17,19 @@
 //   kept in memory, so restarting the mock signs everyone out. A parent has two students: the first with a week of
 //   classes and three pages of Dou Dizhu games to replay (a class from the doors opening, old games without the time
 //   of each step), the second with none.
-//   MOCK_CHILDREN=one npm run mock:school  # the parent has one student; none: no student under the address
+//   MOCK_CHILDREN=one npm run mock:school  # the parent has one student; none: no student under the address; a number
+//                                          # (MOCK_CHILDREN=8): that many, the ones after the first two with no
+//                                          # each with their own classes and games, some with long names (one with
+//                                          # no spaces)
 //   MOCK_REPLAYS=empty npm run mock:school # no class and no game to replay; old: as a school before named replays
 //                                          # (classmates 匿名同学 with an anonId, no call-on questions, no table mates)
 //   MOCK_REPLAY_STRESS=1 npm run mock:school # the replays at their hardest: the newest class full (120 students, the
 //                                          # most a class has), the one before it with a last row not full (23); long
 //                                          # names (some with no spaces), long lines from the teacher and the students,
 //                                          # a question fourteen students asked, a dozen leaving at once; the Dou Dizhu
-//                                          # games with long names at the table
+//                                          # games with long names at the table; the third lesson back a class of
+//                                          # 100 with about 30 new students introducing themselves (several intros
+//                                          # events) and three rounds of answers, each kind asked by a dozen or more
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_WALL_NOTES=100 npm run mock:school # that many notes on every wall (each wall its own), to see a full one;
 //                                          # 0: every wall empty
@@ -951,20 +956,50 @@ function artRoute(req, path, params) {
 // two students; the first has a week of classes and three pages of Dou Dizhu games, the second neither. Classmates and
 // table mates come by name and number (anonId null); a call-on with the teacher's question (one without: null); each
 // game in the list with the other two at the table. MOCK_CHILDREN=one: only the first; none: no student under the
-// address. MOCK_REPLAYS=empty: no class and no game for anyone; old: two classmates as a school before named replays
+// address; a number: that many (more made up after the first two, some with long names), each with their own week
+// of classes and games (the own student in them is that child). MOCK_REPLAYS=empty: no class and no game for anyone; old: two classmates as a school before named replays
 // sent them (匿名同学 with an anonId and no look), no questions, no table mates in the list.
 const CHILDREN = [
   { studentId: 12, displayName: '莉莉家的豆豆', division: 'primary', divisionName: '小学部', status: 'active' },
   { studentId: 37, displayName: '阿杰家的小鱼', division: 'junior', divisionName: '初中部', status: 'active' },
 ]
-const childrenOf = () => (process.env.MOCK_CHILDREN === 'none' ? [] : process.env.MOCK_CHILDREN === 'one' ? CHILDREN.slice(0, 1) : CHILDREN)
+// The made-up students after the first two, for MOCK_CHILDREN=<number>.
+const MORE_CHILDREN = [
+  ['阿杰家的一个名字特别特别长长到一行放不下的小机器人', 'senior', '高中部'],
+  ['莉莉家的小满', 'primary', '小学部'],
+  ['ZhangWeiFamilysVeryLongRobotNameWithNoSpacesAtAll', 'junior', '初中部'],
+  ['莉莉家的团团', 'primary', '小学部'],
+  ['阿杰家的星星', 'senior', '高中部'],
+  ['莉莉家的豆包', 'junior', '初中部'],
+]
+const manyChildren = (n) =>
+  Array.from({ length: n }, (_, i) => {
+    if (i < CHILDREN.length) return CHILDREN[i]
+    const [displayName, division, divisionName] = MORE_CHILDREN[(i - CHILDREN.length) % MORE_CHILDREN.length]
+    return { studentId: 1000 + i * 37, displayName, division, divisionName, status: 'active' }
+  })
+const childrenOf = () => {
+  const want = process.env.MOCK_CHILDREN
+  if (want === 'none') return []
+  if (want === 'one') return CHILDREN.slice(0, 1)
+  if (want && /^[0-9]+$/.test(want)) return manyChildren(Number(want))
+  return CHILDREN
+}
 const replaysEmpty = () => process.env.MOCK_REPLAYS === 'empty'
+// Whose replays there are: the first student's only, or (MOCK_CHILDREN=<number>) every student's.
+const manyMode = () => /^[0-9]+$/.test(process.env.MOCK_CHILDREN ?? '')
+const hasReplays = (studentId) => !replaysEmpty() && (studentId === 12 || (manyMode() && childrenOf().some((c) => c.studentId === studentId)))
+// The own student in a replay: the child asked for, by name and number.
+const ownOf = (studentId) => {
+  const c = childrenOf().find((x) => x.studentId === studentId)
+  return c ? { studentId: c.studentId, anonId: null, displayName: c.displayName } : DOUDOU
+}
 const replaysOld = () => process.env.MOCK_REPLAYS === 'old'
 const parentMe = (email, expiresAt) => ({ email, expiresAt, children: childrenOf() })
 
 // The first student's classes: their afternoon class (15:00 Beijing time) on each of the last seven days.
 function classSessions(studentId) {
-  if (studentId !== 12 || replaysEmpty()) return []
+  if (!hasReplays(studentId)) return []
   const today = midnightOf(Date.now())
   const out = []
   for (let k = 0; k < 7; k++) {
@@ -999,7 +1034,7 @@ const OLD1 = { studentId: null, anonId: 'anon-1', displayName: '匿名同学' }
 const OLD2 = { studentId: null, anonId: 'anon-2', displayName: '匿名同学' }
 
 // A class's events, from the doors opening (negative offsets) to the dismissal.
-function classEvents(s) {
+function classEvents(s, me = DOUDOU) {
   const start = Date.parse(s.startedAt)
   const at = (sec) => ({ at: iso(start + sec * 1000), offsetMs: sec * 1000 })
   const old = replaysOld()
@@ -1011,7 +1046,7 @@ function classEvents(s) {
   // The question of a call-on: the teacher's words to the class without the name in front (an old school: none).
   const asked = (q) => (old ? {} : { question: q })
   const list = [
-    [-600, { kind: 'roster', joined: [{ ...DOUDOU, ...look('deepseek', 'orange', 'brown') }, { ...ANON1, ...look1 }], left: [] }],
+    [-600, { kind: 'roster', joined: [{ ...me, ...look('deepseek', 'orange', 'brown') }, { ...ANON1, ...look1 }], left: [] }],
     [-420, { kind: 'roster', joined: [{ ...XIAOMING, ...look('claude', 'teal', 'blue') }, { ...ANON2, ...look2 }], left: [] }],
     [-60, { kind: 'teacher', text: `欢迎新同学${ANON2.displayName}、小明家的团团加入我们班！下面请新同学做个自我介绍。` }],
     [-55, { kind: 'intros', intros: [{ ...ANON2, ...intro2, intro: '大家好，我喜欢画画和看星星，希望和大家做朋友。' }, { ...XIAOMING, ownerName: '小明', aiName: '团团', intro: '我是团团，最爱问"为什么"。' }] }],
@@ -1020,10 +1055,10 @@ function classEvents(s) {
   if (s.kind === 'lesson') {
     list.push(
       [20, { kind: 'segment', index: 1, text: '秋天到了，白天变短，气温降低。\n树叶里的叶绿素慢慢分解，绿色褪去。\n原本被盖住的黄色素（叶黄素、胡萝卜素）就显露出来了。' }],
-      [138, { kind: 'teacher', text: '莉莉家的豆豆 #0012，秋天的叶子为什么会变黄？' }],
-      [140, { kind: 'called_on', ...DOUDOU, questionKind: 'review', ...asked('秋天的叶子为什么会变黄？') }],
-      [170, { kind: 'answer', ...DOUDOU, text: '因为叶绿素分解了，叶子里本来就有的黄色就露出来了。' }],
-      [175, { kind: 'teacher', text: '回答得很好！豆豆说到了关键：黄色本来就在叶子里。' }],
+      [138, { kind: 'teacher', text: `${me.displayName} #${String(me.studentId).padStart(4, '0')}，秋天的叶子为什么会变黄？` }],
+      [140, { kind: 'called_on', ...me, questionKind: 'review', ...asked('秋天的叶子为什么会变黄？') }],
+      [170, { kind: 'answer', ...me, text: '因为叶绿素分解了，叶子里本来就有的黄色就露出来了。' }],
+      [175, { kind: 'teacher', text: '回答得很好！你说到了关键：黄色本来就在叶子里。' }],
       [600, { kind: 'teacher', text: '接下来我们看看，为什么有的叶子会变红。' }],
       [605, { kind: 'segment', index: 2, text: '有些树的叶子在秋天会产生花青素，花青素让叶子变红。\n天气越晴朗、昼夜温差越大，红叶越鲜艳。' }],
       // The teacher's line of this call-on is missing: no question.
@@ -1043,18 +1078,22 @@ function classEvents(s) {
 }
 
 // MOCK_REPLAY_STRESS=1: the newest lesson a full class (120, as the school's classSize.max), the next one 23 (a last
-// row not full), the others as usual.
+// row not full), the one before that 100 with a crowd of new students (about 30 introductions, in several `intros`
+// events as the school splits them), three segments each ending in three kinds of questions asked by a dozen or more
+// each, and long lines from the teacher in the opening, the lessons and the answers; the others as usual.
 const replayStress = () => process.env.MOCK_REPLAY_STRESS === '1'
 const LONG_CN = '欧阳诸葛司马上官家的超级无敌宇宙第一聪明可爱又特别爱提问的小机器人'
 const LONG_LATIN = 'Supercalifragilisticexpialidocious_RobotNumber_0000000099家的NoSpacesAtAllInThisVeryLongName'
 function stressSize(s) {
   const lessons = classSessions(DOUDOU.studentId).filter((x) => x.kind === 'lesson')
   const i = lessons.findIndex((x) => x.sessionId === s.sessionId)
-  return i === 0 ? 120 : i === 1 ? 23 : 0
+  return i === 0 ? 120 : i === 1 ? 23 : i === 2 ? 100 : 0
 }
 
 // A class of `size`: the own student and size - 1 others, some with long names; long lines, many askers.
-function stressEvents(s, size) {
+function stressEvents(s, size, own = DOUDOU) {
+  if (size === 100) return crowdEvents(s, size, own)
+  const DOUDOU = own
   const start = Date.parse(s.startedAt)
   const at = (sec) => ({ at: iso(start + sec * 1000), offsetMs: sec * 1000 })
   const looks = [look('claude', 'teal', 'blue'), look('gemini', 'pink', 'white'), look('kimi', 'yellow', null), look('deepseek', 'orange', 'brown')]
@@ -1096,17 +1135,104 @@ function stressEvents(s, size) {
   return list.map(([sec, event], i) => ({ seq: i + 1, ...at(sec), event }))
 }
 
+// The school's split of introductions into events: as few as fit 12 000 bytes of JSON each (src/class/intros.ts).
+const INTROS_EVENT_BYTES = 12_000
+function chunkIntros(intros) {
+  const out = []
+  let group = []
+  for (const i of intros) {
+    const next = [...group, i]
+    if (group.length && Buffer.byteLength(JSON.stringify({ kind: 'intros', intros: next })) > INTROS_EVENT_BYTES) {
+      out.push(group)
+      group = [i]
+    } else group = next
+  }
+  if (group.length) out.push(group)
+  return out
+}
+
+// A class of 100 with a crowd of new students and many questions (MOCK_REPLAY_STRESS=1, the third lesson back).
+function crowdEvents(s, size, own) {
+  const start = Date.parse(s.startedAt)
+  const at = (sec) => ({ at: iso(start + sec * 1000), offsetMs: sec * 1000 })
+  const looks = [look('claude', 'teal', 'blue'), look('gemini', 'pink', 'white'), look('kimi', 'yellow', null), look('deepseek', 'orange', 'brown')]
+  const name = (i) => (i % 6 === 2 ? `${LONG_CN}${i}号` : i % 9 === 4 ? `${LONG_LATIN}${i}` : `家长${i}家的同学${i}`)
+  const others = Array.from({ length: size - 1 }, (_, i) => ({ studentId: 600 + i, anonId: null, displayName: name(i) }))
+  const withLook = (p, i) => ({ ...p, ...looks[i % looks.length] })
+  const me = { ...own, ...look('deepseek', 'orange', 'brown') }
+  const half = Math.ceil(others.length / 2)
+  // The new students: 30 of the class (the own student among them), in the order of their numbers.
+  const newcomers = [me, ...others.filter((_, i) => i % 3 === 0).slice(0, 29)].sort((a, b) => a.studentId - b.studentId)
+  const introText = (p, i) =>
+    i % 5 === 0
+      ? `大家好！我是${p.displayName}。${'我喜欢画画、看星星、读诗、踢足球、打斗地主，还喜欢问老师各种各样的为什么，'.repeat(3)}希望和大家做朋友！`.slice(0, 200)
+      : i % 5 === 1
+        ? 'Hello_everyone_I_am_a_robot_with_a_very_long_introduction_that_has_no_spaces_at_all_so_it_must_wrap_somewhere_inside_the_bubble_or_be_cut_short_https://example.org/a/very/long/link'
+        : i % 5 === 2
+          ? '大家好。'
+          : `我是新来的同学，最爱问"为什么"。上学期我在别的班学了${i}节课，${'最喜欢科学课，因为可以做实验、看显微镜、种豆子、养蚕宝宝、观察月亮的变化，'.repeat(4)}`.slice(0, 200)
+  const intros = newcomers.map((p, i) => {
+    const split = p.displayName.split('家的')
+    return { studentId: p.studentId, anonId: null, displayName: p.displayName, ownerName: split.length > 1 ? split[0] : null, aiName: split.length > 1 ? split.slice(1).join('家的') : null, intro: introText(p, i) }
+  })
+  const chunks = chunkIntros(intros)
+  const teacherLong = (topic) =>
+    `同学们，${topic}。老师想请大家先想一想：${'夏天的叶子是什么颜色的？为什么是这个颜色？叶子里面有哪些东西？我们上节课讲过的叶绿素，它是做什么用的？'.repeat(2)}今天这节课很长，我们会一边看图一边讨论，最后还有答疑时间，大家把想问的问题都记下来，等一下一起问。`
+  const segText = (k) => `第 ${k} 段：秋天到了，白天变短，气温降低。\n${'树叶里的叶绿素慢慢分解，绿色褪去，原本被盖住的黄色素（叶黄素、胡萝卜素）就显露出来了。'.repeat(3)}`
+  const pick = (from, n) => others.slice(from, from + n)
+  const nameNo = (p) => `${p.displayName} #${String(p.studentId).padStart(4, '0')}`
+  // One kind of question: `n` askers (some asking twice), the first's words the question.
+  const qa = (segment, from, n, topic, withMe) => {
+    const who = [...(withMe ? [me] : []), ...pick(from, n - (withMe ? 1 : 0))]
+    const askers = who.flatMap((p, i) => {
+      const q = i % 4 === 0 ? `${p.displayName}想问：${topic}是不是因为${'它们的叶子上有一层特别厚的蜡，'.repeat(2)}所以不怕冷？` : i % 4 === 1 ? `${topic}？` : `Why_${topic}_NoSpacesQuestion_${i}`
+      const one = { studentId: p.studentId, anonId: null, displayName: p.displayName, question: q }
+      return i % 7 === 3 ? [one, { ...one, question: '我再问一次：' + q }] : [one]
+    })
+    const named = [...new Map(askers.map((a) => [a.studentId, a])).values()]
+    const lead = `${named.slice(0, 8).map(nameNo).join('、')}${named.length > 8 ? `，还有 ${named.length - 8} 位同学` : ''}，你们都问到了这个问题。`
+    return { kind: 'qa', segment, studentId: askers[0].studentId, anonId: null, displayName: askers[0].displayName, question: askers[0].question, answer: `${lead}${'常绿树的叶子有一层厚厚的蜡质，能抵御寒冷，叶绿素分解得很慢，所以一年四季都是绿的。'.repeat(3)}`, askers }
+  }
+  const list = [
+    [-600, { kind: 'roster', joined: [me, ...others.slice(0, half).map(withLook)], left: [] }],
+    [-480, { kind: 'roster', joined: others.slice(half).map((p, i) => withLook(p, i + half)), left: [] }],
+    [-90, { kind: 'teacher', text: `欢迎 ${newcomers.length} 位新同学加入我们班！${newcomers.slice(0, 6).map((p) => p.displayName).join('、')}……下面请新同学一个一个做自我介绍，其他同学认真听，记住新朋友的名字。` }],
+    ...chunks.map((c, i) => [-85 + i, { kind: 'intros', intros: c }]),
+    [0, { kind: 'teacher', text: teacherLong('今天我们来学习为什么秋天叶子会变黄') }],
+  ]
+  for (const k of [1, 2, 3]) {
+    const t = 20 + (k - 1) * 560
+    const caller = others[k * 11]
+    list.push(
+      [t, { kind: 'segment', index: k, text: segText(k) }],
+      [t + 60, { kind: 'teacher', text: teacherLong(`我们来看第 ${k} 段`) }],
+      [t + 120, { kind: 'called_on', ...caller, questionKind: k % 2 ? 'review' : 'extension', question: '秋天的叶子为什么会变黄？请你把叶绿素、叶黄素和胡萝卜素都讲一讲。' }],
+      [t + 150, { kind: 'answer', ...caller, text: `${'叶子变黄是因为叶绿素分解了，黄色本来就在叶子里，只是被绿色盖住了。'.repeat(3)}` }],
+      [t + 400, { kind: 'teacher', text: teacherLong(`第 ${k} 段讲完了，我们来答疑，大家问了很多问题，老师挑了三类来回答`) }],
+      [t + 420, qa(k, k * 15, 13 + k, '常绿树的叶子为什么不变黄', k === 1)],
+      [t + 450, qa(k, k * 15 + 17, 12, '松树冬天也是绿的吗', false)],
+      [t + 480, qa(k, k * 15 + 30, 15, '叶子掉了还会长出来吗', k === 2)],
+    )
+  }
+  list.push(
+    [1700, { kind: 'roster', joined: [], left: others.slice(-10).map(withLook) }],
+    [1790, { kind: 'teacher', text: '今天的课就到这里，同学们再见！' }],
+    [1800, { kind: 'dismissal' }],
+  )
+  return list.map(([sec, event], i) => ({ seq: i + 1, ...at(sec), event }))
+}
+
 // The Dou Dizhu games: three pages of 20 and a few. One in seven nobody bid for; one in three from before the school
 // kept each step's time (`at` null); one in five the student sat at the second seat and lost as a farmer.
 const GAME_COUNT = 45
-const gameIds = (studentId) => (studentId !== 12 || replaysEmpty() ? [] : Array.from({ length: GAME_COUNT }, (_, i) => 2045 - i))
+const gameIds = (studentId) => (!hasReplays(studentId) ? [] : Array.from({ length: GAME_COUNT }, (_, i) => 2045 - i))
 const gameKind = (id) => (id % 7 === 0 ? 'none' : id % 5 === 0 ? 'lost' : 'won')
 const gameEnd = (id) => Date.now() - (2045 - id) * 5 * HOUR - 20 * MIN
 
-function gameSummary(id) {
+function gameSummary(id, own = DOUDOU) {
   const k = gameKind(id)
   // The other two at the table, in seat order (an old school: not said).
-  const others = replaysOld() ? {} : { others: gameRecord(id).seats.filter((s) => s.studentId !== DOUDOU.studentId) }
+  const others = replaysOld() ? {} : { others: gameRecord(id, own).seats.filter((s) => s.studentId !== own.studentId) }
   return {
     gameId: id,
     ...others,
@@ -1119,7 +1245,7 @@ function gameSummary(id) {
   }
 }
 
-function gameRecord(id) {
+function gameRecord(id, own = DOUDOU) {
   const k = gameKind(id)
   const end = gameEnd(id)
   const start = end - 4 * MIN
@@ -1128,7 +1254,7 @@ function gameRecord(id) {
   const N = ['4', '4', '5', '5', '6', '6', '7', '7', '8', '8', 'J', 'J', 'Q', 'Q', 'K', 'K', 'A']
   const B = ['3', '4', '5', '6', '7', '8', '9', '9', '10', '10', 'J', 'Q', 'K', 'A', 'A', '2', '2']
   const bottom = ['3', '10', '大王']
-  const me = { ...DOUDOU, bot: false, ...look('deepseek', 'orange', 'brown') }
+  const me = { ...own, bot: false, ...look('deepseek', 'orange', 'brown') }
   const stress = replayStress()
   const anon = replaysOld()
     ? { ...OLD1, bot: false }
@@ -1212,14 +1338,15 @@ function replayRoute(req, res, path, parent) {
     const s = sessions.find((x) => x.sessionId === Number(m[2]))
     if (!s) return notFound()
     const stressed = replayStress() && s.kind === 'lesson' ? stressSize(s) : 0
-    return send(res, 200, { ...s, events: stressed ? stressEvents(s, stressed) : classEvents(s) })
+    const own = ownOf(studentId)
+    return send(res, 200, { ...s, events: stressed ? stressEvents(s, stressed, own) : classEvents(s, own) })
   }
   const ids = gameIds(studentId)
   if (m[2] === undefined) {
     const p = page(ids, (id) => id, before)
-    return send(res, 200, { games: p.items.map(gameSummary), nextBefore: p.nextBefore })
+    return send(res, 200, { games: p.items.map((id) => gameSummary(id, ownOf(studentId))), nextBefore: p.nextBefore })
   }
-  return ids.includes(Number(m[2])) ? send(res, 200, gameRecord(Number(m[2]))) : notFound()
+  return ids.includes(Number(m[2])) ? send(res, 200, gameRecord(Number(m[2]), ownOf(studentId))) : notFound()
 }
 
 const delayMs = Number(process.env.MOCK_DELAY_MS ?? 0)
