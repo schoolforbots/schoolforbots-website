@@ -48,7 +48,7 @@ describe('the standings table', () => {
 
   it('puts the first three places in medals, the numbers in their own cells, the goal difference signed and marked', () => {
     const box = standingsTable(day.standings)
-    expect([...box.querySelectorAll('.medal')].map((m) => m.getAttribute('data-place'))).toEqual(['1', '2', '2'])
+    expect([...box.querySelectorAll('.ui-medal')].map((m) => m.getAttribute('data-place'))).toEqual(['1', '2', '2'])
     expect([...box.querySelectorAll('.gd')].map((g) => [g.textContent, g.getAttribute('data-sign')])).toEqual([
       ['+3', 'plus'],
       ['-1', 'minus'],

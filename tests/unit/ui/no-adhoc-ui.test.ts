@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 /*
  * The site has one of each of these, in components/ui/ (for pages) and lib/ui/ (for what scripts make): a switch
  * between options (Segmented), a loading placeholder (Skeleton), a button (Button), a card (Card), a sentence standing
- * in for content (Notice), a badge (Badge), a tooltip (Tooltip) and a menu of links (Menu). Outside those, this test
+ * in for content (Notice), a badge (Badge), a tooltip (Tooltip), a menu of links (Menu), a grid of cards (Bento) and a medal (Medal). Outside those, this test
  * finds ones made by hand, so a new one is not added:
  *
  * - a switch: `aria-pressed`, a tab list or radio group by role (`role="tab"`, `tablist`, `radio`, `radiogroup`,
@@ -155,9 +155,7 @@ describe('no hand-made switches or loading lines', () => {
   })
 
   it('empty, closed and failed states use the shared notice', () => {
-    // Yesterday's 诗乐: who wrote the line and how many guessed it, muted; a line of the content, not a notice.
-    const allowed: Counts = { 'lib/poetry/poetry-digest.ts': 1 }
-    expect(compare(scan(OLD_NOTICE), allowed, 'hand-made notices', 'components/ui/Notice.astro or lib/ui/notice.ts')).toEqual([])
+    expect(compare(scan(OLD_NOTICE), {}, 'hand-made notices', 'components/ui/Notice.astro or lib/ui/notice.ts')).toEqual([])
   })
 
   it('badges use the shared one', () => {

@@ -647,6 +647,20 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
  * the art club never do, so the centre is not 关门 then (the line says which is).
  */
 export function placeTag(scene: Scene, place: PlaceKey): string {
+  if (place === 'club') {
+    if (!scene.clubReached) return '—'
+    const here = IN_CLUB_CENTRE.reduce((n, p) => n + studentsAt(scene, p), 0)
+    return here ? String(here) : ''
+  }
+  const here = placeCount(scene, place)
+  return here === null ? '—' : here ? String(here) : ''
+}
+
+/**
+ * How many students are at one place (`club` the doudizhu club alone, not the club centre), from the same snapshot as
+ * the map; null when there is no telling (its service did not answer, or the school does not say).
+ */
+export function placeCount(scene: Scene, place: PlaceKey): number | null {
   const reached =
     place === 'dorm'
       ? scene.dorm !== null
@@ -655,13 +669,11 @@ export function placeTag(scene: Scene, place: PlaceKey): string {
         : place === 'playground'
           ? scene.playgroundKnown
           : place === 'art'
-          ? scene.artKnown
-          : place === 'club' || place === 'poetry' || place === 'library'
-          ? scene.clubReached
-          : scene.classReached
-  if (!reached) return '—'
-  const here = place === 'club' ? IN_CLUB_CENTRE.reduce((n, p) => n + studentsAt(scene, p), 0) : studentsAt(scene, place)
-  return here ? String(here) : ''
+            ? scene.artKnown
+            : place === 'club' || place === 'poetry' || place === 'library'
+              ? scene.clubReached
+              : scene.classReached
+  return reached ? studentsAt(scene, place) : null
 }
 
 const studentsAt = (scene: Scene, place: PlaceKey) => scene.figures.filter((f) => f.place === place && isStudent(f)).length

@@ -1,0 +1,16 @@
+---
+// A medal: the same HTML as `medal()` in lib/ui/medal.ts.
+//
+//   <Medal place={1} />
+import { medalAttrs } from '../../lib/ui/medal'
+
+interface Props {
+  place: number
+  class?: string
+  [attr: string]: unknown
+}
+
+const { place, class: className, ...rest } = Astro.props
+---
+
+<span {...rest} {...medalAttrs(place, { className })}>{place}</span>

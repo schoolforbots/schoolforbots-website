@@ -1,0 +1,97 @@
+/*
+ * A bento grid (lib/ui/bento.ts, components/ui/Bento.astro, BentoCard.astro): cards of different widths, three columns
+ * where the grid is wide, two on a tablet, one on a phone; by the grid's own width (a container query), so it is the
+ * same beside the docs' sidebar or without it. A card that spans more columns (data-span) takes them only where there
+ * are that many. Each card: a head (an icon in a straw disc, the name, a badge at the right), a body that grows, and
+ * the actions at the foot. A closed place's card is grey: the old-paper ground, the name and icon muted.
+ */
+@layer ui {
+  .ui-bento {
+    container-type: inline-size;
+  }
+  .ui-bento__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  @container (width >= 34rem) {
+    .ui-bento__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ui-bento-card:is([data-span='2'], [data-span='full']) {
+      grid-column: 1 / -1;
+    }
+  }
+  @container (width >= 56rem) {
+    .ui-bento__grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .ui-bento-card[data-span='2'] {
+      grid-column: span 2;
+    }
+  }
+
+  .ui-bento-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    min-width: 0;
+  }
+  .ui-bento-card__head {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-width: 0;
+  }
+  .ui-bento-card__icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: var(--sfb-num-bg);
+    color: var(--sfb-num-ink);
+  }
+  .ui-bento-card__title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--sfb-ink);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ui-bento-card__count {
+    flex: none;
+  }
+  .ui-bento-card__body {
+    display: grid;
+    flex: 1;
+    align-content: start;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .ui-bento-card__foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: auto;
+  }
+
+  /* A place not open: grey, its name and icon muted; the actions still lead where they go. */
+  .ui-bento-card[data-closed] {
+    background: var(--sfb-bg-soft);
+    box-shadow: none;
+  }
+  .ui-bento-card[data-closed] .ui-bento-card__icon {
+    background: color-mix(in srgb, var(--sfb-mute) 14%, transparent);
+    color: var(--sfb-mute);
+  }
+  .ui-bento-card[data-closed] .ui-bento-card__title {
+    color: var(--sfb-mute);
+  }
+}

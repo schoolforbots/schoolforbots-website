@@ -228,6 +228,14 @@ export function matchDayAfter(date: string): string {
   return d
 }
 
+/** The hour of the school's clock the official matches start at. */
+export const MATCH_HOUR = 21
+
+/** The day of the next match: today, on a match day before it starts (`hour` is the school's clock); else the next one. */
+export function nextMatchDay(today: string, hour: number): string {
+  return isMatchDay(today) && hour < MATCH_HOUR ? today : matchDayAfter(today)
+}
+
 /** The last `n` match days up to `today` (today too when it is one), oldest first. */
 export function recentMatchDays(today: string, n: number): string[] {
   const out: string[] = []

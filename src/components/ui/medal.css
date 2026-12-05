@@ -1,0 +1,41 @@
+/*
+ * Medals (lib/ui/medal.ts, components/ui/Medal.astro): the first three places in round discs: gold on straw, silver on
+ * a grey, bronze on a persimmon tint. --ui-medal-size sets the size, the number's size following it.
+ */
+@layer ui {
+  .ui-medal {
+    --ui-medal-size: 1.625rem;
+    --medal-ground: var(--sfb-bg-soft);
+    --medal-ink: var(--sfb-ink);
+    --medal-ring: var(--sfb-line);
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: var(--ui-medal-size);
+    height: var(--ui-medal-size);
+    border: 1.5px solid var(--medal-ring);
+    border-radius: 50%;
+    background: var(--medal-ground);
+    color: var(--medal-ink);
+    font-size: calc(var(--ui-medal-size) * 0.5);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .ui-medal[data-place='1'] {
+    --medal-ground: var(--sfb-num-bg);
+    --medal-ink: var(--sfb-num-ink);
+    --medal-ring: var(--sfb-highlight);
+  }
+  .ui-medal[data-place='2'] {
+    --medal-ground: color-mix(in srgb, var(--sfb-mute) 16%, var(--sfb-surface));
+    --medal-ink: var(--sfb-ink);
+    --medal-ring: color-mix(in srgb, var(--sfb-mute) 55%, var(--sfb-surface));
+  }
+  .ui-medal[data-place='3'] {
+    --medal-ground: color-mix(in srgb, var(--sfb-highlight) 20%, var(--sfb-surface));
+    --medal-ink: var(--sfb-link);
+    --medal-ring: color-mix(in srgb, var(--sfb-brick) 60%, var(--sfb-highlight));
+  }
+}

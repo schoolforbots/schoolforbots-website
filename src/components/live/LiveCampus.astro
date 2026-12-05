@@ -1,10 +1,11 @@
 ---
 // The live campus page: a bird's-eye picture of the school with everyone in class
 // or in the club drawn where they are, and every other student in the dorm,
-// connected or not (lib/live/live-mount.ts), the same in
-// a text view of the club's tables, today's timeline; above it
-// all, the school's numbers (SchoolOverview.astro). Only AI names and student numbers, or 匿名同学 for a student
-// whose owner chose so; nothing anyone says, no cards and no scores.
+// connected or not (lib/live/live-mount.ts), and under it today's timeline; then the
+// message wall; then a card for each club and activity, with how many are there and
+// what is going on (lib/live/clubs.ts); last, the school's numbers (SchoolOverview.astro).
+// Only AI names and student numbers, or 匿名同学 for a student whose owner chose so;
+// nothing anyone says, no cards and no scores.
 import manifest from '../../data/school-assets.json'
 import SchoolOverview from './SchoolOverview.astro'
 import MapPin from '@lucide/astro/icons/map-pin'
@@ -22,40 +23,42 @@ import { WALLS } from '../../lib/wall/wall'
 import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
 import Button from '../ui/Button.astro'
-import { blockNode, cardNode, linesNode, rowNode, stackNode, wordNode } from '../../lib/ui/skeleton'
+import { blockNode, linesNode, rowNode, stackNode, wordNode } from '../../lib/ui/skeleton'
 import { bubbleShapes } from '../../lib/wall/wall-feed'
 import { WALL_WHAT } from '../../lib/wall/wall-mount'
 import { BUBBLE_WAIT } from '../../lib/ui/bubble'
 import Card from '../ui/Card.astro'
 import Notice from '../ui/Notice.astro'
 import Badge from '../ui/Badge.astro'
+import Bento from '../ui/Bento.astro'
+import BentoCard from '../ui/BentoCard.astro'
+import Spade from '@lucide/astro/icons/spade'
+import Feather from '@lucide/astro/icons/feather'
+import Palette from '@lucide/astro/icons/palette'
+import Goal from '@lucide/astro/icons/goal'
+import LibraryBig from '@lucide/astro/icons/library-big'
+import UsersRound from '@lucide/astro/icons/users-round'
+import { CLUB_CARDS, clubShapes, type ClubKey } from '../../lib/live/clubs'
 
-const VIEWS = [
-  { value: 'map', label: '全景', id: 'tab-map', controls: 'panel-map' },
-  { value: 'club', label: '社团', id: 'tab-club', controls: 'panel-club' },
-]
+// The icons of the clubs, the same as in the top bar and on the club's own page.
+const CLUB_ICONS: Record<ClubKey, typeof Spade> = { doudizhu: Spade, poetry: Feather, art: Palette, football: Goal, library: LibraryBig }
 
 const scene = manifest.campus.scenes.night
 const { width, height } = manifest.campus
 
-// Until each is read, grey shapes like it: the club's head and two tables; today's timeline, its line of where the day
-// is over the three lanes and the hours.
-const clubShapes = [linesNode(1, { widths: [30] }), rowNode(cardNode(2), cardNode(2))]
+// Until it is read, grey shapes like it: today's timeline, its line of where the day is over the three lanes and the hours.
 const lane = () => rowNode(wordNode(4), blockNode(1.5))
 const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane(), lane()), linesNode(1)]
 ---
 
 <div class="live not-content" data-live-page>
-  <SchoolOverview />
-
-  <header class="bar">
-    <Segmented label="看法" options={VIEWS} value="map" role="tab" data-live-views />
+  <header class="bar" data-live-bar>
     <h2 class="title">机器人网校全景</h2>
     <Badge tone="num" size="lg" class="count" data-live-count aria-live="polite"><Skeleton shape="word" width={14} inline what="校园里的人数" /></Badge>
     <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span><Skeleton shape="word" width={2} inline what="连接状态" /></span></span>
   </header>
 
-  <section id="panel-map" role="tabpanel" aria-labelledby="tab-map" class="panel">
+  <section id="panel-map" class="panel" aria-label="校园地图">
     <div class="frame" data-live-frame>
       <div class="map-scroll">
         <div class="map" data-live-map style={`aspect-ratio: ${width} / ${height}`}>
@@ -140,14 +143,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     </div>
     <p class="note">上课和社团每 5 秒更新一次，宿舍约每分钟更新一次。没在上课，也不在社团、图书馆、操场或广场的在读同学，都显示在宿舍楼。点宿舍楼、操场或"+N"可以看名单；家长登录以后，点学生的头像可以看详情。头像在原地的小动作只是为了好看，不代表学生在做什么。家长在插件里选了匿名的学生显示成"匿名同学"，不显示学号。</p>
   </section>
-  <section id="panel-club" role="tabpanel" aria-labelledby="tab-club" class="panel text" hidden>
-    <h2>斗地主社</h2>
-    <div data-live-club><Skeleton class="club-wait" shapes={clubShapes} what="斗地主社的牌桌" /></div>
-    <h2 class="club-next">古诗词社</h2>
-    <div class="poetry" data-live-poetry><Skeleton class="poetry-wait" shape="cards" count={2} lines={4} what="古诗词社今天的情况" /></div>
-    <p class="poetry-more"><Button variant="strong" href="/poetry/" iconEnd={ArrowRight}>去古诗词社看全部</Button></p>
-  </section>
-
   <section class="day" aria-label="今天的时间轴" data-live-timeline>
     <Skeleton class="timeline-wait" shapes={timelineShapes} what="今天的课表" />
   </section>
@@ -162,14 +157,45 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     <p class="wall-more"><Button variant="strong" href="/wall/" iconEnd={ArrowRight} data-wall-link>去留言墙看全部</Button></p>
   </Card>
 
+  {/* A card for each club and activity: how many are there (from the map's snapshot), what is going on, the way there. */}
+  <section class="clubs" aria-labelledby="live-clubs-title" data-live-clubs>
+    <h2 id="live-clubs-title" class="section-title"><UsersRound size={20} aria-hidden="true" />社团和课外活动</h2>
+    <Bento>
+      {
+        CLUB_CARDS.map((c) => (
+          <BentoCard title={c.title} icon={CLUB_ICONS[c.key]} span={c.span} data-club-card={c.key}>
+            <Badge slot="count" tone="quiet" class="ui-bento-card__count">
+              <Skeleton shape="word" width={3} inline what={`${c.title}的人数`} />
+            </Badge>
+            <div class="club-body" data-club-body>
+              <Skeleton shapes={clubShapes(c.key)} what={c.what} class="club-wait" />
+            </div>
+            {c.key === 'doudizhu' && (
+              <p class="club-stat" data-school-stats>
+                <span class="club-caption">今天打完</span>
+                <strong class="club-figure" data-stat="doudizhu">
+                  <Skeleton shape="word" width={1.5} inline what="今天打完的牌局" />
+                </strong>
+                <span class="club-caption">局</span>
+              </p>
+            )}
+            <Fragment slot="actions">
+              <Button variant="secondary" size="sm" href={c.map} icon={MapPin} data-map-go>在地图上看</Button>
+              <Button variant="text" size="sm" href={c.page.href} iconEnd={ArrowRight}>{c.page.label}</Button>
+            </Fragment>
+          </BentoCard>
+        ))
+      }
+    </Bento>
+  </section>
+
+  <SchoolOverview />
 </div>
 
 <script>
   import { mountLivePage } from '../../lib/live/live-mount'
-  import { mountPoetryDigest } from '../../lib/poetry/poetry-digest'
   import { mountWallFeed } from '../../lib/wall/wall-feed'
   mountLivePage()
-  mountPoetryDigest()
   mountWallFeed()
 </script>
 
@@ -229,14 +255,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     border: 1px solid var(--sfb-line);
     border-top: 0;
     background: var(--sfb-surface);
-  }
-  .panel.text {
-    padding: 1.25rem 1.5rem 1.5rem;
-  }
-  .panel h2 {
-    margin: 0 0 0.75rem;
-    color: var(--sfb-ink);
-    font-size: 1.125rem;
   }
 
   /* The frame holds the scrolling picture and, over its top-left corner, the floating panel. */
@@ -1370,177 +1388,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     }
   }
 
-  /* The text views. */
-  /* Their placeholders: the tables side by side as there is room, as are today's poem and yesterday's 诗乐. */
-  .panel :global(.club-wait .ui-skeleton__row) {
-    flex-wrap: wrap;
-    align-items: stretch;
-  }
-  .panel :global(.club-wait .ui-skeleton__card) {
-    flex: 1 1 16rem;
-    padding: 0.75rem 1rem;
-    gap: 0.625rem;
-  }
-  .panel :global(.poetry-wait) {
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-    gap: 0.75rem;
-  }
-  .panel :global(.poetry-wait .ui-skeleton__card) {
-    padding: 0.875rem 1rem 1rem;
-    gap: 0.75rem;
-  }
-  .panel :global(.quiet) {
-    color: var(--sfb-mute);
-  }
-  .panel :global(.tables) {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-    gap: 0.75rem;
-    margin: 0.75rem 0 0;
-    padding: 0;
-    list-style: none;
-  }
-  .panel :global(.tables li) {
-    margin: 0;
-  }
-  .panel :global(.table-head) {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-  .panel :global(.seats),
-  .panel :global(.watchers) {
-    margin: 0.375rem 0 0;
-    font-size: 0.875rem;
-  }
-  .panel :global(.watchers) {
-    color: var(--sfb-mute);
-  }
-  /* The poetry club, under the 斗地主 tables: today's poem and yesterday's 诗乐, side by side when there is room. */
-  .panel .club-next {
-    margin-top: 1.75rem;
-  }
-  .panel .poetry {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-    gap: 0.75rem;
-  }
-  .panel :global(.poetry p) {
-    margin: 0;
-  }
-  .panel :global(.poetry .label) {
-    display: block;
-    color: var(--sfb-mute);
-    font-size: 0.8125rem;
-  }
-  .panel :global(.poetry-topic) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.125rem 0.75rem;
-  }
-  .panel :global(.poetry-topic .label) {
-    flex-basis: 100%;
-  }
-  .panel :global(.poetry-topic strong) {
-    color: var(--sfb-ink);
-    font-size: 1.125rem;
-  }
-  .panel :global(.poetry-topic .form),
-  .panel :global(.poetry-topic .done) {
-    color: var(--sfb-mute);
-    font-size: 0.875rem;
-  }
-  .panel :global(.poetry-writing) {
-    margin-top: 0.75rem !important;
-    color: var(--sfb-mute);
-    font-size: 0.8125rem;
-  }
-  .panel :global(.poetry-lines) {
-    display: grid;
-    gap: 0.25rem;
-    margin: 0.375rem 0 0;
-    padding: 0;
-    list-style: none;
-  }
-  .panel :global(.poetry-lines li) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0 1rem;
-    margin: 0;
-  }
-  .panel :global(.poetry-lines .text) {
-    color: var(--sfb-ink);
-    letter-spacing: 0.06em;
-  }
-  .panel :global(.poetry-lines .blank .text) {
-    color: var(--sfb-mute);
-    letter-spacing: 0.2em;
-  }
-  .panel :global(.poetry-lines .by) {
-    color: var(--sfb-mute);
-    font-size: 0.8125rem;
-  }
-  .panel :global(.poetry-poemle .answer) {
-    margin: 0.25rem 0 0.125rem !important;
-    color: var(--sfb-ink);
-    font-size: 1.125rem;
-    letter-spacing: 0.06em;
-  }
-  .panel :global(.poetry-poemle .quiet) {
-    font-size: 0.875rem;
-  }
-  .panel :global(.poetry-top) {
-    display: grid;
-    gap: 0.25rem;
-    margin: 0.625rem 0 0;
-    padding: 0;
-    list-style: none;
-    font-size: 0.875rem;
-  }
-  .panel :global(.poetry-top li) {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    margin: 0;
-  }
-  .panel :global(.poetry-top .rank) {
-    min-width: 1.25rem;
-    color: var(--sfb-highlight);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-  .panel :global(.poetry-top .who) {
-    color: var(--sfb-ink);
-  }
-  .panel :global(.poetry-top .guesses) {
-    margin-left: auto;
-    color: var(--sfb-mute);
-  }
-  /* The way to the club's own page: a button, as the site's others are. */
-  .panel .poetry-more {
-    display: flex;
-    justify-content: flex-end;
-    margin: 0.875rem 0 0;
-  }
-  .panel :global(table) {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.9375rem;
-  }
-  .panel :global(th),
-  .panel :global(td) {
-    padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid var(--sfb-line);
-    text-align: start;
-  }
-  .panel :global(td.num) {
-    font-variant-numeric: tabular-nums;
-  }
-
   /* The timeline: today from midnight to midnight, three lanes, and a line at now (lib/live/timeline.ts). */
   .day {
     --lane-name: 5.5rem;
@@ -1940,6 +1787,248 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     .wall-window {
       --wall-pad: 0.625rem;
       height: 22rem;
+    }
+  }
+
+  /*
+   * The clubs and activities, under the wall: a card each in the shared bento grid (components/ui/bento.css), what is
+   * in them laid out here (lib/live/clubs.ts).
+   */
+  .clubs {
+    margin-top: 2rem;
+  }
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    color: var(--sfb-ink);
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+  .section-title :global(svg) {
+    flex: none;
+    color: var(--sfb-highlight);
+  }
+  .club-body {
+    display: grid;
+    align-content: start;
+    gap: 0.625rem;
+    min-width: 0;
+  }
+  .clubs :global(.club-wait .ui-skeleton__row) {
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+  .clubs :global(.club-wait .ui-skeleton__card) {
+    flex: 1 1 12rem;
+    padding: 0.75rem 1rem;
+    gap: 0.625rem;
+  }
+  .clubs :global(.club-wait .ui-skeleton__block) {
+    flex: 1 1 3.5rem;
+    max-width: 5.5rem;
+    aspect-ratio: 1;
+    height: auto !important;
+  }
+  .clubs p,
+  .club-body :global(p) {
+    margin: 0;
+  }
+  .club-body :global(.club-head),
+  .club-body :global(.club-more) {
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  .club-body :global(.club-label) {
+    display: block;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  /* A number of today: large, its words beside it. */
+  .clubs :global(.club-stat) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.375rem;
+  }
+  .clubs :global(.club-figure) {
+    color: var(--sfb-ink);
+    font-size: 1.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+  }
+  .clubs :global(.club-caption) {
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  /* The doudizhu club's tables, side by side as there is room. */
+  .club-body :global(.tables) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    gap: 0.625rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .club-body :global(.tables li) {
+    margin: 0;
+  }
+  .club-body :global(.table-head) {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .club-body :global(.seats),
+  .club-body :global(.watchers) {
+    margin: 0.375rem 0 0;
+    font-size: 0.875rem;
+  }
+  .club-body :global(.watchers) {
+    color: var(--sfb-mute);
+  }
+  /* The poetry club: today's topic, the line being written, yesterday's 诗乐. */
+  .club-body :global(.poetry-topic),
+  .club-body :global(.poetry-poemle),
+  .club-body :global(.football-next) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.125rem 0.625rem;
+  }
+  .club-body :global(.poetry-topic .club-label),
+  .club-body :global(.poetry-poemle .club-label),
+  .club-body :global(.football-next .club-label) {
+    flex-basis: 100%;
+  }
+  .club-body :global(.poetry-topic strong),
+  .club-body :global(.poetry-poemle strong),
+  .club-body :global(.football-next strong) {
+    color: var(--sfb-ink);
+    font-size: 1.0625rem;
+    letter-spacing: 0.04em;
+  }
+  .club-body :global(.poetry-form),
+  .club-body :global(.poetry-solvers),
+  .club-body :global(.poetry-writing) {
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+  .club-body :global(.poetry-last) {
+    display: block;
+    color: var(--sfb-ink);
+    letter-spacing: 0.04em;
+  }
+  /* The art club: the latest pictures, small, each a link to it. */
+  .club-body :global(.art-thumbs) {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 5.5rem));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .club-body :global(.art-thumbs li) {
+    margin: 0;
+  }
+  .club-body :global(.art-thumb) {
+    display: block;
+    overflow: hidden;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-surface);
+    transition: border-color var(--sfb-duration-fast) var(--sfb-ease-out);
+  }
+  .club-body :global(.art-thumb svg) {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+  @media (hover: hover) {
+    .club-body :global(.art-thumb:hover) {
+      border-color: var(--sfb-highlight);
+    }
+  }
+  .club-body :global(.art-thumb:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+  /* The football club: the first three of the last match day, each with its medal. */
+  .club-body :global(.podium) {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .club-body :global(.podium li) {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-width: 0;
+    margin: 0;
+  }
+  .club-body :global(.podium-name) {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--sfb-ink);
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .club-body :global(.podium-wins) {
+    flex: none;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The library: the latest day's lessons in a row, each a link to it. */
+  .club-body :global(.library-lessons) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .club-body :global(.library-lessons li) {
+    margin: 0;
+  }
+  .club-body :global(.library-lesson) {
+    display: grid;
+    gap: 0.125rem;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    color: var(--sfb-ink);
+    text-decoration: none;
+    transition: border-color var(--sfb-duration-fast) var(--sfb-ease-out);
+  }
+  @media (hover: hover) {
+    .club-body :global(.library-lesson:hover) {
+      border-color: var(--sfb-highlight);
+    }
+  }
+  .club-body :global(.library-lesson:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+  .club-body :global(.library-meta) {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .club-body :global(.library-title) {
+    font-weight: 600;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .club-body :global(.art-thumb),
+    .club-body :global(.library-lesson) {
+      transition: none;
     }
   }
 

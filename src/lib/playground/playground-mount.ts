@@ -6,6 +6,7 @@ import { site } from '../../config/site'
 import { schoolTimeZone } from '../school/time'
 import { notice } from '../ui/notice'
 import { badge } from '../ui/badge'
+import { medal } from '../ui/medal'
 import { button, setButtonDisabled, setButtonLabel } from '../ui/button'
 import { enhanceReplay, replay, type ReplayController } from '../ui/replay'
 import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
@@ -161,9 +162,7 @@ export function standingsTable(rows: PlaygroundStanding[], o: { query?: PlayerQu
     if (o.query) row.dataset.found = ''
     const rank = el('td', 'rank')
     if (s.rank <= 3) {
-      const medal = el('span', 'medal', String(s.rank))
-      medal.dataset.place = String(s.rank)
-      rank.append(medal)
+      rank.append(medal(s.rank))
     } else rank.textContent = String(s.rank)
     const player = el('th', 'player')
     player.scope = 'row'

@@ -1,9 +1,9 @@
 ---
-// The top of the live campus page: the school's numbers (lib/school/stats-mount.ts).
+// The foot of the live campus page: the school's numbers (lib/school/stats-mount.ts).
 // Four headline numbers with an icon each; then the students by division and by
-// slot as bars of one colour, longer for more students, each with its count; the
-// students by robot type, each type with its avatar; and the doudizhu club's games
-// today. Totals only. Until they arrive a grey placeholder stands for each number and
+// slot as bars of one colour, longer for more students, each with its count; and the
+// students by robot type, each type with its avatar. (The clubs' numbers of today are
+// on their cards, LiveCampus.astro.) Totals only. Until they arrive a grey placeholder stands for each number and
 // for the robot types; if the school cannot be read, each number shows a dash. Each
 // bar is empty until then.
 import Users from '@lucide/astro/icons/users'
@@ -16,13 +16,7 @@ import Sun from '@lucide/astro/icons/sun'
 import Moon from '@lucide/astro/icons/moon'
 import Bot from '@lucide/astro/icons/bot'
 import Skeleton from '../ui/Skeleton.astro'
-import Spade from '@lucide/astro/icons/spade'
-import Heart from '@lucide/astro/icons/heart'
-import Club from '@lucide/astro/icons/club'
 import Clock from '@lucide/astro/icons/clock'
-import UsersRound from '@lucide/astro/icons/users-round'
-import ArrowRight from '@lucide/astro/icons/arrow-right'
-import Button from '../ui/Button.astro'
 import Card from '../ui/Card.astro'
 import Notice from '../ui/Notice.astro'
 
@@ -73,7 +67,7 @@ const slots = [
     }
   </ul>
 
-  {/* Three columns of about one height: division and slot one over the other, the robot types, the clubs. */}
+  {/* Two columns of about one height: division and slot one over the other, and the robot types. */}
   <div class="cards">
     <div class="stack">
     <Card as="section" pad="sm" class="card">
@@ -126,30 +120,6 @@ const slots = [
       </ul>
     </Card>
 
-    <Card as="section" pad="sm" class="card clubs">
-      <h3><UsersRound size={16} aria-hidden="true" />社团</h3>
-      <div class="club-body">
-        <div class="fan" aria-hidden="true">
-          <span class="playing-card left"><Club size={14} /></span>
-          <span class="playing-card middle"><Heart size={14} /></span>
-          <span class="playing-card right"><Spade size={14} /></span>
-        </div>
-        <div>
-          <h4>斗地主社</h4>
-          <p class="games"><span class="value" data-stat="doudizhu"><Skeleton shape="word" width={1.5} inline /></span><span class="unit">局</span></p>
-          <p class="caption">今天打完的牌局</p>
-        </div>
-      </div>
-      <div class="club-body">
-        <div class="tiles-mini" aria-hidden="true"><span class="correct">诗</span><span class="present">词</span><span class="absent">社</span></div>
-        <div>
-          <h4>古诗词社</h4>
-          <p class="games"><span class="value" data-stat="poetry"><Skeleton shape="word" width={1.5} inline /></span><span class="unit">首</span></p>
-          <p class="caption">今天接龙写完的诗</p>
-        </div>
-      </div>
-      <Button class="more" variant="text" size="sm" href="/poetry/" iconEnd={ArrowRight}>看写好的诗和诗乐排名</Button>
-    </Card>
   </div>
   <Notice class="unreachable" tone="error" center>暂时取不到学校的数字，过一会儿再来看看。</Notice>
 </section>
@@ -161,7 +131,7 @@ const slots = [
 
 <style>
   .overview {
-    margin: 0 0 2rem;
+    margin: 2rem 0 0;
   }
   .head {
     display: flex;
@@ -243,7 +213,7 @@ const slots = [
 
   .cards {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
     align-items: stretch;
     margin-top: 0.75rem;
@@ -346,110 +316,6 @@ const slots = [
     object-fit: cover;
   }
 
-  /* The clubs, one over the other: each a small picture beside its number of today. */
-  .clubs {
-    display: grid;
-    grid-template-rows: auto 1fr 1fr auto;
-  }
-  .club-body {
-    display: grid;
-    grid-template-columns: 5.5rem minmax(0, 1fr);
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.625rem 0;
-  }
-  .club-body + .club-body {
-    border-top: 1px solid var(--sfb-line);
-  }
-  h4 {
-    margin: 0;
-    color: var(--sfb-mute);
-    font-size: 0.8125rem;
-    font-weight: 600;
-  }
-  .fan {
-    position: relative;
-    justify-self: center;
-    width: 5.5rem;
-    height: 3.25rem;
-  }
-  .tiles-mini {
-    display: flex;
-    justify-content: center;
-    gap: 0.2rem;
-  }
-  .tiles-mini span {
-    display: grid;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 0.25rem;
-    color: #fff;
-    font-size: 0.8125rem;
-    font-weight: 700;
-  }
-  .tiles-mini .correct {
-    background: #2f8f5b;
-  }
-  .tiles-mini .present {
-    background: #c28a12;
-  }
-  .tiles-mini .absent {
-    background: #8a7f78;
-  }
-  .more {
-    justify-self: start;
-    margin-top: 0.5rem;
-  }
-  .playing-card {
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    display: grid;
-    place-items: center;
-    width: 1.875rem;
-    height: 2.625rem;
-    margin-left: -0.9375rem;
-    border: 1px solid color-mix(in srgb, var(--sfb-mute) 35%, var(--sfb-line));
-    border-radius: 0.375rem;
-    background: var(--sfb-surface);
-    box-shadow: 0 0.25rem 0.75rem -0.375rem rgb(90 40 8 / 0.3);
-    color: var(--sfb-ink);
-    transform-origin: 50% 130%;
-  }
-  .playing-card.left {
-    transform: translateX(-1.125rem) rotate(-14deg);
-  }
-  .playing-card.middle {
-    z-index: 1;
-    color: var(--sfb-highlight);
-    transform: translateY(-0.25rem);
-  }
-  .playing-card.right {
-    transform: translateX(1.125rem) rotate(14deg);
-  }
-  .games {
-    display: flex;
-    align-items: baseline;
-    gap: 0.25rem;
-    margin: 0.125rem 0 0;
-  }
-  .games .value {
-    color: var(--sfb-ink);
-    font-size: 2rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.1;
-  }
-  .unit,
-  .caption {
-    color: var(--sfb-mute);
-    font-size: 0.875rem;
-  }
-  .caption {
-    margin: 0.125rem 0 0;
-  }
-
   .unreachable {
     display: none;
     margin: 0.75rem 0 0;
@@ -458,9 +324,6 @@ const slots = [
     display: block;
   }
 
-  :global(:root[data-theme='dark']) .playing-card {
-    box-shadow: 0 0.25rem 0.75rem -0.375rem rgb(0 0 0 / 0.7);
-  }
   @media (prefers-reduced-motion: reduce) {
     .bars :global(.bar) {
       transition: none;
@@ -472,25 +335,6 @@ const slots = [
     }
     .cards {
       grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  /* Between a phone and the full width: the clubs under the other two. */
-  @media (50rem < width <= 64rem) {
-    .cards {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .clubs {
-      grid-column: 1 / -1;
-      grid-template-columns: 1fr 1fr;
-      grid-template-rows: auto 1fr auto;
-      column-gap: 1rem;
-    }
-    .clubs h3,
-    .clubs .more {
-      grid-column: 1 / -1;
-    }
-    .club-body + .club-body {
-      border-top: 0;
     }
   }
 </style>

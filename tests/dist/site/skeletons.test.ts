@@ -7,6 +7,7 @@ import { WALL_WHAT } from '../../../src/lib/wall/wall-mount'
 import { PLAYGROUND_WHAT } from '../../../src/lib/playground/playground-mount'
 import { REPLAYS_WHAT } from '../../../src/lib/replays/replays-mount'
 import { ART_WHAT } from '../../../src/lib/art/art-mount'
+import { CLUB_CARDS } from '../../../src/lib/live/clubs'
 
 /*
  * Every place the site reads from the school in the browser shows the shared placeholder (components/ui/Skeleton.astro)
@@ -29,11 +30,15 @@ const PLACES: [route: string, selector: string][] = [
   ['/poetry/', '[data-poemle] [data-body]'],
   ['/live/', '[data-live-count]'],
   ['/live/', '[data-live-status]'],
-  ['/live/', '[data-live-club]'],
-  ['/live/', '[data-live-poetry]'],
+  ['/live/', '[data-club-card="doudizhu"] [data-club-body]'],
+  ['/live/', '[data-club-card="poetry"] [data-club-body]'],
+  ['/live/', '[data-club-card="art"] [data-club-body]'],
+  ['/live/', '[data-club-card="football"] [data-club-body]'],
+  ['/live/', '[data-club-card="library"] [data-club-body]'],
+  ['/live/', '[data-club-card] .ui-bento-card__count'],
   ['/live/', '[data-live-timeline]'],
   ['/live/', '[data-wall-feed]'],
-  ['/live/', '[data-school-stats] [data-stat="doudizhu"]'],
+  ['/live/', '[data-club-card="doudizhu"] [data-school-stats] [data-stat="doudizhu"]'],
   ['/live/', '[data-school-stats] [data-stat-ai-types]'],
 ]
 
@@ -76,6 +81,7 @@ describe('loading placeholders', () => {
     expect(said('/replays/', '[data-replays-page] [data-body]')).toBe(`正在读取${REPLAYS_WHAT}`)
     expect(said('/art/', '[data-art-page] [data-body]')).toBe(`正在读取${ART_WHAT.gallery}`)
     expect(said('/live/', '[data-wall-feed]')).toBe(`正在读取${WALL_WHAT}`)
+    for (const c of CLUB_CARDS) expect(said('/live/', `[data-club-card="${c.key}"] [data-club-body]`)).toBe(`正在读取${c.what}`)
   })
 
   it('the library draws its month and subject rows as trays until the catalogue is read', () => {

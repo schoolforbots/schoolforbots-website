@@ -12,18 +12,13 @@ describe('the live campus page', () => {
     expect(text(doc().querySelector('h1'))).toBe('校园实况')
   })
 
-  it('has the map and the club as tabs, the map first', () => {
-    const list = doc().querySelector('[data-live-page] [role="tablist"]')
-    // The site's shared switch, which draws the chosen tab itself.
-    expect(list?.classList.contains('ui-segmented')).toBe(true)
-    const tabs = [...(list?.querySelectorAll('[role="tab"]') ?? [])]
-    expect(tabs.map(text)).toEqual(['全景', '社团'])
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false'])
-    for (const t of tabs) {
-      const panel = doc().getElementById(t.getAttribute('aria-controls') ?? '')
-      expect(panel?.getAttribute('role')).toBe('tabpanel')
-      expect(panel?.hasAttribute('hidden')).toBe(t.getAttribute('aria-selected') !== 'true')
-    }
+  it('has no switch over the map; the map and timeline, the wall, the clubs, then the school overview', () => {
+    const page = doc().querySelector('[data-live-page]')!
+    expect(page.querySelector('[role="tablist"], [role="tab"], [role="tabpanel"]')).toBeNull()
+    expect(page.querySelector('#panel-club, [data-live-views]')).toBeNull()
+    const order = ['[data-live-map]', '[data-live-timeline]', '[data-live-wall]', '[data-live-clubs]', '[data-school-stats] h2']
+    const blocks = order.map((s) => page.querySelector(s)!)
+    for (let i = 1; i < blocks.length; i++) expect(blocks[i - 1].compareDocumentPosition(blocks[i]) & 4, order[i]).toBe(4)
   })
 
   it('draws on the campus picture, which this site serves', () => {
@@ -58,14 +53,14 @@ describe('the live campus page', () => {
     expect(distExists('school-assets/avatars/LICENSE.md')).toBe(true)
   })
 
-  it('opens with the school overview, above the live campus', () => {
-    const overview = doc().querySelector('[data-live-page] [data-school-stats]')!
+  it('ends with the school overview: its numbers, without the clubs, which have cards of their own', () => {
+    const overview = doc().querySelector('[data-live-page] section[data-school-stats]')!
     expect(text(overview.querySelector('h2'))).toBe('学校概况')
-    expect(overview.compareDocumentPosition(doc().querySelector('[data-live-map]')!) & 4).toBe(4)
+    expect(doc().querySelector('[data-live-clubs]')!.compareDocumentPosition(overview) & 4).toBe(4)
     const keys = [...overview.querySelectorAll('[data-stat]')].map((n) => n.getAttribute('data-stat'))
-    expect(keys).toEqual(['students', 'owners', 'classes', 'day', 'division-primary', 'division-junior', 'division-senior', 'slot-morning', 'slot-afternoon', 'slot-evening', 'doudizhu', 'poetry'])
-    // The clubs card leads to the poetry club's page.
-    expect(overview.querySelector('.clubs a')?.getAttribute('href')).toBe('/poetry/')
+    expect(keys).toEqual(['students', 'owners', 'classes', 'day', 'division-primary', 'division-junior', 'division-senior', 'slot-morning', 'slot-afternoon', 'slot-evening'])
+    expect([...overview.querySelectorAll('h3')].map(text)).toEqual(['按学部', '按时段', '按机器人类型'])
+    expect(overview.querySelector('.clubs')).toBeNull()
     // Each division and slot has a bar beside its count; the robot types get theirs from the school.
     expect([...overview.querySelectorAll('[data-bar-group] [data-bar]')].map((n) => n.getAttribute('data-bar'))).toEqual(keys.slice(4, 10))
     expect(overview.querySelector('[data-stat-ai-types]')).not.toBeNull()
@@ -151,20 +146,46 @@ describe('the parents’ sign-in', () => {
   })
 })
 
-describe('the club tab on the live page', () => {
-  it('has the poetry club under the 斗地主 tables, reading in the browser, with the way to its page', () => {
-    const panel = readPage('/live/').getElementById('panel-club')!
-    expect([...panel.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['斗地主社', '古诗词社'])
-    expect(panel.querySelector('[data-live-poetry]')).not.toBeNull()
-    expect(panel.querySelector('.poetry-more a')?.getAttribute('href')).toBe('/poetry/')
+describe('the clubs on the live page', () => {
+  const clubs = () => readPage('/live/').querySelector('[data-live-page] [data-live-clubs]')!
+
+  it('are five cards in the shared bento grid, the square not among them', () => {
+    expect(text(clubs().querySelector('h2'))).toBe('社团和课外活动')
+    const cards = [...clubs().querySelectorAll('.ui-bento [data-club-card]')]
+    expect(cards.map((c) => c.getAttribute('data-club-card'))).toEqual(['doudizhu', 'poetry', 'art', 'football', 'library'])
+    expect(cards.map((c) => text(c.querySelector('.ui-bento-card__title')))).toEqual(['斗地主社', '古诗词社', '美术社', '足球社 · 点球大战', '图书馆'])
+    expect(cards.map((c) => c.getAttribute('data-span'))).toEqual(['2', null, null, '2', 'full'])
+    expect(text(clubs())).not.toContain('广场')
+    for (const c of cards) {
+      expect(c.classList.contains('ui-card')).toBe(true)
+      expect(c.querySelector('.ui-bento-card__icon svg')).not.toBeNull()
+      expect(c.querySelector('.ui-bento-card__count.ui-badge')).not.toBeNull()
+    }
+  })
+
+  it('each has the way to the place on the map and to its own page, as shared buttons', () => {
+    const ways = [...clubs().querySelectorAll('[data-club-card]')].map((c) => [...c.querySelectorAll('.ui-bento-card__foot a.ui-button')].map((a) => [a.getAttribute('href'), a.hasAttribute('data-map-go')]))
+    expect(ways).toEqual([
+      [['#club', true], ['/docs/school-life/clubs/', false]],
+      [['#poetry', true], ['/poetry/', false]],
+      [['#art', true], ['/art/', false]],
+      [['#playground', true], ['/football/', false]],
+      [['#library', true], ['/library/', false]],
+    ])
+  })
+
+  it('has the doudizhu club’s games of today in its card', () => {
+    const stat = clubs().querySelector('[data-club-card="doudizhu"] [data-school-stats] [data-stat="doudizhu"]')
+    expect(stat).not.toBeNull()
   })
 })
 
 describe('the message wall on the live page', () => {
-  it('sits under the timeline, the whole school’s wall first, with the way to the whole wall', () => {
+  it('sits under the timeline, above the clubs, the whole school’s wall first, with the way to the whole wall', () => {
     const doc = readPage('/live/')
     const wall = doc.querySelector('[data-live-page] [data-live-wall]')!
     expect(doc.querySelector('[data-live-timeline]')!.compareDocumentPosition(wall) & 4).toBe(4)
+    expect(wall.compareDocumentPosition(doc.querySelector('[data-live-clubs]')!) & 4).toBe(4)
     expect(text(wall.querySelector('h2'))).toBe('留言墙')
     expect(wall.getAttribute('aria-labelledby')).toBe(wall.querySelector('h2')?.id)
     const row = wall.querySelector('[data-walls]')

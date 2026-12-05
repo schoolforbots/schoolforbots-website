@@ -9,7 +9,6 @@ import { fetchJson } from '../status/fetch-json'
 import { parseCalendar } from '../status/parse'
 import type { Division, Slot } from './next-school-day'
 import { resolveStats, schoolDays, type SchoolDays, type SchoolStats } from './stats'
-import { readChainToday } from '../poetry/poetry'
 
 const REFRESH_MS = 5 * 60 * 1000
 const DIVISIONS: readonly Division[] = ['primary', 'junior', 'senior']
@@ -19,8 +18,6 @@ export interface StatsReading {
   stats: SchoolStats | null
   /** How long the school has been open, or how long until it opens; null when the calendar cannot be read. */
   days: SchoolDays | null
-  /** The chain poems the poetry club finished today; null when they cannot be read. Optional: a page may not read them. */
-  poems?: number | null
 }
 
 const number = (n: number) => n.toLocaleString('zh-CN')
@@ -34,7 +31,6 @@ export function statValues(r: StatsReading): Record<string, number | null> {
     classes: s ? s.classes.total : null,
     day: r.days?.kind === 'open' || r.days?.kind === 'before' ? r.days.days : null,
     doudizhu: s ? s.clubs.doudizhu.gamesToday : null,
-    poetry: r.poems ?? null,
   }
   for (const d of DIVISIONS) out[`division-${d}`] = s ? s.students.byDivision[d] : null
   for (const t of SLOTS) out[`slot-${t}`] = s ? s.students.bySlot[t] : null
@@ -125,17 +121,14 @@ export function renderStats(root: HTMLElement, r: StatsReading): void {
 }
 
 export async function readStats(deps: { api: string; timeoutMs: number; fetch: typeof fetch }): Promise<StatsReading> {
-  const [view, calendar, chain] = await Promise.all([
+  const [view, calendar] = await Promise.all([
     resolveStats({ url: `${deps.api}/v1/school/stats`, timeoutMs: deps.timeoutMs, fetch: deps.fetch }).catch(() => ({ kind: 'unreachable' as const })),
     fetchJson(`${deps.api}/v1/school-calendar`, { fetch: deps.fetch, timeoutMs: deps.timeoutMs }).catch(() => ({ kind: 'unreachable' as const })),
-    // The poetry club's poems of today, from its own public answer (the school's numbers do not count them yet).
-    readChainToday(deps).catch(() => 'unreachable' as const),
   ])
   const cal = calendar.kind === 'ok' ? parseCalendar(calendar.body) : null
   return {
     stats: view.kind === 'stats' ? view.stats : null,
     days: cal ? schoolDays(cal.openingDay, cal.today) : null,
-    poems: chain === 'unreachable' ? null : chain.completedToday,
   }
 }
 

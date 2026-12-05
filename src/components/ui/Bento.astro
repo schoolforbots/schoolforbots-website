@@ -1,0 +1,20 @@
+---
+// A bento grid: the same HTML as lib/ui/bento.ts (see there). The cards (BentoCard.astro) go in the slot.
+//
+//   <Bento aria-label="社团和课外活动">
+//     <BentoCard title="斗地主社" icon={Spade} span={2}>…</BentoCard>
+//     <BentoCard title="古诗词社" icon={Feather}>…</BentoCard>
+//   </Bento>
+import { bentoAttrs } from '../../lib/ui/bento'
+
+interface Props {
+  as?: string
+  class?: string
+  [attr: string]: unknown
+}
+
+const { as = 'div', class: className, ...rest } = Astro.props
+const Tag = as as 'div'
+---
+
+<Tag {...rest} {...bentoAttrs({ className })}><div class="ui-bento__grid"><slot /></div></Tag>
