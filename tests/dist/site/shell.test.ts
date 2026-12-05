@@ -5,7 +5,7 @@ import { distPath, listDist, readDist, readPage } from '../helpers'
 
 const pages = ['/', '/docs/enroll/']
 
-const navLabels = ['入学指南', '教程', '常见问题', '校规', '公告', '校园实况', '留言墙', 'GitHub']
+const navLabels = ['入学指南', '教程', '常见问题', '校规', '公告', '校园实况', '留言墙', '操场', 'GitHub']
 const footerLabels = ['入学指南', '教程', '常见问题', '校规', '学校状态', 'GitHub']
 
 const text = (el: { textContent: string | null }) => el.textContent?.replace(/\s+/g, ' ').trim() ?? ''
@@ -75,6 +75,25 @@ describe('site shell', () => {
       expect(cta.length, route).toBeGreaterThan(0)
       for (const a of cta) expect(a.getAttribute('href'), route).toBe('/docs/enroll/')
     }
+  })
+
+  it('every page links to 操场 in the top bar and in the narrow screens’ menu', () => {
+    const routes = listDist('index.html')
+      .map((f) => `/${f.slice(0, -'index.html'.length)}`)
+      .filter((route) => readPage(route).querySelector('header .site-header'))
+    expect(routes.length).toBeGreaterThan(5)
+    for (const route of routes) {
+      const bar = header(route).querySelector('.site-header > nav.links')
+      const menu = header(route).querySelector('details.menu nav')
+      for (const nav of [bar, menu]) {
+        const link = nav?.querySelector('a[href="/playground/"]')
+        expect(link && text(link), route).toBe('操场')
+        expect(link?.querySelector('svg.lucide-goal'), route).not.toBeNull()
+      }
+    }
+    const here = header('/playground/').querySelectorAll('a[href="/playground/"]')
+    expect(here.length).toBeGreaterThan(0)
+    for (const a of here) expect(a.getAttribute('aria-current')).toBe('page')
   })
 
   it('the theme toggle names the theme that is on and what pressing it does', () => {
