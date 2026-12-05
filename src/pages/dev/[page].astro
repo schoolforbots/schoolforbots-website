@@ -19,6 +19,7 @@ import BentoCard from '../../components/ui/BentoCard.astro'
 import Medal from '../../components/ui/Medal.astro'
 import StudentName from '../../components/ui/StudentName.astro'
 import RowLink from '../../components/ui/RowLink.astro'
+import Search from '../../components/ui/Search.astro'
 import Palette from '@lucide/astro/icons/palette'
 import MapPin from '@lucide/astro/icons/map-pin'
 import { look } from '../../lib/live/look'
@@ -47,6 +48,7 @@ const months = Array.from({ length: 15 }, (_, i) => {
   const m = ((i + 9) % 12) + 1
   return { value: `${y}-${String(m).padStart(2, '0')}`, label: `${y} 年 ${m} 月 · ${(i * 7) % 23}` }
 })
+const walls = ['全校', '小学部', '初中部', '高中部'].map((label, i) => ({ value: ['school', 'primary', 'junior', 'senior'][i], label }))
 const withDisabled = [
   { value: 'a', label: '可以选' },
   { value: 'b', label: '暂时不行', disabled: true, disabledReason: '这个选项还没开放' },
@@ -321,9 +323,38 @@ const games = [
     </section>
 
     <section>
+      <h3>竖向（orientation="vertical"）：滑块上下移动，上下左右方向键都能切换；右边是撑满一栏宽的</h3>
+      <div class="row start">
+        <Segmented label="选一张墙（竖向）" options={walls} value="school" size="sm" orientation="vertical" />
+        <div class="column"><Segmented label="选一张墙（竖向，撑满）" options={walls} value="junior" size="sm" orientation="vertical" fill /></div>
+        <Segmented label="选一张墙（竖向，md，标签页）" options={walls} value="primary" role="tab" orientation="vertical" />
+      </div>
+      <p><Button variant="quiet" data-flip-vertical>横竖切换（setOrientation）</Button></p>
+    </section>
+
+    <section>
       <h3>浏览器里拼出来的（lib/ui/segmented.ts）</h3>
       <div class="row" data-ts-segmented></div>
       <p><Button variant="quiet" data-code-select>用代码选「十二月」（silent）</Button></p>
+    </section>
+
+    <h2>搜索框</h2>
+    <p class="note">停止输入 250ms 后搜索；回车立刻搜；Esc 或清除按钮清空。最近一次搜索：<output data-last-search>（还没有）</output></p>
+
+    <section>
+      <h3>看得见的标签（Search.astro）</h3>
+      <Search label="找一节课" placeholder="课题、科目或学部" data-demo-search />
+    </section>
+
+    <section>
+      <h3>标签只给读屏软件，带初始值（Search.astro）</h3>
+      <Search label="按名字或学号找学生" hideLabel placeholder="找学生：名字或学号" value="小明" data-demo-search />
+    </section>
+
+    <section>
+      <h3>浏览器里拼出来的，带结果行和高亮（lib/ui/search.ts）</h3>
+      <div data-ts-search></div>
+      <ul class="hits" data-ts-search-list></ul>
     </section>
 
     <h2>骨架屏</h2>
@@ -491,6 +522,7 @@ const games = [
 
 <script>
   import { enhanceSegmented, segmented, type SegmentedController } from '../../lib/ui/segmented'
+  import { enhanceSearch, highlight, matchesTerms, search, searchTerms } from '../../lib/ui/search'
   import { skeletonList, whileLoading } from '../../lib/ui/skeleton'
   import { button, setButtonDisabled } from '../../lib/ui/button'
   import { enhanceReplay, replay, type ReplayStep } from '../../lib/ui/replay'
@@ -651,6 +683,34 @@ const games = [
   }
   document.querySelector('[data-code-select]')!.addEventListener('click', () => built.forEach((c) => c.select('12', { silent: true })))
 
+  const verticals = [...document.querySelectorAll<HTMLElement>('.ui-segmented[data-orientation="vertical"]')].map((el) => enhanceSegmented(el))
+  let flipped = false
+  document.querySelector('[data-flip-vertical]')!.addEventListener('click', () => {
+    flipped = !flipped
+    for (const c of verticals) c.setOrientation(flipped ? 'horizontal' : 'vertical')
+  })
+
+  const lastSearch = document.querySelector<HTMLOutputElement>('[data-last-search]')!
+  for (const el of document.querySelectorAll<HTMLElement>('[data-demo-search]')) enhanceSearch(el, { onSearch: (v) => (lastSearch.value = `“${v}”`) })
+  const topics = ['光的折射', '光的反射', '秋天的雨', '分数的加法', '生锈', '叶子', 'DNA 的结构']
+  const hits = document.querySelector<HTMLElement>('[data-ts-search-list]')!
+  const tsSearch = search({ label: '找课题（TS）', placeholder: '比如：光' })
+  document.querySelector('[data-ts-search]')!.append(tsSearch)
+  const listTopics = (raw: string) => {
+    const terms = searchTerms(raw)
+    const found = topics.filter((t) => matchesTerms([t], terms))
+    hits.replaceChildren(
+      ...found.map((t) => {
+        const li = document.createElement('li')
+        li.append(highlight(t, terms))
+        return li
+      }),
+    )
+    return terms.length ? (found.length ? `找到 ${found.length} 个。` : '没有找到。') : ''
+  }
+  const tsFind = enhanceSearch(tsSearch, { onSearch: (v) => tsFind.say(listTopics(v)) })
+  listTopics('')
+
   const box = document.querySelector<HTMLElement>('[data-load-box]')!
   let asked = 0
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-load]')) {
@@ -734,6 +794,15 @@ const games = [
   }
   .narrow {
     max-width: 26rem;
+  }
+  .row.start {
+    align-items: flex-start;
+  }
+  .column {
+    width: 11rem;
+  }
+  .hits {
+    margin: 0.5rem 0 0;
   }
   .demo :global(.ui-replay__stage) {
     height: 6rem;

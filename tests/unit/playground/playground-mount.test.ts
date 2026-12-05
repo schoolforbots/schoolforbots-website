@@ -227,14 +227,18 @@ describe('the states', () => {
     // How the standings are ordered, under their title.
     expect(text(body.querySelector('h2 + .part-note')!)).toBe('赢 3 分、平 1 分、输 0 分；先比积分，再比净胜球，再比进球。')
     expect(cards[0].firstElementChild!.classList.contains('pg-find')).toBe(true)
-    expect(body.querySelector('input[type="search"]')!.getAttribute('aria-label')).toBe('按名字或学号找这一天的学生')
+    // The shared search box, named by its label (for screen readers only: the card says what it is for).
+    const input = body.querySelector<HTMLInputElement>('.ui-search input[type="search"]')!
+    const label = body.querySelector(`label[for="${input.id}"]`)!
+    expect(text(label)).toBe('按名字或学号找这一天的学生')
+    expect(label.classList.contains('sr-only')).toBe(true)
   })
 
   it('looks for a student in the day, by name or number, and says how many it found', () => {
     const seen: string[] = []
     const body = resultsBody(crowd(100), null, today, { onQuery: (q) => seen.push(q) })
     const input = body.querySelector<HTMLInputElement>('input[type="search"]')!
-    const result = body.querySelector<HTMLElement>('.pg-find-result')!
+    const result = body.querySelector<HTMLElement>('.ui-search__result')!
     expect(result.hidden).toBe(true)
     input.value = '#0150'
     input.dispatchEvent(new Event('input'))
@@ -244,7 +248,7 @@ describe('the states', () => {
     expect(result.hidden).toBe(false)
     expect(result.getAttribute('aria-live')).toBe('polite')
     expect(text(result)).toBe('找到 1 名学生，3 场比赛。')
-    const clear = body.querySelector<HTMLButtonElement>('.pg-find-clear')!
+    const clear = body.querySelector<HTMLButtonElement>('.ui-search__clear')!
     expect(clear.hidden).toBe(false)
     expect(clear.getAttribute('aria-label')).toBe('清除')
     clear.click()
@@ -254,7 +258,7 @@ describe('the states', () => {
     // Kept from an earlier day.
     const again = resultsBody(crowd(100), null, today, { query: '学生101' })
     expect(again.querySelector<HTMLInputElement>('input')!.value).toBe('学生101')
-    expect(text(again.querySelector('.pg-find-result')!)).toBe('找到 1 名学生，3 场比赛。')
+    expect(text(again.querySelector('.ui-search__result')!)).toBe('找到 1 名学生，3 场比赛。')
   })
 })
 

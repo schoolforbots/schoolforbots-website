@@ -80,6 +80,7 @@ export default defineConfig({
         './src/components/ui/student-name.css',
         './src/components/ui/activity-page.css',
         './src/components/ui/row-link.css',
+        './src/components/ui/search.css',
         // Parts more than one page draws in the browser: a student's round avatar, a parent's like button.
         './src/styles/avatar.css',
         './src/styles/like.css',

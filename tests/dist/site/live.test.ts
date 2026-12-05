@@ -120,6 +120,25 @@ describe('the library page', () => {
     ])
     expect(page.querySelector('[data-body] > .ui-skeleton')).not.toBeNull()
   })
+
+  it('has a search box under the divisions, with a label one can see, tied to its input', () => {
+    const page = readPage('/library/').querySelector('[data-library-page]')!
+    const box = page.querySelector('[data-controls] [data-library-search]')!
+    expect(box.classList.contains('ui-search')).toBe(true)
+    expect(box.getAttribute('role')).toBe('search')
+    expect(page.querySelector('[data-divisions]')!.compareDocumentPosition(box) & 4).toBe(4)
+    const input = box.querySelector<HTMLInputElement>('input.ui-search__input')!
+    expect(input.getAttribute('type')).toBe('search')
+    const label = box.querySelector(`label[for="${input.id}"]`)!
+    expect(label.textContent).toBe('找一节课')
+    expect(label.classList.contains('sr-only')).toBe(false)
+    expect(box.getAttribute('aria-labelledby')).toBe(label.id)
+    expect(input.getAttribute('placeholder')).toBe('课题、科目或学部')
+    const clear = box.querySelector('button.ui-search__clear.ui-button')!
+    expect(clear.getAttribute('aria-label')).toBe('清除')
+    expect(clear.hasAttribute('hidden')).toBe(true)
+    expect(box.querySelector('p.ui-search__result[aria-live="polite"]')).not.toBeNull()
+  })
 })
 
 describe('the parents’ sign-in', () => {
@@ -191,6 +210,9 @@ describe('the message wall on the live page', () => {
     const row = wall.querySelector('[data-walls]')
     expect(row?.classList.contains('ui-segmented')).toBe(true)
     expect(row?.getAttribute('aria-label')).toBe('选一张墙')
+    // One under another beside the window (the script lays it in a row where the card is one column).
+    expect(row?.getAttribute('aria-orientation')).toBe('vertical')
+    expect(row?.getAttribute('data-orientation')).toBe('vertical')
     const walls = [...(row?.querySelectorAll('[role="radio"]') ?? [])]
     expect(walls.map(text)).toEqual(['全校', '小学部', '初中部', '高中部'])
     expect(walls.map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false'])

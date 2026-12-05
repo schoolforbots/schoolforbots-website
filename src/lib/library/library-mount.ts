@@ -1,14 +1,17 @@
 // The library page (/library/) in the browser. Without ?lesson= it is the catalogue: a division (or all), a month and
 // a subject chosen above, the month's lessons by day under them; the choices are kept in the address
 // (?division=junior&month=2026-11&subject=物理). With ?lesson=<id> it is that lesson: its topic, then each segment's
-// gist and text.
+// gist and text. Typing in the search box looks through every month of the division chosen (lib/library/library-search.ts)
+// instead of the month and subject rows, which are put away meanwhile (?q=…).
 import { site } from '../../config/site'
 import { notice } from '../ui/notice'
 import type { Division } from '../school/next-school-day'
 import { divisionNames } from '../live/live'
 import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
 import { linesNode, rowNode, segmentedNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
+import { enhanceSearch, highlight, searchTerms } from '../ui/search'
 import { byDay, dayName, monthName, readCatalog, readLesson, type LibraryCatalog, type LibraryEntry, type LibraryLesson } from './library'
+import { findLessons, foundText, MonthCache } from './library-search'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
@@ -25,15 +28,43 @@ const monthOf = (s: string | null): string | null => (s && /^\d{4}-\d{2}$/.test(
 
 export const lessonHref = (id: string) => `/library/?lesson=${encodeURIComponent(id)}`
 
-/** A lesson in the catalogue: a link to it, with its division and subject. */
-function lessonItem(l: LibraryEntry, showDivision: boolean): HTMLLIElement {
+/**
+ * A lesson in the catalogue: a link to it, with its division and subject; in what a search found also its day, and the
+ * words looked for marked.
+ */
+function lessonItem(l: LibraryEntry, showDivision: boolean, o: { terms?: string[]; showDay?: boolean } = {}): HTMLLIElement {
   const li = el('li', 'lesson-item')
   const a = el('a', 'lesson-link')
   a.href = lessonHref(l.id)
-  const meta = el('span', 'meta', showDivision ? `${divisionNames[l.division]} · ${l.subject}` : l.subject)
-  a.append(meta, el('span', 'title', `《${l.title}》`))
+  const mark = (text: string) => highlight(text, o.terms ?? [])
+  const meta = el('span', 'meta')
+  const parts = [...(showDivision ? [divisionNames[l.division]] : []), l.subject]
+  if (o.showDay) meta.append(dayName(l.date))
+  parts.forEach((p, i) => meta.append(i || o.showDay ? ' · ' : '', mark(p)))
+  const title = el('span', 'title')
+  title.append('《', mark(l.title), '》')
+  a.append(meta, title)
   li.append(a)
   return li
+}
+
+/** What a search found, by month (newest first), each lesson with its day; or the sentence that stands in for them. */
+export function foundBody(found: { month: string; lessons: LibraryEntry[] }[], o: { raw: string; terms: string[]; division: Division | null; done: boolean }): HTMLElement {
+  if (!found.length) {
+    if (!o.done) return skeleton(catalogShapes(), { what: LIBRARY_WHAT.found })
+    return notice(`没有找到和“${o.raw.trim()}”有关的课。可以换个词，或者看看别的学部。`, { tone: 'empty' })
+  }
+  const box = el('div', 'days found')
+  for (const m of found) {
+    const section = el('section', 'month-group')
+    const h = el('h3', 'day-name month-name', monthName(m.month))
+    h.append(el('span', 'month-count', ` · ${m.lessons.length} 节`))
+    const list = el('ul', 'lessons')
+    for (const l of m.lessons) list.append(lessonItem(l, o.division === null, { terms: o.terms, showDay: true }))
+    section.append(h, list)
+    box.append(section)
+  }
+  return box
 }
 
 /** The catalogue's lessons, by day; or the sentence that stands in for them. */
@@ -82,10 +113,10 @@ export function lessonBody(lesson: LibraryLesson | 'missing' | 'unreachable'): H
 }
 
 /** What the placeholders say is read: the catalogue, its months and subjects, a lesson. */
-export const LIBRARY_WHAT = { catalog: '图书馆的目录', months: '月份', subjects: '科目', lesson: '这节课' } as const
+export const LIBRARY_WHAT = { catalog: '图书馆的目录', months: '月份', subjects: '科目', lesson: '这节课', found: '各个月份的目录' } as const
 
 /** The month and subject rows before the first catalogue is read: their switches' trays (LibraryShelf.astro). */
-export const monthShapes = (): SkeletonNode[] => [segmentedNode([8, 8, 8], { size: 'sm' })]
+export const monthShapes = (): SkeletonNode[] => [segmentedNode([6, 6, 6], { size: 'sm' })]
 export const subjectShapes = (): SkeletonNode[] => [segmentedNode([4, 2, 2, 2, 2, 2, 2], { size: 'sm' })]
 
 /** While the catalogue is read: three days, each its name over a few lessons (LibraryShelf.astro shows it first). */
@@ -129,6 +160,7 @@ export function mountLibraryPage(): void {
   const divisionRow = root.querySelector<HTMLElement>('[data-divisions]')!
   const months = root.querySelector<HTMLElement>('[data-months]')!
   const subjects = root.querySelector<HTMLElement>('[data-subjects]')!
+  const searchBox = root.querySelector<HTMLElement>('[data-library-search]')
   const params = new URL(location.href).searchParams
 
   const lessonId = params.get('lesson')
@@ -151,7 +183,7 @@ export function mountLibraryPage(): void {
     return
   }
 
-  const q = { division: divisionOf(params.get('division')), month: monthOf(params.get('month')), subject: params.get('subject') || null }
+  const q = { division: divisionOf(params.get('division')), month: monthOf(params.get('month')), subject: params.get('subject') || null, search: params.get('q') || null }
   let asked = 0
   let pending: AbortController | null = null
   let catalog: LibraryCatalog | 'missing' | 'unreachable' | null = null
@@ -159,8 +191,9 @@ export function mountLibraryPage(): void {
   const keep = () => {
     const url = new URL(location.href)
     for (const [k, v] of Object.entries(q)) {
-      if (v) url.searchParams.set(k, v)
-      else url.searchParams.delete(k)
+      const name = k === 'search' ? 'q' : k
+      if (v) url.searchParams.set(name, v)
+      else url.searchParams.delete(name)
     }
     history.replaceState(null, '', url)
   }
@@ -177,20 +210,71 @@ export function mountLibraryPage(): void {
     draw()
   })
 
-  // The month and subject rows from the catalogue read; the lessons under them.
+  // The months read for searching, the catalogue shown among them.
+  const shelf = new MonthCache(sources)
+  let searching = 0
+  const find = searchBox
+    ? enhanceSearch(searchBox, {
+        onSearch: (v) => {
+          q.search = searchTerms(v).length ? v : null
+          keep()
+          draw()
+        },
+      })
+    : null
+  if (find && q.search) find.set(q.search, { silent: true })
+
+  // What the words typed are in, from every month of the division chosen: the months already read at once, then the
+  // others as they come in. A newer search, or another division, takes over.
+  async function search(c: LibraryCatalog) {
+    const mine = ++searching
+    const raw = q.search ?? ''
+    const terms = searchTerms(raw)
+    const division = q.division
+    const all = c.months.map((m) => m.month)
+    let failed: string[] = []
+    const show = () => {
+      if (mine !== searching) return
+      const read = all.flatMap((month) => {
+        const lessons = shelf.get(division, month)
+        return lessons ? [{ month, lessons }] : []
+      })
+      const found = findLessons(read, terms)
+      const done = read.length + failed.length >= all.length
+      body.replaceChildren(foundBody(found, { raw, terms, division, done }))
+      find?.say(foundText({ division, found: found.reduce((n, m) => n + m.lessons.length, 0), read: read.length, total: all.length, failed: failed.length }))
+    }
+    show()
+    failed = await shelf.readAll(division, all, { onEach: show, going: () => mine === searching })
+    show()
+  }
+
+  // The month and subject rows from the catalogue read; the lessons under them; or what a search found.
   const draw = () => {
     if (!catalog) return
     const c = catalog
+    // Nothing to search without a catalogue (no library, none read, nothing in it yet).
+    if (searchBox) searchBox.hidden = typeof c !== 'object' || !c.month
     // Shown before they are filled, so the switches measure their options.
     months.hidden = typeof c !== 'object' || c.months.length < 2
     // The page's placeholder rows go when there is no row to replace them.
     if (months.hidden) months.querySelector('.ui-skeleton')?.remove()
-    if (typeof c === 'object' && c.month) showMonths(c.months.map((m) => ({ value: m.month, label: `${monthName(m.month)} · ${m.count}` })), c.month)
+    if (typeof c === 'object' && c.month) showMonths(c.months.map((m) => ({ value: m.month, label: monthName(m.month) })), c.month)
     const names = typeof c === 'object' ? [...new Set(c.lessons.map((l) => l.subject))] : []
     // A subject not in this month's lessons is no longer a choice.
     if (q.subject && !names.includes(q.subject)) q.subject = null
     subjects.hidden = names.length < 2
     showSubjects([{ value: '', label: '全部科目' }, ...names.map((n) => ({ value: n, label: n }))], q.subject ?? '')
+    if (typeof c === 'object' && c.month && q.search) {
+      // Searching goes through every month and subject: their rows are put away until the box is cleared.
+      months.hidden = true
+      subjects.hidden = true
+      void search(c)
+      return
+    }
+    // A search left behind (the box cleared) is not shown over the catalogue.
+    searching++
+    find?.say('')
     body.replaceChildren(catalogBody(c, q))
   }
 
@@ -208,6 +292,7 @@ export function mountLibraryPage(): void {
     catalog = answer
     // The month the school listed: the newest, when none was asked for or the one asked for has nothing.
     if (typeof answer === 'object') q.month = answer.month
+    if (typeof answer === 'object' && answer.month) shelf.put(q.division, answer.month, answer.lessons)
     draw()
     keep()
   }
