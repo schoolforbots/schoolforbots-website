@@ -55,6 +55,22 @@ describe('reading a day', () => {
     expect(parseResults(raw)!.matches[0].a).toMatchObject({ aiType: null, avatar: null })
   })
 
+  it('reads what chose each shot and dive: a rule, an item of the list, or null when the school cannot say or sends something else', () => {
+    const raw = JSON.parse(JSON.stringify(day))
+    const k = raw.matches[0].kicks
+    k[0].shotBy = { rule: 2 }
+    k[0].diveBy = { list: 3 }
+    k[1].shotBy = null
+    delete k[1].diveBy
+    k[2].shotBy = { rule: 0 }
+    k[2].diveBy = { pick: 1 }
+    const kicks = parseResults(raw)!.matches[0].kicks
+    expect(kicks[0]).toMatchObject({ shotBy: { rule: 2 }, diveBy: { list: 3 } })
+    expect(kicks[1]).toMatchObject({ shotBy: null, diveBy: null })
+    // Only for the commentary: the kick stays, and so does the match.
+    expect(kicks[2]).toMatchObject({ shotBy: null, diveBy: null, shot: 'L' })
+  })
+
   it('is not results without the three fields', () => {
     expect(parseResults({ date: '2026-12-03', standings: [] })).toBeNull()
     expect(parseResults({ date: 'yesterday', standings: [], matches: [] })).toBeNull()

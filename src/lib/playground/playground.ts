@@ -27,12 +27,22 @@ export interface PlaygroundPlayer {
   avatar: AvatarColors | null
 }
 
+/**
+ * What in a side's strategy chose a direction: its rule number `rule` (from 1, the shooting and the keeping rules
+ * counted together), or item `list` of its list of shots or saves (from 1; the extra rounds read the list again from
+ * the top, so 1 to 5). The sparring partner has no rules, always `list`.
+ */
+export type KickSource = { rule: number } | { list: number }
+
 export interface PenaltyKick {
   round: number
   shooter: AB
   shot: Side
   dive: Side
   goal: boolean
+  /** What chose the shot, and the dive; null when the school cannot say (a few old matches, or a school before it). */
+  shotBy: KickSource | null
+  diveBy: KickSource | null
 }
 
 export interface PlaygroundMatch {
@@ -100,9 +110,17 @@ export function parsePlayer(v: unknown): PlaygroundPlayer | null {
   }
 }
 
+/** A kick's source; null when it is not one (it is only for the commentary, so the kick stays). */
+export function parseSource(v: unknown): KickSource | null {
+  if (!isObject(v)) return null
+  if (isCount(v.rule) && v.rule >= 1) return { rule: v.rule }
+  if (isCount(v.list) && v.list >= 1) return { list: v.list }
+  return null
+}
+
 export function parseKick(v: unknown): PenaltyKick | null {
   if (!isObject(v) || !isCount(v.round) || v.round < 1 || !isAB(v.shooter) || !isSide(v.shot) || !isSide(v.dive) || typeof v.goal !== 'boolean') return null
-  return { round: v.round, shooter: v.shooter, shot: v.shot, dive: v.dive, goal: v.goal }
+  return { round: v.round, shooter: v.shooter, shot: v.shot, dive: v.dive, goal: v.goal, shotBy: parseSource(v.shotBy), diveBy: parseSource(v.diveBy) }
 }
 
 export function parseMatch(v: unknown): PlaygroundMatch | null {
