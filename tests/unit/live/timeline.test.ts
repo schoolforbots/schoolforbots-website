@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { clubClosed, dayStart, lessonLines, merge, parseCalendarTimes, parseTimetable, phaseText, othersClosed, renderTimeline, tipPlace, type TimelineData } from '../../../src/lib/live/timeline'
+import { clubClosed, dayStart, lessonLines, merge, parseCalendarTimes, parseTimetable, phaseText, othersClosed, renderTimeline, setUpTips, tipPlace, type TimelineData } from '../../../src/lib/live/timeline'
 
 // Times in Beijing, as the school's day is.
 const at = (date: string, hm: string) => Date.parse(`${date}T${hm}:00+08:00`)
@@ -134,5 +134,21 @@ describe('the lanes', () => {
     expect(names.map((n) => n.dataset.key ?? null)).toEqual([null, null, 'lane-其他课外活动'])
     // Open all day, as nothing is under maintenance.
     expect(names[2].nextElementSibling?.querySelectorAll('.open')).toHaveLength(1)
+  })
+})
+
+describe('the playground in the timeline', () => {
+  it('names the playground among the activities open all day, with when its matches are', () => {
+    const root = document.createElement('div')
+    const body = document.createElement('div')
+    root.append(body)
+    document.body.replaceChildren(root)
+    setUpTips(root, body)
+    renderTimeline(body, data(), at(D, '12:00'))
+    // The lane's name says in its tooltip what it takes in; its open stretch, what is open.
+    body.querySelector<HTMLElement>('[data-key="lane-其他课外活动"]')!.focus()
+    expect(root.querySelector('.tip')?.textContent).toContain('操场：和陪练练点球，交比赛的策略；每周二、周四晚上 9 点正式比赛')
+    body.querySelector<HTMLElement>('[data-key="others-open-0"]')!.focus()
+    expect(root.querySelector('.tip')?.textContent).toContain('古诗词社、图书馆、留言墙和操场都开着')
   })
 })
