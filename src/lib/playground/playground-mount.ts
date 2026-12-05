@@ -6,22 +6,29 @@ import { site } from '../../config/site'
 import { schoolTimeZone } from '../school/time'
 import { notice } from '../ui/notice'
 import { badge } from '../ui/badge'
-import { setButtonDisabled } from '../ui/button'
+import { button, setButtonDisabled, setButtonLabel } from '../ui/button'
 import { enhanceReplay, replay, type ReplayController } from '../ui/replay'
 import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
 import { linesNode, rowNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
-import { drawFrame } from './pitch'
+import { captionNode, drawFrame, whoNode } from './pitch'
+import { playgroundIcon, type PlaygroundIconName } from './icons'
 import {
+  howDecided,
   isMatchDay,
   matchDayAfter,
   matchDayBefore,
   matchDayName,
   matchDayShort,
+  pairingName,
+  playerFound,
+  playerNumber,
+  playerQuery,
   readResults,
   recentMatchDays,
-  wentToExtraRounds,
+  type PlayerQuery,
   type PlaygroundMatch,
   type PlaygroundPlayer,
+  type PlaygroundResults,
   type PlaygroundStanding,
   type ResultsAnswer,
 } from './playground'
@@ -59,108 +66,239 @@ export const matchHref = (date: string, id: number) => `/football/?date=${date}&
 
 /* --- The day's standings and matches. --- */
 
-/** A side's name, with the division beside it when the side has one. */
-function who(p: PlaygroundPlayer, cls = 'who'): HTMLElement {
-  const span = el('span', cls)
-  span.append(el('span', 'name', p.displayName))
-  if (p.divisionName) span.append(badge(p.divisionName, { tone: 'outline', size: 'sm' }))
+/** How many matches of each pairing are shown before "展开其余 N 场". */
+export const MATCHES_SHOWN = 6
+/** How many rows of the standings are shown before "看完整排名". */
+export const STANDINGS_SHOWN = 20
+
+/** A side as the list and the standings show it: the name on one line, the division and the student number under it. */
+export function playerCell(p: PlaygroundPlayer): HTMLElement {
+  const box = el('span', 'pg-player')
+  box.append(el('span', 'pg-player-name', p.displayName))
+  const n = playerNumber(p)
+  if (p.divisionName || n) {
+    const meta = el('span', 'pg-player-meta')
+    if (p.divisionName) meta.append(el('span', 'pg-division', p.divisionName))
+    if (n) meta.append(badge(n, { tone: 'quiet', size: 'sm', className: 'pg-number' }))
+    box.append(meta)
+  }
+  return box
+}
+
+/** A button that shows the rows hidden after the first few of a list, and hides them again. */
+function moreToggle(rows: HTMLElement[], shown: number, words: { more: string; less: string }, controls: string): HTMLElement | null {
+  if (rows.length <= shown) return null
+  const extra = rows.slice(shown)
+  for (const r of extra) r.hidden = true
+  const b = button({ variant: 'text', size: 'sm', label: words.more, className: 'pg-more' }) as HTMLButtonElement
+  b.setAttribute('aria-expanded', 'false')
+  b.setAttribute('aria-controls', controls)
+  b.addEventListener('click', () => {
+    const open = b.getAttribute('aria-expanded') !== 'true'
+    for (const r of extra) r.hidden = !open
+    b.setAttribute('aria-expanded', String(open))
+    setButtonLabel(b, open ? words.less : words.more)
+  })
+  return b
+}
+
+let lists = 0
+
+const HEADS: [text: string, cls: string, full: string | null, icon: PlaygroundIconName | null][] = [
+  ['名次', 'rank', null, null],
+  ['选手', 'player', null, null],
+  ['场', 'num', '踢了几场', 'swords'],
+  ['胜', 'num', '胜场', 'trophy'],
+  ['负', 'num', '负场', 'circle-x'],
+  ['进', 'num', '进球', 'circle-dot'],
+  ['失', 'num', '失球', 'shield-x'],
+  ['净胜', 'num', '净胜球', 'diff'],
+]
+
+/** A goal difference with its sign: +2, -4 or 0, marked for its colour. */
+function goalDifference(n: number): HTMLElement {
+  const span = el('span', 'gd', n > 0 ? `+${n}` : String(n))
+  span.dataset.sign = n > 0 ? 'plus' : n < 0 ? 'minus' : 'zero'
   return span
 }
 
-/** The standings table: a header for each column; it scrolls sideways on a narrow screen. */
-export function standingsTable(rows: PlaygroundStanding[]): HTMLElement {
+/**
+ * The standings table: a header for each column, with an icon beside its words; the first three places in medals; it
+ * scrolls sideways on a narrow screen. The first `shown` rows, the rest a button away; with a query, only the students
+ * looked for, marked.
+ */
+export function standingsTable(rows: PlaygroundStanding[], o: { query?: PlayerQuery | null; shown?: number } = {}): HTMLElement {
   if (!rows.length) return notice('这一天没有排名。', { tone: 'empty' })
+  const list = o.query ? rows.filter((s) => playerFound(s.player, o.query!)) : rows
+  if (!list.length) return notice('排名里没有找到这名学生。', { tone: 'empty' })
+  const part = el('div', 'standings-box')
   const box = el('div', 'table-scroll')
   // Scrollable by keyboard too, when it is wider than the screen.
   box.tabIndex = 0
   box.setAttribute('role', 'region')
   box.setAttribute('aria-label', '全校排名（可以左右滚动）')
   const table = el('table', 'standings')
+  table.id = `pg-standings-${++lists}`
   const head = el('thead')
   const tr = el('tr')
-  const cols: [string, string, string?][] = [
-    ['名次', 'rank'],
-    ['选手', 'player'],
-    ['场', 'num', '踢了几场'],
-    ['胜', 'num', '胜场'],
-    ['负', 'num', '负场'],
-    ['进', 'num', '进球'],
-    ['失', 'num', '失球'],
-    ['净胜', 'num', '净胜球'],
-  ]
-  for (const [text, cls, full] of cols) {
+  for (const [text, cls, full, icon] of HEADS) {
     const th = el('th', cls)
     th.scope = 'col'
-    if (full) {
-      const abbr = el('abbr', undefined, text)
-      abbr.title = full
-      th.append(abbr)
-    } else th.textContent = text
+    const words = full ? el('abbr', undefined, text) : el('span', undefined, text)
+    if (full) words.title = full
+    if (icon) {
+      const inner = el('span', 'th-inner')
+      inner.append(playgroundIcon(icon, 14), words)
+      th.append(inner)
+    } else th.append(words)
     tr.append(th)
   }
   head.append(tr)
   const body = el('tbody')
-  for (const s of rows) {
+  const made: HTMLElement[] = []
+  for (const s of list) {
     const row = el('tr')
-    const rank = el('td', 'rank', String(s.rank))
+    if (o.query) row.dataset.found = ''
+    const rank = el('td', 'rank')
+    if (s.rank <= 3) {
+      const medal = el('span', 'medal', String(s.rank))
+      medal.dataset.place = String(s.rank)
+      rank.append(medal)
+    } else rank.textContent = String(s.rank)
     const player = el('th', 'player')
     player.scope = 'row'
-    player.append(who(s.player))
-    const gd = s.goalDifference > 0 ? `+${s.goalDifference}` : String(s.goalDifference)
-    row.append(rank, player, ...[s.played, s.wins, s.losses, s.goalsFor, s.goalsAgainst].map((n) => el('td', 'num', String(n))), el('td', 'num', gd))
+    player.append(playerCell(s.player))
+    const gd = el('td', 'num')
+    gd.append(goalDifference(s.goalDifference))
+    row.append(rank, player, ...[s.played, s.wins, s.losses, s.goalsFor, s.goalsAgainst].map((n) => el('td', 'num', String(n))), gd)
     body.append(row)
+    made.push(row)
   }
   table.append(head, body)
   box.append(table)
-  return box
+  part.append(box)
+  if (!o.query) {
+    const shown = o.shown ?? STANDINGS_SHOWN
+    const more = moreToggle(made, shown, { more: `看完整排名（共 ${list.length} 名）`, less: `只看前 ${shown} 名` }, table.id)
+    if (more) part.append(more)
+  }
+  return part
 }
 
-/** One match in the list: a link to its replay, the two sides, the score and who won. */
+/** One match in the list: a link to its replay, the two sides either side of the score, the winner in bold with a cup. */
 export function matchItem(m: PlaygroundMatch): HTMLLIElement {
   const li = el('li', 'match-item')
   const a = el('a', 'match-link')
   a.href = matchHref(m.date, m.id)
   a.dataset.match = String(m.id)
   const side = (s: 'a' | 'b') => {
-    const box = who(m[s], `side side-${s}`)
+    const box = el('span', `side side-${s}`)
+    box.append(playerCell(m[s]))
     if (m.winner === s) {
       box.dataset.won = ''
-      box.append(badge('胜', { tone: 'live', size: 'sm' }))
+      // The cup on the side towards the score.
+      const cup = el('span', 'cup')
+      cup.append(playgroundIcon('trophy', 16))
+      if (s === 'a') box.append(cup)
+      else box.prepend(cup)
     }
     return box
   }
-  const score = el('span', 'score', `${m.goalsA}:${m.goalsB}`)
+  const score = el('span', 'score')
+  const goals = (s: 'a' | 'b') => {
+    const g = el('span', 'goals', String(s === 'a' ? m.goalsA : m.goalsB))
+    if (m.winner === s) g.dataset.won = ''
+    return g
+  }
+  score.append(goals('a'), el('span', 'colon', ':'), goals('b'))
   a.append(side('a'), score, side('b'))
-  const notes: string[] = []
-  if (m.decidedBy === 'coin') notes.push('踢平后抛硬币决定')
-  else if (wentToExtraRounds(m)) notes.push('加赛分出胜负')
-  if (notes.length) a.append(el('span', 'how', notes.join('，')))
-  a.append(el('span', 'watch', '看回放'))
+  const how = howDecided(m)
+  const foot = el('span', 'foot')
+  if (how) foot.append(el('span', 'how', how))
+  foot.append(el('span', 'watch', '看回放'))
+  a.append(foot)
   // The whole sentence for screen readers, the parts above being laid out for the eye.
   const w = m[m.winner].displayName
-  a.setAttribute('aria-label', `${m.a.displayName}对${m.b.displayName}，${m.goalsA}比${m.goalsB}，${w}胜${notes.length ? `，${notes.join('，')}` : ''}。看回放`)
+  a.setAttribute('aria-label', `${m.a.displayName}对${m.b.displayName}，${m.goalsA}比${m.goalsB}，${w}胜${how ? `，${how}` : ''}。看回放`)
   li.append(a)
   return li
 }
 
-/** The day's matches, by round. */
-export function matchList(matches: PlaygroundMatch[]): HTMLElement {
+/**
+ * The day's matches, by pairing (第 1 场, 第 2 场…): the first `shown` of each, the rest a button away. With a query,
+ * only the matches of the students looked for, all of them.
+ */
+export function matchList(matches: PlaygroundMatch[], o: { query?: PlayerQuery | null; shown?: number } = {}): HTMLElement {
   if (!matches.length) return notice('这一天没有比赛。', { tone: 'empty' })
+  const q = o.query ?? null
+  const list = q ? matches.filter((m) => playerFound(m.a, q) || playerFound(m.b, q)) : matches
+  if (!list.length) return notice('没有找到这名学生的比赛。', { tone: 'empty' })
   const box = el('div', 'rounds')
-  const rounds = [...new Set(matches.map((m) => m.round))].sort((x, y) => x - y)
+  const rounds = [...new Set(list.map((m) => m.round))].sort((x, y) => x - y)
   for (const r of rounds) {
+    const these = list.filter((x) => x.round === r)
     const section = el('section', 'round')
-    section.append(el('h3', 'round-name', `第 ${r} 轮`))
-    const list = el('ol', 'matches')
-    for (const m of matches.filter((x) => x.round === r)) list.append(matchItem(m))
-    section.append(list)
+    const head = el('h3', 'round-name', pairingName(r))
+    head.append(el('span', 'round-count', q ? `找到 ${these.length} 场` : `每人踢一场，共 ${these.length} 场`))
+    const ol = el('ol', 'matches')
+    ol.id = `pg-matches-${++lists}`
+    const items = these.map(matchItem)
+    ol.append(...items)
+    section.append(head, ol)
+    if (!q) {
+      const more = moreToggle(items, o.shown ?? MATCHES_SHOWN, { more: `展开其余 ${these.length - (o.shown ?? MATCHES_SHOWN)} 场`, less: '收起' }, ol.id)
+      if (more) section.append(more)
+    }
     box.append(section)
   }
   return box
 }
 
+/** The box to look for a student in the day's standings and matches: by name or student number. */
+function findBox(value: string, onInput: (value: string) => void): { node: HTMLElement; result: HTMLElement } {
+  const node = el('div', 'pg-find')
+  node.setAttribute('role', 'search')
+  node.setAttribute('aria-label', '找学生')
+  const field = el('label', 'pg-find-box')
+  const input = el('input')
+  input.type = 'search'
+  input.value = value
+  input.placeholder = '找学生：名字或学号'
+  input.maxLength = 40
+  input.autocomplete = 'off'
+  input.setAttribute('aria-label', '按名字或学号找这一天的学生')
+  field.append(playgroundIcon('search', 16), input)
+  const clear = button({ variant: 'ghost', size: 'sm', pill: true, iconOnly: true, icon: playgroundIcon('x', 15), ariaLabel: '清除', className: 'pg-find-clear' })
+  clear.hidden = !value
+  clear.addEventListener('click', () => {
+    input.value = ''
+    clear.hidden = true
+    onInput('')
+    input.focus()
+  })
+  input.addEventListener('input', () => {
+    clear.hidden = !input.value
+    onInput(input.value)
+  })
+  const result = el('p', 'pg-find-result')
+  result.setAttribute('aria-live', 'polite')
+  node.append(field, clear, result)
+  return { node, result }
+}
+
+/** The sentence under the search: how many students and matches were found. */
+export function foundText(day: PlaygroundResults, q: PlayerQuery | null): string {
+  if (!q) return ''
+  const students = new Set<string>()
+  for (const m of day.matches) for (const p of [m.a, m.b]) if (playerFound(p, q)) students.add(p.studentId !== null && !p.anonymous ? `#${p.studentId}` : p.displayName)
+  for (const s of day.standings) if (playerFound(s.player, q)) students.add(s.player.studentId !== null && !s.player.anonymous ? `#${s.player.studentId}` : s.player.displayName)
+  if (!students.size) return '这一天没有找到这名学生。'
+  const n = day.matches.filter((m) => playerFound(m.a, q) || playerFound(m.b, q)).length
+  return `找到 ${students.size} 名学生，${n} 场比赛。`
+}
+
 /** What stands where the day would be: the day itself, or the sentence for why it is not there. */
-export function resultsBody(answer: ResultsAnswer, asked: string | null, today: string): HTMLElement {
+export function resultsBody(answer: ResultsAnswer, asked: string | null, today: string, o: { query?: string; onQuery?: (q: string) => void } = {}): HTMLElement {
   if (answer === 'closed') return notice('足球社暂时关闭，开放以后这里会显示比赛。', { tone: 'closed' })
   if (answer === 'unreachable') return notice('暂时读不到足球社的比赛，过一会儿再来看看。', { tone: 'error' })
   if (answer === 'none') {
@@ -170,10 +308,22 @@ export function resultsBody(answer: ResultsAnswer, asked: string | null, today: 
   }
   const box = el('div', 'results-day')
   const standings = el('section', 'part')
-  standings.append(el('h2', 'part-title', '全校排名'), standingsTable(answer.standings))
+  const standingsTitle = el('h2', 'part-title', '全校排名')
   const matches = el('section', 'part')
-  matches.append(el('h2', 'part-title', '每一场'), matchList(answer.matches))
-  box.append(standings, matches)
+  const matchesTitle = el('h2', 'part-title', '每一场')
+  const draw = (raw: string) => {
+    const q = playerQuery(raw)
+    standings.replaceChildren(standingsTitle, standingsTable(answer.standings, { query: q }))
+    matches.replaceChildren(matchesTitle, matchList(answer.matches, { query: q }))
+    find.result.textContent = foundText(answer, q)
+    find.result.hidden = !q
+  }
+  const find = findBox(o.query ?? '', (v) => {
+    o.onQuery?.(v)
+    draw(v)
+  })
+  draw(o.query ?? '')
+  box.append(find.node, standings, matches)
   return box
 }
 
@@ -182,10 +332,10 @@ export function resultsBody(answer: ResultsAnswer, asked: string | null, today: 
 /** The heading over a replay, and the player with the match's kicks in it. */
 export function matchView(m: PlaygroundMatch, o: { autoplay?: boolean } = {}): { node: HTMLElement; player: ReplayController } {
   const box = el('article', 'match-view')
-  const meta = el('p', 'match-meta', `${matchDayName(m.date)} · 第 ${m.round} 轮`)
+  const meta = el('p', 'match-meta', `${matchDayName(m.date)} · ${pairingName(m.round)}`)
   const title = el('h2', 'match-title')
   title.tabIndex = -1
-  title.append(who(m.a), el('span', 'versus', '对'), who(m.b))
+  title.append(whoNode(m.a), el('span', 'versus', '对'), whoNode(m.b))
   const root = replay({ label: `${m.a.displayName}对${m.b.displayName}的回放` })
   root.classList.add('shootout')
   const frames = shootoutFrames(m)
@@ -195,9 +345,18 @@ export function matchView(m: PlaygroundMatch, o: { autoplay?: boolean } = {}): {
     steps: frames,
     timing: { fixedMs: 1800 },
     render: (stage, i, _step, ctx) => drawFrame(stage, m, frames[i], ctx),
+    caption: (i) => captionNode(m, frames[i].caption),
     autoplay: o.autoplay,
   })
   return { node: box, player }
+}
+
+/** The link of match `id` in the list, its pairing's hidden matches shown first when it is one of them. */
+export function revealMatch(body: HTMLElement, id: number): HTMLElement | null {
+  const link = body.querySelector<HTMLElement>(`[data-match="${id}"]`)
+  const item = link?.closest<HTMLElement>('.match-item')
+  if (item?.hidden) item.closest('.round')?.querySelector<HTMLButtonElement>('.pg-more[aria-expanded="false"]')?.click()
+  return link ?? null
 }
 
 /* --- The page. --- */
@@ -224,6 +383,8 @@ export function mountPlaygroundPage(): void {
   let player: ReplayController | null = null
   let openId: number | null = null
   let days: SegmentedController | null = null
+  // The student looked for, kept from day to day.
+  let query = ''
 
   const params = () => new URL(location.href).searchParams
   const wantedDate = () => {
@@ -287,7 +448,7 @@ export function mountPlaygroundPage(): void {
     view.hidden = true
     list.hidden = false
     document.title = '足球社·点球大战 · 机器人网校 School for Bots'
-    if (focusMatch) body.querySelector<HTMLElement>(`[data-match="${focusMatch}"]`)?.focus()
+    if (focusMatch) revealMatch(body, focusMatch)?.focus()
   }
   const showMatch = (id: number, focus: boolean) => {
     const day = shown?.answer
@@ -350,7 +511,7 @@ export function mountPlaygroundPage(): void {
     drawDayBar(day)
     // No day to move from: nothing played yet, the playground closed, or the school unreachable.
     dayBar.hidden = day === null || answer === 'closed' || answer === 'unreachable'
-    body.replaceChildren(resultsBody(answer, date, today))
+    body.replaceChildren(resultsBody(answer, date, today, { query, onQuery: (q) => (query = q) }))
     const id = wantedMatch()
     if (id) showMatch(id, false)
     else showList(null)

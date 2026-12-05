@@ -13,7 +13,7 @@
 // or the school's sparring partner (`sparring`, 陪练), who is not ranked. `L`, `M` and `R` are the sides of the goal as
 // the shooter sees it, for the shot and the keeper's dive alike.
 import type { Division } from '../school/next-school-day'
-import { parseLook, type AvatarColors } from '../live/live'
+import { parseLook, studentNumber, type AvatarColors } from '../live/live'
 import { errorCode } from '../school/error-code'
 
 export type Side = 'L' | 'M' | 'R'
@@ -254,6 +254,72 @@ export function matchDayShort(date: string): { weekday: string; date: string } {
 }
 
 /* --- Words about a match. --- */
+//
+// Two kinds of round, never both called 轮: a match day pairs the students again and again, each time a 场 (第 1 场, every
+// student playing one match in it); a match is played in rounds of penalties, each a 轮罚球 (第 3 轮罚球, from the sixth
+// on 加赛).
+
+/** 第 2 场: one of the day's pairings (`PlaygroundMatch.round`). */
+export const pairingName = (round: number): string => `第 ${round} 场`
+
+/** 第 3 轮罚球, a round of penalties in a match; from the sixth on, with 加赛 after it unless `extra: false`. */
+export function kickRoundName(round: number, o: { extra?: boolean } = {}): string {
+  const name = `第 ${round} 轮罚球`
+  return round > REGULAR_ROUNDS && o.extra !== false ? `${name}（加赛）` : name
+}
 
 /** Whether the match went into the extra rounds. */
 export const wentToExtraRounds = (m: Pick<PlaygroundMatch, 'kicks'>): boolean => m.kicks.some((k) => k.round > REGULAR_ROUNDS)
+
+/*
+ * How a match came to its winner, when not in the five rounds: `howDecided`, `endTitle` and `endParts` are the only
+ * places that word it (a level match after the extra rounds is decided by a coin), for the list, the end of the replay and screen
+ * readers alike.
+ */
+
+/** A short note beside a match in the list: 踢平后抛硬币决定, 加赛分出胜负, or null for none. */
+export function howDecided(m: Pick<PlaygroundMatch, 'decidedBy' | 'kicks'>): string | null {
+  if (m.decidedBy === 'coin') return '踢平后抛硬币决定'
+  return wentToExtraRounds(m) ? '加赛分出胜负' : null
+}
+
+/** The big words over the picture at the end of a replay. */
+export const endTitle = (m: Pick<PlaygroundMatch, 'a' | 'b' | 'winner'>): string => `${m[m.winner].displayName}赢了`
+
+/** Words with a side's name in them, for the page to lay the name out its own way. */
+export type WordPart = { text: string } | { who: AB }
+
+/** The end of a match, in parts: who won, by the kicks (in the extra rounds or not) or by a coin. */
+export function endParts(m: PlaygroundMatch): WordPart[] {
+  const score = `${m.goalsA}:${m.goalsB}`
+  if (m.decidedBy === 'coin') return [{ text: `${score} 踢平，加赛后还是平，抛硬币决定` }, { who: m.winner }, { text: '赢' }]
+  return [{ who: m.winner }, { text: `赢，${score}${wentToExtraRounds(m) ? '，在加赛里分出胜负' : ''}` }]
+}
+
+/** The end of a match, in plain words. */
+export const endText = (m: PlaygroundMatch): string => endParts(m).map((p) => ('who' in p ? m[p.who].displayName : p.text)).join('')
+
+/* --- A student among the day's. --- */
+
+/** A side's student number (#0012); null for the sparring partner and the anonymous. */
+export const playerNumber = (p: PlaygroundPlayer): string | null => (p.sparring || p.anonymous || p.studentId === null ? null : studentNumber(p.studentId))
+
+/** What is looked for: a student number (12, 0012 or #0012), or a part of a name. Null when nothing is. */
+export interface PlayerQuery {
+  text: string
+  id: number | null
+}
+
+export function playerQuery(raw: string): PlayerQuery | null {
+  const text = raw.trim().toLowerCase()
+  if (!text) return null
+  const digits = /^[#＃]?\s*(\d{1,9})$/.exec(text)
+  return { text, id: digits ? Number(digits[1]) : null }
+}
+
+/** Whether `p` is a student looked for: by number, or with the words in the name (the sparring partner never). */
+export function playerFound(p: PlaygroundPlayer, q: PlayerQuery): boolean {
+  if (p.sparring) return false
+  if (q.id !== null && playerNumber(p) !== null && p.studentId === q.id) return true
+  return p.displayName.toLowerCase().includes(q.text)
+}

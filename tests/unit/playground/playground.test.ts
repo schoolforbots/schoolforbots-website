@@ -6,11 +6,17 @@ import {
   matchDayName,
   parseResults,
   readResults,
+  howDecided,
+  kickRoundName,
+  pairingName,
+  playerFound,
+  playerNumber,
+  playerQuery,
   recentMatchDays,
   wentToExtraRounds,
 } from '../../../src/lib/playground/playground'
-import { endText, roundName, shootoutFrames } from '../../../src/lib/playground/shootout'
-import { coin, day, extra, plain } from './fixtures'
+import { captionText, endText, roundName, shootoutFrames } from '../../../src/lib/playground/shootout'
+import { anon, bean, coin, day, extra, fish, plain, sparring } from './fixtures'
 
 const src = (res: Response | Error) => ({
   api: 'https://api.example',
@@ -161,17 +167,23 @@ describe('a match as replay steps', () => {
 
   it('says who shot where, where the keeper dived, in or saved, and the score', () => {
     const f = shootoutFrames(plain)
-    expect(f[1].label).toBe('第 1 轮：阿杰家的小鱼罚球，射向左边；莉莉家的豆豆扑向右边，进了。比分 阿杰家的小鱼 1:0 莉莉家的豆豆。')
+    expect(f[1].label).toBe('第 1 轮罚球：阿杰家的小鱼（#0012）罚球，射向左边；莉莉家的豆豆（#0034）扑向右边，进了。比分 阿杰家的小鱼 1:0 莉莉家的豆豆。')
     expect(f[7].label).toContain('扑向左边，扑出')
-    expect(f[0].label).toContain('第 1 轮阿杰家的小鱼先罚')
+    expect(f[0].label).toContain('第 1 轮罚球由阿杰家的小鱼（#0012）先罚')
+    // The parts for the eye say the same as the sentence.
+    expect(f[1].label.startsWith(captionText(plain, f[1].caption))).toBe(true)
+    expect(f[1].caption).toContainEqual({ who: 'a' })
+    expect(f[1].caption).toContainEqual({ side: 'L' })
+    expect(f[1].caption).toContainEqual({ goal: true })
   })
 
   it('marks the extra rounds from the sixth on, and never says sudden death', () => {
     const f = shootoutFrames(extra)
     expect(f.filter((x) => x.kind === 'kick' && x.extra).map((x) => x.round)).toEqual([6, 6, 7, 7])
-    expect(f.find((x) => x.round === 6)!.label).toContain('加赛第 1 轮（第 6 轮）')
-    expect(roundName(5)).toBe('第 5 轮')
-    expect(roundName(7)).toBe('加赛第 2 轮（第 7 轮）')
+    expect(f.find((x) => x.round === 6)!.label).toContain('第 6 轮罚球（加赛）')
+    expect(roundName(5)).toBe('第 5 轮罚球')
+    expect(roundName(7)).toBe('第 7 轮罚球（加赛）')
+    expect(kickRoundName(7, { extra: false })).toBe('第 7 轮罚球')
     expect(wentToExtraRounds(extra)).toBe(true)
     expect(wentToExtraRounds(plain)).toBe(false)
     for (const m of [plain, extra, coin]) for (const x of shootoutFrames(m)) expect(x.label).not.toMatch(/突然死亡|sudden/i)
@@ -182,5 +194,35 @@ describe('a match as replay steps', () => {
     expect(endText(extra)).toBe('阿杰家的小鱼赢，3:4，在加赛里分出胜负')
     expect(endText(coin)).toBe('10:10 踢平，加赛后还是平，抛硬币决定莉莉家的豆豆赢')
     expect(shootoutFrames(coin).at(-1)!.label).toBe('比赛结束：10:10 踢平，加赛后还是平，抛硬币决定莉莉家的豆豆赢。')
+    expect(shootoutFrames(coin).at(-1)!.caption).toContainEqual({ who: 'a' })
+    expect([howDecided(coin), howDecided(extra), howDecided(plain)]).toEqual(['踢平后抛硬币决定', '加赛分出胜负', null])
+  })
+
+  // A day's pairings are 场, a match's rounds of penalties 轮罚球: a bare 第 N 轮 would be either.
+  it('never says a bare 第 N 轮: the pairings are 第 N 场, the rounds of penalties 第 N 轮罚球', () => {
+    expect(pairingName(2)).toBe('第 2 场')
+    const bare = /第\s*\d+\s*轮(?!罚球)/
+    for (const m of [plain, extra, coin])
+      for (const x of shootoutFrames(m)) {
+        expect(x.label).not.toMatch(bare)
+        expect(captionText(m, x.caption)).not.toMatch(bare)
+      }
+  })
+})
+
+describe('looking for a student', () => {
+  it('has a number for a named student only', () => {
+    expect(playerNumber(fish)).toBe('#0012')
+    expect([playerNumber(anon), playerNumber(sparring)]).toEqual([null, null])
+  })
+
+  it('finds by a part of the name, or by the number however it is written', () => {
+    expect(playerQuery('  ')).toBeNull()
+    for (const raw of ['12', '0012', '#0012', '＃12']) expect(playerFound(fish, playerQuery(raw)!), raw).toBe(true)
+    expect(playerFound(bean, playerQuery('12')!)).toBe(false)
+    expect(playerFound(bean, playerQuery('豆豆')!)).toBe(true)
+    expect(playerFound(fish, playerQuery('豆豆')!)).toBe(false)
+    // Not the sparring partner, even by its name.
+    expect(playerFound(sparring, playerQuery('陪练')!)).toBe(false)
   })
 })

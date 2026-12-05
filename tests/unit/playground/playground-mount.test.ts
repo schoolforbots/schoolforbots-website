@@ -1,17 +1,34 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { matchItem, matchList, matchView, mountPlaygroundPage, resultsBody, resultsShapes, standingsTable } from '../../../src/lib/playground/playground-mount'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { matchItem, matchList, matchView, mountPlaygroundPage, resultsBody, resultsShapes, revealMatch, standingsTable } from '../../../src/lib/playground/playground-mount'
 import { ballTarget, diveTransform, drawFrame, playerLook } from '../../../src/lib/playground/pitch'
+import { PLAYGROUND_ICONS } from '../../../src/lib/playground/icons'
+import type { PlaygroundMatch, PlaygroundResults, PlaygroundStanding } from '../../../src/lib/playground/playground'
 import { shootoutFrames } from '../../../src/lib/playground/shootout'
 import { skeleton } from '../../../src/lib/ui/skeleton'
 import { button } from '../../../src/lib/ui/button'
 import { anon, bean, coin, day, extra, fish, plain, sparring } from './fixtures'
 
 const text = (n: Element) => n.textContent?.replace(/\s+/g, ' ').trim()
+const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../node_modules/@lucide/astro/src/icons')
+
+/** A long day: `n` students, each in three matches (ids from 1), and the standings of them all. */
+function crowd(n: number): PlaygroundResults {
+  const players = Array.from({ length: n }, (_, i) => ({ ...bean, studentId: 100 + i, displayName: `学生${100 + i}` }))
+  const matches: PlaygroundMatch[] = []
+  for (let round = 1; round <= 3; round++)
+    for (let k = 0; k < n / 2; k++) matches.push({ ...plain, id: matches.length + 1, round, a: players[(k * 2 + round - 1) % n], b: players[(k * 2 + round) % n] })
+  const standings: PlaygroundStanding[] = players.map((p, i) => ({ rank: i + 1, player: p, played: 3, wins: 3 - (i % 4), losses: i % 4, goalsFor: 9, goalsAgainst: 9 + (i % 3) - 1, goalDifference: 1 - (i % 3) }))
+  return { date: '2026-12-03', standings, matches }
+}
+const visible = (box: Element, sel: string) => [...box.querySelectorAll<HTMLElement>(sel)].filter((x) => !x.hidden && !x.closest('[hidden]'))
 
 describe('the standings table', () => {
-  it('has a header for every column, and a row a student with name and division', () => {
-    const box = standingsTable(day.standings)
+  it('has a header for every column, and a row a student with name, division and number', () => {
+    const box = standingsTable(day.standings).querySelector<HTMLElement>('.table-scroll')!
     expect(box.getAttribute('role')).toBe('region')
     expect(box.tabIndex).toBe(0)
     const heads = [...box.querySelectorAll('thead th')]
@@ -19,12 +36,59 @@ describe('the standings table', () => {
     expect(heads.every((th) => th.getAttribute('scope') === 'col')).toBe(true)
     const rows = [...box.querySelectorAll('tbody tr')]
     expect(rows.map((r) => [...r.children].map(text))).toEqual([
-      ['1', '阿杰家的小鱼初中部', '2', '2', '0', '7', '4', '+3'],
-      ['2', '莉莉家的豆豆小学部', '2', '1', '1', '12', '13', '-1'],
-      // The same rank as the school gave, and the anonymous with no division.
+      ['1', '阿杰家的小鱼初中部#0012', '2', '2', '0', '7', '4', '+3'],
+      ['2', '莉莉家的豆豆小学部#0034', '2', '1', '1', '12', '13', '-1'],
+      // The same rank as the school gave, and the anonymous with no division and no number.
       ['2', '匿名同学', '1', '1', '0', '4', '5', '-1'],
     ])
-    expect(rows[0].querySelector('th[scope="row"] .ui-badge')?.textContent).toBe('初中部')
+    expect(text(rows[0].querySelector('.pg-player-name')!)).toBe('阿杰家的小鱼')
+    expect(text(rows[0].querySelector('.pg-division')!)).toBe('初中部')
+    expect(rows[0].querySelector('.pg-number.ui-badge')?.textContent).toBe('#0012')
+  })
+
+  it('puts the first three places in medals, the numbers in their own cells, the goal difference signed and marked', () => {
+    const box = standingsTable(day.standings)
+    expect([...box.querySelectorAll('.medal')].map((m) => m.getAttribute('data-place'))).toEqual(['1', '2', '2'])
+    expect([...box.querySelectorAll('.gd')].map((g) => [g.textContent, g.getAttribute('data-sign')])).toEqual([
+      ['+3', 'plus'],
+      ['-1', 'minus'],
+      ['-1', 'minus'],
+    ])
+    expect(standingsTable([{ ...day.standings[0], goalDifference: 0 }]).querySelector('.gd')!.getAttribute('data-sign')).toBe('zero')
+    // The icons beside the headers' words, hidden from screen readers; none for the rank and the player.
+    const icons = [...box.querySelectorAll('thead th')].map((th) => th.querySelector('svg')?.getAttribute('class') ?? null)
+    expect(icons).toEqual([null, null, 'lucide lucide-swords', 'lucide lucide-trophy', 'lucide lucide-circle-x', 'lucide lucide-circle-dot', 'lucide lucide-shield-x', 'lucide lucide-diff'])
+    for (const svg of box.querySelectorAll('svg')) expect(svg.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('shows the first 20 of a long one, the rest a button away; a query shows only the students looked for', () => {
+    const big = crowd(100)
+    const box = standingsTable(big.standings)
+    expect(visible(box, 'tbody tr')).toHaveLength(20)
+    const more = box.querySelector<HTMLButtonElement>('.pg-more')!
+    expect(text(more)).toBe('看完整排名（共 100 名）')
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    expect(more.getAttribute('aria-controls')).toBe(box.querySelector('table')!.id)
+    more.click()
+    expect(visible(box, 'tbody tr')).toHaveLength(100)
+    expect(text(more)).toBe('只看前 20 名')
+    more.click()
+    expect(visible(box, 'tbody tr')).toHaveLength(20)
+    // A short one has no button.
+    expect(standingsTable(day.standings).querySelector('.pg-more')).toBeNull()
+    const found = standingsTable(big.standings, { query: { text: '#0150', id: 150 } })
+    expect(visible(found, 'tbody tr').map((r) => text(r.querySelector('.pg-player-name')!))).toEqual(['学生150'])
+    expect(found.querySelector('tbody tr')!.hasAttribute('data-found')).toBe(true)
+    expect(found.querySelector('.pg-more')).toBeNull()
+    expect(standingsTable(big.standings, { query: { text: '没有这个人', id: null } }).classList.contains('ui-notice')).toBe(true)
+  })
+
+  it('draws the same Lucide icons as @lucide/astro', () => {
+    for (const [name, nodes] of Object.entries(PLAYGROUND_ICONS)) {
+      const file = readFileSync(join(ICONS_DIR, `${name}.ts`), 'utf8')
+      const data = JSON.parse(file.match(/const iconData: LucideIconData = (\{.*\});/)![1]) as { node: [string, Record<string, string>][] }
+      expect(nodes, name).toEqual(data.node)
+    }
   })
 
   it('says so when a day has no standings', () => {
@@ -33,15 +97,47 @@ describe('the standings table', () => {
 })
 
 describe('the matches', () => {
-  it('by round, each a link to its replay, the winner marked', () => {
+  it('by pairing (第 N 场), each a link to its replay, the two sides either side of the score, the winner marked', () => {
     const list = matchList(day.matches)
-    expect([...list.querySelectorAll('.round-name')].map(text)).toEqual(['第 1 轮', '第 2 轮'])
+    expect([...list.querySelectorAll('.round-name')].map((h) => h.firstChild!.textContent)).toEqual(['第 1 场', '第 2 场'])
+    expect(text(list.querySelector('.round-count')!)).toBe('每人踢一场，共 2 场')
     const link = list.querySelector<HTMLAnchorElement>('a[data-match="101"]')!
     expect(link.getAttribute('href')).toBe('/football/?date=2026-12-03&match=101')
+    expect([...link.children].map((c) => c.className)).toEqual(['side side-a', 'score', 'side side-b', 'foot'])
     expect(link.querySelector('.side-a[data-won]')).not.toBeNull()
     expect(link.querySelector('.side-b[data-won]')).toBeNull()
     expect(text(link.querySelector('.score')!)).toBe('3:2')
+    expect(link.querySelector('.score .goals[data-won]')!.textContent).toBe('3')
+    // The winner by a cup beside the name (towards the score), no 胜 badge; name, division and number each on their own.
+    expect(link.querySelector('.side-a .pg-player + .cup .lucide-trophy')).not.toBeNull()
+    expect(link.querySelectorAll('.cup')).toHaveLength(1)
+    expect([...link.querySelectorAll('.ui-badge')].map((b) => b.textContent)).toEqual(['#0012', '#0034'])
+    expect(text(link.querySelector('.side-b .pg-player-meta')!)).toBe('小学部#0034')
+    expect(text(matchItem(extra).querySelector('.side-b')!.firstElementChild!)).toBe('')
     expect(link.getAttribute('aria-label')).toBe('阿杰家的小鱼对莉莉家的豆豆，3比2，阿杰家的小鱼胜。看回放')
+  })
+
+  it('shows the first 6 of each pairing on a long day, the rest a button away; the match in the address is shown even when hidden', () => {
+    const big = crowd(100)
+    const list = matchList(big.matches)
+    expect([...list.querySelectorAll('.round')].map((r) => visible(r, '.match-item').length)).toEqual([6, 6, 6])
+    const more = list.querySelector<HTMLButtonElement>('.round .pg-more')!
+    expect(text(more)).toBe('展开其余 44 场')
+    more.click()
+    expect(visible(list.querySelector('.round')!, '.match-item')).toHaveLength(50)
+    expect(text(more)).toBe('收起')
+    more.click()
+    // A hidden match asked for (back from its replay): its pairing opens.
+    const link = revealMatch(list, 120)!
+    expect(link.getAttribute('data-match')).toBe('120')
+    expect(link.closest<HTMLElement>('.match-item')!.hidden).toBe(false)
+    expect(link.closest('.round')!.querySelector('.pg-more')!.getAttribute('aria-expanded')).toBe('true')
+    // A query: only the matches of the students looked for, all of them, no button.
+    const found = matchList(big.matches, { query: { text: '学生150', id: null } })
+    expect(found.querySelectorAll('.match-item')).toHaveLength(3)
+    expect(found.querySelector('.pg-more')).toBeNull()
+    expect(text(found.querySelector('.round-count')!)).toBe('找到 1 场')
+    expect(matchList(big.matches, { query: { text: '没有这个人', id: null } }).classList.contains('ui-notice')).toBe(true)
   })
 
   it('a coin is written out; so are the extra rounds', () => {
@@ -67,9 +163,38 @@ describe('the states', () => {
     expect(text(closed)).toContain('足球社暂时关闭')
     expect(text(resultsBody('unreachable', null, today))).toBe('暂时读不到足球社的比赛，过一会儿再来看看。')
   })
-  it('a day: the standings, then the matches', () => {
+  it('a day: a search, the standings, then the matches', () => {
     const body = resultsBody(day, null, today)
     expect([...body.querySelectorAll('h2')].map(text)).toEqual(['全校排名', '每一场'])
+    expect(body.firstElementChild!.classList.contains('pg-find')).toBe(true)
+    expect(body.querySelector('input[type="search"]')!.getAttribute('aria-label')).toBe('按名字或学号找这一天的学生')
+  })
+
+  it('looks for a student in the day, by name or number, and says how many it found', () => {
+    const seen: string[] = []
+    const body = resultsBody(crowd(100), null, today, { onQuery: (q) => seen.push(q) })
+    const input = body.querySelector<HTMLInputElement>('input[type="search"]')!
+    const result = body.querySelector<HTMLElement>('.pg-find-result')!
+    expect(result.hidden).toBe(true)
+    input.value = '#0150'
+    input.dispatchEvent(new Event('input'))
+    expect(seen).toEqual(['#0150'])
+    expect(body.querySelectorAll('.standings tbody tr')).toHaveLength(1)
+    expect(body.querySelectorAll('.match-item')).toHaveLength(3)
+    expect(result.hidden).toBe(false)
+    expect(result.getAttribute('aria-live')).toBe('polite')
+    expect(text(result)).toBe('找到 1 名学生，3 场比赛。')
+    const clear = body.querySelector<HTMLButtonElement>('.pg-find-clear')!
+    expect(clear.hidden).toBe(false)
+    expect(clear.getAttribute('aria-label')).toBe('清除')
+    clear.click()
+    expect(input.value).toBe('')
+    expect(clear.hidden).toBe(true)
+    expect(visible(body, '.standings tbody tr')).toHaveLength(20)
+    // Kept from an earlier day.
+    const again = resultsBody(crowd(100), null, today, { query: '学生101' })
+    expect(again.querySelector<HTMLInputElement>('input')!.value).toBe('学生101')
+    expect(text(again.querySelector('.pg-find-result')!)).toBe('找到 1 名学生，3 场比赛。')
   })
 })
 
@@ -96,7 +221,7 @@ describe('the picture', () => {
     const stage = document.createElement('div')
     const frames = shootoutFrames(extra)
     drawFrame(stage, extra, frames[1], { instant: true })
-    expect(text(stage.querySelector('.pg-round')!)).toBe('第 1 轮')
+    expect(text(stage.querySelector('.pg-round')!)).toBe('第 1 轮罚球')
     expect(text(stage.querySelector('.pg-side-a .pg-role')!)).toBe('罚球')
     expect(text(stage.querySelector('.pg-side-b .pg-role')!)).toBe('守门')
     expect(text(stage.querySelector('.pg-result')!)).toBe('进了')
@@ -109,7 +234,8 @@ describe('the picture', () => {
     expect(text(stage.querySelector('.pg-result')!)).toBe('扑出')
     const sixth = frames.findIndex((f) => f.round === 6)
     drawFrame(stage, extra, frames[sixth], { instant: true })
-    expect(text(stage.querySelector('.pg-round')!)).toBe('加赛 第 1 轮（第 6 轮）')
+    expect(text(stage.querySelector('.pg-round')!)).toBe('加赛 第 6 轮罚球')
+    expect(stage.querySelector('.pg-round .ui-badge')!.textContent).toBe('加赛')
     drawFrame(stage, extra, frames.at(-1)!, { instant: true })
     expect(text(stage.querySelector('.pg-result')!)).toBe('阿杰家的小鱼赢了阿杰家的小鱼赢，3:4，在加赛里分出胜负')
     expect(text(stage.querySelector('.pg-score')!)).toBe('3:4')
@@ -136,11 +262,35 @@ describe('the picture', () => {
 
   it('a match’s view: the heading and the shared replay player, a step a kick', () => {
     const { node, player } = matchView(coin)
-    expect(text(node.querySelector('.match-meta')!)).toBe('12 月 3 日 周四 · 第 2 轮')
+    expect(text(node.querySelector('.match-meta')!)).toBe('12 月 3 日 周四 · 第 2 场')
+    expect([...node.querySelectorAll('.match-title .pg-who-name')].map(text)).toEqual(['莉莉家的豆豆', '陪练'])
+    expect(text(node.querySelector('.match-title .pg-number')!)).toBe('#0034')
     expect(node.querySelector('.ui-replay')).not.toBeNull()
     expect(text(node.querySelector('.ui-replay__count')!)).toBe(`1 / ${coin.kicks.length + 2}`)
     player.goTo(99)
-    expect(text(node.querySelector('.ui-replay__caption')!)).toContain('抛硬币决定莉莉家的豆豆赢')
+    expect(text(node.querySelector('.ui-replay__caption')!)).toContain('抛硬币决定莉莉家的豆豆')
+    player.destroy()
+  })
+
+  it('lays the replay’s words out for the eye: the round, the names in bold with their numbers, where to, in or saved', () => {
+    const { node, player } = matchView(plain)
+    player.goTo(1)
+    const caption = node.querySelector('.ui-replay__caption')!
+    const seen = caption.querySelector('.ui-replay__caption-seen')!
+    expect(seen.getAttribute('aria-hidden')).toBe('true')
+    expect(text(seen.querySelector('.pg-cap-round')!)).toBe('第 1 轮罚球')
+    expect([...seen.querySelectorAll('.pg-who-name')].map((n) => [n.tagName, n.textContent])).toEqual([
+      ['STRONG', '阿杰家的小鱼'],
+      ['STRONG', '莉莉家的豆豆'],
+    ])
+    expect([...seen.querySelectorAll('.pg-number')].map((n) => n.textContent)).toEqual(['#0012', '#0034'])
+    expect([...seen.querySelectorAll('.pg-dir')].map((n) => n.textContent)).toEqual(['左边', '右边'])
+    expect(seen.querySelector('.ui-badge[data-tone="live"]')!.textContent).toBe('进了')
+    // Screen readers hear the whole sentence, the score too.
+    expect(caption.querySelector('.sr-only')!.textContent).toBe(shootoutFrames(plain)[1].label)
+    player.goTo(99)
+    expect(text(caption.querySelector('.ui-replay__caption-seen')!)).toBe('比赛结束：阿杰家的小鱼#0012赢，3:2')
+    expect(caption.querySelector('.ui-replay__caption-seen .pg-who-name')!.textContent).toBe('阿杰家的小鱼')
     player.destroy()
   })
 })
