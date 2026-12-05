@@ -107,6 +107,24 @@ describe('replay: behaviour', () => {
     expect(q(root, '.ui-replay__count').textContent).toBe('1 / 4')
   })
 
+  it('lays a step’s words out for the eye when asked, the plain words kept for screen readers', () => {
+    const c = mount(fixed, {
+      caption: (i, step) => {
+        const b = document.createElement('b')
+        b.textContent = `${i}:${step.label}`
+        return b
+      },
+    })
+    const caption = q(root, '.ui-replay__caption')
+    expect(caption.getAttribute('aria-live')).toBe('polite')
+    expect(caption.querySelector('.ui-replay__caption-seen')!.getAttribute('aria-hidden')).toBe('true')
+    expect(caption.querySelector('.ui-replay__caption-seen b')!.textContent).toBe('0:开始')
+    expect(caption.querySelector('.sr-only')!.textContent).toBe('开始')
+    c.next()
+    expect(caption.querySelector('.ui-replay__caption-seen b')!.textContent).toBe('1:第一步')
+    expect(caption.querySelector('.sr-only')!.textContent).toBe('第一步')
+  })
+
   it('plays a step at a time, then stops on the last one; playing again starts over', () => {
     const c = mount()
     q<HTMLButtonElement>(root, '.ui-replay__play').click()
