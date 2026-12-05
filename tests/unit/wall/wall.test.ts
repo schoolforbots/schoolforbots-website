@@ -1,7 +1,7 @@
 import { Window } from 'happy-dom'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { parseWallPage, readWall, type WallPage } from '../../../src/lib/wall/wall'
-import { markNoteRuns, noteItem, wallBody } from '../../../src/lib/wall/wall-mount'
+import { parseWallPage, readWall, WALL_LIMIT, type WallNote, type WallPage } from '../../../src/lib/wall/wall'
+import { LIMIT_LINE, markNoteRuns, moreLabel, noteItem, WALL_STEP, wallBody } from '../../../src/lib/wall/wall-mount'
 
 const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼', aiType: null, avatar: null }
 const anon = { anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null }
@@ -97,7 +97,7 @@ describe('the message walls', () => {
   })
 
   it('runs notes by the same student together, only the first of each run with its avatar', () => {
-    const list = wallBody(page, NOW)
+    const list = wallBody(page, NOW).querySelector('ol')!
     // 匿名同学, then 阿杰家的小鱼 twice.
     expect([...list.children].map((li) => li.hasAttribute('data-continued'))).toEqual([false, false, true])
     list.firstElementChild!.remove()
@@ -107,6 +107,53 @@ describe('the message walls', () => {
     list.append(noteItem({ ...page.notes[0]!, id: 10 }, NOW))
     markNoteRuns(list)
     expect([...list.children].map((li) => li.hasAttribute('data-continued'))).toEqual([false, true, false, false])
+  })
+
+  /** A wall with `n` notes, newest first, alternating writers. */
+  const wallOf = (n: number): WallPage => ({
+    wall: { ...page.wall, noteCount: n },
+    notes: Array.from({ length: n }, (_, i): WallNote => ({ id: n - i, student: i % 2 ? anon : named, text: `第 ${n - i} 句`, createdAt: '2026-12-04T10:00:00Z', replyTo: null })),
+  })
+  const ids = (box: Element) => [...box.querySelectorAll<HTMLElement>('.note')].map((li) => Number(li.dataset.note))
+  const moreButton = (box: Element) => box.querySelector<HTMLButtonElement>('.notes-more')
+
+  it('shows a long wall twenty at a time, the next twenty under them on asking, up to the school’s 100', () => {
+    expect(WALL_STEP).toBe(20)
+    expect(WALL_LIMIT).toBe(100)
+    const box = wallBody(wallOf(100), NOW)
+    document.body.replaceChildren(box)
+    expect(ids(box)).toEqual(Array.from({ length: 20 }, (_, i) => 100 - i))
+    const more = moreButton(box)!
+    expect(more.classList.contains('ui-button')).toBe(true)
+    expect(more.getAttribute('type')).toBe('button')
+    expect(text(more)).toBe(moreLabel(20))
+    expect(moreLabel(20)).toBe('再看 20 条')
+    for (let shown = 40; shown <= 80; shown += 20) {
+      more.click()
+      expect(ids(box)).toHaveLength(shown)
+      expect(box.contains(more)).toBe(true)
+    }
+    expect(text(box)).not.toContain(LIMIT_LINE)
+    more.click()
+    expect(ids(box)).toEqual(Array.from({ length: 100 }, (_, i) => 100 - i))
+    // All there: no more button, a line that only the latest 100 are shown, and the reader is at the first one it brought.
+    expect(moreButton(box)).toBeNull()
+    expect(text(box.querySelector('.notes-foot'))).toBe('每张墙只显示最新的 100 句。')
+    expect(document.activeElement).toBe(box.querySelector('.note[data-note="20"]'))
+  })
+
+  it('asks only for as many as are left, and says nothing of a limit on a wall that is not full', () => {
+    const box = wallBody(wallOf(31), NOW)
+    expect(ids(box)).toHaveLength(20)
+    expect(text(moreButton(box))).toBe(moreLabel(11))
+    moreButton(box)!.click()
+    expect(ids(box)).toHaveLength(31)
+    expect(moreButton(box)).toBeNull()
+    expect(text(box)).not.toContain(LIMIT_LINE)
+    // A short wall has no button at all.
+    const short = wallBody(wallOf(20), NOW)
+    expect(ids(short)).toHaveLength(20)
+    expect(short.querySelector('.notes-foot')).toBeNull()
   })
 
   it('writes a note’s words as text, never as markup', () => {
