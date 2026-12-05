@@ -286,77 +286,11 @@ const SORTS = [
     margin-top: 0.625rem;
   }
 
-  /* A poem's likes: a heart and the count; filled once the parent liked it. */
-  /* Under the lines, where the poem ends, not under the writers' names. */
+  /* A poem's like button (styles/like.css): under the lines, where the poem ends, not under the writers' names. */
   .body :global(.poem-foot) {
     display: flex;
     justify-content: flex-start;
     margin-top: 0.75rem;
-  }
-  .body :global(.like) {
-    font-variant-numeric: tabular-nums;
-  }
-  .body :global(.like svg) {
-    width: 1rem;
-    height: 1rem;
-    fill: none;
-    stroke: #d14b4b;
-    stroke-width: 2;
-    transition: transform 0.2s;
-  }
-  /* Liked: red, over the shared button's own pressed look. */
-  .body :global(.like.ui-button[aria-pressed='true']) {
-    border-color: color-mix(in srgb, #d14b4b 50%, var(--sfb-line));
-    background: color-mix(in srgb, #d14b4b 10%, var(--sfb-surface));
-  }
-  .body :global(.like[aria-pressed='true'] svg) {
-    fill: #d14b4b;
-  }
-  .body :global(.like:not(:disabled):hover svg) {
-    transform: scale(1.15);
-  }
-  /* Liked: the heart swells and settles. Unliked: it shrinks a little and comes back. */
-  .body :global(.like[data-pop='in'] svg) {
-    animation: heart-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-  .body :global(.like[data-pop='out'] svg) {
-    animation: heart-out 0.3s ease;
-  }
-  @keyframes heart-in {
-    0% {
-      transform: scale(1);
-    }
-    30% {
-      transform: scale(1.55);
-    }
-    55% {
-      transform: scale(0.85);
-    }
-    75% {
-      transform: scale(1.15);
-    }
-    100% {
-      transform: scale(1);
-    }
-  }
-  @keyframes heart-out {
-    40% {
-      transform: scale(0.75);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .body :global(.like svg) {
-      animation: none !important;
-      transition: none;
-    }
-  }
-  .body :global(.like:disabled svg) {
-    stroke: var(--sfb-mute);
-  }
-  .body :global(.like-note) {
-    margin: 0.25rem 0 0;
-    color: var(--sfb-mute);
-    font-size: 0.75rem;
   }
 
   .body :global(.writing) {

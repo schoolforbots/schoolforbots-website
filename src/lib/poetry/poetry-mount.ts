@@ -5,7 +5,8 @@
 // Changing the day fades the old day out and the new one in, keeping each part's
 // height meanwhile so the page does not jump under the reader.
 import { site } from '../../config/site'
-import { account, canSignIn, setLike, signInHref, sources as accountSources } from '../parent/account'
+import { account, canSignIn, setLike, sources as accountSources } from '../parent/account'
+import { makeLikeButton, type LikeContext } from '../parent/like'
 import { addDays, chainTitle, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem, type Shape } from './poetry'
 import { schoolTimeZone } from '../school/time'
 import { enhanceSegmented, segmented, type SegmentedOption } from '../ui/segmented'
@@ -50,75 +51,26 @@ function topicLine(p: Pick<Poem, 'topic' | 'chars' | 'form' | 'cipai'>, done: st
 /** How many lines a poem of its form has: a 绝句 four, a 律诗 eight. */
 const lineCount = (p: Pick<Shape, 'lineChars'>) => p.lineChars.length
 
-const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.35-9.33-8.7C1.1 8.3 2.9 4.5 6.5 4.5c2.1 0 3.5 1.2 4.5 2.6 1-1.4 2.4-2.6 4.5-2.6 3.6 0 5.4 3.8 3.83 6.8C19 15.65 12 20 12 20z"/></svg>'
-
-/** What a like button does: the poem, and whether the parent is signed in (and can be, on this host). */
-export interface LikeContext {
-  signedIn: boolean
-  canSignIn: boolean
-}
-
 /**
- * A poem's like button: the count, filled once liked. Signed out, it leads to signing in; past the poem's days to be
- * liked (`likeUntil`), it is greyed and says so. A school without likes: none.
+ * A poem's like button (lib/parent/like.ts), under its lines: past the poem's days to be liked (`likeUntil`) it is
+ * greyed and says so. A school without likes: none.
  */
 export function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: LikeContext): HTMLElement | null {
   if (p.likes === null) return null
-  const foot = el('div', 'poem-foot')
-  const button = uiButton({ variant: 'quiet', pill: true, className: 'like' }) as HTMLButtonElement
-  let likes = p.likes
-  let liked = p.liked
   const open = p.likeUntil !== null && Date.parse(p.likeUntil) > Date.now()
-  const show = () => {
-    button.innerHTML = HEART
-    button.append(el('span', 'ui-button__label', String(likes)))
-    button.setAttribute('aria-pressed', String(liked))
-    button.setAttribute('aria-label', `${liked ? '已点赞' : '点赞'}，${likes} 个赞`)
-  }
-  show()
-  if (!open) {
-    button.disabled = true
-    button.title = '从这首开写那天算起，3 天以后就不能再点赞了'
-  }
-  const note = el('p', 'like-note')
-  note.hidden = true
-  button.addEventListener('click', async () => {
-    if (!ctx.signedIn) {
-      if (!ctx.canSignIn) {
-        note.textContent = '这是网站的预览，不能登录点赞。'
-        note.hidden = false
-        return
-      }
-      return location.assign(signInHref(location.pathname + location.search))
-    }
-    // At once on the page; back if the school says no.
-    const before = { likes, liked }
-    liked = !liked
-    likes += liked ? 1 : -1
-    show()
-    button.dataset.pop = liked ? 'in' : 'out'
-    button.querySelector('svg')?.addEventListener('animationend', () => delete button.dataset.pop, { once: true })
-    button.disabled = true
-    const a = await setLike(accountSources(), p.id, liked)
-    button.disabled = false
-    if (a.kind === 'ok') {
-      if (typeof a.body?.likes === 'number') likes = a.body.likes
-      if (typeof a.body?.liked === 'boolean') liked = a.body.liked
-      return show()
-    }
-    ;({ likes, liked } = before)
-    show()
-    if (a.kind === 'refused' && a.status === 401) return location.assign(signInHref(location.pathname + location.search))
-    if (a.kind === 'refused' && a.code === 'like_closed') {
-      button.disabled = true
-      note.textContent = '这首诗已经过了点赞的 3 天。'
-    } else note.textContent = '没有点上，过一会儿再试。'
-    note.hidden = false
-  })
-  foot.append(button)
-  const wrap = el('div')
-  wrap.append(foot, note)
-  return wrap
+  const foot = el('div', 'poem-foot')
+  foot.append(
+    makeLikeButton(
+      { likes: p.likes, liked: p.liked },
+      {
+        ctx,
+        set: (on) => setLike(accountSources(), p.id, on),
+        closed: open ? null : '从这首开写那天算起，3 天以后就不能再点赞了',
+        refused: (a) => (a.code === 'like_closed' ? { note: '这首诗已经过了点赞的 3 天。', closed: true } : null),
+      },
+    ),
+  )
+  return foot
 }
 
 /**

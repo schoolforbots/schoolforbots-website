@@ -1,0 +1,28 @@
+/*
+ * A student's round avatar as the live campus draws it (lib/replays/people.ts `avatar()`): the picture of their robot
+ * type in the colours their parent chose, the anonymous one's for a student shown as 匿名同学. Used by the replays and
+ * the art club's pictures.
+ */
+.rp-avatar {
+  --size: 2rem;
+  display: block;
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+  overflow: hidden;
+  border: 2px solid var(--avatar-border);
+  border-radius: 50%;
+  background: var(--avatar-bg);
+}
+.rp-avatar[data-size='sm'] {
+  --size: 1.5rem;
+}
+.rp-avatar[data-size='lg'] {
+  --size: 2.5rem;
+}
+.rp-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
