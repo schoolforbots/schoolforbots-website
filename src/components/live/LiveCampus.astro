@@ -1970,14 +1970,11 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     min-width: 0;
     margin: 0;
   }
+  /* The name and number (the shared student name), which cuts a long name itself. */
   .club-body :global(.podium-name) {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
     color: var(--sfb-ink);
     font-weight: 600;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .club-body :global(.podium-wins) {
     flex: none;

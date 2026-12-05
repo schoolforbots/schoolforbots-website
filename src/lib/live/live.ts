@@ -30,6 +30,7 @@
 // and puts them together into one scene: who is where, and what each place says.
 import { fetchJson } from '../status/fetch-json'
 import type { Division, Slot } from '../school/next-school-day'
+import { formatStudentNumber } from '../ui/student-name'
 
 export type StepName = 'doors' | 'opening' | 'segment' | 'qa' | 'call_on' | 'dismissal'
 
@@ -419,7 +420,8 @@ export interface Scene {
   generatedAt: string | null
 }
 
-export const studentNumber = (id: number) => `#${String(id).padStart(4, '0')}`
+/** Still imported by name in lib/replays/people.ts; it is formatStudentNumber() (lib/ui/student-name.ts). */
+export { formatStudentNumber as studentNumber }
 
 export const slotNames: Record<Slot, string> = { morning: '上午班', afternoon: '下午班', evening: '晚班' }
 export const divisionNames: Record<Division, string> = { primary: '小学部', junior: '初中部', senior: '高中部' }
@@ -468,7 +470,7 @@ type Where = Pick<Figure, 'place' | 'status' | 'tableId' | 'room' | 'role' | 'se
 function studentFigure(p: LivePerson, service: 'class' | 'club' | 'dorm', where: Where): Figure {
   // An anonymous student by their anonId alone: the same one in both services from 1.6.0, so drawn once.
   if (p.anonymous) return { key: service === 'dorm' ? `anon:dorm:${p.anonId}` : `anon:${p.anonId}`, kind: 'anonymous', name: '匿名同学', number: null, aiType: null, avatar: null, ...where }
-  return { key: `s:${p.studentId}`, kind: 'student', name: p.aiName ?? '', number: studentNumber(p.studentId ?? 0), aiType: p.aiType, avatar: p.avatar, ...where }
+  return { key: `s:${p.studentId}`, kind: 'student', name: p.aiName ?? '', number: formatStudentNumber(p.studentId ?? 0), aiType: p.aiType, avatar: p.avatar, ...where }
 }
 
 const atDesk = (c: Classroom, status: string, role: Figure['role']): Where => ({ place: c.division, status, tableId: null, room: classKey(c), role, seat: null })

@@ -10,6 +10,7 @@ import { badge } from '../ui/badge'
 import { button as uiButton, setButtonLabel } from '../ui/button'
 import { card } from '../ui/card'
 import { notice } from '../ui/notice'
+import { studentName, studentNameLabel } from '../ui/student-name'
 import { enhanceSegmented } from '../ui/segmented'
 import { blockNode, circleNode, linesNode, rowNode, skeleton, stackNode, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { colorRuns, GRID, guessesSoFar, pictureDate, readGallery, readPicture, type ArtGallery, type ArtPerson, type ArtPicture, type ArtState } from './art'
@@ -74,18 +75,19 @@ export function pixelArt(rows: string[][], label: string): SVGSVGElement {
   return svg
 }
 
+/** A student as the shared student name takes them. */
+const artName = (p: ArtPerson) => ({ name: p.displayName, studentId: p.studentId, anonymous: p.anonymous })
+
 /** What a picture is called for screen readers: its hint, and its answer only once revealed. */
-const pictureLabel = (p: ArtPicture) => (p.revealed && p.word ? `像素画，答案是“${p.word}”，${p.author.displayName}画的` : `像素画，提示：${p.hint.text}，${p.author.displayName}画的`)
+const pictureLabel = (p: ArtPicture) => (p.revealed && p.word ? `像素画，答案是“${p.word}”，${studentNameLabel(artName(p.author))}画的` : `像素画，提示：${p.hint.text}，${studentNameLabel(artName(p.author))}画的`)
 
 /**
- * A student: the round avatar of the live campus (the anonymous one's for 匿名同学 and 已离校的同学), and the name. On
- * a card the name is cut to one line; the whole of it is its `title` (and still read out).
+ * A student: the round avatar of the live campus (the anonymous one's for 匿名同学 and 已离校的同学), and the name and
+ * number (the shared student name, which cuts a long name to one line; the whole of it is its `title`, and read out).
  */
 export function who(p: ArtPerson, size: 'sm' | 'md' | 'lg' = 'sm'): HTMLElement {
   const box = el('span', 'art-who')
-  const name = el('span', 'art-who-name', p.displayName)
-  name.title = p.displayName
-  box.append(avatar({ studentId: p.studentId, aiType: p.aiType, avatar: p.avatar }, size), name)
+  box.append(avatar({ studentId: p.studentId, aiType: p.aiType, avatar: p.avatar }, size), studentName({ ...artName(p), className: 'art-who-name' }))
   return box
 }
 

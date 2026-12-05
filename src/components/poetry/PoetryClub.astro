@@ -376,12 +376,10 @@ const SORTS = [
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
+  /* The name and number (the shared student name), which cuts a long name itself. */
   .body :global(.top .who) {
-    min-width: 0;
-    overflow: hidden;
+    justify-self: start;
     color: var(--sfb-ink);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .body :global(.top .guesses) {
     color: var(--sfb-mute);

@@ -141,6 +141,62 @@ function compare(found: Counts, allowed: Counts, what: string, use: string): str
   return problems
 }
 
+/*
+ * A student's number written by hand: zero-padded to 4 (`padStart(4`), a '#' put before a number or an id, or one of
+ * the old helpers and number-badge classes. Only lib/ui/student-name.ts writes one (formatStudentNumber(), and
+ * studentName() for a name with its number); everywhere else uses those.
+ */
+const STUDENT_NUMBER = [
+  /padStart\(\s*4\b/g,
+  /["'`]#["'`]\s*\+\s*(?:String\(|[\w.]*(?:[iI]d|[nN]umber)\b)/g,
+  /`#\$\{\s*[\w.!?]*(?:studentId|[nN]umber)\b(?!\()/g,
+  /\b(?:studentNumber|playerNumber|numberBadge)\b/g,
+  /\b(?:rp|pg)-number\b/g,
+  /className:\s*["']number["']/g,
+]
+
+/** How many times the patterns occur in each file of src/, the student name's own file left out. */
+function scanAll(patterns: RegExp[], own: string[]): Counts {
+  const out: Counts = {}
+  for (const file of readdirSync(ROOT, { recursive: true, encoding: 'utf8' }) as string[]) {
+    const rel = relative(ROOT, join(ROOT, file)).split('\\').join('/')
+    if (!SCANNED.test(rel) || own.includes(rel)) continue
+    const text = readFileSync(join(ROOT, rel), 'utf8')
+    const n = patterns.reduce((sum, re) => sum + (text.match(re)?.length ?? 0), 0)
+    if (n) out[rel] = n
+  }
+  return out
+}
+
+describe('student numbers', () => {
+  it('are written only by the shared student name', () => {
+    // These only go down: each is taken off when its file uses lib/ui/student-name.ts.
+    const allowed: Counts = {
+      // The replays, being reworked: their names and numbers move to the shared student name after that. Remove then.
+      'lib/replays/people.ts': 6,
+      'lib/replays/replays-mount.ts': 2,
+      // The name the replays (lib/replays/people.ts) still import formatStudentNumber() by. Remove with them.
+      'lib/live/live.ts': 1,
+    }
+    expect(compare(scanAll(STUDENT_NUMBER, ['lib/ui/student-name.ts']), allowed, 'hand-written student numbers', 'lib/ui/student-name.ts (formatStudentNumber, studentName) or components/ui/StudentName.astro')).toEqual([])
+  })
+
+  it('the patterns find what they are meant to, and leave the rest', () => {
+    const count = (s: string) => STUDENT_NUMBER.reduce((n, re) => n + (s.match(re)?.length ?? 0), 0)
+    expect(count("`#${String(id).padStart(4, '0')}`")).toBe(1)
+    expect(count("'#' + String(p.studentId)")).toBe(1)
+    expect(count("'#' + studentId")).toBe(1)
+    expect(count('`#${p.studentId}`')).toBe(1)
+    expect(count("badge(n, { tone: 'quiet', size: 'sm', className: 'pg-number' })")).toBe(1)
+    expect(count("import { studentNumber } from '../live/live'")).toBe(1)
+    // Not a student's number: a colour, an address in the page.
+    expect(count("'#' +\n    [r, g, b]")).toBe(0)
+    expect(count('`#${articleId(n)}`')).toBe(0)
+    expect(count('`#${view.division}`')).toBe(0)
+    expect(count("c.toString(16).padStart(2, '0')")).toBe(0)
+  })
+})
+
 describe('no hand-made switches or loading lines', () => {
   it('switches between options use the shared one', () => {
     expect(compare(scan(SWITCH), SWITCHES_ALLOWED, 'hand-made switch marks', 'components/ui/Segmented.astro or lib/ui/segmented.ts')).toEqual([])

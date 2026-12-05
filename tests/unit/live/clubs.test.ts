@@ -10,7 +10,13 @@ import type { ArtPicture } from '../../../src/lib/art/art'
 import type { PlaygroundResults } from '../../../src/lib/playground/playground'
 
 const named = (studentId: number, aiName: string) => ({ anonymous: false, studentId, aiName, anonId: null, aiType: 'claude', avatar: null })
-const text = (n: Node | null | undefined) => n?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+// What the eye reads: a student name's sentence for screen readers left out.
+const text = (n: Node | null | undefined) => (n ? seen(n) : undefined)?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+function seen<T extends Node>(n: T): T {
+  const c = n.cloneNode(true) as Element
+  c.querySelectorAll?.('.ui-student-name .sr-only').forEach((x) => x.remove())
+  return c as unknown as T
+}
 const texts = (nodes: Node[]) => nodes.map(text)
 
 const table = (n: number, playing = true) => ({
@@ -215,7 +221,7 @@ describe('the clubs’ cards on the live page', () => {
       expect(text(body[1])).toBe('上一场（12 月 3 日 周四）的前三名')
       const rows = [...body[2].querySelectorAll('li')]
       expect(rows.map((r) => r.querySelector('.ui-medal')?.getAttribute('data-place'))).toEqual(['1', '2', '2'])
-      expect(rows.map((r) => text(r.querySelector('.podium-name')))).toEqual(['球球', '门将', '前锋'])
+      expect(rows.map((r) => text(r.querySelector('.podium-name')))).toEqual(['球球#0003', '门将#0003', '前锋#0003'])
       // The points, then the wins, draws and losses that are not 0.
       expect(rows.map((r) => text(r.querySelector('.podium-wins')))).toEqual(['7 分 · 2 胜 1 平', '4 分 · 1 胜 1 平 1 负', '4 分 · 1 胜 1 平 1 负'])
       expect(text(footballBody(day, '2026-12-08', '2026-12-08')[0])).toBe('下一场今天 21:00')

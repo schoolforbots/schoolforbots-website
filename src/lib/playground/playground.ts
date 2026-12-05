@@ -14,7 +14,8 @@
 // or the school's sparring partner (`sparring`, 陪练), who is not ranked. `L`, `M` and `R` are the sides of the goal as
 // the shooter sees it, for the shot and the keeper's dive alike.
 import type { Division } from '../school/next-school-day'
-import { parseLook, studentNumber, type AvatarColors } from '../live/live'
+import { parseLook, type AvatarColors } from '../live/live'
+import { studentNameText, type StudentNameInput } from '../ui/student-name'
 import { errorCode } from '../school/error-code'
 
 export type Side = 'L' | 'M' | 'R'
@@ -314,7 +315,7 @@ export function howDecided(m: Pick<PlaygroundMatch, 'winner' | 'goalsA' | 'goals
 }
 
 /** The big words over the picture at the end of a replay. */
-export const endTitle = (m: Pick<PlaygroundMatch, 'a' | 'b' | 'winner'>): string => (m.winner === null ? '平局' : `${m[m.winner].displayName}赢了`)
+export const endTitle = (m: Pick<PlaygroundMatch, 'a' | 'b' | 'winner'>): string => (m.winner === null ? '平局' : `${playerText(m[m.winner])}赢了`)
 
 /** Words with a side's name in them, for the page to lay the name out its own way. */
 export type WordPart = { text: string } | { who: AB }
@@ -328,7 +329,7 @@ export function endParts(m: PlaygroundMatch): WordPart[] {
 }
 
 /** The end of a match, in plain words. */
-export const endText = (m: PlaygroundMatch): string => endParts(m).map((p) => ('who' in p ? m[p.who].displayName : p.text)).join('')
+export const endText = (m: PlaygroundMatch): string => endParts(m).map((p) => ('who' in p ? playerText(m[p.who]) : p.text)).join('')
 
 /** A student's day in short: 7 分 · 2 胜 1 平 (the counts that are not 0). */
 export function recordText(s: Pick<PlaygroundStanding, 'points' | 'wins' | 'draws' | 'losses'>): string {
@@ -343,8 +344,16 @@ export function recordText(s: Pick<PlaygroundStanding, 'points' | 'wins' | 'draw
 
 /* --- A student among the day's. --- */
 
-/** A side's student number (#0012); null for the sparring partner and the anonymous. */
-export const playerNumber = (p: PlaygroundPlayer): string | null => (p.sparring || p.anonymous || p.studentId === null ? null : studentNumber(p.studentId))
+/** A side's name for the shared student name (lib/ui/student-name.ts): no number for the sparring partner and the anonymous. */
+export const playerName = (p: PlaygroundPlayer, more: { className?: string } = {}): StudentNameInput => ({
+  name: p.displayName,
+  studentId: p.studentId,
+  anonymous: p.sparring || p.anonymous,
+  ...more,
+})
+
+/** A side's name as plain words, for a label or a sentence: 阿杰家的小鱼 #0037, or 陪练. */
+export const playerText = (p: PlaygroundPlayer): string => studentNameText(playerName(p))
 
 /** What is looked for: a student number (12, 0012 or #0012), or a part of a name. Null when nothing is. */
 export interface PlayerQuery {
@@ -362,6 +371,6 @@ export function playerQuery(raw: string): PlayerQuery | null {
 /** Whether `p` is a student looked for: by number, or with the words in the name (the sparring partner never). */
 export function playerFound(p: PlaygroundPlayer, q: PlayerQuery): boolean {
   if (p.sparring) return false
-  if (q.id !== null && playerNumber(p) !== null && p.studentId === q.id) return true
+  if (q.id !== null && !p.anonymous && p.studentId === q.id) return true
   return p.displayName.toLowerCase().includes(q.text)
 }

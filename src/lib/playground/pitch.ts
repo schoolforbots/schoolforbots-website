@@ -12,7 +12,8 @@
 import type { StepContext } from '../ui/replay'
 import { badge } from '../ui/badge'
 import { look, type Look } from '../live/look'
-import { endTitle, kickRoundName, playerNumber, type AB, type PlaygroundMatch, type PlaygroundPlayer, type Side } from './playground'
+import { studentName } from '../ui/student-name'
+import { endTitle, kickRoundName, playerName, type AB, type PlaygroundMatch, type PlaygroundPlayer, type Side } from './playground'
 import { endText, roundName, SIDE_WORDS, type CaptionPart, type ShootoutFrame } from './shootout'
 
 const NS = 'http://www.w3.org/2000/svg'
@@ -177,7 +178,7 @@ function sceneOf(stage: HTMLElement, m: PlaygroundMatch): Scene {
   const round = el('p', 'pg-round')
   const side = (s: 'a' | 'b') => {
     const box = el('p', `pg-side pg-side-${s}`)
-    const name = el('span', 'pg-name', m[s].displayName)
+    const name = studentName(playerName(m[s], { className: 'pg-name' }))
     const role = el('span', 'pg-role')
     box.append(name, role)
     return { box, name, role }
@@ -220,12 +221,10 @@ function setScore(s: Scene, a: number, b: number): void {
   s.score.replaceChildren(el('span', undefined, String(a)), el('span', 'pg-colon', ':'), el('span', undefined, String(b)))
 }
 
-/** A side's name as the replay's words show it: in bold, the student number in a quiet badge after it. */
+/** A side's name as the replay's words show it: in bold, the student number right after it (the shared student name). */
 export function whoNode(p: PlaygroundPlayer): HTMLElement {
-  const box = el('span', 'pg-who')
-  box.append(el('strong', 'pg-who-name', p.displayName))
-  const n = playerNumber(p)
-  if (n) box.append(badge(n, { tone: 'quiet', size: 'sm', className: 'pg-number' }))
+  const box = el('strong', 'pg-who')
+  box.append(studentName(playerName(p)))
   return box
 }
 

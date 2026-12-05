@@ -1,0 +1,24 @@
+/*
+ * A student's full name and number (lib/ui/student-name.ts, components/ui/StudentName.astro): 阿杰家的小鱼 #0037 on
+ * one line. A long name is cut with an ellipsis; the number, in a quiet small badge, always shows whole.
+ */
+@layer ui {
+  .ui-student-name {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.375em;
+    min-width: 0;
+    max-width: 100%;
+    vertical-align: bottom;
+  }
+  .ui-student-name__name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ui-student-name__number {
+    flex: none;
+    align-self: center;
+  }
+}

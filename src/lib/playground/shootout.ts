@@ -7,7 +7,8 @@
 // (a round, a side, a direction, in or saved) for the page to lay out for the eye (lib/playground/pitch.ts).
 import type { ReplayStep } from '../ui/replay'
 import { commentary } from './commentary'
-import { endParts, endText, kickRoundName, playerNumber, REGULAR_ROUNDS, type AB, type PenaltyKick, type PlaygroundMatch, type Side, type WordPart } from './playground'
+import { studentNameParts } from '../ui/student-name'
+import { endParts, endText, kickRoundName, playerName, playerText, REGULAR_ROUNDS, type AB, type PenaltyKick, type PlaygroundMatch, type Side, type WordPart } from './playground'
 
 /** A part of a step's words: plain words, the round, a side's name, a direction, or in or saved. */
 export type CaptionPart = WordPart | { round: number } | { side: Side } | { goal: boolean }
@@ -43,10 +44,7 @@ export function captionText(m: PlaygroundMatch, parts: readonly CaptionPart[]): 
     .map((p) => {
       if ('text' in p) return p.text
       if ('round' in p) return roundName(p.round)
-      if ('who' in p) {
-        const n = playerNumber(m[p.who])
-        return n ? `${m[p.who].displayName}（${n}）` : m[p.who].displayName
-      }
+      if ('who' in p) return playerText(m[p.who])
       if ('side' in p) return SIDE_WORDS[p.side]
       return p.goal ? '进了' : '扑出'
     })
@@ -55,8 +53,10 @@ export function captionText(m: PlaygroundMatch, parts: readonly CaptionPart[]): 
 
 /** The replay's steps of a match. */
 export function shootoutFrames(m: PlaygroundMatch): ShootoutFrame[] {
-  const name = (s: AB) => m[s].displayName
-  const score = (a: number, b: number) => `比分 ${name('a')} ${a}:${b} ${name('b')}`
+  const name = (s: AB) => playerText(m[s])
+  // The score by the names alone: a number beside it would read as part of it.
+  const bare = (s: AB) => studentNameParts(playerName(m[s])).name
+  const score = (a: number, b: number) => `比分 ${bare('a')} ${a}:${b} ${bare('b')}`
   const startParts: CaptionPart[] = [{ round: 1 }, { text: '由' }, { who: 'a' }, { text: '先罚' }]
   const frames: ShootoutFrame[] = [
     {

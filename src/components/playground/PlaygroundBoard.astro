@@ -190,14 +190,12 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     color: var(--sfb-mute);
     font-size: 0.875rem;
   }
-  /* A side in the list and the standings: the name, and under it the division and the student number, smaller. */
+  /* A side in the list and the standings: the name and student number (the shared student name), the division under it, smaller. */
   .body :global(.pg-player) {
     display: grid;
+    justify-items: start;
     gap: 0.125rem;
     min-width: 0;
-  }
-  .body :global(.pg-player-name) {
-    overflow-wrap: anywhere;
   }
   .body :global(.pg-player-meta) {
     display: flex;
@@ -517,9 +515,6 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     margin-inline: 0.125rem;
     vertical-align: baseline;
   }
-  .replay-card :global(.pg-who-name) {
-    overflow-wrap: anywhere;
-  }
   .replay-card :global(.pg-cap-round) {
     margin-right: 0.125rem;
     color: var(--sfb-mute);
@@ -585,7 +580,9 @@ import { PLAYGROUND_WHAT, resultsShapes } from '../../lib/playground/playground-
     color: var(--sfb-ink);
     font-size: 0.9375rem;
     font-weight: 600;
-    overflow-wrap: anywhere;
+  }
+  .replay-card :global(.pg-side-a .pg-name) {
+    justify-self: end;
   }
   .replay-card :global(.pg-role) {
     min-height: 1.2em;

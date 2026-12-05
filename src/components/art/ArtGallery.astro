@@ -193,16 +193,7 @@ const STATES = [
     font-size: 0.875rem;
     font-weight: 600;
   }
-  .art :global(.art-who-name) {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  /* On a card, a name is one line. */
-  .art :global(.art-card .art-who-name) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+  /* A name (the shared student name) is one line, cut with an ellipsis when long; its number always shows. */
   .art :global(.art-by) {
     display: flex;
   }

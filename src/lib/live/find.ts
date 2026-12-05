@@ -3,7 +3,8 @@
 // carry their number. An anonymous student carries none and cannot be found; the
 // page says the same thing whether a number is anonymous or no one's, and does
 // not guess which.
-import { placeNames, studentNumber, type Figure, type Scene } from './live'
+import { placeNames, type Figure, type Scene } from './live'
+import { formatStudentNumber } from '../ui/student-name'
 import type { View } from './rooms'
 
 /** The number in what the reader typed: `12`, `0012`, `#0012` (a full-width ＃ too); null when it is not one. */
@@ -64,7 +65,7 @@ export interface Found {
 
 /** Where the student numbered `id` is now. */
 export function findStudent(scene: Scene, id: number): Found {
-  const number = studentNumber(id)
+  const number = formatStudentNumber(id)
   const figure = scene.figures.find((f) => f.key === `s:${id}`) ?? null
   if (figure) {
     // A club table's status starts with the table; the others say where already.

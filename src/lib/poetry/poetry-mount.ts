@@ -7,12 +7,13 @@
 import { site } from '../../config/site'
 import { account, canSignIn, setLike, sources as accountSources } from '../parent/account'
 import { makeLikeButton, type LikeContext } from '../parent/like'
-import { addDays, chainTitle, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem, type Shape } from './poetry'
+import { addDays, chainTitle, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem, type PoemleDay, type PoetryPerson, type Shape } from './poetry'
 import { schoolTimeZone } from '../school/time'
 import { enhanceSegmented, segmented, type SegmentedOption } from '../ui/segmented'
 import { markBusy } from '../ui/skeleton'
 import { button as uiButton, setButtonLabel } from '../ui/button'
 import { notice } from '../ui/notice'
+import { studentName } from '../ui/student-name'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
@@ -30,9 +31,18 @@ const clock = (iso: string) => new Intl.DateTimeFormat('zh-CN', { timeZone: scho
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
-function lineItem(shape: Shape, index: number, text: string, by: string, blank = false): HTMLElement {
+/** A line of a poem: its words, and who wrote it (the shared student name), or what goes under a line still to write. */
+export function lineItem(shape: Shape, index: number, text: string, by: PoetryPerson | string, blank = false): HTMLElement {
   const li = el('li', blank ? 'blank' : undefined)
-  li.append(el('span', 'text', punctuate({ index, text }, shape)), el('span', 'by', by))
+  const who = typeof by === 'string' ? el('span', 'by', by) : studentName({ name: by.displayName, studentId: by.studentId, anonymous: by.anonymous, className: 'by' })
+  li.append(el('span', 'text', punctuate({ index, text }, shape)), who)
+  return li
+}
+
+/** One of the ten who guessed 诗乐 in the fewest tries: the place, the name and number, how many tries. */
+export function poemleRow(t: PoemleDay['top'][number]): HTMLLIElement {
+  const li = el('li')
+  li.append(el('span', 'rank', String(t.rank)), studentName({ name: t.student.displayName, studentId: t.student.studentId, anonymous: t.student.anonymous, className: 'who' }), el('span', 'guesses', `猜了 ${t.guesses} 次`))
   return li
 }
 
@@ -90,7 +100,7 @@ function poemCard(p: Poem, n: number | null, ctx: LikeContext = { signedIn: fals
   const when = abandoned ? `停在第 ${p.lines.length} 句，共 ${lineCount(p)} 句` : p.completedAt ? `${clock(p.completedAt)} 写完` : null
   head.append(...poemTitle(p, [place, when]))
   const lines = el('ol', 'lines')
-  for (const line of p.lines) lines.append(lineItem(p, line.index, line.text, line.student.displayName))
+  for (const line of p.lines) lines.append(lineItem(p, line.index, line.text, line.student))
   if (abandoned) for (let index = p.lines.length + 1; index <= lineCount(p); index++) lines.append(blankLine(p, index))
   card.append(head, lines)
   const like = likeButton(p, ctx)
@@ -108,7 +118,7 @@ function writingCard(t: ChainToday, ctx: LikeContext): HTMLElement {
   const lines = el('ol', 'lines')
   for (let index = 1; index <= t.lineCount; index++) {
     const line = t.poem?.lines.find((l) => l.index === index)
-    if (line) lines.append(lineItem(t, index, line.text, line.student.displayName))
+    if (line) lines.append(lineItem(t, index, line.text, line.student))
     else lines.append(blankLine(t, index, index === written + 1 ? '等人来接' : ''))
   }
   card.append(head, lines)
@@ -284,11 +294,7 @@ export function mountPoetryPage(): void {
         if (!result.top.length) return
         const list = el('ol', 'top')
         list.setAttribute('aria-label', '猜的次数最少的前十名')
-        for (const t of result.top) {
-          const li = el('li')
-          li.append(el('span', 'rank', String(t.rank)), el('span', 'who', t.student.displayName), el('span', 'guesses', `猜了 ${t.guesses} 次`))
-          list.append(li)
-        }
+        for (const t of result.top) list.append(poemleRow(t))
         into.append(list)
       }),
     ])

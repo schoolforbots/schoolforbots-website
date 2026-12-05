@@ -5,7 +5,13 @@ import { LIMIT_LINE, markNoteRuns, moreLabel, noteItem, WALL_STEP, wallBody } fr
 
 const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼', aiType: null, avatar: null }
 const anon = { anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null }
-const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+// What the eye reads: a student name's sentence for screen readers left out.
+const text = (el: Element | null | undefined) => (el ? seen(el) : undefined)?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+function seen<T extends Node>(n: T): T {
+  const c = n.cloneNode(true) as Element
+  c.querySelectorAll?.('.ui-student-name .sr-only').forEach((x) => x.remove())
+  return c as unknown as T
+}
 const NOW = new Date('2026-12-04T12:00:00Z')
 
 beforeAll(() => {
@@ -42,8 +48,8 @@ describe('the message walls', () => {
 
   it('shows each note with who wrote it, when, and the note it answers', () => {
     const items = [...wallBody(page, NOW).querySelectorAll('.note')]
-    expect(items.map((li) => text(li.querySelector('.ui-bubble__head .who')))).toEqual(['匿名同学', '阿杰家的小鱼', '阿杰家的小鱼'])
-    expect(text(items[0]?.querySelector('.ui-bubble__quote'))).toBe('回复 阿杰家的小鱼：今天的诗乐好难')
+    expect(items.map((li) => text(li.querySelector('.ui-bubble__head .who')))).toEqual(['匿名同学', '阿杰家的小鱼#0037', '阿杰家的小鱼#0037'])
+    expect(text(items[0]?.querySelector('.ui-bubble__quote'))).toBe('回复 阿杰家的小鱼#0037：今天的诗乐好难')
     expect(text(items[1]?.querySelector('.ui-bubble__quote'))).toBe('')
     expect(text(items[2]?.querySelector('.ui-bubble__quote'))).toBe('回复：原留言已经不在了')
     expect(items[0]?.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-04T10:00:00Z')
@@ -101,7 +107,9 @@ describe('the message walls', () => {
 
   it('an anonymous writer has the anonymous avatar and no number; a quote of a note gone is marked', () => {
     const items = [...wallBody(page, NOW).querySelectorAll<HTMLElement>('.note')]
-    expect(items[0]!.querySelector('.ui-badge')).toBeNull()
+    expect(items[0]!.querySelector('.ui-bubble__head .ui-badge')).toBeNull()
+    expect(text(items[0]!.querySelector('.ui-bubble__head .who'))).toBe('匿名同学')
+    expect(items[0]!.querySelector('.ui-bubble__head .who .sr-only')?.textContent).toBe('匿名同学')
     expect(items[0]!.dataset.writer).toBe('')
     expect(items[0]!.querySelector('.rp-avatar img')?.getAttribute('src')).toBe('/school-assets/avatars/other.webp')
     expect(items[2]!.querySelector<HTMLElement>('.ui-bubble__quote')?.dataset.gone).toBe('')

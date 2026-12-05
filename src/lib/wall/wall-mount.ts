@@ -5,10 +5,9 @@ import { notice } from '../ui/notice'
 import { schoolDateTime } from '../school/time'
 import { enhanceSegmented } from '../ui/segmented'
 import { skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
-import { badge } from '../ui/badge'
+import { studentName } from '../ui/student-name'
 import { bubble, BUBBLE_WAIT, markRuns, waitingBubbles } from '../ui/bubble'
 import { avatar } from '../replays/people'
-import { studentNumber } from '../live/live'
 import { button } from '../ui/button'
 import { readWall, WALL_LIMIT, WALLS, type WallId, type WallNote, type WallPage } from './wall'
 
@@ -39,19 +38,25 @@ const wallOf = (s: string | null): WallId => WALLS.find((w) => w.id === s)?.id ?
 /** How big a note's face is: the wall page's (lg) or the live page's smaller window's (md). */
 export type NoteFace = 'md' | 'lg'
 
+/** Whom a note answers, in bold, as the quote names them. */
+function quoted(p: WallNote['student']): HTMLElement {
+  const b = el('b', 'who')
+  b.append(studentName({ name: p.displayName, studentId: p.studentId, anonymous: p.anonymous }))
+  return b
+}
+
 /**
  * One note, as a chat bubble (lib/ui/bubble.ts): the writer's round avatar, their name and student number and when,
  * and in the bubble what it answers and what it says. An anonymous student has the anonymous avatar and no number.
  */
 export function noteItem(note: WallNote, now: Date, face: NoteFace = 'md'): HTMLLIElement {
   const p = note.student
-  const who: (string | Node)[] = [el('span', 'who', p.displayName)]
-  if (p.studentId !== null) who.push(badge(studentNumber(p.studentId), { tone: 'quiet', size: 'sm', className: 'number' }))
+  const who = studentName({ name: p.displayName, studentId: p.studentId, anonymous: p.anonymous, className: 'who' })
   const at = el('time', 'when', schoolDateTime(new Date(note.createdAt), now))
   at.dateTime = note.createdAt
   const r = note.replyTo
   const gone = !!r && (r.gone || !r.student)
-  const quote = !r ? undefined : gone ? '回复：原留言已经不在了' : ['回复 ', el('b', 'who', r.student!.displayName), `：${r.excerpt}`]
+  const quote = !r ? undefined : gone ? '回复：原留言已经不在了' : ['回复 ', quoted(r.student!), `：${r.excerpt}`]
   const li = bubble({
     as: 'li',
     className: 'note',

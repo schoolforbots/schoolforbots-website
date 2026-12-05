@@ -7,6 +7,7 @@ import { schoolTimeZone } from '../school/time'
 import { notice } from '../ui/notice'
 import { badge } from '../ui/badge'
 import { medal } from '../ui/medal'
+import { studentName } from '../ui/student-name'
 import { button, setButtonDisabled, setButtonLabel } from '../ui/button'
 import { enhanceReplay, replay, type ReplayController } from '../ui/replay'
 import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
@@ -23,7 +24,8 @@ import {
   matchDayShort,
   pairingName,
   playerFound,
-  playerNumber,
+  playerName,
+  playerText,
   playerQuery,
   readResults,
   recentMatchDays,
@@ -73,15 +75,13 @@ export const MATCHES_SHOWN = 6
 /** How many rows of the standings are shown before "看完整排名". */
 export const STANDINGS_SHOWN = 20
 
-/** A side as the list and the standings show it: the name on one line, the division and the student number under it. */
+/** A side as the list and the standings show it: the name and student number on one line, the division under it. */
 export function playerCell(p: PlaygroundPlayer): HTMLElement {
   const box = el('span', 'pg-player')
-  box.append(el('span', 'pg-player-name', p.displayName))
-  const n = playerNumber(p)
-  if (p.divisionName || n) {
+  box.append(studentName(playerName(p, { className: 'pg-player-name' })))
+  if (p.divisionName) {
     const meta = el('span', 'pg-player-meta')
-    if (p.divisionName) meta.append(el('span', 'pg-division', p.divisionName))
-    if (n) meta.append(badge(n, { tone: 'quiet', size: 'sm', className: 'pg-number' }))
+    meta.append(el('span', 'pg-division', p.divisionName))
     box.append(meta)
   }
   return box
@@ -226,8 +226,8 @@ export function matchItem(m: PlaygroundMatch): HTMLLIElement {
   foot.append(el('span', 'watch', '看回放'))
   a.append(foot)
   // The whole sentence for screen readers, the parts above being laid out for the eye.
-  const result = m.winner === null ? '平局' : `${m[m.winner].displayName}胜`
-  a.setAttribute('aria-label', `${m.a.displayName}对${m.b.displayName}，${m.goalsA}比${m.goalsB}，${result}${how ? `，${how}` : ''}。看回放`)
+  const result = m.winner === null ? '平局' : `${playerText(m[m.winner])}胜`
+  a.setAttribute('aria-label', `${playerText(m.a)}对${playerText(m.b)}，${m.goalsA}比${m.goalsB}，${result}${how ? `，${how}` : ''}。看回放`)
   li.append(a)
   return li
 }
@@ -298,8 +298,10 @@ function findBox(value: string, onInput: (value: string) => void): { node: HTMLE
 export function foundText(day: PlaygroundResults, q: PlayerQuery | null): string {
   if (!q) return ''
   const students = new Set<string>()
-  for (const m of day.matches) for (const p of [m.a, m.b]) if (playerFound(p, q)) students.add(p.studentId !== null && !p.anonymous ? `#${p.studentId}` : p.displayName)
-  for (const s of day.standings) if (playerFound(s.player, q)) students.add(s.player.studentId !== null && !s.player.anonymous ? `#${s.player.studentId}` : s.player.displayName)
+  // Each student once: by number, or by name for one without.
+  const key = (p: PlaygroundPlayer) => (p.studentId !== null && !p.anonymous ? `id:${p.studentId}` : `name:${p.displayName}`)
+  for (const m of day.matches) for (const p of [m.a, m.b]) if (playerFound(p, q)) students.add(key(p))
+  for (const s of day.standings) if (playerFound(s.player, q)) students.add(key(s.player))
   if (!students.size) return '这一天没有找到这名学生。'
   const n = day.matches.filter((m) => playerFound(m.a, q) || playerFound(m.b, q)).length
   return `找到 ${students.size} 名学生，${n} 场比赛。`
@@ -348,7 +350,7 @@ export function matchView(m: PlaygroundMatch, o: { autoplay?: boolean } = {}): {
   const title = el('h2', 'match-title')
   title.tabIndex = -1
   title.append(whoNode(m.a), el('span', 'versus', '对'), whoNode(m.b))
-  const root = replay({ label: `${m.a.displayName}对${m.b.displayName}的回放` })
+  const root = replay({ label: `${playerText(m.a)}对${playerText(m.b)}的回放` })
   root.classList.add('shootout')
   const frames = shootoutFrames(m)
   const note = el('p', 'match-note', '左、中、右按罚球的人看向球门的方向。')
@@ -477,7 +479,7 @@ export function mountPlaygroundPage(): void {
     list.hidden = true
     view.hidden = false
     back.href = address(m.date, null).toString()
-    document.title = `${m.a.displayName}对${m.b.displayName} · 足球社·点球大战 · 机器人网校 School for Bots`
+    document.title = `${playerText(m.a)}对${playerText(m.b)} · 足球社·点球大战 · 机器人网校 School for Bots`
     if (focus) made.node.querySelector<HTMLElement>('.match-title')?.focus()
   }
 
