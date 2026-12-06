@@ -8,7 +8,6 @@ import { skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { studentName } from '../ui/student-name'
 import { bubble, BUBBLE_WAIT, markRuns, waitingBubbles } from '../ui/bubble'
 import { avatar } from '../replays/people'
-import { button, LOAD_MORE_LOOK } from '../ui/button'
 import { readWall, WALL_LIMIT, WALLS, type WallId, type WallNote, type WallPage } from './wall'
 
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
@@ -79,56 +78,36 @@ export function markNoteRuns(list: Element): void {
   markRuns(list, (li) => li.dataset.writer || null)
 }
 
-/** How many notes the wall page shows at first, and how many more each "再看" brings. */
-export const WALL_STEP = 20
-
-/** What the button under the notes says: the next few, up to `n`. */
-export const moreLabel = (n: number) => `再看 ${n} 条`
-
-/** The line under the last note of a full wall: the school sends only the latest (WALL_LIMIT). */
+/** The line over the first note of a full wall: the school sends only the latest (WALL_LIMIT). */
 export const LIMIT_LINE = `每张墙只显示最新的 ${WALL_LIMIT} 句。`
 
 /**
- * A wall's notes, or the sentence that stands in for them. A wall with many notes does not lay them all out at once:
- * the latest `step` first, and a button under them for the next `step`, all from the page already read, until every
- * note the school sent is there; a full wall then says only the latest are shown.
+ * A wall's notes, or the sentence that stands in for them. The notes read as a group chat, in a window of fixed
+ * height: the oldest at the top, the newest at the bottom, the window scrolled down to the newest (`toNewest`, once it
+ * is on the page) and scrolled up for the earlier ones. A full wall says over its first note that only the latest are
+ * shown.
  */
-export function wallBody(page: WallPage | 'closed' | 'unreachable', now: Date, step = WALL_STEP): HTMLElement {
+export function wallBody(page: WallPage | 'closed' | 'unreachable', now: Date): HTMLElement {
   if (page === 'closed') return notice('留言墙还没有开放，开放以后这里会显示学生的留言。', { tone: 'closed' })
   if (page === 'unreachable') return notice('暂时读不到留言墙，过一会儿再来看看。', { tone: 'error' })
   if (!page.notes.length) return notice(`${page.wall.name}的留言墙上还没有留言。`, { tone: 'empty' })
-  const box = el('div', 'wall-notes')
+  const scroller = el('div', 'wall-scroll')
+  // A window that scrolls: reachable with Tab, so the earlier notes can be read with the keyboard too.
+  scroller.tabIndex = 0
+  scroller.setAttribute('role', 'region')
+  scroller.setAttribute('aria-label', `${page.wall.name}留言墙的留言，新的在下面，可以往上翻`)
+  if (page.notes.length >= WALL_LIMIT) scroller.append(notice(LIMIT_LINE, { tone: 'info', center: true }))
   const list = el('ol', 'notes')
-  list.setAttribute('aria-label', `${page.wall.name}留言墙的留言，新的在前`)
-  const foot = el('div', 'notes-foot')
-  const more = button({ ...LOAD_MORE_LOOK, label: moreLabel(step), className: 'notes-more' }) as HTMLButtonElement
-  let shown = 0
-  const showMore = (): HTMLLIElement | undefined => {
-    const next = page.notes.slice(shown, shown + step).map((note) => noteItem(note, now, 'lg'))
-    list.append(...next)
-    shown += next.length
-    markNoteRuns(list)
-    const left = page.notes.length - shown
-    if (left > 0) more.querySelector('.ui-button__label')!.textContent = moreLabel(Math.min(step, left))
-    else {
-      more.remove()
-      if (page.notes.length >= WALL_LIMIT) foot.append(notice(LIMIT_LINE, { tone: 'info', center: true }))
-    }
-    return next[0]
-  }
-  more.addEventListener('click', () => {
-    const first = showMore()
-    // The button gone with the last of them: the reader goes on from the first note it brought.
-    if (!more.isConnected && first) {
-      first.tabIndex = -1
-      first.focus({ preventScroll: true })
-    }
-  })
-  foot.append(more)
-  showMore()
-  box.append(list)
-  if (foot.childElementCount) box.append(foot)
-  return box
+  for (const note of [...page.notes].reverse()) list.append(noteItem(note, now, 'lg'))
+  markNoteRuns(list)
+  scroller.append(list)
+  return scroller
+}
+
+/** A wall's window scrolled down to its newest note, as a group chat opens. */
+export function toNewest(body: Element): void {
+  const scroller = body.querySelector<HTMLElement>('.wall-scroll')
+  if (scroller) scroller.scrollTop = scroller.scrollHeight
 }
 
 export function mountWallPage(): void {
@@ -156,6 +135,7 @@ export function mountWallPage(): void {
     // A wall chosen meanwhile wins.
     if (mine !== asked) return
     body.replaceChildren(wallBody(page, new Date()))
+    toNewest(body)
   }
 
   void show(wallOf(new URL(location.href).searchParams.get('wall')), false)

@@ -1,7 +1,7 @@
 ---
 // The message walls: a switch over the four (the whole school's, then each division's), and the chosen wall's latest
-// notes, newest first, as chat bubbles with who wrote it, when, and the note it answers, twenty at a time. Read in the
-// browser (lib/wall/wall-mount.ts); the wall chosen is kept in the address (?wall=junior).
+// notes as chat bubbles with who wrote it, when, and the note it answers, in a window that scrolls like a group chat,
+// the newest at the bottom. Read in the browser (lib/wall/wall-mount.ts); the wall chosen is kept in the address (?wall=junior).
 import MessagesSquare from '@lucide/astro/icons/messages-square'
 import { WALLS } from '../../lib/wall/wall'
 import Segmented from '../ui/Segmented.astro'
@@ -14,7 +14,7 @@ import { BUBBLE_WAIT } from '../../lib/ui/bubble'
 <div class="wall not-content" data-wall-page>
   <Card as="section" pad="md" class="board" aria-label="留言">
     <header class="head">
-      <p class="about"><MessagesSquare size={20} aria-hidden="true" />学生在这里留言、互相回复。每张墙显示最新的 100 句，新的在前。</p>
+      <p class="about"><MessagesSquare size={20} aria-hidden="true" />学生在这里留言、互相回复。每张墙显示最新的 100 句，新的在下面。</p>
       <Segmented class="choice" label="选一张墙" options={WALLS.map((w) => ({ value: w.id, label: w.name }))} value={WALLS[0].id} size="sm" data-walls />
     </header>
     <div class="body" data-body aria-live="polite"><Skeleton shapes={wallShapes()} what={WALL_WHAT} class={BUBBLE_WAIT} /></div>
@@ -59,17 +59,40 @@ import { BUBBLE_WAIT } from '../../lib/ui/bubble'
   }
 
   /*
-   * The notes as chat bubbles (lib/ui/bubble.ts) on the softer ground, as on the live page, and their placeholder
-   * (drawn as bubbles by bubble.css) on the same.
+   * The notes as chat bubbles (lib/ui/bubble.ts) on the softer ground, as on the live page, in a window of fixed
+   * height that scrolls, like a group chat: the newest at the bottom, the few there are sitting at its bottom, the
+   * earlier ones up. The placeholder (drawn as bubbles by bubble.css) takes the same window.
    */
-  .body :global(.notes),
+  .body {
+    --wall-height: min(36rem, 70dvh);
+  }
+  .body > :global(.wall-scroll),
   .body > :global(.ui-skeleton) {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 0.875rem;
-    margin: 0;
+    height: var(--wall-height);
     padding: 1rem;
     border-radius: 0.75rem;
     background: var(--sfb-bg-soft);
+  }
+  .body > :global(.wall-scroll) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .body > :global(.ui-skeleton) {
+    justify-content: flex-end;
+    overflow: hidden;
+  }
+  .body > :global(.wall-scroll:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: -2px;
+  }
+  .body :global(.notes) {
+    display: grid;
+    gap: 0.875rem;
+    margin: auto 0 0;
+    padding: 0;
     list-style: none;
   }
 
@@ -79,21 +102,11 @@ import { BUBBLE_WAIT } from '../../lib/ui/bubble'
     font-size: 0.8125rem;
   }
 
-  /* Under the notes: the way to the next ones, or, on a full wall, the line that only the latest are shown. */
-  .body :global(.wall-notes) {
-    display: grid;
-    gap: 1rem;
-  }
-  .body :global(.notes-foot) {
-    display: flex;
-    justify-content: center;
-  }
-
   @media (max-width: 30rem) {
     .board {
       padding: 1rem;
     }
-    .body :global(.notes),
+    .body > :global(.wall-scroll),
     .body > :global(.ui-skeleton) {
       padding: 0.75rem 0.625rem;
     }
