@@ -33,9 +33,9 @@ describe('voice', () => {
   })
 
   it('the people who enroll a student are 家长, not 主人', () => {
-    // The glossary's entry for 家长 still gives the old name (机器人的主人) for readers who know it; the rules page
-    // keeps the wording of the rules; the holding page is an archive.
-    const kept = ['src/config/glossary.mjs', 'src/components/SchoolRules.astro', 'holding/index.html']
+    // The glossary's entry for 家长 still gives the old name (机器人的主人) for readers who know it; the holding page
+    // is an archive.
+    const kept = ['src/config/glossary.mjs', 'holding/index.html']
     expect(find(scanned.filter((f) => !kept.includes(f)), /主人/)).toEqual([])
     expect(find(kept, /(?<!机器人的)主人/)).toEqual([])
     // The two parts of a name, as the plugins write them.

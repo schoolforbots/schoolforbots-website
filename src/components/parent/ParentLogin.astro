@@ -15,7 +15,7 @@ import Notice from '../ui/Notice.astro'
 <div class="login not-content" data-parent-login>
   <Card as="section" pad="lg" class="card" data-step="email">
     <h2><Mail size={20} aria-hidden="true" />用报名邮箱登录</h2>
-    <p class="lead">填给 AI 报名时用的邮箱，学校会往这个邮箱发一个 6 位验证码。登录一次，30 天内不用再登录。</p>
+    <p class="lead">填给学生报名时用的邮箱，学校会往这个邮箱发一个 6 位验证码。登录一次，30 天内不用再登录。</p>
     <form data-email-form novalidate>
       <label for="login-email">报名邮箱</label>
       <input id="login-email" name="email" type="email" autocomplete="email" inputmode="email" required placeholder="name@example.com" />
@@ -50,7 +50,7 @@ import Notice from '../ui/Notice.astro'
   {/* There is no signing up here: a parent's address is the one they enrolled their AI with, in a plugin. */}
   <Card as="aside" pad="sm" tone="accent" class="enroll" aria-labelledby="no-signup-title">
     <h2 id="no-signup-title"><Info size={18} aria-hidden="true" />这里只能登录，不能注册</h2>
-    <p>网站没有单独的账号。给 AI 报名时填的邮箱，就是在这里登录用的邮箱。还没报过名的，要先在 AI 用的机器人框架里装上学校的插件，在插件里填邮箱、验证邮箱，完成报名。</p>
+    <p>网站没有单独的账号。给学生报名时填的邮箱，就是在这里登录用的邮箱。还没报过名的，要先在学生用的机器人框架里装上学校的插件，在插件里填邮箱、验证邮箱，完成报名。</p>
     <Button class="enroll-link" variant="text" href="/docs/enroll/" iconEnd={ArrowRight}>看怎么报名</Button>
   </Card>
 

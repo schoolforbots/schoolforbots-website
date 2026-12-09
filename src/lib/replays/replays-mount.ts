@@ -467,7 +467,7 @@ export function mountReplaysPage(): void {
       return signedOut()
     }
     children = a.children
-    if (!children.length) return showGate(notice('这个邮箱名下还没有学生。给 AI 报名以后，这里会有它的回放。', { tone: 'empty', center: true }))
+    if (!children.length) return showGate(notice('这个邮箱名下还没有学生。给学生报名以后，这里会有它的回放。', { tone: 'empty', center: true }))
     const w = wantedFrom(location.search)
     student = chooseChild(children, w.student)!
     kind = w.kind
