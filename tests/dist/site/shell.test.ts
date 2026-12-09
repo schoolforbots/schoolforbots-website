@@ -91,6 +91,7 @@ describe('site shell', () => {
     }
   })
 
+  // Reads every built page with happy-dom: as the docs grow this takes longer than the default 5 s on CI.
   it('every page has the 课外活动 menu in the top bar and its links in the narrow screens’ menu', () => {
     const routes = listDist('index.html')
       .map((f) => `/${f.slice(0, -'index.html'.length)}`)
@@ -130,7 +131,7 @@ describe('site shell', () => {
       expect(more?.querySelector('button.ui-menu__button')?.getAttribute('aria-haspopup'), route).toBe('menu')
       expect(more?.querySelectorAll('a').length, route).toBe(0)
     }
-  })
+  }, 30_000)
 
   it('on a page in the group, the group’s button is marked as current, and the page in its menu', () => {
     for (const [, href] of activityLinks) {
