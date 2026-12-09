@@ -280,7 +280,7 @@ function sceneOf(stage: HTMLElement, m: PlaygroundMatch, own: AB | null = null):
   const side = (s: 'a' | 'b') => {
     const box = el('p', `pg-side pg-side-${s}`)
     // On a phone the scoreboard is narrow: a long name runs on to the next line rather than being cut.
-    const name = studentName(playerName(m[s], { className: 'pg-name', wrap: true }))
+    const name = studentName(playerName(m[s], { className: 'pg-name' }))
     const role = el('span', 'pg-role')
     if (s === own) {
       // The mark beside the name, on the same line when there is room.

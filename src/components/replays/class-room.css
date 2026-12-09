@@ -155,7 +155,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A new student's name and number (the shared student name): it cuts a long name itself, the number kept. */
+/* A new student's name and number (the shared student name): a long name runs on to the next line. */
 .replays .cr-person-name.ui-student-name {
   overflow: visible;
 }
@@ -284,7 +284,7 @@
   color: var(--sfb-mute);
   font-size: 0.75rem;
 }
-/* A new student's bubble: their name and number at its head (a long name cut short, the number whole). */
+/* A new student's bubble: their name and number at its head (a long name runs on, the number after it). */
 .replays .cr-bubble-who {
   display: flex;
   align-items: baseline;

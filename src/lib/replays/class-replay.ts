@@ -577,7 +577,7 @@ export function drawClassStep(stage: HTMLElement, r: ClassReplay, steps: ClassSt
     const speaking = scene.student?.key === key
     seat.toggleAttribute('data-speaking', speaking)
     const name = seat.querySelector<HTMLElement>('.cr-seat-name')!
-    name.replaceChildren(nameTag({ ...mate.person, displayName: nameNow.get(key) ?? mate.person.displayName }, own))
+    name.replaceChildren(nameTag({ ...mate.person, displayName: nameNow.get(key) ?? mate.person.displayName }, own, true))
     if (speaking && scene.student) {
       const more = scene.moreAskers > 0 ? badge(`+${scene.moreAskers}`, { tone: 'soft', size: 'sm', className: 'cr-more-askers' }) : null
       if (more) more.title = `另外还有 ${scene.moreAskers} 位同学问了`

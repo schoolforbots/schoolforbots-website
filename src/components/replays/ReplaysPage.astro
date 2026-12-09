@@ -125,7 +125,7 @@ import './football.css'
   .pickers :global(.ui-segmented) {
     max-width: 100%;
   }
-  /* A student on the switch: a long name cut short, the number whole (all of it read out). */
+  /* A student on the switch: a long name cut short (cut: 'plain'), the number whole; the replays' heading under it names the one chosen in full. */
   .pickers :global(.child-option) {
     max-width: 12rem;
   }
@@ -213,8 +213,7 @@ import './football.css'
     max-width: 100%;
     color: var(--sfb-ink);
   }
-  /* A long name cut short on its line, the number after it still shown (all of it in the tooltip, and read out). */
-  /* A table mate's name and number (the shared student name), which cuts a long name itself. */
+  /* A table mate's name and number (the shared student name); a long name runs on to the next line. */
   .items :global(.rp-mate-name) {
     min-width: 0;
   }
@@ -288,8 +287,8 @@ import './football.css'
     color: var(--sfb-ink);
     font-weight: 600;
   }
-  /* A long name (one with no spaces too) is cut short on its line by the shared student name; the number and the mark
-     after it still shown. */
+  /* A long name (one with no spaces too) runs on to the next line (the shared student name); the number and the mark
+     after it. */
 
   @media (max-width: 30rem) {
     .gate-card,

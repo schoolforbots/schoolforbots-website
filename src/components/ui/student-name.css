@@ -1,9 +1,22 @@
 /*
- * A student's full name and number (lib/ui/student-name.ts, components/ui/StudentName.astro): 阿杰家的小鱼 #0037 on
- * one line. A long name is cut with an ellipsis; the number, in a quiet small badge, always shows whole.
+ * A student's full name and number (lib/ui/student-name.ts, components/ui/StudentName.astro): 阿杰家的小鱼 #0037. A
+ * long name runs on to the next line like words in a sentence, the number, in a quiet small badge, after its last word.
+ * `data-cut`: on one line, the name cut with an ellipsis and the number always whole (the full name in a tooltip for
+ * `tip`, components/ui/tooltip.css).
  */
 @layer ui {
   .ui-student-name {
+    display: inline;
+  }
+  .ui-student-name__name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ui-student-name__number {
+    margin-inline-start: 0.375em;
+    white-space: nowrap;
+  }
+  .ui-student-name[data-cut] {
     display: inline-flex;
     align-items: baseline;
     gap: 0.375em;
@@ -11,26 +24,39 @@
     max-width: 100%;
     vertical-align: bottom;
   }
-  .ui-student-name__name {
+  .ui-student-name[data-cut] .ui-student-name__name {
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .ui-student-name__number {
+  .ui-student-name[data-cut] .ui-student-name__number {
     flex: none;
     align-self: center;
+    margin-inline-start: 0;
   }
-  /* wrap: the name runs on to more lines like words in a sentence, the number after its last word. */
-  .ui-student-name[data-wrap] {
-    display: inline;
+  .ui-student-name[data-cut='tip'] {
+    cursor: default;
   }
-  .ui-student-name[data-wrap] .ui-student-name__name {
-    overflow: visible;
-    white-space: normal;
+  /* The full name's card under the cut name (over the cards and seats below it, not off the stage's top edge), as wide as the name's own place so it never runs off its edges (a
+     plate at the side of a replay's stage); a long word breaks anywhere to stay inside. */
+  .ui-student-name[data-cut='tip'] > .ui-tooltip {
+    right: 0;
+    left: 0;
+    width: auto;
+    min-width: 8rem;
+    max-width: none;
     overflow-wrap: anywhere;
+    transform: none;
   }
-  .ui-student-name[data-wrap] .ui-student-name__number {
-    margin-inline-start: 0.375em;
+  /* Tapped on a phone it has the focus but not the keyboard's: the card shows for that too (tap elsewhere to hide). */
+  .ui-student-name[data-cut='tip']:focus:not([data-dismissed]) > .ui-tooltip {
+    opacity: 1;
+    visibility: visible;
+  }
+  .ui-student-name[data-cut='tip']:focus-visible {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
   }
 }

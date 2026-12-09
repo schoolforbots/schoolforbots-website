@@ -83,7 +83,7 @@ const pictureLabel = (p: ArtPicture) => (p.revealed && p.word ? `像素画，答
 
 /**
  * A student: the round avatar of the live campus (the anonymous one's for 匿名同学 and 已离校的同学), and the name and
- * number (the shared student name, which cuts a long name to one line; the whole of it is its `title`, and read out).
+ * number (the shared student name; a long name runs on to the next line).
  */
 export function who(p: ArtPerson, size: 'sm' | 'md' | 'lg' = 'sm'): HTMLElement {
   const box = el('span', 'art-who')
