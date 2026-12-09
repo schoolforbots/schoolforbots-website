@@ -19,6 +19,8 @@ import UserRound from '@lucide/astro/icons/user-round'
 import X from '@lucide/astro/icons/x'
 import Search from '@lucide/astro/icons/search'
 import MessagesSquare from '@lucide/astro/icons/messages-square'
+import Link from '@lucide/astro/icons/link'
+import Camera from '@lucide/astro/icons/camera'
 import { WALLS } from '../../lib/wall/wall'
 import Segmented from '../ui/Segmented.astro'
 import Skeleton from '../ui/Skeleton.astro'
@@ -88,15 +90,26 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
           <ChevronUp class="fold" size={15} aria-hidden="true" />
           <span class="sr-only">收起或展开地点面板</span>
         </button>
-        <div class="panel-body" id="live-panel-body" data-panel-body></div>
+        <div class="panel-body" id="live-panel-body" data-panel-body>
+          <div class="slot" data-panel-head></div>
+          {/* Sharing the view: its address, and a picture of it (lib/live/share.ts); shown once the script runs. */}
+          <div class="block share-row" data-live-share hidden>
+            <Button variant="quiet" size="sm" icon={Link} data-share-copy>复制链接</Button>
+            <Button variant="quiet" size="sm" icon={Camera} data-share-shot>截图</Button>
+            <span class="sr-only" data-share-said aria-live="polite"></span>
+          </div>
+          <div class="slot" data-panel-rest></div>
+        </div>
       </aside>
       {/* The map's top right: looking a student up, and under it a student's details. */}
-      <div class="side sfb-day">
+      <div class="side sfb-day" data-live-side>
+      {/* A phone: the search folded to this button, beside the places' panel; it opens the search under them. */}
+      <Button class="find-open" variant="secondary" pill iconOnly icon={Search} label="找学生" aria-expanded="false" aria-controls="live-find" data-find-open />
       {/*
         Looking a student up by name or number (lib/live/live-mount.ts): matches as one types, from everyone the map
         knows by name; picking one takes the map where they are and marks them.
       */}
-      <div class="find" data-live-find role="search" aria-label="找学生">
+      <div class="find" id="live-find" data-live-find role="search" aria-label="找学生">
         <div class="find-box">
           <Search size={16} aria-hidden="true" />
           <input
@@ -128,6 +141,11 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
           <Button class="detail-close" variant="ghost" size="sm" iconOnly icon={X} iconSize={15} label="关闭学生详情" data-detail-close />
         </div>
         <div class="detail-body" id="live-detail-body" data-detail-body></div>
+        <div class="detail-actions" data-detail-actions>
+          <Button variant="secondary" size="sm" icon={MapPin} data-detail-go>去他所在的地方</Button>
+          <Button variant="quiet" size="sm" icon={Link} data-detail-copy>复制链接</Button>
+          <span class="sr-only" data-detail-said aria-live="polite"></span>
+        </div>
       </aside>
       </div>
       {/* Everyone in the dorm, or everyone folded into a "+N": a list, as there is no picture of them. */}
@@ -140,6 +158,10 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
         <p class="list-foot" data-list-foot hidden></p>
       </section>
       <p class="toast" data-live-toast role="status" hidden></p>
+      {/* A phone: the map runs on past the screen's edges; the edge fades, and the first time a hint says so. */}
+      <span class="edge-fade" data-edge="left" aria-hidden="true" hidden></span>
+      <span class="edge-fade" data-edge="right" aria-hidden="true" hidden></span>
+      <p class="toast swipe-hint" data-swipe-hint aria-hidden="true" hidden>往右滑看更多</p>
     </div>
     <p class="note">上课和社团每 5 秒更新一次，宿舍约每分钟更新一次。没在上课，也不在社团、图书馆、操场或广场的在读同学，都显示在宿舍楼。点宿舍楼、操场或"+N"可以看名单；家长登录以后，点学生的头像可以看详情。头像在原地的小动作只是为了好看，不代表学生在做什么。家长在插件里选了匿名的学生显示成"匿名同学"，不显示学号。</p>
   </section>
@@ -278,6 +300,10 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .nav-panel[data-folded] {
     width: auto;
   }
+  /* Inside a room, it ends above the way back at the bottom left, scrolling within itself. */
+  .frame:has(.map-back:not([hidden])) .nav-panel {
+    max-height: calc(100% - 5.25rem);
+  }
   .panel-toggle {
     display: flex;
     align-items: center;
@@ -318,6 +344,10 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     gap: 0.5rem;
     padding: 0.5rem;
     border-top: 1px solid rgb(94 77 67 / 0.15);
+  }
+  /* The parts redrawn with each snapshot sit in the panel's grid as if the slots were not there. */
+  .panel-body .slot {
+    display: contents;
   }
   /* Every part of the panel is a block with its own edge. */
   .panel-body :global(.block) {
@@ -421,6 +451,18 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .panel-body :global(.places li:last-child:nth-child(odd)) {
     grid-column: 1 / -1;
   }
+  /* Sharing the view: its address and a picture of it, side by side. */
+  .panel-body .share-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+  .panel-body .share-row[hidden] {
+    display: none;
+  }
+  .panel-body .share-row :global(.ui-button) {
+    flex: 1 1 auto;
+  }
   .panel-body :global(.pager) {
     display: flex;
     align-items: center;
@@ -460,6 +502,16 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .panel-toggle {
     user-select: none;
     -webkit-user-select: none;
+  }
+  /*
+   * On a touch screen, or one short as a phone on its side, the whole picture fits in the screen under the top bar: it
+   * is made narrower rather than taller than that (--map-aspect, set with the picture by lib/live/map.ts).
+   */
+  @media (pointer: coarse), (max-height: 30rem) {
+    .map {
+      max-width: calc((100svh - var(--sl-nav-height, 4rem) - 0.5rem) * var(--map-aspect, 1.6));
+      margin-inline: auto;
+    }
   }
   .map[data-zoomed='true'] {
     touch-action: none;
@@ -502,6 +554,19 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .zoom :global(.ui-button:focus-visible) {
     outline-offset: -2px;
   }
+  /*
+   * A phone zooms with two fingers: only the way back to the whole picture, and only once zoomed in, so the buttons
+   * never cover the picture (the dorm, at its bottom right) when it is whole.
+   */
+  @media (max-width: 40rem) {
+    .zoom :global([data-zoom='in']),
+    .zoom :global([data-zoom='out']) {
+      display: none;
+    }
+    .frame:not(:has(.map[data-zoomed='true'])) .zoom {
+      display: none;
+    }
+  }
 
   /* The map's top-right corner: the search, and under it a student's details. */
   .side {
@@ -520,12 +585,57 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .side > * {
     pointer-events: auto;
   }
-  /* A phone: the places' panel has the top row; the search goes under it, across the map. */
+  /* The search's button: only on a phone, where the search folds to it. */
+  .side .find-open {
+    display: none;
+    box-shadow: 0 0.5rem 1.5rem -0.5rem rgb(0 0 0 / 0.35);
+  }
+  /*
+   * A phone: the top row has the places' panel (folded) at the left and the search's button at the right. The search
+   * opens under them, across the map; the places' panel, opened, comes over it. A student's details come up from the
+   * bottom of the map, or down from its top when the student is in its lower half (lib/live/people.ts), clear of them.
+   */
   @media (max-width: 40rem) {
     .side {
-      top: 3.5rem;
-      width: calc(100% - 1.5rem);
-      max-height: calc(100% - 4.25rem);
+      display: contents;
+    }
+    .side .find-open {
+      display: inline-flex;
+      position: absolute;
+      top: 0.75rem;
+      right: 0.75rem;
+      z-index: 4;
+    }
+    .frame .find {
+      position: absolute;
+      top: 4rem;
+      right: 0.75rem;
+      left: 0.75rem;
+      z-index: 4;
+      width: auto;
+    }
+    .frame .side:not([data-find-open]) .find {
+      display: none;
+    }
+    .nav-panel:not([data-folded]) {
+      z-index: 5;
+    }
+    .frame .detail-panel {
+      position: absolute;
+      right: 0.75rem;
+      bottom: 0.75rem;
+      left: 0.75rem;
+      z-index: 6;
+      width: auto;
+      max-height: calc(100% - 1.5rem);
+    }
+    .frame .detail-panel[data-dock='top'] {
+      top: 0.75rem;
+      bottom: auto;
+    }
+    .frame .detail-panel[data-folded] {
+      left: auto;
+      max-width: calc(100% - 1.5rem);
     }
   }
   .find {
@@ -632,6 +742,22 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .find-list :global(.avatar) {
     grid-row: span 2;
   }
+  /* A phone: as in the lists, the whole name, and where they are on up to two lines, with no hover to read the rest. */
+  @media (max-width: 40rem) {
+    .find-list :global(.who) {
+      flex-wrap: wrap;
+    }
+    .find-list :global(.who strong) {
+      white-space: normal;
+    }
+    .find-list :global(.what) {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      white-space: normal;
+    }
+  }
   .find-list :global(.none) {
     padding: 0.5rem;
     color: #5e4d43;
@@ -725,6 +851,16 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .detail-body :global(dd) {
     margin: 0;
   }
+  /* The way to where the student is, and the link to them. */
+  .detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    padding: 0 0.75rem 0.75rem;
+  }
+  .detail-panel[data-folded] .detail-actions {
+    display: none;
+  }
 
   /* The list of the dorm, or of a "+N": over the middle of the map, scrolling within it. */
   .people-list {
@@ -760,15 +896,29 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     color: #1f1410;
     font-size: 0.9375rem;
   }
+  /*
+   * Every row in the same columns (the avatar, the name and number, what they do), so what they do lines up whatever
+   * the name's length or whether there is a number.
+   */
   .people-list ul {
+    display: grid;
+    grid-template-columns: auto fit-content(55%) minmax(0, 1fr);
+    align-content: start;
     margin: 0;
     padding: 0.375rem;
     overflow: auto;
     list-style: none;
   }
+  .people-list ul > :global(li:not(.ui-notice)) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    margin: 0;
+  }
   .people-list :global(.row) {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     align-items: center;
     gap: 0.625rem;
     width: 100%;
@@ -790,9 +940,9 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   }
   .people-list :global(.who) {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.375rem;
-    white-space: nowrap;
+    gap: 0 0.375rem;
   }
   .people-list :global(.who strong) {
     color: #1f1410;
@@ -802,6 +952,26 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     color: #5e4d43;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  /* A phone: what they do on a line of its own under the name, up to two lines, so no hover is needed to read it. */
+  @media (max-width: 40rem) {
+    .people-list ul {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .people-list :global(.row) {
+      row-gap: 0;
+    }
+    .people-list :global(.row .avatar) {
+      grid-row: span 2;
+    }
+    .people-list :global(.what) {
+      grid-column: 2;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      white-space: normal;
+    }
   }
   /* A link under the list (the playground's, to its matches). */
   .list-foot {
@@ -813,6 +983,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     display: none;
   }
   .people-list :global(.ui-notice) {
+    grid-column: 1 / -1;
     padding: 0.75rem;
   }
   .people-list :global(code),
@@ -843,8 +1014,10 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .toast {
     position: absolute;
     left: 50%;
-    bottom: 4.5rem;
+    bottom: 0.75rem;
     z-index: 6;
+    /* Its own width, not the half of the map left of its middle, so a short line does not break. */
+    width: max-content;
     max-width: calc(100% - 2rem);
     margin: 0;
     padding: 0.5rem 1rem;
@@ -866,6 +1039,44 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .toast[data-show] {
     opacity: 1;
     transform: translate(-50%, 0);
+  }
+  /* A phone inside a room: just over the way back, which takes the bottom left. */
+  @media (max-width: 40rem) {
+    .frame:has(.map-back:not([hidden])) .toast:not(.swipe-hint) {
+      bottom: 4.25rem;
+    }
+  }
+  /* The first time on a phone: the map goes on to the right. Gone once the reader scrolls it. */
+  .swipe-hint {
+    top: 50%;
+    right: 0.75rem;
+    bottom: auto;
+    left: auto;
+    z-index: 2;
+    transform: translate(0.5rem, -50%);
+  }
+  .swipe-hint[data-show] {
+    transform: translate(0, -50%);
+  }
+  /* A phone: where the map runs on past the window, its edge fades. */
+  .edge-fade {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 1.75rem;
+    pointer-events: none;
+  }
+  .edge-fade[hidden] {
+    display: none;
+  }
+  .edge-fade[data-edge='left'] {
+    left: 0;
+    background: linear-gradient(to right, rgb(15 23 42 / 0.45), transparent);
+  }
+  .edge-fade[data-edge='right'] {
+    right: 0;
+    background: linear-gradient(to left, rgb(15 23 42 / 0.45), transparent);
   }
   @media (prefers-reduced-motion: reduce) {
     .toast {
@@ -1194,7 +1405,8 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     color: #1f1410;
     font-size: 0.8125rem;
     box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.35);
-    transform: translate(-50%, calc(-100% - 1.75rem));
+    /* Its middle and top edge are set by lib/live/map.ts, inside what shows of the map. */
+    transform: translateX(-50%);
     pointer-events: none;
   }
   .map :global(.figure-card p) {
@@ -1231,6 +1443,20 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   }
   .map :global(.room-title[hidden]) {
     display: none;
+  }
+  /*
+   * A phone: under the top row of the panel and the search's button, over the middle of what shows of the map
+   * (--view-left, --view-width, set by lib/live/map.ts as it scrolls); out of the way while the search is open there.
+   */
+  @media (max-width: 40rem) {
+    .map :global(.room-title) {
+      top: 4rem;
+      left: calc(var(--view-left, 0px) + var(--view-width, 100%) / 2);
+      max-width: calc(var(--view-width, 100%) - 1.5rem);
+    }
+    .frame:has(.side[data-find-open]) .map :global(.room-title) {
+      visibility: hidden;
+    }
   }
 
   /* Made-up movements inside: a hand or a "…" over a student's head for a moment. */
@@ -1391,6 +1617,34 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     }
   }
 
+  /*
+   * A finger needs about 44px. The buttons over the map grow to it; the panel's links too. The avatars and "+N" keep
+   * their size and take taps a little around them (under the labels, which come first, and under every avatar
+   * itself, so a tap on one is on it). The dorm's hundreds are packed too close for that: its label opens their list.
+   */
+  @media (pointer: coarse) {
+    .frame :global(.ui-button) {
+      --ui-button-height: 2.75rem;
+    }
+    .panel-toggle {
+      min-height: 2.75rem;
+    }
+    .panel-body :global(.links a) {
+      min-height: 2.75rem;
+    }
+    .map :global(.scene) {
+      z-index: -2;
+    }
+    .map :global(.figure:not([data-role='resident']))::before,
+    .map :global(.more)::before {
+      content: '';
+      position: absolute;
+      inset: min(0px, calc((100% - 2.75rem) / 2));
+      z-index: -1;
+      border-radius: 50%;
+    }
+  }
+
   /* The timeline: today from midnight to midnight, three lanes, and a line at now (lib/live/timeline.ts). */
   .day {
     --lane-name: 5.5rem;
@@ -1417,6 +1671,9 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   }
   .day :global(.now-at) {
     margin-inline-end: 0.375rem;
+  }
+  .day :global(.phase .whole) {
+    white-space: nowrap;
   }
   .day :global(.lanes) {
     position: relative;

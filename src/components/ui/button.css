@@ -156,6 +156,32 @@
     cursor: not-allowed;
   }
 
+  /* --- At work (setButtonBusy): a turning ring in place of the icon; not faded as a button that cannot be used is. --- */
+
+  .ui-button[data-busy] {
+    opacity: 1;
+    cursor: progress;
+  }
+  .ui-button[data-busy] > svg {
+    display: none;
+  }
+  .ui-button[data-busy]::before {
+    content: '';
+    flex: none;
+    width: 1em;
+    height: 1em;
+    box-sizing: border-box;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: ui-button-turn 0.8s linear infinite;
+  }
+  @keyframes ui-button-turn {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
   /* --- The keyboard's focus. --- */
 
   .ui-button:focus-visible {
@@ -166,6 +192,10 @@
   @media (prefers-reduced-motion: reduce) {
     .ui-button:not(:disabled, [aria-disabled='true']):active {
       transform: none;
+    }
+    /* Still at work, the ring standing still. */
+    .ui-button[data-busy]::before {
+      animation: none;
     }
     .ui-button[data-variant='text'] .ui-button__label {
       transition: none;

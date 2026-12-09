@@ -2,19 +2,26 @@
 // those who have no avatar of their own there.
 //
 // - A named student's avatar: for a signed-in parent, the student's details open
-//   in a panel at the map's top right, which folds away and closes; for anyone
-//   else, a note that comes and goes says to sign in to see them.
+//   in a panel at the map's top right (on a phone, at its bottom or top, clear of
+//   the student), which folds away and closes, with the way to where the student
+//   is and a link to them to copy; for anyone else, once a visit, a note that
+//   comes and goes says parents see more once signed in.
 // - The dorm's or the playground's label, or a "+N": a list of everyone in the
 //   dorm, on the playground, or in the "+N", over the map; it needs no sign-in, and
 //   each named student in it opens as their avatar does. A list may end with a link
 //   (the playground's, to its matches).
 import { account } from '../parent/account'
 import { notice } from '../ui/notice'
-import { button } from '../ui/button'
+import { button, setButtonDisabled } from '../ui/button'
 import type { Figure } from './live'
+import { oncePerVisit } from './fit'
+import { copyText, flashLabel, studentLink } from './share'
 
 const TOAST_MS = 3000
 const DETAIL_KEY = 'sfb-live-detail'
+/** The note to sign in, once a visit. */
+const SIGN_IN_KEY = 'sfb-live-sign-in'
+export const SIGN_IN_NOTE = '家长登录后可以看更多'
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
@@ -51,11 +58,20 @@ export class People {
   private opener: HTMLElement | null = null
   /** Called when the reader closes the list, or opens another in its place; not when the page closes it. */
   private onClose: (() => void) | null = null
+  private readonly signInNote = oncePerVisit(SIGN_IN_KEY)
+  /** Takes the map to a student and marks them, as the search does (live-mount.ts sets it). */
+  goToStudent: ((f: Figure) => void) | null = null
 
   constructor(
     frame: HTMLElement,
     /** The picture of a figure's avatar, and its colours (map.ts). */
     private readonly avatar: (f: Figure) => HTMLElement,
+    private readonly hooks: {
+      /** The details opened: the avatar's card makes way. */
+      opened?: () => void
+      /** Where on a phone the details go, clear of the student with `key`. */
+      dock?: (key: string) => 'top' | 'bottom'
+    } = {},
   ) {
     this.toast = frame.querySelector<HTMLElement>('[data-live-toast]')
     this.detail = frame.querySelector<HTMLElement>('[data-live-detail]')
@@ -71,11 +87,28 @@ export class People {
   async open(f: Figure, quiet = false): Promise<void> {
     if (!opensDetail(f)) return
     const who = await account()
-    if (!who.signedIn) return quiet ? undefined : this.say('登录以后可以查看学生的详情')
+    if (!who.signedIn) {
+      if (quiet || !this.signInNote.due()) return
+      this.signInNote.seen()
+      return this.say(SIGN_IN_NOTE)
+    }
     this.shown = f.key
     this.drawDetail()
     this.setFolded(false)
     if (this.detail) this.detail.hidden = false
+    this.redock()
+    this.hooks.opened?.()
+  }
+
+  /** Whether a student's details are open. */
+  get detailOpen(): boolean {
+    return this.shown !== null && !!this.detail && !this.detail.hidden
+  }
+
+  /** On a phone, the details move to the edge away from the student, who may have moved. */
+  redock(): void {
+    if (!this.detail || !this.shown) return
+    this.detail.dataset.dock = this.hooks.dock?.(this.shown) ?? 'bottom'
   }
 
   /** Opens the list `source` fills, from the control `opener`; `onClose` when the reader closes it. */
@@ -123,6 +156,19 @@ export class People {
       d.hidden = true
       this.shown = null
     })
+    // The way to where the student is, and the link that finds them.
+    const said = d.querySelector<HTMLElement>('[data-detail-said]')
+    d.querySelector('[data-detail-go]')?.addEventListener('click', () => {
+      const f = this.current()
+      if (f) this.goToStudent?.(f)
+    })
+    const copy = d.querySelector<HTMLElement>('[data-detail-copy]')
+    copy?.addEventListener('click', async () => {
+      const f = this.current()
+      if (!f?.number) return
+      const ok = await copyText(studentLink(location.origin, f.number))
+      flashLabel(copy, ok ? '已复制' : '复制失败', said)
+    })
     try {
       if (sessionStorage.getItem(DETAIL_KEY) === 'folded') this.setFolded(true)
     } catch {
@@ -143,14 +189,22 @@ export class People {
     }
   }
 
+  /** The student whose details are open, when on the campus now. */
+  private current(): Figure | undefined {
+    return this.shown ? this.figures.find((x) => x.key === this.shown) : undefined
+  }
+
   // What the details say. For now what the map already knows; more is to come from the school.
   private drawDetail(): void {
     const d = this.detail
     if (!d || !this.shown) return
-    const f = this.figures.find((x) => x.key === this.shown)
+    const f = this.current()
     const name = d.querySelector<HTMLElement>('[data-detail-name]')
     const body = d.querySelector<HTMLElement>('[data-detail-body]')
     if (!body) return
+    // Gone from the campus: nowhere to go; the link still finds them when they are back.
+    const go = d.querySelector<HTMLElement>('[data-detail-go]')
+    if (go) setButtonDisabled(go, !f)
     if (!f) {
       body.replaceChildren(notice('这名学生现在不在校园里。', { tone: 'empty' }))
       return

@@ -22,6 +22,7 @@ import { button } from '../ui/button'
 import { badge } from '../ui/badge'
 import { look } from './look'
 import { TalkBubbles } from './talk'
+import { crowdCentre, landingX, oncePerVisit, placeCard, scrollTarget } from './fit'
 
 export { capacity, slots } from './rooms'
 export { look } from './look'
@@ -33,6 +34,10 @@ const locations = manifest.campus.locations as unknown as Record<string, { label
  */
 const LABEL_AT: Readonly<Record<string, Point>> = { playground: [0.87, 0.255] }
 const PANEL_KEY = 'sfb-live-panel'
+/** The "往右滑看更多" hint, once a visit: gone for good once the reader has scrolled the map. */
+const SWIPE_KEY = 'sfb-live-swipe'
+/** A screen too small for the panel to start open: a phone upright, or one on its side. */
+const SMALL_SCREEN = '(max-width: 40rem), (max-height: 30rem)'
 /** Under the playground's list: its page of matches. */
 const PLAYGROUND_LINK = { href: PLAYGROUND_PAGE, label: '看比赛结果' }
 
@@ -126,6 +131,12 @@ export class LiveMap {
   private foundShown = false
   /** Whether the list open is the playground's, opened by the address (#playground). */
   private playgroundOpen = false
+  /** On a phone, the window the map scrolls in sideways (LiveCampus.astro); on a wide screen it does not scroll. */
+  private readonly scroller: HTMLElement | null
+  private readonly frame: HTMLElement | null
+  /** Until this time a scroll of the map is the page's own (bringing a view into sight), not the reader's. */
+  private ownScrollUntil = 0
+  private readonly swipe = oncePerVisit(SWIPE_KEY)
 
   constructor(private readonly root: HTMLElement) {
     this.picture = root.querySelector<HTMLImageElement>('img.scene')!
@@ -143,7 +154,14 @@ export class LiveMap {
     this.popover.setAttribute('role', 'status')
     root.append(this.popover)
     const frame = root.closest<HTMLElement>('[data-live-frame]')
-    this.people = frame ? new People(frame, (f) => this.avatarOf(f)) : null
+    this.frame = frame
+    this.scroller = root.closest<HTMLElement>('.map-scroll')
+    this.people = frame
+      ? new People(frame, (f) => this.avatarOf(f), {
+          opened: () => this.hideCard(),
+          dock: (key) => this.dockFor(key),
+        })
+      : null
     root.addEventListener('click', (e) => {
       const target = e.target as HTMLElement
       if (!target.closest('.figure')) this.hideCard()
@@ -165,6 +183,96 @@ export class LiveMap {
     controls?.querySelector('[data-zoom="in"]')?.addEventListener('click', () => this.camera?.zoomBy(1.5))
     controls?.querySelector('[data-zoom="out"]')?.addEventListener('click', () => this.camera?.zoomBy(1 / 1.5))
     controls?.querySelector('[data-zoom="reset"]')?.addEventListener('click', () => this.camera?.reset())
+    this.setUpScroller()
+  }
+
+  /** The picture shown, for a snapshot of it (snapshot.ts); and whether it is between two views now. */
+  get stageEl(): HTMLElement {
+    return this.stage
+  }
+
+  get busy(): boolean {
+    return this.moving
+  }
+
+  /** What the view is called: the room's title, or 全景 on the campus. */
+  get placeName(): string {
+    return (this.scene && this.layout && roomTitle(this.scene, this.layout)) || this.whereName || '全景'
+  }
+
+  // ---------------------------------------------------------------------------
+  // A phone: the map scrolls sideways in its window.
+
+  private setUpScroller(): void {
+    const sc = this.scroller
+    if (!sc) return
+    const update = () => this.edges()
+    sc.addEventListener(
+      'scroll',
+      () => {
+        update()
+        if (Date.now() <= this.ownScrollUntil) return
+        // The reader scrolled it: a card left behind goes, and they know it scrolls.
+        this.hideCard()
+        if (this.swipe.due()) {
+          this.swipe.seen()
+          this.edges()
+        }
+      },
+      { passive: true },
+    )
+    new ResizeObserver(update).observe(sc)
+    update()
+  }
+
+  /** Scrolls the map's window to `left`, as the page's own move (not the reader's). */
+  private scrollTo(left: number): void {
+    const sc = this.scroller
+    if (!sc || Math.abs(sc.scrollLeft - left) < 1) return
+    this.ownScrollUntil = Date.now() + 800
+    sc.scrollTo({ left, behavior: 'auto' })
+  }
+
+  // What shows of the map, for the room's title (kept over the middle of it), the faded edges and the hint.
+  private edges(): void {
+    const sc = this.scroller
+    if (!sc) return
+    const most = sc.scrollWidth - sc.clientWidth
+    this.root.style.setProperty('--view-left', `${sc.scrollLeft}px`)
+    this.root.style.setProperty('--view-width', `${sc.clientWidth}px`)
+    const left = this.frame?.querySelector<HTMLElement>('[data-edge="left"]')
+    const right = this.frame?.querySelector<HTMLElement>('[data-edge="right"]')
+    if (left) left.hidden = most <= 1 || sc.scrollLeft <= 1
+    if (right) right.hidden = most <= 1 || sc.scrollLeft >= most - 1
+    const hint = this.frame?.querySelector<HTMLElement>('[data-swipe-hint]')
+    if (hint) {
+      const show = most > 1 && sc.scrollLeft < most - 1 && this.swipe.due()
+      hint.hidden = !show
+      hint.toggleAttribute('data-show', show)
+    }
+  }
+
+  /**
+   * A new view came up: its window scrolled to where its people are, or back out on the campus to the place just left
+   * (from: the view left). Not when the student looked for is in it: the map goes to them (markFound).
+   */
+  private land(layout: Layout, from: View | undefined): void {
+    const sc = this.scroller
+    if (!sc || sc.scrollWidth <= sc.clientWidth + 1) return this.edges()
+    if (this.found && layout.placed.some((p) => p.figure.key === this.found)) return this.edges()
+    const back = layout.view.kind === 'campus' && from && from.kind !== 'campus' && this.scene ? focusPoint(layout.view, from, this.scene) : null
+    const x = landingX(layout.view.kind, crowdCentre(layout), back)
+    if (x !== null) this.scrollTo(scrollTarget(x, sc.scrollWidth, sc.clientWidth))
+    this.edges()
+  }
+
+  /** Where a student's details go on a phone: at the bottom, or at the top when the student is in the lower half. */
+  private dockFor(key: string): 'top' | 'bottom' {
+    const m = this.mounted.get(key)
+    const frame = this.frame?.getBoundingClientRect()
+    if (!m || !frame) return 'bottom'
+    const r = m.el.getBoundingClientRect()
+    return r.top + r.height / 2 > frame.top + frame.height / 2 ? 'top' : 'bottom'
   }
 
   get currentView(): View {
@@ -251,9 +359,11 @@ export class LiveMap {
 
   private draw(scene: Scene): void {
     const layout = layoutFor(scene, this.view, new Date())
+    const from = this.layout?.view
     this.layout = layout
     const kind = shownKey(layout.view)
-    if (kind !== this.shownKind) this.changePicture(layout, kind)
+    const fresh = kind !== this.shownKind
+    if (fresh) this.changePicture(layout, kind)
     if (layout.view.kind === 'campus') this.campusLabels(scene)
     else this.marks(layout)
     this.place(layout)
@@ -261,6 +371,7 @@ export class LiveMap {
     this.title.hidden = title === null
     this.title.textContent = title ?? ''
     this.renderPanel(panelFor(scene, layout))
+    if (fresh) this.land(layout, from)
     this.people?.update(scene.figures)
     this.showPlayground(layout.view)
     this.root.dataset.view = layout.view.kind
@@ -285,6 +396,8 @@ export class LiveMap {
       art: '美术社的活动室：两圈画架和凳子围着一张静物桌，墙上挂着一幅大风景画',
     }[layout.view.kind]
     this.root.style.aspectRatio = `${p.width} / ${p.height}`
+    // A short screen keeps the whole picture in it by making it narrower (LiveCampus.astro).
+    this.root.style.setProperty('--map-aspect', String(p.width / p.height))
     this.root.style.setProperty('--avatar-size', `${p.avatarSize * 100}cqi`)
     this.bubbles.stop()
     for (const m of this.mounted.values()) m.el.remove()
@@ -449,9 +562,12 @@ export class LiveMap {
     this.markFound()
   }
 
-  /** Marks the student with `key` on the map, from now on wherever they go (null: no one), and shows their card once. */
-  mark(key: string | null): void {
-    if (key !== this.found) {
+  /**
+   * Marks the student with `key` on the map, from now on wherever they go (null: no one), and shows their card once;
+   * `again` brings them into sight and shows it once more, when they were marked already.
+   */
+  mark(key: string | null, again = false): void {
+    if (key !== this.found || again) {
       this.foundShown = false
       this.hideCard()
     }
@@ -472,9 +588,13 @@ export class LiveMap {
     const m = this.found ? this.mounted.get(this.found) : undefined
     if (!m || this.foundShown || this.moving) return
     this.foundShown = true
-    // Into sight (a phone scrolls the map sideways), then the card.
+    // Into sight (a phone scrolls the map sideways), then the card; not over their details when those are open.
+    this.ownScrollUntil = Date.now() + 1000
     m.el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: this.reduce.matches ? 'auto' : 'smooth' })
-    window.setTimeout(() => this.showCard(m.el), this.reduce.matches ? 0 : 350)
+    window.setTimeout(() => {
+      this.people?.redock()
+      if (!this.people?.detailOpen) this.showCard(m.el)
+    }, this.reduce.matches ? 0 : 350)
   }
 
   private inDorm(): HTMLElement[] {
@@ -506,7 +626,7 @@ export class LiveMap {
     if (!panel) return
     const toggle = panel.querySelector<HTMLButtonElement>('[data-panel-toggle]')
     // Folded or open as the reader left it; the first time, folded on a narrow screen, where it would cover the picture.
-    let folded = matchMedia('(max-width: 40rem)').matches
+    let folded = matchMedia(SMALL_SCREEN).matches
     try {
       const kept = sessionStorage.getItem(PANEL_KEY)
       if (kept) folded = kept === 'folded'
@@ -533,8 +653,10 @@ export class LiveMap {
     const where = panel.querySelector<HTMLElement>('[data-panel-where]')
     this.whereName = p.trail[p.trail.length - 1].name
     if (where) where.textContent = this.whereName
-    const body = panel.querySelector<HTMLElement>('[data-panel-body]')
-    if (!body) return
+    // Redrawn with each snapshot around the sharing buttons, which stay (with the focus and what they say).
+    const top = panel.querySelector<HTMLElement>('[data-panel-head]')
+    const rest = panel.querySelector<HTMLElement>('[data-panel-rest]')
+    if (!top || !rest) return
 
     const trail = el('nav', 'trail')
     trail.setAttribute('aria-label', '当前位置')
@@ -562,14 +684,17 @@ export class LiveMap {
     }
     const info = el('div', 'block info-card')
     info.append(...p.info.map((line, i) => el('p', i ? 'info more' : 'info', line)))
-    const parts: Node[] = [head, info]
+    const parts: Node[] = [info]
     if (p.here) {
       const here = this.linkList(p.here.title, p.here.count, p.here.links, 'here')
       if (p.pager) here.append(this.pager(p.pager))
       parts.push(here)
     }
     parts.push(this.linkList('去别处', '', p.places, 'places'))
-    body.replaceChildren(...parts)
+    top.replaceChildren(head)
+    rest.replaceChildren(...parts)
+    const share = panel.querySelector<HTMLElement>('[data-live-share]')
+    if (share) share.hidden = false
   }
 
   private pager(p: NonNullable<Panel['pager']>): HTMLElement {
@@ -654,16 +779,30 @@ export class LiveMap {
     head.append(document.createTextNode(f.name))
     if (f.number) head.append(' ', el('code', undefined, f.number))
     this.popover.append(head, el('p', 'what', f.status))
-    // Placed by where the avatar is on screen, which a zoom or drag has moved from its spot on the picture.
-    const r = node.getBoundingClientRect()
-    const frame = this.root.getBoundingClientRect()
-    this.popover.style.left = `${r.left + r.width / 2 - frame.left}px`
-    this.popover.style.top = `${r.top + r.height / 2 - frame.top}px`
+    // Placed by where the avatar is on screen, which a zoom or drag has moved from its spot on the picture, and kept
+    // inside what shows of the map (a phone scrolls it sideways; the screen may end before it does).
     this.popover.hidden = false
+    const r = node.getBoundingClientRect()
+    const map = this.root.getBoundingClientRect()
+    const win = (this.scroller ?? this.root).getBoundingClientRect()
+    const bounds = {
+      left: Math.max(win.left, 0) - map.left,
+      right: Math.min(win.right, document.documentElement.clientWidth) - map.left,
+      top: win.top - map.top,
+      bottom: win.bottom - map.top,
+    }
+    const at = placeCard(r.left + r.width / 2 - map.left, r.top + r.height / 2 - map.top, { width: this.popover.offsetWidth, height: this.popover.offsetHeight }, bounds)
+    this.popover.style.left = `${at.left}px`
+    this.popover.style.top = `${at.top}px`
   }
 
   private hideCard(): void {
     this.popover.hidden = true
+  }
+
+  /** What the details' "去他所在的地方" does: the search's way to a student (live-mount.ts). */
+  set onGoToStudent(go: (f: Figure) => void) {
+    if (this.people) this.people.goToStudent = go
   }
 
   /** A student picked in the search: their details open for a signed-in parent; nothing is said to anyone else. */

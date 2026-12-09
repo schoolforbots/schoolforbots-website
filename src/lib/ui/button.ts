@@ -108,6 +108,17 @@ export function setButtonLabel(el: HTMLElement, label: string): void {
 }
 
 /**
+ * Says a button is at work (making a picture, say): a turning ring in place of its icon, not usable meanwhile, and
+ * `aria-busy` for screen readers. Its words stay. Off again with `busy` false.
+ */
+export function setButtonBusy(el: HTMLElement, busy: boolean): void {
+  el.toggleAttribute('data-busy', busy)
+  if (busy) el.setAttribute('aria-busy', 'true')
+  else el.removeAttribute('aria-busy')
+  setButtonDisabled(el, busy)
+}
+
+/**
  * Makes a button (or a link made to look like one) usable or not. A link has no `disabled`: it is marked
  * `aria-disabled` and leaves the Tab order, and its address is kept aside until it can be used again.
  */

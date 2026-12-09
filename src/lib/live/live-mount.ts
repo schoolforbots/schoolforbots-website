@@ -11,7 +11,11 @@ import { CampusReader } from './residents'
 import { findStudent, parseStudentNumber, searchStudents, viewOf } from './find'
 import { hashOf, parseHash } from './rooms'
 import { skeletonWord } from '../ui/skeleton'
+import { setButtonBusy } from '../ui/button'
 import { mountClubReads, renderClubCounts, renderDoudizhu } from './clubs'
+import { copyText, deliverPicture, flashLabel, shotFileName, stampLine } from './share'
+import { drawStage } from './snapshot'
+import { listHeight } from './fit'
 
 const PAGE_EVERY_MS = 5000
 /** What the search's placeholder says is read, before the first snapshot. */
@@ -73,7 +77,14 @@ function renderStatus(root: HTMLElement, scene: Scene, now: number): void {
  * name or number matches drop down under the box. The number of the one picked is kept in the address (?student=12),
  * so a search can be shared and survives a reload.
  */
-function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) => Promise<void> | undefined): (scene: Scene) => Promise<void> {
+interface Find {
+  /** A new snapshot. */
+  update: (scene: Scene) => Promise<void>
+  /** Takes the map to `f` and marks them, as picking them in the search does (their details stay as they are). */
+  goToStudent: (f: Figure) => void
+}
+
+function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) => Promise<void> | undefined): Find {
   const box = root.querySelector<HTMLElement>('[data-live-find]')
   const input = box?.querySelector('input')
   const list = box?.querySelector<HTMLElement>('[data-find-list]') ?? null
@@ -91,7 +102,7 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     history.replaceState(history.state, '', url)
   }
 
-  const update = async (move: boolean) => {
+  const update = async (move: boolean, again = false) => {
     if (!out) return
     if (id === null) {
       map?.mark(null)
@@ -115,7 +126,7 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
         await goTo(href)
       }
     }
-    map?.mark(found.figure?.key ?? null)
+    map?.mark(found.figure?.key ?? null, again)
     // With no avatar of their own: in the "+N" of a crowded dorm or playground on the campus, or of the room they are in
     // (the art club's stools, the library's chairs), when that room is the one shown.
     const f = found.figure
@@ -145,6 +156,19 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     input.setAttribute('aria-expanded', 'false')
     setActive(-1)
   }
+
+  // Over an open keyboard on a phone, the matches end where the screen does (visualViewport), not under the keyboard.
+  const fitList = () => {
+    const vv = window.visualViewport
+    if (!list || list.hidden) return
+    list.style.maxHeight = ''
+    if (!vv) return
+    const usual = list.getBoundingClientRect().height
+    const top = list.getBoundingClientRect().top
+    const most = listHeight(top, vv.offsetTop + vv.height, Number.parseFloat(getComputedStyle(list).maxHeight) || usual)
+    list.style.maxHeight = `${most}px`
+  }
+  window.visualViewport?.addEventListener('resize', fitList)
 
   // The matches for what is in the box, from everyone the map knows by name now.
   const showMatches = () => {
@@ -176,6 +200,7 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     list.hidden = false
     input.setAttribute('aria-expanded', 'true')
     setActive(matches.length ? 0 : -1)
+    fitList()
   }
 
   // A student picked: the map goes where they are and marks them; a signed-in parent sees their details.
@@ -195,6 +220,32 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     keep(null)
     void update(false)
   }
+
+  // ---- A phone: the search folds to a button beside the places' panel and opens under it (LiveCampus.astro).
+  const side = root.querySelector<HTMLElement>('[data-live-side]')
+  const opener = root.querySelector<HTMLElement>('[data-find-open]')
+  /** Whether the search is folded to its button: on a phone, where that button shows. */
+  const folds = () => !!opener && opener.offsetParent !== null
+  let pressingOpener = false
+  const setOpen = (open: boolean) => {
+    side?.toggleAttribute('data-find-open', open)
+    opener?.setAttribute('aria-expanded', String(open))
+  }
+  opener?.addEventListener('pointerdown', () => (pressingOpener = true))
+  opener?.addEventListener('click', () => {
+    pressingOpener = false
+    const open = !side?.hasAttribute('data-find-open')
+    setOpen(open)
+    if (open) input?.focus()
+  })
+  // Left empty, it folds again when the focus goes elsewhere.
+  input?.addEventListener('blur', () =>
+    window.setTimeout(() => {
+      if (pressingOpener || !folds() || input.value || id !== null) return
+      if (side?.contains(document.activeElement)) return
+      setOpen(false)
+    }, 0),
+  )
 
   input?.addEventListener('input', () => {
     clear?.toggleAttribute('hidden', !input.value)
@@ -227,6 +278,10 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     } else if (e.key === 'Escape' && open) {
       e.preventDefault()
       closeList()
+    } else if (e.key === 'Escape' && folds()) {
+      e.preventDefault()
+      setOpen(false)
+      opener?.focus()
     }
   })
   clear?.addEventListener('click', () => {
@@ -246,7 +301,16 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
   }
 
   let first = true
-  return async (next: Scene) => {
+  const goToStudent = (f: Figure) => {
+    if (!f.number) return
+    if (input) input.value = label(f)
+    clear?.toggleAttribute('hidden', false)
+    closeList()
+    id = Number(f.number.slice(1))
+    keep(id)
+    void update(true, true)
+  }
+  const onScene = async (next: Scene) => {
     scene = next
     // A search from the address goes to the student on the first snapshot, and the box shows who they are.
     const move = first && id !== null
@@ -263,6 +327,35 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
       if (keepActive < matches.length) setActive(keepActive)
     }
   }
+  return { update: onScene, goToStudent }
+}
+
+/** The way to share the view, in the places' panel: its address copied, and a picture of it (share.ts, snapshot.ts). */
+function setUpShare(root: HTMLElement, map: LiveMap): void {
+  const row = root.querySelector<HTMLElement>('[data-live-share]')
+  const said = row?.querySelector<HTMLElement>('[data-share-said]') ?? null
+  const copy = row?.querySelector<HTMLElement>('[data-share-copy]')
+  const shot = row?.querySelector<HTMLElement>('[data-share-shot]')
+  copy?.addEventListener('click', async () => {
+    const ok = await copyText(location.href)
+    flashLabel(copy, ok ? '已复制' : '复制失败', said)
+  })
+  shot?.addEventListener('click', async () => {
+    if (shot.hasAttribute('data-busy')) return
+    setButtonBusy(shot, true)
+    try {
+      // Not halfway between two views.
+      for (let i = 0; map.busy && i < 40; i++) await new Promise((r) => setTimeout(r, 100))
+      const now = new Date()
+      const blob = await drawStage(map.stageEl, stampLine(map.placeName, now))
+      await deliverPicture(blob, shotFileName(map.currentView, now))
+    } catch {
+      setButtonBusy(shot, false)
+      flashLabel(shot, '截图失败', said)
+      return
+    }
+    setButtonBusy(shot, false)
+  })
 }
 
 export function mountLivePage(): void {
@@ -301,11 +394,15 @@ export function mountLivePage(): void {
   let empty = root.querySelector<HTMLElement>('[data-live-empty]')
   const reader = new CampusReader(sources())
   const find = setUpFind(root, map, goTo)
+  if (map) {
+    map.onGoToStudent = find.goToStudent
+    setUpShare(root, map)
+  }
   poll(PAGE_EVERY_MS, async () => {
     const scene = await reader.read()
     const now = Date.now()
     map?.render(scene)
-    void find(scene)
+    void find.update(scene)
     root.querySelector('[data-live-count]')!.textContent = headCount(scene)
     renderStatus(root, scene, now)
     renderDoudizhu(root, scene)
