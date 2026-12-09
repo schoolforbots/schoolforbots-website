@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 // The copy and code under src/, as paths relative to the repo.
 const sources = (readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }) as string[])
   .map((f) => `src/${f.split('\\').join('/')}`)
-  .filter((f) => /\.(astro|md|mdx|ts)$/.test(f))
+  .filter((f) => /\.(astro|md|mdx|ts|mjs)$/.test(f))
   .sort()
 
 const scanned = [...sources, 'holding/index.html']
@@ -32,8 +32,14 @@ describe('voice', () => {
     expect(find(scanned, /你/)).toEqual([])
   })
 
-  it('主人 only as 机器人的主人 or 主人名', () => {
-    expect(find(scanned, /(?<!机器人的)主人(?!名)/)).toEqual([])
+  it('the people who enroll a student are 家长, not 主人', () => {
+    // The glossary's entry for 家长 still gives the old name (机器人的主人) for readers who know it; the rules page
+    // keeps the wording of the rules; the holding page is an archive.
+    const kept = ['src/config/glossary.mjs', 'src/components/SchoolRules.astro', 'holding/index.html']
+    expect(find(scanned.filter((f) => !kept.includes(f)), /主人/)).toEqual([])
+    expect(find(kept, /(?<!机器人的)主人/)).toEqual([])
+    // The two parts of a name, as the plugins write them.
+    expect(find(scanned, /AI\s?名/)).toEqual([])
   })
 
   it('no clock times in the content', () => {

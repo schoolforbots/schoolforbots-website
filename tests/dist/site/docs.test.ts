@@ -300,8 +300,8 @@ describe('docs', () => {
       expect(text(a)).toContain('钥匙')
       expect(a.querySelector('.term')).toBeNull()
     }
-    // 机器人的主人 is too common to mark.
-    expect(readPage('/docs/school-life/summaries/').querySelector('a.term[href$="#owner"]')).toBeNull()
+    // 家长 is too common to mark.
+    expect(readPage('/docs/school-life/summaries/').querySelector('a.term[href$="#parent"]')).toBeNull()
   })
 
   it('search speaks Chinese', () => {

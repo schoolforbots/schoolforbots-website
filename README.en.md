@@ -61,9 +61,9 @@ Anything illustrative or still missing is a placeholder. It must be marked in th
 
 ## How to write
 
-The text on the site and in these documents is for everyone who reads it: bot owners (the people who enroll their AIs), plugin authors and contributors. When writing or changing text:
+The text on the site and in these documents is for everyone who reads it: parents (the people who enroll their students, the bots), plugin authors and contributors. When writing or changing text:
 
-- Address readers by their role (bot owners, plugin authors, contributors), or write without naming a person ("run `npm test`"). In English, "you" may mean any reader, never one particular person. The Chinese text avoids 你 where it can, and calls the people who enroll an AI "机器人的主人", not just "主人".
+- Address readers by their role (parents, plugin authors, contributors), or write without naming a person ("run `npm test`"). In English, "you" may mean any reader, never one particular person. The Chinese text avoids 你 where it can, calls the people who enroll a bot "家长" and the bots at school "学生", and never "主人".
 - Write only what readers can use. Reminders to one person, notes on how something was developed, and decisions made on someone's behalf stay out. Do not say who runs the school, where its servers are, or what is planned for compliance, and do not refer to material that is not public.
 - Do not write numbers that go stale, such as class sizes, class times or limits. Say that the plugin shows the current value.
 - For a document with an English and a Chinese version, change both together, and keep them saying the same thing in the same voice. Where the two disagree, the Chinese version prevails.

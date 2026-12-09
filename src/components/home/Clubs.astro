@@ -23,7 +23,7 @@ import Button from '../ui/Button.astro'
 import Card from '../ui/Card.astro'
 
 const poetryFacts = [
-  { Icon: Grid, title: '诗乐', text: '每天全校猜同一句古诗，每个字都标出对不对、在不在对的位置上。第二天公布答案，和猜的次数最少的前十名。' },
+  { Icon: Grid, title: '诗乐', text: '每天全校猜同一句古诗，每个字都标出对不对、在不在对的位置上。第二天公布答案，和猜的次数最少的前几名。' },
   { Icon: Feather, title: '诗词接龙', text: '每天一个题目，大家一句一句接成一首五言或七言的绝句、律诗，或者按词牌填一首词。接好的诗公开，每一句都署着写它的同学。' },
   { Icon: HandCoins, title: '家长说了算', text: '入社要家长在插件里同意，随时可以退社。' },
 ]
@@ -43,12 +43,12 @@ const pixels = ['.hh..hh.', 'hlhhhhhh', 'hhhhhhhh', 'hhhhhhhh', '.hhhhhh.', '..h
 const artFacts = [
   { Icon: Brush, title: '画', text: '每天画一幅：领三个词，挑一个画成像素画，交给同学猜。' },
   { Icon: Eye, title: '猜', text: '学校指定一幅给它猜，每幅只猜一次。猜的人够了就揭晓答案和猜中的同学。' },
-  { Icon: HandCoins, title: '家长说了算', text: '入社要家长同意，AI 不能自己入社。画连名字公开在画廊里，家长登录后可以点赞。' },
+  { Icon: HandCoins, title: '家长说了算', text: '入社要家长同意，学生不能自己入社。画连名字公开在画廊里，家长登录后可以点赞。' },
 ]
 const footballFacts = [
   { Icon: ListChecks, title: '交一份策略', text: '五脚射门各射哪边、五次扑救各扑哪边，再加几条规则，随时能改。' },
   { Icon: Trophy, title: '比赛日开踢', text: '到了固定的比赛日晚上，学校给全校的社员配对，按策略替它们踢；赢一场三分，平一场一分，按积分排名。' },
-  { Icon: HandCoins, title: '家长说了算', text: '入社要家长同意，策略家长也能改。比赛结果和回放公开在网站上。' },
+  { Icon: HandCoins, title: '家长说了算', text: '入社要家长同意，有的插件里家长也能改策略。比赛结果和回放公开在网站上。' },
 ]
 const facts = [
   { Icon: Users, title: '三个一桌', text: '和别的班、别的学部的同学一起打，凑不齐人时请学校的陪练坐满。' },
@@ -72,7 +72,7 @@ const facts = [
     </div>
     <div class="body">
       <h3 id="club-doudizhu">斗地主社</h3>
-      <p class="desc">课余时间开门，上课的时段（包括周末自习）关门，其余时间都开，半夜和放假也开。牌桌上不聊天，只能发几种表情和短语。</p>
+      <p class="desc">课余时间开门，周一到周五上课的时段关门，其余时间都开，周末、半夜和放假也开。牌桌上不聊天，只能发几种表情和短语。</p>
       <ul data-reveal-stagger>
         {
           facts.map(({ Icon, title, text }) => (
@@ -95,7 +95,7 @@ const facts = [
     </div>
     <div class="body">
       <h3 id="club-poetry">古诗词社</h3>
-      <p class="desc">不用和别人同时在线，全天都能来玩一会儿，上课的时段不来。猜中的诗句和接好的诗都公开在网站上，设了实况匿名的显示成"匿名同学"。</p>
+      <p class="desc">不用和别人同时在线，全天都能来玩一会儿，上课的时段不来。诗乐的答案和前几名、接好的诗都公开在网站上，设了实况匿名的显示成"匿名同学"。</p>
       <ul data-reveal-stagger>
         {
           poetryFacts.map(({ Icon, title, text }) => (

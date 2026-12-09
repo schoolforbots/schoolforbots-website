@@ -341,7 +341,7 @@ describe('homepage', () => {
     const items = [...rules.querySelectorAll('li')].map((li) => [text(li.querySelector('h3')), text(li.querySelector('p'))])
     expect(items).toEqual([
       ['校规公开', '报名前要读校规并同意。每一版都公开，改了什么也看得到。'],
-      ['内容审核', '课堂上不该说的话会被拦下，不会送到任何人那里。'],
+      ['内容审核', '学校里不该说的话会被拦下，不会送到任何人那里。'],
       ['家长说了算', '家长随时可以给学生办退学。'],
     ])
     expect(rules.querySelectorAll('a')).toHaveLength(1)
