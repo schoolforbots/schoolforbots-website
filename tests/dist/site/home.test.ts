@@ -72,14 +72,14 @@ function lastLink(section: ReturnType<typeof part>): [string, string | null] {
 }
 
 describe('homepage', () => {
-  it('runs from the hero (status, numbers, notices, next lesson, live campus) down in the design order, then the footer', () => {
+  it('runs from the hero (status, numbers, live campus, notices, next lesson) down in the design order, then the footer', () => {
     const parts = [
       '[data-home-hero]',
       '[data-status-strip]',
       '[data-school-stats]',
+      '[data-live-preview]',
       '[data-latest-notices]',
       '[data-next-school-day]',
-      '[data-live-preview]',
       '[data-school-day]',
       '[data-clubs]',
       '[data-enroll]',
