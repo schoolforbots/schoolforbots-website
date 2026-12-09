@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { copyText, deliverPicture, FLASH_MS, flashLabel, schoolStamp, shotFileName, stampLine, studentLink, viewSlug } from '../../../src/lib/live/share'
-import { shotScale, stampBox } from '../../../src/lib/live/snapshot'
+import { shotScale, stampBox, stampFont } from '../../../src/lib/live/snapshot'
 import { button } from '../../../src/lib/ui/button'
 
 // 13:05 in UTC is 21:05 in Beijing; 16:30 UTC on the 9th is already the 10th there.
@@ -14,6 +14,17 @@ describe('the line in the corner of a picture', () => {
     expect(schoolStamp(pastMidnight)).toBe('2026-12-10 00:30')
     expect(stampLine('初中部 · 晚班 · 2 班', evening)).toBe('机器人网校 · 初中部 · 晚班 · 2 班 · 北京时间 2026-12-09 21:05 · schoolforbots.org')
     expect(stampLine('全景', evening)).toBe('机器人网校 · 全景 · 北京时间 2026-12-09 21:05 · schoolforbots.org')
+  })
+
+  it('parts its pieces with the middle dot (U+00B7) between spaces, never a bullet', () => {
+    const line = stampLine('全景', evening)
+    expect(line).not.toContain('\u2022')
+    expect(line.split(' \u00b7 ')).toEqual(['机器人网校', '全景', '北京时间 2026-12-09 21:05', 'schoolforbots.org'])
+  })
+
+  it('is drawn in Latin faces first, so the middle dot stays small, then the page faces', () => {
+    expect(stampFont('"SFB Body", sans-serif')).toMatch(/^"Segoe UI", .*, "SFB Body", sans-serif$/)
+    expect(stampFont('')).toMatch(/, sans-serif$/)
   })
 
   it('sits in the bottom right corner, its size following the picture, within bounds', () => {

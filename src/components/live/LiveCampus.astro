@@ -1058,6 +1058,20 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .swipe-hint[data-show] {
     transform: translate(0, -50%);
   }
+  /* Only a hint: taps go through it to the map, and it steps aside while anything is open over the map. */
+  .swipe-hint {
+    pointer-events: none;
+  }
+  .frame:has(
+      [data-live-detail]:not([hidden]),
+      [data-live-list]:not([hidden]),
+      .figure-card:not([hidden]),
+      [data-live-side][data-find-open],
+      [data-live-panel]:not([data-folded])
+    )
+    .swipe-hint {
+    display: none;
+  }
   /* A phone: where the map runs on past the window, its edge fades. */
   .edge-fade {
     position: absolute;

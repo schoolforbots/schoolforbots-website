@@ -41,6 +41,14 @@ function shown(el: Element): boolean {
   return r.width > 0 && r.height > 0
 }
 
+/**
+ * The corner line's font: Latin faces first, so its · and digits come out as on the page's body text; a Chinese face
+ * alone draws the · as a big round dot. The page's own faces follow for the Chinese.
+ */
+export function stampFont(page: string): string {
+  return `"Segoe UI", "Helvetica Neue", Roboto, Arial, ${page || 'sans-serif'}`
+}
+
 function fontOf(s: CSSStyleDeclaration): string {
   return `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`
 }
@@ -227,7 +235,7 @@ export async function drawStage(stage: HTMLElement, stamp: string): Promise<Blob
   for (const el of stage.querySelectorAll<HTMLElement>('.room-title')) if (shown(el)) d.frame(el)
 
   // The corner line, white on a dark ground, in the page's font.
-  const font = getComputedStyle(stage).fontFamily
+  const font = stampFont(getComputedStyle(stage).fontFamily)
   const probe = stampBox(width, height, 0)
   ctx.font = `600 ${probe.size}px ${font}`
   const box = stampBox(width, height, ctx.measureText(stamp).width)
