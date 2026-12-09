@@ -161,6 +161,8 @@ export interface Layout {
   /** For a table up close: where the cards are played, and from which seats. */
   pile: Point | null
   playing: Point[]
+  /** On the plaza up close: each conversation with someone placed, by `conversationId`, and the keys of those placed. */
+  talks: { id: string; keys: string[] }[]
 }
 
 /**
@@ -223,9 +225,10 @@ const DORM_WIDEST = 0.045
  * Spots `step` apart whose avatars (`size` across) have their middles inside the convex `polygon` (`OVERHANG`), from
  * the top down: columns
  * half a step out of line with their neighbours, like the slanting buildings, started where the most fit. Everything
- * here, heights too, is a share of the picture's width.
+ * here, heights too, is a share of the picture's width. `margin` keeps the spots that much further in (a group's
+ * middle, whose members stand around it).
  */
-function gridIn(polygon: Point[], step: number, size: number): Point[] {
+function gridIn(polygon: Point[], step: number, size: number, margin = 0): Point[] {
   const xs = polygon.map((p) => p[0])
   const ys = polygon.map((p) => p[1])
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
@@ -238,7 +241,7 @@ function gridIn(polygon: Point[], step: number, size: number): Point[] {
     const inwards = n[0] * (middle[0] - x) + n[1] * (middle[1] - y) > 0 ? 1 : -1
     return { n: [n[0] * inwards, n[1] * inwards], at: (n[0] * x + n[1] * y) * inwards }
   })
-  const fits = (x: number, y: number) => sides.every(({ n, at }) => n[0] * x + n[1] * y - at >= size * (0.5 - OVERHANG))
+  const fits = (x: number, y: number) => sides.every(({ n, at }) => n[0] * x + n[1] * y - at >= size * (0.5 - OVERHANG) + margin)
   const across = (step * Math.sqrt(3)) / 2
   const TRIES = 4
   let best: Point[] = []
@@ -315,7 +318,7 @@ export function classroomSeats(): Point[] {
 }
 
 function empty(view: View, picture: Picture): Layout {
-  return { view, picture, placed: [], extra: [], marks: [], pile: null, playing: [] }
+  return { view, picture, placed: [], extra: [], marks: [], pile: null, playing: [], talks: [] }
 }
 
 /** How far an avatar may stick out of its place's edge, as a share of its size: by half, so its middle stays inside. */
@@ -453,10 +456,181 @@ export function layoutTable(scene: Scene, tableId: string, now: Date): Layout {
   return layout
 }
 
+/**
+ * The plaza up close. Those in a conversation stand together in a small huddle (`huddle`), the huddles spread over the
+ * paving, and those walking about alone in the room left, spread out too (`plazaSpots`). Too many for that: those
+ * walking about are folded into a "+N" first; with not even the huddles fitting, everyone stands in rows as on the
+ * campus (`fillCrowd`), each conversation's members one after the other, the conversations first.
+ */
 export function layoutPlaza(scene: Scene, now: Date): Layout {
   const layout = empty({ kind: 'plaza' }, pictureFor(rooms.plaza, now))
-  fillCrowd(layout, scene.figures.filter((f) => f.place === 'plaza'), rooms.plaza.polygons)
+  const here = scene.figures.filter((f) => f.place === 'plaza')
+  const groups = talkGroups(here)
+  const alone = here.filter((f) => f.talk === undefined)
+  const { width, height, avatarSize } = layout.picture
+  const plan = plazaSpots(rooms.plaza.polygons, groups.map((g) => g.figures.length), alone.length, width / height, avatarSize)
+  if (!plan) {
+    fillCrowd(layout, [...groups.flatMap((g) => g.figures), ...alone], rooms.plaza.polygons)
+  } else {
+    const { size } = plan
+    groups.forEach((g, i) => g.figures.forEach((figure, k) => layout.placed.push({ figure, at: plan.groups[i][k], size })))
+    const spots = plan.alone
+    const shown = spots.length < alone.length ? spots.length - 1 : alone.length
+    alone.slice(0, shown).forEach((figure, i) => layout.placed.push({ figure, at: spots[i], size }))
+    if (shown < alone.length) layout.extra.push({ count: alone.length - shown, at: spots[shown], size, figures: alone.slice(shown) })
+  }
+  const placed = new Set(layout.placed.map((p) => p.figure.key))
+  for (const g of groups) {
+    const keys = g.figures.filter((f) => placed.has(f.key)).map((f) => f.key)
+    if (keys.length) layout.talks.push({ id: g.id, keys })
+  }
   return layout
+}
+
+/** The conversations of those on the plaza, by `conversationId`, each with its members in the order they joined (`seat`). */
+export function talkGroups(figures: Figure[]): { id: string; figures: Figure[] }[] {
+  const byId = new Map<string, Figure[]>()
+  for (const f of figures) if (f.talk !== undefined) byId.set(f.talk, [...(byId.get(f.talk) ?? []), f])
+  return [...byId.keys()]
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .map((id) => ({ id, figures: byId.get(id)!.sort((a, b) => (a.seat ?? 0) - (b.seat ?? 0)) }))
+}
+
+/** How far apart the members of a conversation stand, as a share of an avatar: a little of each may be covered. */
+const HUDDLE_APART = 0.95
+/** The paving kept clear between two huddles, and around each for those walking about, as a share of an avatar. */
+const HUDDLE_GAP = 0.8
+
+/**
+ * Where the `n` members of a conversation stand around its middle, `apart` from each other, in the order they joined:
+ * two side by side, three in a triangle, four in a square; more in a ring. As offsets, y downwards.
+ */
+export function huddle(n: number, apart: number): Point[] {
+  const h = apart / 2
+  if (n <= 1) return [[0, 0]]
+  if (n === 2) return [[-h, 0], [h, 0]]
+  if (n === 3) {
+    const tall = (apart * Math.sqrt(3)) / 2
+    return [[0, (-tall * 2) / 3], [-h, tall / 3], [h, tall / 3]]
+  }
+  if (n === 4) return [[-h, -h], [h, -h], [-h, h], [h, h]]
+  const r = apart / (2 * Math.sin(Math.PI / n))
+  return Array.from({ length: n }, (_, i): Point => [r * Math.sin((2 * Math.PI * i) / n), -r * Math.cos((2 * Math.PI * i) / n)])
+}
+
+/**
+ * The `n` of `spots` nearest the middle of `polygon`, measured across its width and height alike (an oval paving's
+ * rings), in the order they came. Few people stand around the middle, more over more of the paving, as on the campus:
+ * the panel over the picture's left side covers its edge.
+ */
+function nearMiddle(spots: Point[], polygon: Point[], n: number): Point[] {
+  if (n >= spots.length) return spots
+  const xs = polygon.map((p) => p[0])
+  const ys = polygon.map((p) => p[1])
+  const [mx, my] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
+  const [rx, ry] = [(Math.max(...xs) - Math.min(...xs)) / 2 || 1, (Math.max(...ys) - Math.min(...ys)) / 2 || 1]
+  const ring = (p: Point) => Math.hypot((p[0] - mx) / rx, (p[1] - my) / ry)
+  const keep = new Set([...spots].sort((p, q) => ring(p) - ring(q)).slice(0, n))
+  return spots.filter((p) => keep.has(p))
+}
+
+/** How many spots to spread `n` people over, out of those nearest the middle: room around each. */
+const ROOM = 2.5
+/** How far apart those walking about stand, as a share of an avatar: the first of these there is room for. */
+const ALONE_APART = [2, 1.5, 1]
+
+/**
+ * `spots` in an order that spreads the first few of them out: the one nearest `middle` first, then each time the one
+ * furthest from all those before it. So one huddle stands in the middle, and more spread over the paving.
+ */
+function spread(spots: Point[], middle: Point): Point[] {
+  if (!spots.length) return []
+  const rest = [...spots]
+  const near = rest.reduce((best, p, i) => (Math.hypot(p[0] - middle[0], p[1] - middle[1]) < Math.hypot(rest[best][0] - middle[0], rest[best][1] - middle[1]) ? i : best), 0)
+  const out = rest.splice(near, 1)
+  const gap = rest.map((p) => Math.hypot(p[0] - out[0][0], p[1] - out[0][1]))
+  while (rest.length) {
+    let far = 0
+    for (let i = 1; i < rest.length; i++) if (gap[i] > gap[far]) far = i
+    const [p] = rest.splice(far, 1)
+    gap.splice(far, 1)
+    out.push(p)
+    for (let i = 0; i < rest.length; i++) gap[i] = Math.min(gap[i], Math.hypot(rest[i][0] - p[0], rest[i][1] - p[1]))
+  }
+  return out
+}
+
+/** `n` of `spots`, as evenly through them as they go (from the top down): spread out, not bunched at the top. */
+function evenly(spots: Point[], n: number): Point[] {
+  if (n >= spots.length) return spots
+  return Array.from({ length: n }, (_, i) => spots[Math.floor(((i + 0.5) * spots.length) / n)])
+}
+
+export interface PlazaPlan {
+  size: number
+  /** For each conversation, in order, where each member stands. */
+  groups: Point[][]
+  /**
+   * Where those walking about alone stand: one each, or, when there are fewer spots than they are, all but the last
+   * for the first ones and the last for a "+N" of the rest.
+   */
+  alone: Point[]
+}
+
+// The plaza's plan changes only with how many are in each conversation and how many walk about, not with each snapshot.
+const plansKept = new Map<string, PlazaPlan | null>()
+
+/**
+ * Where everyone on the plaza stands (`layoutPlaza`): `groups` the sizes of the conversations, in order, `alone` how many
+ * walk about. All avatars one size, as large as lets everyone stand apart, down to the smallest the dorm has. At the
+ * smallest, the huddles keep their places and those walking about fill what spots are left, the last a "+N". Null
+ * when not even the huddles fit (or there is no room left for a "+N"). Heights are shares of the picture's height.
+ */
+export function plazaSpots(polygons: Point[][], groups: number[], alone: number, aspect: number, largest: number): PlazaPlan | null {
+  const key = JSON.stringify([polygons, groups, alone, aspect, largest])
+  if (plansKept.has(key)) return plansKept.get(key)!
+  if (plansKept.size > 200) plansKept.clear()
+  const plan = planPlaza(polygons, groups, alone, aspect, largest)
+  plansKept.set(key, plan)
+  return plan
+}
+
+function planPlaza(polygons: Point[][], groups: number[], alone: number, aspect: number, largest: number): PlazaPlan | null {
+  const square = polygons.map((polygon) => polygon.map(([x, y]): Point => [x, y / aspect]))
+  const middleOf = (polygon: Point[]): Point => [polygon.reduce((a, p) => a + p[0], 0) / polygon.length, polygon.reduce((a, p) => a + p[1], 0) / polygon.length]
+  const most = Math.max(1, ...groups)
+  for (let size = Math.max(largest, DORM_SMALLEST); ; size = Math.max(DORM_SMALLEST, size * 0.95)) {
+    const last = size === DORM_SMALLEST
+    const apart = size * HUDDLE_APART
+    // How far a member stands from the huddle's middle, at most: the huddles' middles keep that far in.
+    const reach = Math.max(...huddle(most, apart).map(([x, y]) => Math.hypot(x, y)))
+    const step = 2 * reach + size * (1 + HUDDLE_GAP)
+    const middles = square.flatMap((polygon) => spread(nearMiddle(gridIn(polygon, step, size, reach), polygon, Math.ceil(groups.length * ROOM)), middleOf(polygon)))
+    if (middles.length >= groups.length) {
+      const at = groups.map((n, i) => huddle(n, apart).map(([x, y]): Point => [middles[i][0] + x, middles[i][1] + y]))
+      const taken = at.flat()
+      // Those walking about: spots clear of the huddles, as far apart as the room allows (two side by side would look
+      // like a conversation), down to an avatar apart.
+      const clearAt = (step: number) =>
+        square.flatMap((polygon) =>
+          nearMiddle(
+            gridIn(polygon, step, size).filter(([x, y]) => taken.every(([tx, ty]) => Math.hypot(x - tx, y - ty) >= size * (1 + HUDDLE_GAP))),
+            polygon,
+            Math.ceil(alone * ROOM),
+          ),
+        )
+      let clear: Point[] = []
+      for (const apart of ALONE_APART) {
+        clear = clearAt(size * apart)
+        if (clear.length >= alone) break
+      }
+      if (clear.length >= alone || (last && (clear.length > 0 || alone === 0))) {
+        const back = (p: Point): Point => [p[0], p[1] * aspect]
+        return { size, groups: at.map((g) => g.map(back)), alone: evenly(clear, alone).map(back) }
+      }
+    }
+    if (last) return null
+  }
 }
 
 /**
