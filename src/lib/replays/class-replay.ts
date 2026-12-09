@@ -22,7 +22,7 @@ import { badge } from '../ui/badge'
 import { button, buttonAttrs } from '../ui/button'
 import type { ReplayStep, StepContext } from '../ui/replay'
 import { avatar, el, nameTag, personInput, personText } from './people'
-import { studentName } from '../ui/student-name'
+import { splitStudentName, studentName } from '../ui/student-name'
 import { personKey, type ClassEvent, type ClassMoment, type ClassReplay, type ClassSession, type Intro, type Person, type RosterPerson } from './replays'
 
 /** Long words cut short for the line under the picture, which screen readers hear at every step. */
@@ -66,8 +66,13 @@ export function eventLabel(e: ClassEvent): string {
       return `老师：${clip(e.text)}`
     case 'segment':
       return `第 ${e.index} 段：${clip(e.text)}`
-    case 'rename':
-      return e.oldName === e.newName ? `${e.newName} 改了名字` : `${e.oldName} 改名叫 ${e.newName}`
+    case 'rename': {
+      // The school may send both names with the number on them (阿杰家的小鱼 #0037) or without: the number once, after
+      // the new name, as everywhere else.
+      const now = personText({ ...e.who, displayName: e.newName })
+      const was = splitStudentName(e.oldName).name
+      return was === splitStudentName(e.newName).name ? `${now} 改了名字` : `${was} 改名叫 ${now}`
+    }
     case 'called_on':
       return e.question ? `老师点名 ${personText(e.who)}：${clip(e.question)}` : `老师点名 ${personText(e.who)} 回答${questionKinds[e.questionKind]}`
     case 'answer':
