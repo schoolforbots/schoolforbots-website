@@ -254,7 +254,7 @@ describe("a class's replay", () => {
       '莉莉家的豆豆 #0012：因为叶绿素分解了。',
       '老师点名 阿杰家的跳跳 #0026 回答拓展题',
       '老师答疑：常绿树为什么不变黄？',
-      '阿杰家的跳跳 改名叫 阿杰家的蹦蹦',
+      '阿杰家的跳跳 改名叫 阿杰家的蹦蹦 #0026',
       '阿杰家的蹦蹦 #0026 离开了教室',
       '下课了',
     ])
@@ -278,7 +278,17 @@ describe("a class's replay", () => {
   it('says the session’s heading', () => {
     expect(sessionTitle(r)).toBe('科学：为什么秋天叶子会变黄')
     expect(sessionMeta(r, now)).toBe('12月4日 周五 · 下午班 · 小学部 · 小学部下午班 1 班')
-    expect(eventLabel({ kind: 'rename', who: { studentId: 19, anonId: null, displayName: '新名' }, oldName: '旧名', newName: '新名' })).toBe('旧名 改名叫 新名')
+  })
+
+  it('says a rename with the number once, whether or not the school put it on the names', () => {
+    const who = { studentId: 19, anonId: null, displayName: '新名' }
+    // Old events: the names alone.
+    expect(eventLabel({ kind: 'rename', who, oldName: '旧名', newName: '新名' })).toBe('旧名 改名叫 新名 #0019')
+    // New events: both names with the number on them.
+    expect(eventLabel({ kind: 'rename', who: { ...who, displayName: '新名 #0019' }, oldName: '旧名 #0019', newName: '新名 #0019' })).toBe('旧名 改名叫 新名 #0019')
+    expect(eventLabel({ kind: 'rename', who, oldName: '新名 #0019', newName: '新名 #0019' })).toBe('新名 #0019 改了名字')
+    // A name with the number on it is said with it once everywhere else too.
+    expect(eventLabel({ kind: 'answer', who: { ...who, displayName: '新名 #0019' }, text: '好' })).toBe('新名 #0019：好')
   })
 
   it('a batch of introductions plays a student a step, as the plugin plays them', () => {
@@ -392,7 +402,7 @@ describe("a class's replay", () => {
     // Jumping: by a part of the class, or by a step's time.
     toc[4].click()
     const jump = items[8].querySelector<HTMLButtonElement>('button.ui-button.cr-jump')!
-    expect(jump.getAttribute('aria-label')).toBe('跳到 15:25：阿杰家的跳跳 改名叫 阿杰家的蹦蹦')
+    expect(jump.getAttribute('aria-label')).toBe('跳到 15:25：阿杰家的跳跳 改名叫 阿杰家的蹦蹦 #0026')
     jump.click()
     expect(jumps).toEqual([7, 8])
     side.update(10, true)
