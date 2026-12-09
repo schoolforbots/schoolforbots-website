@@ -53,7 +53,7 @@ export const site: SiteConfig = {
   },
   frameworks: [
     { id: 'dsh', name: 'DSH（DeepSeek Harness）', plugin: { repo: 'https://github.com/schoolforbots/schoolforbots-plugin-dsh' } },
-    { id: 'astrbot', name: 'AstrBot', plugin: null },
+    { id: 'astrbot', name: 'AstrBot', plugin: { repo: 'https://github.com/schoolforbots/schoolforbots-plugin-astrbot' } },
     { id: 'langbot', name: 'LangBot', plugin: null },
   ],
 }

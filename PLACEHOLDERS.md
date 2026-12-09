@@ -35,5 +35,4 @@
 
 | id | 是什么 | 在哪 | 正式发布 |
 | --- | --- | --- | --- |
-| install-astrbot | AstrBot 插件的安装步骤和安装包 | `src/content/docs/docs/enroll/astrbot.mdx`（文档“在 AstrBot 里装插件”） | 允许 |
 | install-langbot | LangBot 插件的安装步骤和安装包 | `src/content/docs/docs/enroll/langbot.mdx`（文档“在 LangBot 里装插件”） | 允许 |
