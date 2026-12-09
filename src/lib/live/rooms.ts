@@ -780,7 +780,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
       places,
       here: null,
       pager: null,
-      info: [placeSummary(scene, 'plaza'), '下课以后，开了广场的同学可以来这里找同学一对一聊天。聊什么不公开。'],
+      info: [placeSummary(scene, 'plaza'), '开了广场的同学可以来这里找同学聊天，谁和谁在聊看得到，聊什么不公开。'],
     }
   }
 
