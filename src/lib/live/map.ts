@@ -11,7 +11,8 @@
 // into focus; coming out, the room shrinks and blurs away, and the outer picture
 // comes into focus from close on the place just left. Between snapshots (five seconds) the avatars make
 // small made-up movements, and at a table up close cards fly to the middle; these
-// say nothing about what the students do.
+// say nothing about what the students do. On the plaza up close, a "…" now and then over
+// one of each conversation (talk.ts): that they talk, never what.
 import manifest from '../../data/school-assets.json'
 import { IN_CLUB_CENTRE, placeNames, placeSummary, placeTag, PLACES, type Figure, type PlaceKey, type Scene } from './live'
 import { Camera } from './camera'
@@ -20,6 +21,7 @@ import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, PLAYGROUND_HREF, PL
 import { button } from '../ui/button'
 import { badge } from '../ui/badge'
 import { look } from './look'
+import { TalkBubbles } from './talk'
 
 export { capacity, slots } from './rooms'
 export { look } from './look'
@@ -109,6 +111,14 @@ export class LiveMap {
   private tossAt = 0
   /** The avatars with a character from the poetry room over them now. */
   private readonly popping = new WeakSet<HTMLElement>()
+  /** The "…" over those talking on the plaza up close; and when each one shown goes. */
+  private readonly bubbles = new TalkBubbles({
+    talks: () => (this.layout?.view.kind === 'plaza' ? this.layout.talks : []),
+    show: (key, ms) => this.showBubble(key, ms),
+    hide: (key) => this.hideBubble(key),
+    paused: () => document.hidden,
+  })
+  private readonly bubbleEnds = new WeakMap<HTMLElement, number>()
   /** Goes to a view by its address, as a link would (live-mount.ts sets it). */
   navigate: ((href: string) => void) | null = null
   /** The student the reader looked for (a figure's key), marked wherever they are; and whether their card was shown. */
@@ -255,6 +265,8 @@ export class LiveMap {
     this.showPlayground(layout.view)
     this.root.dataset.view = layout.view.kind
     this.startFidgeting()
+    if (layout.view.kind === 'plaza' && !this.reduce.matches) this.bubbles.sync()
+    else this.bubbles.stop()
   }
 
   // A new view: the picture, its proportions and avatar size, and no one carried over from the last one.
@@ -274,6 +286,7 @@ export class LiveMap {
     }[layout.view.kind]
     this.root.style.aspectRatio = `${p.width} / ${p.height}`
     this.root.style.setProperty('--avatar-size', `${p.avatarSize * 100}cqi`)
+    this.bubbles.stop()
     for (const m of this.mounted.values()) m.el.remove()
     this.mounted.clear()
     this.layer.replaceChildren()
@@ -405,6 +418,8 @@ export class LiveMap {
         requestAnimationFrame(() => requestAnimationFrame(() => node.removeAttribute('data-entering')))
       }
       m.figure = figure
+      // Out of their conversation: no "…" over them any more.
+      if (figure.talk === undefined && m.el.dataset.gesture === 'talk') this.hideBubble(key)
       this.dress(m.el, figure)
       m.el.dataset.place = figure.place
       m.el.dataset.role = figure.role
@@ -753,6 +768,29 @@ export class LiveMap {
       }
       this.tossCard()
     }, 1600)
+  }
+
+  // A "…" over one talking on the plaza, for `ms`: the same white bubble as in a classroom, staying longer.
+  private showBubble(key: string, ms: number): void {
+    const m = this.mounted.get(key)
+    if (!m || m.figure.talk === undefined) return
+    window.clearTimeout(this.bubbleEnds.get(m.el))
+    // Started afresh, even over the same one twice running.
+    m.el.removeAttribute('data-gesture')
+    void m.el.offsetWidth
+    m.el.style.setProperty('--gesture-ms', `${ms}ms`)
+    m.el.dataset.gesture = 'talk'
+    this.bubbleEnds.set(
+      m.el,
+      window.setTimeout(() => this.hideBubble(key), ms),
+    )
+  }
+
+  private hideBubble(key: string): void {
+    const m = this.mounted.get(key)
+    if (!m || m.el.dataset.gesture !== 'talk') return
+    window.clearTimeout(this.bubbleEnds.get(m.el))
+    m.el.removeAttribute('data-gesture')
   }
 
   // In the poetry room a character rises from a student and fades: brushed in ink at the desk, on a 诗乐 tile (right,

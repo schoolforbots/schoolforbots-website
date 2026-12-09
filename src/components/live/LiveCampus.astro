@@ -1251,8 +1251,13 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .map :global(.figure[data-gesture='hand'])::after {
     content: '✋';
   }
-  .map :global(.figure[data-gesture='dots'])::after {
+  .map :global(.figure[data-gesture='dots'])::after,
+  .map :global(.figure[data-gesture='talk'])::after {
     content: '…';
+  }
+  /* On the plaza up close: the same "…" over one of a conversation, for as long as map.ts says. */
+  .map :global(.figure[data-gesture='talk'])::after {
+    animation-duration: var(--gesture-ms, 2.5s);
   }
   /* In the library: a bulb that lights up over a reader, an empty speech bubble over one at the message wall. */
   .map :global(.figure[data-gesture='bulb'])::after {

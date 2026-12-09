@@ -8,8 +8,8 @@
 //   each table: who sits at it, who waits, who watches. From the library on, also
 //   who is in it: at the reading tables (with the past lesson they opened) or at
 //   the message wall in its cafe corner. From 1.10.0, also the after-class square:
-//   whether it is open and who is on it (the plaza on the map), never who talks to
-//   whom. Later, also who is on the playground (practising penalties or handing in
+//   whether it is open and who is on it (the plaza on the map). From 1.12.0, also who
+//   talks with whom there (`conversations`), never what they say. Later, also who is on the playground (practising penalties or handing in
 //   a strategy for the next match), and who is in the art club's room (drawing, or
 //   guessing others' pictures).
 //
@@ -30,7 +30,7 @@
 // and puts them together into one scene: who is where, and what each place says.
 import { fetchJson } from '../status/fetch-json'
 import type { Division, Slot } from '../school/next-school-day'
-import { formatStudentNumber } from '../ui/student-name'
+import { formatStudentNumber, studentNameText } from '../ui/student-name'
 
 export type StepName = 'doors' | 'opening' | 'segment' | 'qa' | 'call_on' | 'dismissal'
 
@@ -127,6 +127,18 @@ export interface ClubLive {
 export interface Square {
   open: boolean
   students: LivePerson[]
+  /**
+   * Who talks with whom on the square (1.12.0 on): each conversation going on, its members in the order they joined.
+   * One on the square in none of them walks about alone. Undefined from an older school, or when it cannot be read:
+   * then everyone there walks about alone, and the rest of the square is used all the same.
+   */
+  conversations?: Conversation[]
+}
+
+export interface Conversation {
+  /** The same while the conversation lasts; gone with it. */
+  conversationId: string
+  members: LivePerson[]
 }
 
 /** A past lesson in the library: the same entry as in its catalogue. */
@@ -197,7 +209,25 @@ function parsePeople(v: unknown): LivePerson[] | undefined {
 function parseSquare(v: unknown): Square | undefined {
   if (!isObject(v) || typeof v.open !== 'boolean') return undefined
   const students = parsePeople(v.students)
-  return students ? { open: v.open, students } : undefined
+  if (!students) return undefined
+  const conversations = parseConversations(v.conversations)
+  return conversations ? { open: v.open, students, conversations } : { open: v.open, students }
+}
+
+/**
+ * Who talks with whom on the square; undefined when the school does not say or says it in a shape the page cannot read.
+ * Either way everyone on the square is then drawn walking about alone: a bad list costs the groups, not the square.
+ */
+function parseConversations(v: unknown): Conversation[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out: Conversation[] = []
+  for (const c of v) {
+    if (!isObject(c) || typeof c.conversationId !== 'string' || c.conversationId === '') return undefined
+    const members = parsePeople(c.members)
+    if (!members) return undefined
+    out.push({ conversationId: c.conversationId, members })
+  }
+  return out
 }
 
 export function parseClassLive(body: unknown): ClassLive | undefined {
@@ -388,8 +418,13 @@ export interface Figure {
   room: string | null
   /** What they do where they are: in class (a teacher or a student), at a table (seated, waiting or watching), in the club's lobby, on the square, in the dorm. */
   role: 'teacher' | 'pupil' | 'seated' | 'waiting' | 'watching' | 'lobby' | 'square' | 'jielong' | 'poemle' | 'reading' | 'wall' | 'playground' | 'art' | 'resident'
-  /** The seat they sit in at their table (0, 1, 2), for the seated; for a resident, where they are in the list of the enrolled, which orders the dorm. */
+  /**
+   * The seat they sit in at their table (0, 1, 2), for the seated; for a resident, where they are in the list of the
+   * enrolled, which orders the dorm; for one in a conversation on the square, when they joined it (0 the first).
+   */
   seat: number | null
+  /** For one on the square in a conversation: its `conversationId`. Left out for everyone else. */
+  talk?: string
 }
 
 export interface Scene {
@@ -446,6 +481,26 @@ export function stepText(step: Classroom['step'], kind: Classroom['kind']): stri
 
 /** What one on the playground does: practising penalties with the sparring partner, or getting ready for a match. */
 export const PLAYGROUND_STATUS = '在操场练点球'
+
+/** What one on the square does who is in no conversation. */
+export const STROLL_STATUS = '在广场闲逛'
+
+/** How many of the others in a conversation its line names. */
+export const TALK_NAMES = 3
+
+/** How someone in a conversation is named in another member's line: name and number, or 匿名同学. */
+const talkName = (p: LivePerson) => (p.anonymous ? '匿名同学' : studentNameText({ name: p.aiName ?? '', studentId: p.studentId }))
+
+/** What one on the square does: talking with the others of their conversation (`members`, themselves among them), or walking about. */
+export function squareStatus(self: LivePerson, members: LivePerson[] | undefined): string {
+  if (!members) return STROLL_STATUS
+  const others = members.filter((m) => personKey(m) !== personKey(self))
+  if (!others.length) return STROLL_STATUS
+  return `在跟 ${others.slice(0, TALK_NAMES).map(talkName).join('、')} 说话`
+}
+
+/** Who a person is across the answers: the named by student number, the anonymous by anonId. */
+const personKey = (p: LivePerson) => (p.anonymous ? `anon:${p.anonId}` : `s:${p.studentId}`)
 
 /** What one in the art club's room does: the school does not say which, so either. */
 export const ART_STATUS = '在美术社画画或猜画'
@@ -601,7 +656,17 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
   for (const p of club?.playground?.students ?? []) inClub.push(studentFigure(p, 'club', { place: 'playground', status: PLAYGROUND_STATUS, tableId: null, room: null, role: 'playground', seat: null }))
   // The art club's room last of the club's places: each student in one of them, by their last request.
   for (const p of club?.art?.students ?? []) inClub.push(studentFigure(p, 'club', { place: 'art', status: ART_STATUS, tableId: null, room: null, role: 'art', seat: null }))
-  for (const p of square?.students ?? []) onSquare.push(studentFigure(p, 'class', { place: 'plaza', status: '在广场', tableId: null, room: null, role: 'square', seat: null }))
+  // Each on the square with the conversation they are in, the first that has them; the others there walk about.
+  const talks = new Map<string, Conversation>()
+  for (const c of square?.conversations ?? []) for (const m of c.members) if (!talks.has(personKey(m))) talks.set(personKey(m), c)
+  for (const p of square?.students ?? []) {
+    const c = talks.get(personKey(p))
+    const status = squareStatus(p, c?.members)
+    const talking = c !== undefined && status !== STROLL_STATUS
+    const seat = talking ? c.members.findIndex((m) => personKey(m) === personKey(p)) : null
+    const figure = studentFigure(p, 'class', { place: 'plaza', status, tableId: null, room: null, role: 'square', seat })
+    onSquare.push(talking ? { ...figure, talk: c.conversationId } : figure)
+  }
 
   // Each student once, in the first place that has them.
   const seen = new Set<string>()

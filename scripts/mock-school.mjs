@@ -12,6 +12,10 @@
 //   MOCK_DORM=none npm run mock:school     # a school before 1.6.0: no dorm in GET /v1/class/live
 //   MOCK_SQUARE=class npm run mock:school  # a school before 1.10.0: the square in GET /v1/class/live, not the club's
 //   MOCK_SQUARE=none npm run mock:school   # a school before the square: in neither
+//   MOCK_TALKS=old npm run mock:school     # a school before 1.12.0: no conversations on the square (everyone there walks
+//                                          # about alone); bad: conversations in a shape the site cannot read
+//   MOCK_SQUARERS=80 npm run mock:school   # how many are on the square (13), to see more than it holds; about four in
+//                                          # five of them in conversations of two to four
 //   MOCK_MAINTENANCE=on npm run mock:school # the school calendar says the school is under maintenance
 //   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
 //   kept in memory, so restarting the mock signs everyone out. A parent has two students: the first with a week of
@@ -240,9 +244,43 @@ const enrolledName = (i) => `${NAME_WORDS[Math.floor(i / NAMES.length) % NAME_WO
 const clubName = (owner, aiName, id) => `${owner}家的${aiName} #${String(id).padStart(4, '0')}`
 const enrolled = (i) => ({ studentId: 300 + i, aiName: enrolledName(i), anonymous: i % 15 === 7, aiType: TYPES[(i * 5) % TYPES.length], avatar: COLORS[(i * 3) % COLORS.length] })
 const squareMode = process.env.MOCK_SQUARE === 'none' || process.env.MOCK_SQUARE === 'class' ? process.env.MOCK_SQUARE : 'club'
-const onSquare = () => [...[0, 1, 2, 7].map(enrolled), pool[29]].map(person)
+// MOCK_SQUARERS: how many on the square, the one also in the lobby among them (13). Of the enrolled, those no other place
+// of the mock takes (the poetry room, the library, the playground and the art club take some of 3 to 69).
+const squarers = Math.max(1, Number(process.env.MOCK_SQUARERS ?? 13))
+const SQUARE_FROM = [0, 1, 2, 7, ...Array.from({ length: 20 }, (_, i) => 20 + i)]
+const onSquare = () => [pool[29], ...Array.from({ length: squarers - 1 }, (_, i) => enrolled(SQUARE_FROM[i] ?? 70 + i))].map(person)
+// Who talks with whom (1.12.0 on): those on the square in turn in conversations of 3, 2 (an anonymous student in it),
+// 4, then one walking about, 2, 3, two walking about, and again. Every half minute something changes: the first
+// conversation of two ends (both back to walking about), someone leaves the first conversation, then joins it again.
+// MOCK_TALKS=old: a school before them; bad: in a shape the site cannot read.
+const talksMode = process.env.MOCK_TALKS === 'old' || process.env.MOCK_TALKS === 'bad' ? process.env.MOCK_TALKS : 'on'
+const TALK_SIZES = [3, 2, 4, 0, 2, 3, 0, 0]
+function conversations(students) {
+  if (talksMode === 'old') return {}
+  if (talksMode === 'bad') return { conversations: [{ conversationId: 7, members: 'everyone' }] }
+  const phase = Math.floor(tick() / 6) % 3
+  const out = []
+  let pairs = 0
+  for (let i = 0, k = 0; i < students.length; k++) {
+    const size = TALK_SIZES[k % TALK_SIZES.length]
+    if (!size) {
+      i++
+      continue
+    }
+    let members = students.slice(i, i + size)
+    i += size
+    if (size === 2 && pairs++ === 0 && phase === 1) continue
+    if (k === 0 && phase === 2) members = members.slice(0, -1)
+    if (members.length >= 2) out.push({ conversationId: `cv${String(k).padStart(3, '0')}Qx${k * 37}`, members })
+  }
+  return { conversations: out }
+}
 const square = () => (squareMode === 'none' ? {} : { square: { open: true, students: squareMode === 'class' ? onSquare() : [] } })
-const clubSquare = () => (squareMode === 'club' ? { square: { open: true, students: onSquare() } } : {})
+const clubSquare = () => {
+  if (squareMode !== 'club') return {}
+  const students = onSquare()
+  return { square: { open: true, students, ...conversations(students) } }
+}
 // The dorm (1.6.0 on), unless MOCK_DORM=none: everyone enrolled not in these classrooms nor on the class service's
 // square; those in the club too, as the school's class service does not know of it, and from 1.10.0 those on the square.
 function dorm(classrooms, sq) {

@@ -23,7 +23,7 @@ describe('the after-class square', () => {
     const s = scene(classLive({ open: true, students: [named(1), anon('k1')] }))
     expect(where(s)).toMatchObject({ '#0001': 'plaza', 'anon:k1': 'plaza', '#0005': 'club' })
     expect(s.figures.find((f) => f.number === '#0005')?.status).toBe('在社团活动中心大厅')
-    expect(s.figures.find((f) => f.number === '#0001')?.status).toBe('在广场')
+    expect(s.figures.find((f) => f.number === '#0001')?.status).toBe('在广场闲逛')
     expect(placeTag(s, 'plaza')).toBe('2')
     expect(placeSummary(s, 'plaza')).toBe('2 名在广场')
     // Those on the square are not in the dorm: 2 and 9 by name, one of the two anonymous.
@@ -78,7 +78,7 @@ describe('the square in the club service (1.10.0 on)', () => {
   it("puts those on the club's square on the plaza, and the lobby in the club", () => {
     const s = scene(newClass(), withSquare([named(1), anon('k1')]))
     expect(where(s)).toMatchObject({ '#0001': 'plaza', 'anon:k1': 'plaza', '#0005': 'club' })
-    expect(s.figures.find((f) => f.number === '#0001')?.status).toBe('在广场')
+    expect(s.figures.find((f) => f.number === '#0001')?.status).toBe('在广场闲逛')
     expect(s.plaza).toBe('square')
     expect(placeTag(s, 'plaza')).toBe('2')
     expect(placeSummary(s, 'plaza')).toBe('2 名在广场')
