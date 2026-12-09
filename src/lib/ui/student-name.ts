@@ -1,5 +1,5 @@
 /*
- * A student's full name with their number right after it, on one line (`ui-student-name`): 阿杰家的小鱼 #0037. Every
+ * A student's full name with their number right after it (`ui-student-name`): 阿杰家的小鱼 #0037. Every
  * place on the site that names a student by their full name uses it. Styles: components/ui/student-name.css. The same
  * HTML comes from components/ui/StudentName.astro and from `studentName()` below:
  *
@@ -14,11 +14,16 @@
  * - A name the school sent with its number already on it (the clubs' `"阿杰家的小鱼 #0037"`) has it taken off first,
  *   so it is not said twice; with no `studentId`, the number on the name is the one shown.
  * - 匿名同学, one who has left the school and the sparring partner (`anonymous`) have their name only.
- * - A long name is cut with an ellipsis; the number always shows whole. The full text is the title, and screen
- *   readers hear "阿杰家的小鱼，学号 0037".
- * - `wrap`, for a narrow place where a cut name would say too little (the two sides of a match on a phone): the name
- *   runs on to the next line instead, and the number follows its last word, never split from it.
+ * - A long name runs on to the next line like words in a sentence, and the number follows its last word, never split
+ *   from it: the whole name is always there to read, on a phone too. Screen readers hear "阿杰家的小鱼，学号 0037".
+ * - `cut: 'tip'`, only for a place of fixed size where a second line would push things out of place (a name plate on
+ *   a replay's stage): the name is cut with an ellipsis, the number still whole, and the full name shows in a tooltip
+ *   when the name is tapped, pointed at or reached with Tab (it becomes a stop of the Tab key).
+ * - `cut: 'plain'`, for a name inside something that is itself pressed (an option of a switch): cut the same, with no
+ *   tooltip of its own; the place has to show the full name somewhere else.
  */
+
+import { TOOLTIP_HOST, tooltip } from './tooltip'
 
 /** A student number as the site shows it: `#0037`; `#12345` for five digits. */
 export function formatStudentNumber(id: number): string {
@@ -42,8 +47,11 @@ export interface StudentNameInput {
   studentId?: number | null
   /** 匿名同学, one who has left, the sparring partner: the name alone, no number. */
   anonymous?: boolean
-  /** Let a long name run on to more lines instead of cutting it; the number still follows it. */
-  wrap?: boolean
+  /**
+   * Cut a long name with an ellipsis instead of letting it run on to the next line: with the full name in a tooltip
+   * (`tip`), or with none, inside something that is itself pressed (`plain`). Only where a second line cannot fit.
+   */
+  cut?: 'tip' | 'plain'
   /** More classes, for its place in the page. */
   className?: string
 }
@@ -82,7 +90,12 @@ const ROOT = 'ui-student-name'
 /** The outer span's class and title; StudentName.astro spreads the same. */
 export function studentNameAttrs(p: StudentNameInput): Record<string, string> {
   const a: Record<string, string> = { class: [ROOT, p.className ?? ''].filter(Boolean).join(' '), title: studentNameParts(p).text }
-  if (p.wrap) a['data-wrap'] = ''
+  if (p.cut) a['data-cut'] = p.cut
+  // A cut name with its tooltip: a stop of the Tab key, so the full name can be reached without a pointer too.
+  if (p.cut === 'tip') {
+    a.class += ` ${TOOLTIP_HOST}`
+    a.tabindex = '0'
+  }
   return a
 }
 
@@ -94,7 +107,11 @@ export const STUDENT_NUMBER_ATTRS: Readonly<Record<string, string>> = {
   'aria-hidden': 'true',
 }
 
-/** A student's name and number, on one line. */
+let tips = 0
+/** An id for a cut name's tooltip, new on each call. */
+export const studentNameTipId = (): string => `ui-student-name-tip-${++tips}`
+
+/** A student's name and number. */
 export function studentName(p: StudentNameInput, doc: Document = document): HTMLSpanElement {
   const parts = studentNameParts(p)
   const span = (attrs: Record<string, string>, text: string) => {
@@ -107,5 +124,14 @@ export function studentName(p: StudentNameInput, doc: Document = document): HTML
   root.append(span({ class: `${ROOT}__name`, 'aria-hidden': 'true' }, parts.name))
   if (parts.number) root.append(span({ ...STUDENT_NUMBER_ATTRS }, parts.number))
   root.append(span({ class: 'sr-only' }, parts.label))
+  // The full name for the eye only: screen readers already hear all of it.
+  if (p.cut === 'tip') root.append(tipOf(studentNameTipId(), parts.text, doc))
   return root
+}
+
+/** A cut name's tooltip: the full name, for the eye only. */
+function tipOf(id: string, text: string, doc: Document): HTMLSpanElement {
+  const tip = tooltip(id, text, doc, 'below')
+  tip.setAttribute('aria-hidden', 'true')
+  return tip
 }

@@ -5,20 +5,22 @@
 //   <StudentName name="阿杰家的小鱼" studentId={37} />
 //   <StudentName name="阿杰家的小鱼 #0037" />
 //   <StudentName name="匿名同学" anonymous />
-import { STUDENT_NUMBER_ATTRS, studentNameAttrs, studentNameParts } from '../../lib/ui/student-name'
+import { STUDENT_NUMBER_ATTRS, studentNameAttrs, studentNameParts, studentNameTipId } from '../../lib/ui/student-name'
+import { tooltipAttrs } from '../../lib/ui/tooltip'
 
 interface Props {
   name: string
   studentId?: number | null
   anonymous?: boolean
-  wrap?: boolean
+  cut?: 'tip' | 'plain'
   class?: string
   [attr: string]: unknown
 }
 
-const { name, studentId, anonymous, wrap, class: className, ...rest } = Astro.props
-const input = { name, studentId, anonymous, wrap, className }
+const { name, studentId, anonymous, cut, class: className, ...rest } = Astro.props
+const input = { name, studentId, anonymous, cut, className }
 const parts = studentNameParts(input)
+const tipId = cut === 'tip' ? studentNameTipId() : null
 ---
 
-<span {...rest} {...studentNameAttrs(input)}><span class="ui-student-name__name" aria-hidden="true">{parts.name}</span>{parts.number && <span {...STUDENT_NUMBER_ATTRS}>{parts.number}</span>}<span class="sr-only">{parts.label}</span></span>
+<span {...rest} {...studentNameAttrs(input)}><span class="ui-student-name__name" aria-hidden="true">{parts.name}</span>{parts.number && <span {...STUDENT_NUMBER_ATTRS}>{parts.number}</span>}<span class="sr-only">{parts.label}</span>{tipId && <span {...tooltipAttrs(tipId, 'below')} aria-hidden="true">{parts.text}</span>}</span>

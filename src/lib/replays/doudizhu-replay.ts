@@ -321,7 +321,7 @@ function seatEl(r: GameRecord, i: number, place: Place, t: TableState, own: numb
   const face = seat.bot ? avatar({ kind: 'sparring' }, 'lg') : avatar(seat, 'lg')
   if (box.hasAttribute('data-own')) face.dataset.own = ''
   const plate = el('div', 'ddz-plate')
-  const name = nameTag(seat, seat.bot ? null : own)
+  const name = nameTag(seat, seat.bot ? null : own, true)
   const marks = el('span', 'ddz-marks')
   if (t.landlord === i) marks.append(badge('地主', { tone: 'num', size: 'sm' }))
   else if (t.landlord !== null) marks.append(badge('农民', { tone: 'quiet', size: 'sm' }))

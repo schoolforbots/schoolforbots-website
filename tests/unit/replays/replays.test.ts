@@ -29,7 +29,7 @@ const now = new Date('2026-12-05T04:00:00Z')
 // What the eye reads: a student name's sentence for screen readers left out.
 function seen<T extends Node>(n: T): T {
   const c = n.cloneNode(true) as Element
-  c.querySelectorAll?.('.ui-student-name .sr-only').forEach((x) => x.remove())
+  c.querySelectorAll?.('.ui-student-name .sr-only, .ui-student-name .ui-tooltip').forEach((x) => x.remove())
   return c as unknown as T
 }
 

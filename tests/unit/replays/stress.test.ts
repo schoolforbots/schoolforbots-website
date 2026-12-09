@@ -47,7 +47,7 @@ function stressClass(size: number) {
 // What the eye reads: a student name's sentence for screen readers left out.
 function seen<T extends Node>(n: T): T {
   const c = n.cloneNode(true) as Element
-  c.querySelectorAll?.('.ui-student-name .sr-only').forEach((x) => x.remove())
+  c.querySelectorAll?.('.ui-student-name .sr-only, .ui-student-name .ui-tooltip').forEach((x) => x.remove())
   return c as unknown as T
 }
 
@@ -77,10 +77,13 @@ describe('a full class', () => {
       const words = seat.querySelector<HTMLElement>('.rp-name-text')!
       expect(words.title.startsWith(`${name} #`)).toBe(true)
       expect(seat.querySelector('.rp-name-text .ui-student-name__number')).not.toBeNull()
+      // On the stage the name is cut, and the full name is in its tooltip.
+      expect(words.dataset.cut).toBe('tip')
+      expect(words.querySelector('.ui-tooltip')?.textContent).toBe(words.title)
     }
-    // The shared student name cuts a long name on its line, the number kept.
+    // A cut student name cuts a long name on its line, the number kept.
     const names = css('../ui/student-name.css')
-    expect(rule(names, '  .ui-student-name__name')).toMatch(/white-space: nowrap[\s\S]*text-overflow: ellipsis/)
+    expect(rule(names, "  .ui-student-name[data-cut] .ui-student-name__name")).toMatch(/white-space: nowrap[\s\S]*text-overflow: ellipsis/)
   })
 
   it('long lines are whole in the bubble for screen readers, cut to three lines for the eye; whole in the record', () => {

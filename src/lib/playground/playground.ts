@@ -345,7 +345,7 @@ export function recordText(s: Pick<PlaygroundStanding, 'points' | 'wins' | 'draw
 /* --- A student among the day's. --- */
 
 /** A side's name for the shared student name (lib/ui/student-name.ts): no number for the sparring partner and the anonymous. */
-export const playerName = (p: PlaygroundPlayer, more: { className?: string; wrap?: boolean } = {}): StudentNameInput => ({
+export const playerName = (p: PlaygroundPlayer, more: { className?: string } = {}): StudentNameInput => ({
   name: p.displayName,
   studentId: p.studentId,
   anonymous: p.sparring || p.anonymous,

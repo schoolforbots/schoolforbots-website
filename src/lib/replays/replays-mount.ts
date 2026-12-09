@@ -103,7 +103,7 @@ export function childPicker(children: ParentChild[], chosen: ParentChild, kind: 
   if (children.length <= SWITCH_MOST) {
     const node = segmented({
       label: '选孩子',
-      options: children.map((c) => ({ value: String(c.studentId), label: studentName(childName(c, 'child-option')), ariaLabel: studentNameLabel(childName(c, '')) })),
+      options: children.map((c) => ({ value: String(c.studentId), label: studentName({ ...childName(c, 'child-option'), cut: 'plain' }), ariaLabel: studentNameLabel(childName(c, '')) })),
       value: String(chosen.studentId),
     })
     return { kind: 'switch', node }

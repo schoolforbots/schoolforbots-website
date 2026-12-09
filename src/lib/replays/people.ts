@@ -44,7 +44,7 @@ export const OWN_MARK = '自家孩子'
  * Someone in a replay for the shared student name (lib/ui/student-name.ts): a student by name and number; a sparring
  * bot (`bot`), and one an older school sent without a number, by name alone.
  */
-export const personInput = (p: Pick<Person, 'studentId' | 'displayName'> & { bot?: boolean }, more: { className?: string } = {}): StudentNameInput => ({
+export const personInput = (p: Pick<Person, 'studentId' | 'displayName'> & { bot?: boolean }, more: Pick<StudentNameInput, 'className' | 'cut'> = {}): StudentNameInput => ({
   name: p.displayName,
   studentId: p.bot ? null : p.studentId,
   anonymous: !!p.bot || p.studentId === null,
@@ -56,12 +56,13 @@ export const personText = (p: Pick<Person, 'studentId' | 'displayName'> & { bot?
 
 /**
  * A name and the student number (the shared student name, `rp-name-text`) in `rp-name`, with the mark after them when
- * this is the parent's own student. A long name is cut short on its line, the number and the mark still shown; all of
- * it is in the tooltip and read out.
+ * this is the parent's own student. A long name runs on to the next line; on a replay's stage, where there is no room
+ * for a second line (`onStage`), it is cut short instead, the number and the mark still shown, the full name in a
+ * tooltip when it is tapped, pointed at or reached with Tab.
  */
-export function nameTag(p: Pick<Person, 'studentId' | 'displayName'> & { bot?: boolean }, own: number | null): HTMLElement {
+export function nameTag(p: Pick<Person, 'studentId' | 'displayName'> & { bot?: boolean }, own: number | null, onStage = false): HTMLElement {
   const box = el('span', 'rp-name')
-  box.append(studentName(personInput(p, { className: 'rp-name-text' })))
+  box.append(studentName(personInput(p, onStage ? { className: 'rp-name-text', cut: 'tip' } : { className: 'rp-name-text' })))
   if (own !== null && p.studentId === own) {
     box.dataset.own = ''
     box.append(badge(OWN_MARK, { tone: 'outline', size: 'sm' }))
@@ -71,7 +72,7 @@ export function nameTag(p: Pick<Person, 'studentId' | 'displayName'> & { bot?: b
 
 /**
  * Who else was in a row of the list (`rp-with`): a small tag first (同桌, 对手), then each of them (`rp-mates`), side by
- * side when there is room, each on a line of its own when not, a long name cut short on its line. The words around
+ * side when there is room, each on a line of its own when not, a long name running on to the next line. The words around
  * them are left to the row's name for screen readers.
  */
 export function withLine(tag: string, people: HTMLElement[]): HTMLElement {

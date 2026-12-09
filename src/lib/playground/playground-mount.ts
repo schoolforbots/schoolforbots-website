@@ -86,9 +86,9 @@ export const STANDINGS_SHOWN = 20
  * so every side is as tall and the names line up. In a match (`wrap`), where the two sides share a phone's width, a
  * long name runs on to the next line rather than being cut.
  */
-export function playerCell(p: PlaygroundPlayer, o: { wrap?: boolean } = {}): HTMLElement {
+export function playerCell(p: PlaygroundPlayer): HTMLElement {
   const box = el('span', 'pg-player')
-  box.append(studentName(playerName(p, { className: 'pg-player-name', wrap: o.wrap })))
+  box.append(studentName(playerName(p, { className: 'pg-player-name' })))
   const meta = el('span', 'pg-player-meta')
   if (p.divisionName) meta.append(el('span', 'pg-division', p.divisionName))
   else {
@@ -217,7 +217,7 @@ export function matchItem(m: PlaygroundMatch): HTMLLIElement {
   const li = el('li', 'match-item')
   const side = (s: 'a' | 'b') => {
     const box = el('span', `side side-${s}`)
-    box.append(playerCell(m[s], { wrap: true }))
+    box.append(playerCell(m[s]))
     if (m.winner === s) {
       box.dataset.won = ''
       // The cup on the side towards the score.

@@ -77,11 +77,25 @@ describe('studentName', () => {
     expect(studentNameParts({ name: '陪练', studentId: null }).number).toBeNull()
   })
 
-  it('wrap: marked for the styles that let the name run on; the same parts', () => {
-    const el = studentName({ name: '阿杰家的小鱼', studentId: 37, wrap: true })
-    expect(el.hasAttribute('data-wrap')).toBe(true)
-    expect(parts(el).number).toBe('#0037')
-    expect(studentName({ name: '阿杰家的小鱼', studentId: 37 }).hasAttribute('data-wrap')).toBe(false)
+  it('runs a long name on by default; cut only when asked, with the full name in a tooltip for the eye (tip) or none (plain)', () => {
+    const free = studentName({ name: '阿杰家的小鱼', studentId: 37 })
+    expect(free.hasAttribute('data-cut')).toBe(false)
+    expect(free.hasAttribute('tabindex')).toBe(false)
+    expect(free.querySelector('.ui-tooltip')).toBeNull()
+    const tip = studentName({ name: '阿杰家的小鱼', studentId: 37, cut: 'tip' })
+    expect(tip.dataset.cut).toBe('tip')
+    expect(tip.classList.contains('ui-tooltip-host')).toBe(true)
+    expect(tip.getAttribute('tabindex')).toBe('0')
+    const card = tip.querySelector('.ui-tooltip')!
+    expect(card.textContent).toBe('阿杰家的小鱼 #0037')
+    expect(card.getAttribute('aria-hidden')).toBe('true')
+    expect(parts(tip).number).toBe('#0037')
+    // Two cut names never share a tooltip id.
+    expect(studentName({ name: '小林家的七七', studentId: 12, cut: 'tip' }).querySelector('.ui-tooltip')!.id).not.toBe(card.id)
+    const plain = studentName({ name: '阿杰家的小鱼', studentId: 37, cut: 'plain' })
+    expect(plain.dataset.cut).toBe('plain')
+    expect(plain.hasAttribute('tabindex')).toBe(false)
+    expect(plain.querySelector('.ui-tooltip')).toBeNull()
   })
 
   it('the same class and title as StudentName.astro spreads', () => {
