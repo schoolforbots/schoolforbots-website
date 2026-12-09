@@ -38,7 +38,8 @@ const scene = manifest.campus.scenes.night
     max-width: var(--sfb-home-width);
     aspect-ratio: 16 / 6;
     min-height: 11rem;
-    margin: 1.5rem auto 0;
+    /* Under the school's numbers, the same gap as above the notices. */
+    margin: clamp(2rem, 1.5rem + 2vw, 3rem) auto 0;
     overflow: hidden;
     color: #fff;
     isolation: isolate;
