@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { button, buttonAttrs, LOAD_MORE_LOOK, setButtonDisabled, setButtonLabel } from '../../../src/lib/ui/button'
+import { button, buttonAttrs, LOAD_MORE_LOOK, setButtonBusy, setButtonDisabled, setButtonLabel } from '../../../src/lib/ui/button'
 
 const icon = () => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -98,5 +98,20 @@ describe('button: changing it', () => {
   it('a link with no address yet, not usable, stays without one', () => {
     const a = button({ label: '上一页', href: '', disabled: true })
     expect(a.hasAttribute('href')).toBe(false)
+  })
+})
+
+describe('button: at work', () => {
+  it('says so to screen readers, cannot be pressed meanwhile, keeps its words, and comes back', () => {
+    const b = button({ variant: 'quiet', size: 'sm', label: '截图', icon: icon() }) as HTMLButtonElement
+    setButtonBusy(b, true)
+    expect(b.getAttribute('aria-busy')).toBe('true')
+    expect(b.hasAttribute('data-busy')).toBe(true)
+    expect(b.disabled).toBe(true)
+    expect(b.textContent).toBe('截图')
+    setButtonBusy(b, false)
+    expect(b.hasAttribute('aria-busy')).toBe(false)
+    expect(b.hasAttribute('data-busy')).toBe(false)
+    expect(b.disabled).toBe(false)
   })
 })

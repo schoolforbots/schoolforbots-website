@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { clubClosed, dayStart, lessonLines, merge, parseCalendarTimes, parseTimetable, phaseText, othersClosed, renderTimeline, setUpTips, tipPlace, type TimelineData } from '../../../src/lib/live/timeline'
+import { clubClosed, dayStart, lessonLines, merge, parseCalendarTimes, parseTimetable, phaseParts, phaseText, othersClosed, renderTimeline, setUpTips, tipPlace, type TimelineData } from '../../../src/lib/live/timeline'
 
 // Times in Beijing, as the school's day is.
 const at = (date: string, hm: string) => Date.parse(`${date}T${hm}:00+08:00`)
@@ -163,5 +163,16 @@ describe('the art club in the timeline', () => {
     renderTimeline(body, data(), at(D, '12:00'))
     body.querySelector<HTMLElement>('[data-key="lane-其他课外活动"]')!.focus()
     expect(root.querySelector('.tip')?.textContent).toContain('美术社：社员画画，猜别人的画')
+  })
+})
+
+describe('the line of where the day is', () => {
+  it('keeps what is in brackets in one piece, to break onto the next line whole', () => {
+    expect(phaseParts('今天的课上完了 · 下一节：明天上午班 09:45 开门（还有 11 小时 3 分）')).toEqual([
+      { text: '今天的课上完了 · 下一节：明天上午班 09:45 开门', whole: false },
+      { text: '（还有 11 小时 3 分）', whole: true },
+    ])
+    expect(phaseParts('课间 · 斗地主社开门')).toEqual([{ text: '课间 · 斗地主社开门', whole: false }])
+    expect(phaseParts('今天不上课（寒假） · 斗地主社开门').map((p) => p.whole)).toEqual([false, true, false])
   })
 })

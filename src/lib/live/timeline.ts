@@ -16,6 +16,7 @@ import { showTooltip, tooltip } from '../ui/tooltip'
 import { fetchJson } from '../status/fetch-json'
 import { divisionNames, slotNames, type Division, type Slot } from '../school/next-school-day'
 import { schoolParts } from '../school/time'
+import { nearestBlock } from './fit'
 
 const DAY_MS = 86_400_000
 /** How often the data is read again, and the line moved. */
@@ -214,6 +215,20 @@ export function phaseText(data: TimelineData, now: number): string {
 // ---------------------------------------------------------------------------
 // Drawing.
 
+/** What is in brackets (还有 11 小时 3 分) as one piece: it breaks onto the next line whole, not a word or two of it. */
+export function phaseParts(text: string): { text: string; whole: boolean }[] {
+  return text
+    .split(/(（[^（）]*）)/)
+    .filter(Boolean)
+    .map((t) => ({ text: t, whole: /^（.*）$/.test(t) }))
+}
+
+function phaseLine(text: string): HTMLElement {
+  const line = el('span')
+  line.append(...phaseParts(text).map((p) => (p.whole ? el('span', 'whole', p.text) : document.createTextNode(p.text))))
+  return line
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
   if (className) node.className = className
@@ -280,7 +295,7 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
   const cut = m ? merge([m], start, start + DAY_MS)[0] : undefined
 
   const head = el('p', 'phase')
-  head.append(badge(`现在 ${clock(now)}`, { tone: 'num', size: 'lg', className: 'now-at' }), ' ', el('span', undefined, phaseText(data, now)))
+  head.append(badge(`现在 ${clock(now)}`, { tone: 'num', size: 'lg', className: 'now-at' }), ' ', phaseLine(phaseText(data, now)))
 
   const lanes = el('div', 'lanes')
   // A lane's name may have a tooltip of its own: what the lane takes in.
@@ -473,9 +488,19 @@ export function setUpTips(root: HTMLElement, body: HTMLElement): () => void {
   body.addEventListener('pointerleave', (e) => {
     if (e.pointerType === 'mouse') show(focused ? byKey(focused) : null)
   })
-  // A tap shows it, a tap elsewhere hides it.
+  // A tap shows it, a tap elsewhere hides it. A finger is wider than a short block: a tap on its lane near one counts.
   body.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'mouse') show(e.target)
+    if (e.pointerType === 'mouse') return
+    const target = e.target as HTMLElement
+    // A lane's name, the maintenance over the lanes, or a tap away from the lanes: what is under the finger.
+    const lane = target.closest?.('.lane')
+    if (!lane || (target.closest('[data-key]') && !target.closest('.track'))) return show(target)
+    const blocks = [...lane.querySelectorAll<HTMLElement>('.track [data-key]')]
+    const i = nearestBlock(
+      blocks.map((b) => b.getBoundingClientRect()),
+      e.clientX,
+    )
+    show(i >= 0 ? blocks[i] : target)
   })
   root.ownerDocument.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' && !body.contains(e.target as Node)) show(null)
