@@ -8,6 +8,7 @@ import RadioTower from '@lucide/astro/icons/radio-tower'
 import MessagesSquare from '@lucide/astro/icons/messages-square'
 import Feather from '@lucide/astro/icons/feather'
 import Goal from '@lucide/astro/icons/goal'
+import Spade from '@lucide/astro/icons/spade'
 import Palette from '@lucide/astro/icons/palette'
 import LibraryBig from '@lucide/astro/icons/library-big'
 import Clapperboard from '@lucide/astro/icons/clapperboard'
@@ -23,6 +24,7 @@ export const linkIcons: Record<string, NavIconComponent> = {
   '/docs/notices/': Megaphone,
   '/live/': RadioTower,
   '/wall/': MessagesSquare,
+  '/doudizhu/': Spade,
   '/poetry/': Feather,
   '/football/': Goal,
   '/art/': Palette,

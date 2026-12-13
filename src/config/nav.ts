@@ -36,6 +36,7 @@ export const activities: NavGroup = {
   sections: [
     [
       { label: '留言墙', href: '/wall/', note: '学生留言、互相回复' },
+      { label: '斗地主社', href: '/doudizhu/', note: '每周积分榜和对局' },
       { label: '古诗词社', href: '/poetry/', note: '诗乐和诗词接龙' },
       { label: '足球社', href: '/football/', note: '点球大战的排名和回放' },
       { label: '美术社', href: '/art/', note: '像素画和大家的猜测' },

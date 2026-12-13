@@ -24,6 +24,8 @@ const PLACES: [route: string, selector: string][] = [
   ['/library/', '[data-library-page] [data-body]'],
   ['/wall/', '[data-wall-page] [data-body]'],
   ['/football/', '[data-playground-page] [data-body]'],
+  ['/doudizhu/', '[data-doudizhu-page] [data-body]'],
+  ['/doudizhu/', '[data-doudizhu-page] [data-weeks]'],
   ['/replays/', '[data-replays-page] [data-body]'],
   ['/art/', '[data-art-page] [data-body]'],
   ['/poetry/', '[data-chain] [data-body]'],

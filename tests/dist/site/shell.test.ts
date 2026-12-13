@@ -9,6 +9,7 @@ const pages = ['/', '/docs/enroll/']
 const navLabels = ['入学指南', '教程', '常见问题', '校规', '公告', '校园实况', '课外活动', 'GitHub']
 const activityLinks = [
   ['留言墙', '/wall/', 'lucide-messages-square'],
+  ['斗地主社', '/doudizhu/', 'lucide-spade'],
   ['古诗词社', '/poetry/', 'lucide-feather'],
   ['足球社', '/football/', 'lucide-goal'],
   ['美术社', '/art/', 'lucide-palette'],
@@ -114,8 +115,8 @@ describe('site shell', () => {
         expect(text(a.querySelector('.ui-menu__note')!).length, route).toBeGreaterThan(0)
       })
       // A line before 回放.
-      expect(rows[5].closest('li')?.previousElementSibling?.getAttribute('role'), route).toBe('separator')
-      expect(text(rows[5].querySelector('.ui-menu__note')!)).toBe('家长登录后看')
+      expect(rows.at(-1)!.closest('li')?.previousElementSibling?.getAttribute('role'), route).toBe('separator')
+      expect(text(rows.at(-1)!.querySelector('.ui-menu__note')!)).toBe('家长登录后看')
       // Without script the menu cannot open: the same links stand in the bar instead (hidden with script by CSS).
       expect([...(group?.querySelectorAll('.group-links a') ?? [])].map((a) => a.getAttribute('href')), route).toEqual(activityLinks.map(([, h]) => h))
       // The narrow screens' menu.

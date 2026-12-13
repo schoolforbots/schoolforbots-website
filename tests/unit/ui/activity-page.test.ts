@@ -31,7 +31,7 @@ describe('activity page: the attributes', () => {
   })
 
   it('the pages it is drawn round: the live campus and every link of 课外活动, nothing else', () => {
-    for (const path of ['/live/', '/wall/', '/poetry/', '/football/', '/art/', '/library/', '/replays/']) expect(isActivityPage(path), path).toBe(true)
+    for (const path of ['/live/', '/wall/', '/doudizhu/', '/poetry/', '/football/', '/art/', '/library/', '/replays/']) expect(isActivityPage(path), path).toBe(true)
     for (const path of ['/', '/docs/faq/', '/login/', '/wall', '/live/x/']) expect(isActivityPage(path), path).toBe(false)
   })
 })

@@ -12,7 +12,7 @@ const WIDE = ['/live/', '/replays/']
 
 describe('the activity pages’ shared frame', () => {
   it('is round every one of them, with the page’s title and content inside it', () => {
-    expect(PAGES).toEqual(['/live/', '/wall/', '/poetry/', '/football/', '/art/', '/library/', '/replays/'])
+    expect(PAGES).toEqual(['/live/', '/wall/', '/doudizhu/', '/poetry/', '/football/', '/art/', '/library/', '/replays/'])
     for (const path of PAGES) {
       const doc = readPage(path)
       const frames = doc.querySelectorAll('.ui-activity')
