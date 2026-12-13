@@ -34,6 +34,16 @@ describe('row link', () => {
     expect([...svg.children].map((c) => [c.tagName.toLowerCase(), Object.fromEntries([...c.attributes].map((x) => [x.name, x.value]))])).toEqual(data.node)
   })
 
+  it('a row that opens more under itself: a chevron, as @lucide/astro draws it, turned over while open', () => {
+    const svg = rowLinkMark('expand').querySelector('svg')!
+    expect(svg.getAttribute('class')).toBe('lucide lucide-chevron-down')
+    const file = readFileSync(join(HERE, '../../../node_modules/@lucide/astro/src/icons/chevron-down.ts'), 'utf8')
+    const data = JSON.parse(file.match(/const iconData: LucideIconData = (\{.*\});/)![1]) as { node: [string, Record<string, string>][] }
+    expect([...svg.children].map((c) => [c.tagName.toLowerCase(), Object.fromEntries([...c.attributes].map((x) => [x.name, x.value]))])).toEqual(data.node)
+    const css = readFileSync(join(HERE, '../../../src/components/ui/row-link.css'), 'utf8')
+    expect(css).toMatch(/\.ui-row-link\[aria-expanded='true'\] \.ui-row-link__mark \.lucide-chevron-down \{\s*transform: rotate\(180deg\);/)
+  })
+
   it('changes only colours between its states, so nothing moves; the hover inside (hover: hover); focus apart from hover', () => {
     const css = readFileSync(join(HERE, '../../../src/components/ui/row-link.css'), 'utf8')
     const rules = (sel: RegExp) => [...css.matchAll(new RegExp(`${sel.source}\\s*\\{([^}]*)\\}`, 'g'))].map((m) => m[1])

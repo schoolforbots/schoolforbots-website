@@ -9,6 +9,10 @@
  * being laid out for the eye. Under the pointer the ground turns old paper and the mark fills; pressed, the ground is
  * deeper; with the keyboard's focus, the focus ring (not the pointer's look). Nothing changes size between them. How
  * the parts inside are laid out is the page's.
+ *
+ * `mark: 'expand'` (a chevron) is for a row that opens more under itself in the page rather than going somewhere: the
+ * row's address keeps it open on a refresh, the page sets `aria-expanded` and `aria-controls` on it, and the chevron
+ * turns over while it is open (a student on the doudizhu club's leaderboard, opening their week's games).
  */
 
 import { REPLAY_ICONS } from './replay'
@@ -16,8 +20,8 @@ import { REPLAY_ICONS } from './replay'
 export const ROW_LINK = 'ui-row-link'
 export const ROW_LINK_MARK = 'ui-row-link__mark'
 
-/** The mark at the end of the row: what opening it does. */
-export type RowLinkMark = 'play'
+/** The mark at the end of the row: what opening it does (a replay; more under the row). */
+export type RowLinkMark = 'play' | 'expand'
 
 export interface RowLinkLook {
   href: string
@@ -37,7 +41,9 @@ export function rowLinkAttrs(p: RowLinkLook): Record<string, string> {
 export const ROW_LINK_ICON_SIZE = 14
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
-const MARK_ICONS: Record<RowLinkMark, (typeof REPLAY_ICONS)['play']> = { play: REPLAY_ICONS.play }
+// chevron-down, as @lucide/astro draws it.
+const MARK_ICONS: Record<RowLinkMark, (typeof REPLAY_ICONS)['play']> = { play: REPLAY_ICONS.play, expand: [['path', { d: 'm6 9 6 6 6-6' }]] }
+const MARK_ICON_NAMES: Record<RowLinkMark, string> = { play: 'play', expand: 'chevron-down' }
 
 /** The mark: a small round with the icon as @lucide/astro draws it, hidden from screen readers. */
 export function rowLinkMark(mark: RowLinkMark = 'play', doc: Document = document): HTMLElement {
@@ -55,7 +61,7 @@ export function rowLinkMark(mark: RowLinkMark = 'play', doc: Document = document
     'stroke-width': '2',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
-    class: `lucide lucide-${mark}`,
+    class: `lucide lucide-${MARK_ICON_NAMES[mark]}`,
     'aria-hidden': 'true',
   }
   for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v)

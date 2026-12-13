@@ -1,9 +1,10 @@
 ---
 // A row of a list that is one link as a whole: the same HTML as `rowLink()` in lib/ui/row-link.ts (see there for its
-// states). The parts of the row go in the slot; the mark (a play icon) comes after them.
+// states). The parts of the row go in the slot; the mark (a play icon, or a chevron for `mark="expand"`) comes after them.
 //
 //   <RowLink href="/football/?date=2026-12-03&match=7" label="看回放：A 对 B，3 比 2"><span>…</span></RowLink>
 import Play from '@lucide/astro/icons/play'
+import ChevronDown from '@lucide/astro/icons/chevron-down'
 import { ROW_LINK_ICON_SIZE, ROW_LINK_MARK, rowLinkAttrs, type RowLinkMark } from '../../lib/ui/row-link'
 
 interface Props {
@@ -15,7 +16,7 @@ interface Props {
 }
 
 const { href, label, mark = 'play', class: className, ...rest } = Astro.props
-const icons = { play: Play }
+const icons = { play: Play, expand: ChevronDown }
 const Icon = icons[mark]
 ---
 
