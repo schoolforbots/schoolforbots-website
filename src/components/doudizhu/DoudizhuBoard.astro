@@ -83,11 +83,11 @@ import { boardShapes, DOUDIZHU_WHAT, weekShapes } from '../../lib/doudizhu/doudi
     gap: 0.5rem;
     min-width: 0;
   }
-  /* A row: the rank, the name and number, the points and the games, then the chevron (or its empty place). A long name
-     runs on to the next line; the rest stays level with its first. */
+  /* A row: the rank, the avatar (or its empty place), the name and number, the points and the games, then the chevron
+     (or its empty place). A long name runs on to the next line; the rest stays level with its first. */
   .body :global(.ddz-row) {
     display: grid;
-    grid-template-columns: 2rem minmax(0, 1fr) auto auto;
+    grid-template-columns: 2rem 1.5rem minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 0.5rem 0.75rem;
     padding: 0.5rem 0.75rem;
@@ -99,6 +99,10 @@ import { boardShapes, DOUDIZHU_WHAT, weekShapes } from '../../lib/doudizhu/doudi
   }
   .body :global(.ddz-blank) {
     width: 1.75rem;
+  }
+  .body :global(.ddz-face) {
+    display: flex;
+    width: 1.5rem;
   }
   .body :global(.ddz-rank) {
     display: inline-flex;
@@ -222,7 +226,7 @@ import { boardShapes, DOUDIZHU_WHAT, weekShapes } from '../../lib/doudizhu/doudi
     }
     /* On a phone: closer, the points over the games. */
     .body :global(.ddz-row) {
-      grid-template-columns: 1.75rem minmax(0, 1fr) auto auto;
+      grid-template-columns: 1.75rem 1.5rem minmax(0, 1fr) auto auto;
       gap: 0.5rem;
       padding-inline: 0.5rem;
     }

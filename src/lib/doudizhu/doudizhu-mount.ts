@@ -12,8 +12,9 @@ import { medal } from '../ui/medal'
 import { studentName, studentNameText } from '../ui/student-name'
 import { button, LOAD_MORE_LOOK, setButtonLabel } from '../ui/button'
 import { enhanceSegmented, segmented, type SegmentedController, type SegmentedOption } from '../ui/segmented'
-import { linesNode, rowNode, segmentedNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
+import { circleNode, linesNode, rowNode, segmentedNode, skeleton, stackNode, whileLoading, wordNode, type SkeletonNode } from '../ui/skeleton'
 import { gameWhen, signed } from '../replays/doudizhu-replay'
+import { avatar } from '../replays/people'
 import {
   canOpen,
   GAMES_PAGE,
@@ -61,9 +62,9 @@ export function weekShapes(): SkeletonNode[] {
   return [segmentedNode([4, 4, 6, 6])]
 }
 
-/** While a week is read: its title, then rows of a rank, a name and the figures. */
+/** While a week is read: its title, then rows of a rank, an avatar, a name and the figures. */
 export function boardShapes(): SkeletonNode[] {
-  const row = (w: number) => rowNode(wordNode(1.5), linesNode(1, { widths: [w] }), wordNode(6))
+  const row = (w: number) => rowNode(wordNode(1.5), circleNode(1.5), linesNode(1, { widths: [w] }), wordNode(6))
   return [stackNode(linesNode(1, { widths: [20] }), row(50), row(42), row(58), row(46), row(52), row(40))]
 }
 
@@ -75,16 +76,23 @@ export function gamesShapes(): SkeletonNode[] {
 
 /* --- The leaderboard. --- */
 
-/** The parts of a row: the rank (a medal for the first three), the name and number, the points and the games. */
+/**
+ * The parts of a row: the rank (a medal for the first three), the student's small round avatar (as on the message
+ * wall; none for one anonymous or gone, its place left empty so the names line up), the name and number, the points
+ * and the games.
+ */
 function entryParts(e: LeaderboardEntry): HTMLElement[] {
   const rank = el('span', 'ddz-rank')
   if (e.rank <= 3) rank.append(medal(e.rank))
   else rank.textContent = String(e.rank)
+  const face = el('span', 'ddz-face')
+  face.setAttribute('aria-hidden', 'true')
+  if (canOpen(e.student)) face.append(avatar({ studentId: e.student.studentId, aiType: e.student.aiType, avatar: e.student.avatar }, 'sm'))
   const name = el('span', 'ddz-who')
   name.append(studentName(personName(e.student, { className: 'ddz-name' })))
   const nums = el('span', 'ddz-nums')
   nums.append(el('strong', 'ddz-points', `${e.points} 分`), el('span', 'ddz-count', `${e.games} 局`))
-  return [rank, name, nums]
+  return [rank, face, name, nums]
 }
 
 /** A row for screen readers: 第 1 名，阿杰家的小鱼 #0037，128 分，打了 12 局. */

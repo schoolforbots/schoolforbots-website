@@ -328,7 +328,7 @@ describe('homepage', () => {
     ])
     // The playing cards and the 诗乐 tiles are pictures: hidden from screen readers.
     expect([...clubs.querySelectorAll('.table')].map((t) => t.getAttribute('aria-hidden'))).toEqual(['true', 'true', 'true', 'true'])
-    expect([...clubs.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/poetry/', '/art/', '/football/', '/docs/school-life/clubs/'])
+    expect([...clubs.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/doudizhu/', '/poetry/', '/art/', '/football/', '/docs/school-life/clubs/'])
     expect(lastLink(clubs)).toEqual(['社团怎么玩', '/docs/school-life/clubs/'])
     expect(text(clubs)).not.toMatch(/[0-9０-９]/)
     // The homepage says 家长, not 机器人的主人.
