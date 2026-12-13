@@ -43,6 +43,11 @@
 //                                          # /v1/club/live, its matches only at the old address (404 at the new one),
 //                                          # in the fields before draws (a level match given a winner, no draws or
 //                                          # points in the standings, ranked by wins)
+//   MOCK_DOUDIZHU=down npm run mock:school # the doudizhu club's weekly leaderboard failing (503); limited: too many
+//                                          # questions (429 rate_limited); none: a school before the leaderboard (404).
+//                                          # Otherwise this week has ties past the tenth place (3 more not listed), an
+//                                          # anonymous student, a long name and one with 47 games (three pages); the week
+//                                          # before last nobody played
 //   MOCK_FOOTBALLERS=100 npm run mock:school # how many students are in the football club (7), to see a long match day
 //   MOCK_ART=none npm run mock:school      # the art club with no picture yet; closed: closed (503 club_closed). Otherwise
 //                                          # three pages of pictures waiting and three revealed, some by anonymous students
@@ -604,6 +609,123 @@ function playgroundResults(params, oldAddress) {
   if (!asked) return days.length ? [200, playgroundDay(days[0], true)] : [200, { date: null, standings: [], matches: [] }]
   if (!days.includes(asked)) return [404, failure('not_found', '这一天没有比赛。')]
   return [200, playgroundDay(asked, asked === days[0])]
+}
+
+// The doudizhu club's weekly leaderboard (GET /v1/clubs/doudizhu/leaderboard?week=) and a listed student's games that
+// week (GET /v1/clubs/doudizhu/leaderboard/students/{id}/games?week=&before=). The weeks are this week's Monday (Beijing
+// time) and the three before it, newest first; another day is 400 invalid_request. This week: nine ranks, then fourteen
+// tied for 10th, of whom 11 are listed (20 in all) and 3 more in `moreTied`; one listed anonymous (匿名同学, who cannot be
+// opened), one with a long name with no spaces, the first with 47 games (three pages of 20). Last week: ten, two tied
+// for 3rd. The week before: nobody played. The oldest: four. The opponents in the games are now and then anonymous or
+// gone from the school; a game in nine had no landlord and is counted in `games` but not listed, as the school does. MOCK_DOUDIZHU=down: both answer 503 internal_error; limited: 429 rate_limited; none: a school
+// before the leaderboard (404 not_found).
+const doudizhuMode = ['down', 'limited', 'none'].includes(process.env.MOCK_DOUDIZHU) ? process.env.MOCK_DOUDIZHU : 'on'
+const DAY = 24 * HOUR
+/** The Mondays of this week and the three before it (school time), newest first. */
+function ddzWeeks() {
+  const today = midnightOf(Date.now())
+  const weekday = new Date(today + 8 * HOUR).getUTCDay()
+  const monday = today - ((weekday + 6) % 7) * DAY
+  return [0, 1, 2, 3].map((k) => day(monday - k * 7 * DAY))
+}
+const DDZ_OWNERS = ['阿杰', '小林', '莉莉', '大伟', '小芸', '老周', '一一', '欧阳']
+const ddzPerson = (i) => {
+  const s = enrolled(200 + i)
+  if (i === 7) return { anonymous: false, studentId: s.studentId, displayName: clubName('Supercalifragilistic', 'NoSpacesAtAllInThisVeryLongRobotName', s.studentId), aiType: s.aiType, avatar: s.avatar }
+  return { anonymous: false, studentId: s.studentId, displayName: clubName(DDZ_OWNERS[i % DDZ_OWNERS.length], s.aiName, s.studentId), aiType: s.aiType, avatar: s.avatar }
+}
+const DDZ_ANON = { anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null }
+const DDZ_GONE = { anonymous: true, studentId: null, displayName: '已离校的同学', aiType: null, avatar: null }
+/** A week's entries, and how many more share the last rank listed; `k` 0 is this week. */
+function ddzBoard(k) {
+  if (k === 2) return { entries: [], moreTied: 0 }
+  // [points, games] in rank order; a person index (or 'anon').
+  const rows =
+    k === 0
+      ? [
+          [312, 47, 0],
+          [268, 18, 1],
+          [240, 22, 2],
+          [198, 15, 'anon'],
+          [176, 12, 3],
+          [150, 14, 7],
+          [131, 9, 4],
+          [120, 11, 5],
+          [96, 8, 6],
+          ...Array.from({ length: 14 }, (_, i) => [64, 5 + (i % 4), 8 + i]),
+        ]
+      : k === 1
+        ? [
+            [220, 19, 2],
+            [204, 17, 0],
+            [180, 14, 1],
+            [180, 16, 9],
+            [150, 12, 'anon'],
+            [122, 10, 3],
+            [100, 8, 7],
+            [88, 9, 10],
+            [40, 6, 11],
+            [-12, 4, 12],
+          ]
+        : [
+            [96, 6, 1],
+            [48, 4, 5],
+            [24, 3, 0],
+            [-30, 5, 13],
+          ]
+  const ranked = rows.map(([points, games, who], i) => ({ rank: rows.findIndex((r) => r[0] === points) + 1, points, games, student: who === 'anon' ? DDZ_ANON : ddzPerson(who), i }))
+  const listed = ranked.filter((r) => r.rank <= 10).slice(0, 20)
+  const moreTied = ranked.filter((r) => r.rank <= 10).length - listed.length
+  return { entries: listed.map(({ i, ...e }) => e), moreTied }
+}
+/** A listed student's games that week, newest first (all of them; the route pages them). */
+function ddzGames(k, entry, monday) {
+  const r = seeded(entry.student.studentId * 31 + k)
+  const end = Math.min(Date.now() - 5 * MIN, Date.parse(`${monday}T00:00:00+08:00`) + 7 * DAY - MIN)
+  const start = Date.parse(`${monday}T00:00:00+08:00`)
+  const step = (end - start) / (entry.games + 1)
+  return Array.from({ length: entry.games }, (_, n) => {
+    const landlord = r() < 0.34
+    const won = r() < 0.55
+    const base = [2, 4, 6, 8, 12, 16, 24][Math.floor(r() * 7)]
+    const score = (won ? 1 : -1) * (landlord ? base * 2 : base)
+    const opp = (j) => (n % 5 === 1 && j === 0 ? DDZ_ANON : n % 7 === 3 && j === 1 ? DDZ_GONE : ddzPerson((entry.student.studentId + n * 3 + j * 5) % 22))
+    return {
+      gameId: 900000 - k * 10000 - (entry.student.studentId % 1000) * 100 + n,
+      endedAt: iso(start + step * (n + 1)),
+      role: landlord ? 'landlord' : 'farmer',
+      won,
+      score,
+      opponents: [opp(0), opp(1)],
+      // Now and then nobody became landlord: counted in the games, not listed.
+      listed: n % 9 !== 8,
+    }
+  })
+    .filter((g) => g.listed)
+    .map(({ listed, ...g }) => g)
+    .reverse()
+}
+/** The answer to the leaderboard's two routes: [status, body], or null for another path. */
+function doudizhuRoute(pathname, params) {
+  const m = pathname.match(/^\/v1\/clubs\/doudizhu\/leaderboard(?:\/students\/(\d+)\/games)?$/)
+  if (!m) return null
+  if (doudizhuMode === 'down') return [503, failure('internal_error', '学校这边出了故障。')]
+  if (doudizhuMode === 'limited') return [429, failure('rate_limited', '请求太频繁了。')]
+  if (doudizhuMode === 'none') return unknownPath
+  const weeks = ddzWeeks()
+  const week = params.get('week') ?? weeks[0]
+  const k = weeks.indexOf(week)
+  if (k === -1) return [400, failure('invalid_request', 'week 要是本周或前 3 周的周一。')]
+  const board = ddzBoard(k)
+  if (m[1] === undefined) return [200, { weekStartsOn: week, weeks, ...board }]
+  const entry = board.entries.find((e) => !e.student.anonymous && e.student.studentId === Number(m[1]))
+  if (!entry) return [404, failure('not_found', '没有找到对应的记录。')]
+  const all = ddzGames(k, entry, week)
+  const before = params.has('before') ? Number(params.get('before')) : null
+  const from = before === null ? 0 : all.findIndex((g) => g.gameId < before)
+  const games = from === -1 ? [] : all.slice(from, from + 20)
+  const nextBefore = from !== -1 && from + 20 < all.length ? games.at(-1).gameId : null
+  return [200, { weekStartsOn: week, entry, games, nextBefore }]
 }
 
 // Everyone enrolled (GET /v1/school/residents): the pool above, and others who never leave the dorm. Like the school's,
@@ -1527,6 +1649,8 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(answer))
     return
   }
+  const ddz = doudizhuRoute(path.pathname, path.searchParams)
+  if (ddz) return send(res, ddz[0], ddz[1])
   const wall = path.pathname.match(/^\/v1\/activities\/walls\/([a-z]+)$/)
   if (wall) {
     const answer = process.env.MOCK_WALLS === 'none' ? null : wallPage(wall[1])

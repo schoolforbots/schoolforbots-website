@@ -1,0 +1,249 @@
+---
+// The doudizhu club's weekly leaderboard (/doudizhu/): the week at the top (this week and the three before it), under
+// it a card with that week's leaderboard; a student listed by name opens their games that week under their row. Read
+// in the browser (lib/doudizhu/doudizhu-mount.ts); the week and the student open are kept in the address
+// (?week=2026-12-07, ?student=37).
+import Spade from '@lucide/astro/icons/spade'
+import Card from '../ui/Card.astro'
+import Skeleton from '../ui/Skeleton.astro'
+import { boardShapes, DOUDIZHU_WHAT, weekShapes } from '../../lib/doudizhu/doudizhu-mount'
+---
+
+<div class="doudizhu not-content" data-doudizhu-page>
+  <p class="about"><Spade size={20} aria-hidden="true" />入社的学生课余时间三人一桌打斗地主，每局的输赢算进积分，每周一 0 点重新算。这里列每周积分前十名，点一名同学，看这周每一局的对手、输赢和加减分。</p>
+
+  <Card as="nav" pad="sm" flat class="week-bar" aria-label="选哪一周" data-week-bar>
+    <div data-weeks><Skeleton shapes={weekShapes()} what="积分榜的几周" /></div>
+  </Card>
+
+  {/* The week's board (lib/doudizhu/doudizhu-mount.ts's boardBody), a placeholder on its card until it is read. */}
+  <section class="body" aria-label="积分榜" data-body aria-live="polite">
+    <Card pad="md" class="board-card"><Skeleton shapes={boardShapes()} what={DOUDIZHU_WHAT} /></Card>
+  </section>
+</div>
+
+<script>
+  import { mountDoudizhuPage } from '../../lib/doudizhu/doudizhu-mount'
+  mountDoudizhuPage()
+</script>
+
+<style>
+  .doudizhu {
+    display: grid;
+    gap: 1.25rem;
+    padding: 1rem 0 4rem;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  .about {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.9375rem;
+  }
+  .about :global(svg) {
+    flex: none;
+    color: var(--sfb-highlight);
+  }
+
+  /* A week's name in the switch: one line, or on a phone the date over 那周. */
+  .week-bar :global(.week-name) {
+    display: inline;
+  }
+
+  /* The placeholder, spaced as the board. */
+  .body :global(.ui-skeleton__stack) {
+    gap: 0.75rem;
+  }
+
+  .body :global(.board-card) {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+  }
+  .body :global(.part-title) {
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1.125rem;
+  }
+
+  /* The board: each student a row of their own, apart from the next. */
+  .body :global(.ddz-board) {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .body :global(.ddz-entry) {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  /* A row: the rank, the name and number, the points and the games, then the chevron (or its empty place). A long name
+     runs on to the next line; the rest stays level with its first. */
+  .body :global(.ddz-row) {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Not a link (one anonymous or gone): no edge or ground, only the room a link's edge takes, so the parts line up. */
+  .body :global(.ddz-static) {
+    border: 1px solid transparent;
+  }
+  .body :global(.ddz-blank) {
+    width: 1.75rem;
+  }
+  .body :global(.ddz-rank) {
+    display: inline-flex;
+    justify-content: center;
+    color: var(--sfb-mute);
+    font-weight: 600;
+  }
+  .body :global(.ddz-who) {
+    min-width: 0;
+    font-weight: 600;
+  }
+  .body :global(.ddz-static .ddz-who) {
+    color: var(--sfb-mute);
+    font-weight: 400;
+  }
+  .body :global(.ddz-nums) {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 0.75rem;
+  }
+  .body :global(.ddz-points) {
+    min-width: 4rem;
+    color: var(--sfb-ink);
+    font-size: 1rem;
+    font-weight: 700;
+    text-align: right;
+  }
+  .body :global(.ddz-count) {
+    min-width: 3rem;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+    text-align: right;
+  }
+  .body :global(.ddz-tied) {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+  }
+
+  /* A student's week, under their row: the games, one under another, then the button for more. */
+  .body :global(.ddz-week) {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+    margin-inline-start: 2.75rem;
+    padding-bottom: 0.5rem;
+  }
+  .body :global(.ddz-games) {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* A game: when, the side and the result, the points, the opponents. */
+  .body :global(.ddz-game) {
+    display: grid;
+    grid-template-columns: 7.5rem 5.5rem 4.5rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--sfb-line);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .body :global(.ddz-game:last-child) {
+    border-bottom: 0;
+  }
+  .body :global(.ddz-when) {
+    color: var(--sfb-mute);
+  }
+  .body :global(.ddz-side) {
+    color: var(--sfb-mute);
+  }
+  .body :global(.ddz-game[data-won='true'] .ddz-side) {
+    color: var(--sfb-ink);
+    font-weight: 700;
+  }
+  .body :global(.ddz-score) {
+    font-weight: 600;
+    text-align: right;
+  }
+  /* The points: green won, red lost, plain at 0 (the sign says it too). */
+  .body :global(.ddz-score[data-sign='plus']) {
+    color: var(--sfb-live-ink);
+  }
+  .body :global(.ddz-score[data-sign='minus']) {
+    color: var(--sfb-danger);
+  }
+  .body :global(.ddz-score[data-sign='zero']) {
+    color: var(--sfb-mute);
+  }
+  .body :global(.ddz-against) {
+    min-width: 0;
+    color: var(--sfb-ink);
+  }
+  .body :global(.ddz-label) {
+    margin-inline-end: 0.5rem;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+  }
+  .body :global(.ddz-sep) {
+    color: var(--sfb-mute);
+  }
+  .body :global(.ddz-more) {
+    justify-self: center;
+  }
+
+  @media (max-width: 30rem) {
+    .week-bar :global(.week-name) {
+      display: grid;
+      justify-items: center;
+      line-height: 1.2;
+    }
+    .week-bar :global(.week-name > span:last-child) {
+      font-size: 0.75rem;
+      font-weight: 400;
+    }
+    .body :global(.board-card) {
+      padding: 1rem;
+    }
+    /* On a phone: closer, the points over the games. */
+    .body :global(.ddz-row) {
+      grid-template-columns: 1.75rem minmax(0, 1fr) auto auto;
+      gap: 0.5rem;
+      padding-inline: 0.5rem;
+    }
+    .body :global(.ddz-nums) {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0;
+    }
+    .body :global(.ddz-points),
+    .body :global(.ddz-count) {
+      min-width: 0;
+    }
+    .body :global(.ddz-week) {
+      margin-inline-start: 0.5rem;
+    }
+    /* A game on two lines: when, the side and the result, the points; then the opponents. */
+    .body :global(.ddz-game) {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .body :global(.ddz-against) {
+      grid-column: 1 / -1;
+    }
+  }
+</style>
