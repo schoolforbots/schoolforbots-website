@@ -38,6 +38,13 @@
   .ui-row-link__mark .lucide-play {
     margin-inline-start: 0.125rem;
   }
+  /* The chevron of a row that opens more under itself: turned over while it is open. */
+  .ui-row-link__mark .lucide-chevron-down {
+    transition: transform var(--sfb-duration-fast) var(--sfb-ease-out);
+  }
+  .ui-row-link[aria-expanded='true'] .ui-row-link__mark .lucide-chevron-down {
+    transform: rotate(180deg);
+  }
 
   @media (hover: hover) {
     .ui-row-link:hover {
@@ -61,7 +68,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .ui-row-link,
-    .ui-row-link__mark {
+    .ui-row-link__mark,
+    .ui-row-link__mark .lucide-chevron-down {
       transition: none;
     }
   }
