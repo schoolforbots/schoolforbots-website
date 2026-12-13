@@ -23,6 +23,11 @@ describe('the leaderboard', () => {
     expect(text(li.querySelector('.ddz-rank')!)).toBe('4')
     expect(text(li.querySelector('.ddz-who')!)).toBe('阿杰家的小鱼#0037')
     expect(text(li.querySelector('.ddz-nums')!)).toBe('80 分6 局')
+    // The small round avatar before the name, in the student's look.
+    const face = li.querySelector('.ddz-face .rp-avatar')!
+    expect(face.getAttribute('data-size')).toBe('sm')
+    expect(face.querySelector('img')?.getAttribute('alt')).toBe('')
+    expect(li.querySelector('.ddz-face')?.nextElementSibling?.className).toBe('ddz-who')
     const top = entryItem(parseLeaderboard(board())!.entries[0], WEEKS[0], WEEKS)
     expect(top.querySelector('.ddz-rank .ui-medal')?.textContent).toBe('1')
   })
@@ -45,6 +50,8 @@ describe('the leaderboard', () => {
     expect(li.querySelector('a, button, [tabindex]')).toBeNull()
     expect(text(li.querySelector('.ddz-who')!)).toBe('匿名同学')
     expect(li.querySelector('.ui-student-name__number, img')).toBeNull()
+    // The avatar's place is kept, empty, so the names line up.
+    expect(li.querySelector('.ddz-face')?.childElementCount).toBe(0)
     expect(li.hasAttribute('data-closed')).toBe(true)
   })
 
@@ -70,7 +77,8 @@ describe('a student’s week', () => {
     expect(text(li.querySelector('.ddz-score')!)).toBe('+24 分')
     expect(li.querySelector('.ddz-score')?.getAttribute('data-sign')).toBe('plus')
     expect(text(li.querySelector('.ddz-against')!)).toBe('对手阿杰家的小鱼#0037、匿名同学')
-    // Not links: an opponent does not open.
+    // No avatars for the opponents, and not links: an opponent does not open.
+    expect(li.querySelector('.rp-avatar')).toBeNull()
     expect(li.querySelector('a')).toBeNull()
     const lost = gameItem(parseStudentWeek({ weekStartsOn: WEEKS[0], entry: board().entries[0], games: [game({ role: 'farmer', won: false, score: -12, opponents: [gone, anon] })], nextBefore: null })!.games[0])
     expect(text(lost.querySelector('.ddz-side')!)).toBe('农民 · 输了')

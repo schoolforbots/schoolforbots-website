@@ -185,7 +185,7 @@ describe('the clubs on the live page', () => {
   it('each has the way to the place on the map and to its own page, as shared buttons', () => {
     const ways = [...clubs().querySelectorAll('[data-club-card]')].map((c) => [...c.querySelectorAll('.ui-bento-card__foot a.ui-button')].map((a) => [a.getAttribute('href'), a.hasAttribute('data-map-go')]))
     expect(ways).toEqual([
-      [['#club', true], ['/docs/school-life/clubs/', false]],
+      [['#club', true], ['/doudizhu/', false]],
       [['#poetry', true], ['/poetry/', false]],
       [['#art', true], ['/art/', false]],
       [['#playground', true], ['/football/', false]],

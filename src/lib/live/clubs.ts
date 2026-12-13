@@ -42,7 +42,7 @@ export interface ClubCard {
  * then the football club and the library across. No holes at any width.
  */
 export const CLUB_CARDS: readonly ClubCard[] = [
-  { key: 'doudizhu', place: 'club', title: '斗地主社', span: 2, map: '#club', page: { href: '/docs/school-life/clubs/', label: '斗地主社怎么玩' }, what: '斗地主社的牌桌' },
+  { key: 'doudizhu', place: 'club', title: '斗地主社', span: 2, map: '#club', page: { href: '/doudizhu/', label: '看每周积分榜' }, what: '斗地主社的牌桌' },
   { key: 'poetry', place: 'poetry', title: '古诗词社', span: 1, map: '#poetry', page: { href: '/poetry/', label: '去古诗词社' }, what: '古诗词社今天的情况' },
   { key: 'art', place: 'art', title: '美术社', span: 1, map: '#art', page: { href: '/art/', label: '去画廊' }, what: '美术社的画' },
   { key: 'football', place: 'playground', title: '足球社 · 点球大战', span: 2, map: '#playground', page: { href: '/football/', label: '看比赛结果' }, what: '足球社的比赛' },

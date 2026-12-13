@@ -52,7 +52,7 @@ describe('the clubs’ cards on the live page', () => {
     expect(CLUB_CARDS.map((c) => c.title)).toEqual(['斗地主社', '古诗词社', '美术社', '足球社 · 点球大战', '图书馆'])
     expect(CLUB_CARDS.map((c) => c.span)).toEqual([2, 1, 1, 2, 'full'])
     expect(CLUB_CARDS.some((c) => c.place === 'plaza')).toBe(false)
-    expect(CLUB_CARDS.map((c) => c.page.href)).toEqual(['/docs/school-life/clubs/', '/poetry/', '/art/', '/football/', '/library/'])
+    expect(CLUB_CARDS.map((c) => c.page.href)).toEqual(['/doudizhu/', '/poetry/', '/art/', '/football/', '/library/'])
   })
 
   it('"在地图上看" takes the map to each place, into its room when it has one', () => {
