@@ -844,6 +844,31 @@ describe('the page', () => {
     expect(q('[data-match] .ui-replay__caption').textContent).toContain('平局')
   })
 
+  it('a day not played yet: the sentence, and the day bar stays to pick another', async () => {
+    // The new address says 404; the old one is gone, and in a browser its 404 fails without the cross-origin headers.
+    const notFound = () => new Response(JSON.stringify({ error: { code: 'not_found' } }), { status: 404 })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => (url.includes('/v1/activities/') ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(notFound()))),
+    )
+    history.replaceState(null, '', '/football/?date=2026-12-03')
+    mountPlaygroundPage()
+    await vi.runAllTimersAsync()
+    expect(q('[data-body]').textContent).toBe('这一天没有比赛。比赛在每周二、周四晚上 9 点。')
+    expect(q('[data-day-bar]').hidden).toBe(false)
+    expect(q('[data-day-label]').textContent).toBe('12 月 3 日 周四')
+    expect(q('[data-days] [aria-checked="true"]').getAttribute('data-value')).toBe('2026-12-03')
+  })
+
+  it('a day asked that cannot be read: the sentence, and the day bar stays', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))))
+    history.replaceState(null, '', '/football/?date=2026-12-03')
+    mountPlaygroundPage()
+    await vi.runAllTimersAsync()
+    expect(q('[data-body]').textContent).toContain('暂时读不到足球社的比赛')
+    expect(q('[data-day-bar]').hidden).toBe(false)
+  })
+
   it('nothing played yet: the sentence, no day bar', async () => {
     mountPlaygroundPage()
     answers.shift()!(ok({ date: null, standings: [], matches: [] }))

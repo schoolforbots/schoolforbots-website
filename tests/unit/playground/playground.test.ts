@@ -164,6 +164,9 @@ describe('reading a day', () => {
     const notPlayed = answers(json({ error: { code: 'not_found' } }, 404), json({ error: { code: 'not_found' } }, 404))
     expect(await readResults(notPlayed, '2026-12-02')).toBe('none')
     expect(notPlayed.fetch).toHaveBeenCalledTimes(2)
+    // In a browser that 404 of the old address, without the cross-origin headers, fails: still a day not played.
+    const blocked = { ...notPlayed, fetch: vi.fn().mockResolvedValueOnce(json({ error: { code: 'not_found' } }, 404)).mockRejectedValueOnce(new TypeError('Failed to fetch')) }
+    expect(await readResults(blocked, '2026-12-15')).toBe('none')
     expect(await readResults(answers(json({ error: { code: 'not_found' } }, 404), json({ error: { code: 'activity_closed' } }, 503)), null)).toBe('closed')
     // Asked once only: anything but a 404 at the new address is its answer.
     const closed = answers(json({ error: { code: 'club_closed' } }, 503))

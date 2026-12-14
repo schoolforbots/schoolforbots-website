@@ -196,8 +196,13 @@ export async function readResults(src: PlaygroundSources, date: string | null): 
   try {
     const query = date ? `?date=${encodeURIComponent(date)}` : ''
     let res = await src.fetch(`${src.api}${RESULTS_PATH}${query}`, { signal: controller.signal })
-    if (res.status === 404) res = await src.fetch(`${src.api}${OLD_RESULTS_PATH}${query}`, { signal: controller.signal })
-    if (res.status === 404) return 'none'
+    if (res.status === 404) {
+      // A day not played at the new school: the old address is gone, and its 404 comes without the headers the browser
+      // wants, so the browser fails it. The new address's 404 is the answer then.
+      const old = await src.fetch(`${src.api}${OLD_RESULTS_PATH}${query}`, { signal: controller.signal }).catch(() => null)
+      if (!old || old.status === 404) return 'none'
+      res = old
+    }
     if (res.status === 503) {
       const code = errorCode(await res.json().catch(() => null))
       return code === 'club_closed' || code === 'activity_closed' ? 'closed' : 'unreachable'
