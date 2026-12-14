@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { boardBody, boardHref, entryItem, gameItem, gamesBody, MORE_GAMES, mountDoudizhuPage, openWeek, weekOption } from '../../../src/lib/doudizhu/doudizhu-mount'
 import { parseLeaderboard, parseStudentWeek, type GamesAnswer } from '../../../src/lib/doudizhu/doudizhu'
@@ -53,6 +54,14 @@ describe('the leaderboard', () => {
     // The avatar's place is kept, empty, so the names line up.
     expect(li.querySelector('.ddz-face')?.childElementCount).toBe(0)
     expect(li.hasAttribute('data-closed')).toBe(true)
+    // The same block as the rows that open, its chevron's place kept empty.
+    expect(li.querySelector('.ddz-row')!.classList.contains('ui-row-static')).toBe(true)
+    expect(li.querySelector('.ui-row-link__blank')).not.toBeNull()
+  })
+
+  it('a student\'s week closed takes no room, so every row is as far from the next', () => {
+    const astro = readFileSync('src/components/doudizhu/DoudizhuBoard.astro', 'utf8')
+    expect(astro).toMatch(/\.ddz-week\[hidden\]\) \{\s*display: none;/)
   })
 
   it('names the week, and says how many more share the last rank', () => {
@@ -167,7 +176,7 @@ describe('the page', () => {
     const seen = mount((url) => (url.includes('/games') ? ok(page(100, 3, false)) : ok(board())))
     await settle()
     const options = [...document.querySelectorAll('[data-weeks] .ui-segmented__option')].map((o) => o.textContent?.trim())
-    expect(options).toEqual(['本周', '上周', '11月23日那周', '11月16日那周'])
+    expect(options).toEqual(['11月16日那周', '11月23日那周', '上周', '本周'])
     const a = document.querySelector('a[data-student="37"]')!
     expect(a.getAttribute('aria-expanded')).toBe('true')
     expect(document.getElementById('ddz-week-37')?.hidden).toBe(false)

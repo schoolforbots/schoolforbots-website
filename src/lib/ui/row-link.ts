@@ -19,6 +19,9 @@ import { REPLAY_ICONS } from './replay'
 
 export const ROW_LINK = 'ui-row-link'
 export const ROW_LINK_MARK = 'ui-row-link__mark'
+/** A row among the links that does not open: the same block and edge, no mark, nothing under the pointer. */
+export const ROW_STATIC = 'ui-row-static'
+export const ROW_LINK_BLANK = 'ui-row-link__blank'
 
 /** The mark at the end of the row: what opening it does (a replay; more under the row). */
 export type RowLinkMark = 'play' | 'expand'
@@ -80,4 +83,18 @@ export function rowLink(p: RowLinkLook, children: (Node | string)[] = [], doc: D
   for (const [k, v] of Object.entries(rowLinkAttrs(p))) a.setAttribute(k, v)
   a.append(...children, rowLinkMark(p.mark ?? 'play', doc))
   return a
+}
+
+/**
+ * A row among the links that does not open (one anonymous on the doudizhu club's leaderboard): the same block, edge
+ * and ground, with the mark's place left empty so its parts line up with the links' and it is as tall.
+ */
+export function rowStatic(className: string | undefined, children: (Node | string)[] = [], doc: Document = document): HTMLDivElement {
+  const row = doc.createElement('div')
+  row.className = [ROW_STATIC, className ?? ''].filter(Boolean).join(' ')
+  const blank = doc.createElement('span')
+  blank.className = ROW_LINK_BLANK
+  blank.setAttribute('aria-hidden', 'true')
+  row.append(...children, blank)
+  return row
 }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { rowLink, rowLinkAttrs, rowLinkMark, ROW_LINK_ICON_SIZE } from '../../../src/lib/ui/row-link'
+import { rowLink, rowLinkAttrs, rowLinkMark, rowStatic, ROW_LINK_ICON_SIZE } from '../../../src/lib/ui/row-link'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
@@ -54,5 +54,26 @@ describe('row link', () => {
     expect(rules(/\.ui-row-link:focus-visible/)[0]).toMatch(/outline: 2px solid var\(--sfb-focus\)/)
     expect(rules(/\.ui-row-link:focus-visible/)[0]).not.toMatch(/background/)
     expect(rules(/\.ui-row-link/)[0]).toMatch(/cursor: pointer/)
+  })
+
+  it('a row among them that does not open: the same edge, ground and corners, no link, the mark\'s place kept as tall', () => {
+    const row = rowStatic('ddz-row', ['匿名同学'])
+    expect(row.tagName).toBe('DIV')
+    expect(row.className).toBe('ui-row-static ddz-row')
+    expect(row.textContent).toBe('匿名同学')
+    const blank = row.lastElementChild as HTMLElement
+    expect(blank.className).toBe('ui-row-link__blank')
+    expect(blank.getAttribute('aria-hidden')).toBe('true')
+    const css = readFileSync(join(HERE, '../../../src/components/ui/row-link.css'), 'utf8')
+    const body = (sel: string) => css.match(new RegExp(`${sel.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`))![1].trim()
+    // Its block as the link's, without the pointer.
+    for (const line of ['border: 1px solid var(--sfb-line);', 'border-radius: var(--sfb-radius-control);', 'background: var(--sfb-surface);']) {
+      expect(body('.ui-row-link')).toContain(line)
+      expect(body('.ui-row-static')).toContain(line)
+    }
+    expect(body('.ui-row-static')).not.toMatch(/cursor/)
+    // The blank as big as the mark.
+    expect(body('.ui-row-link__blank')).toMatch(/width: 1\.75rem;[\s\S]*height: 1\.75rem;/)
+    expect(body('.ui-row-link__mark')).toMatch(/width: 1\.75rem;[\s\S]*height: 1\.75rem;/)
   })
 })

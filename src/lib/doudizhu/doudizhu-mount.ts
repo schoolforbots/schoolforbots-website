@@ -1,5 +1,5 @@
-// The doudizhu club's weekly leaderboard (/doudizhu/) in the browser. The week chosen at the top (this week, 上周, and
-// the two before them, as the school lists them), and under it that week's leaderboard: each student's rank, name and
+// The doudizhu club's weekly leaderboard (/doudizhu/) in the browser. The week chosen at the top (the two weeks before
+// 上周, then 上周 and this week on the right), and under it that week's leaderboard: each student's rank, name and
 // number, points and how many games they played. A student listed by name opens, under their row, their games that
 // week, 20 at a time: when, landlord or farmer, won or lost, the points, and the two opponents. One anonymous is
 // 匿名同学, with no number, and does not open. The week and the student open are kept in the address (?week=2026-12-07,
@@ -7,7 +7,7 @@
 import { site } from '../../config/site'
 import { notice } from '../ui/notice'
 import { card } from '../ui/card'
-import { rowLink } from '../ui/row-link'
+import { rowLink, rowStatic } from '../ui/row-link'
 import { medal } from '../ui/medal'
 import { studentName, studentNameText } from '../ui/student-name'
 import { button, LOAD_MORE_LOOK, setButtonLabel } from '../ui/button'
@@ -57,9 +57,9 @@ export function boardHref(week: string | null, student: number | null = null): s
   return s ? `${PAGE}?${s}` : PAGE
 }
 
-/** While the weeks are read: a tray of four. */
+/** While the weeks are read: a tray of four, the oldest first. */
 export function weekShapes(): SkeletonNode[] {
-  return [segmentedNode([4, 4, 6, 6])]
+  return [segmentedNode([6, 6, 4, 4])]
 }
 
 /** While a week is read: its title, then rows of a rank, an avatar, a name and the figures. */
@@ -111,11 +111,7 @@ export function entryItem(e: LeaderboardEntry, week: string, weeks: readonly str
   const li = el('li', 'ddz-entry')
   if (!canOpen(e.student)) {
     li.dataset.closed = ''
-    const row = el('div', 'ddz-row ddz-static')
-    const blank = el('span', 'ddz-blank')
-    blank.setAttribute('aria-hidden', 'true')
-    row.append(...entryParts(e), blank)
-    li.append(row)
+    li.append(rowStatic('ddz-row ddz-static', entryParts(e)))
     return li
   }
   const id = e.student.studentId!
@@ -265,7 +261,8 @@ export function mountDoudizhuPage(): void {
   const weekParam = (b: Leaderboard) => (b.weekStartsOn === b.weeks[0] ? null : b.weekStartsOn)
 
   const drawWeeks = (b: Leaderboard) => {
-    const options = b.weeks.map((w) => weekOption(w, b.weeks))
+    // The oldest on the left and this week on the right, as the other clubs' days run.
+    const options = [...b.weeks].reverse().map((w) => weekOption(w, b.weeks))
     if (!weeks) {
       const row = segmented({ label: '选哪一周', options, value: b.weekStartsOn, fill: true, tight: true })
       weeksBox.replaceChildren(row)

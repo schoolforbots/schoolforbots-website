@@ -94,12 +94,6 @@ import { boardShapes, DOUDIZHU_WHAT, weekShapes } from '../../lib/doudizhu/doudi
     font-variant-numeric: tabular-nums;
   }
   /* Not a link (one anonymous or gone): no edge or ground, only the room a link's edge takes, so the parts line up. */
-  .body :global(.ddz-static) {
-    border: 1px solid transparent;
-  }
-  .body :global(.ddz-blank) {
-    width: 1.75rem;
-  }
   .body :global(.ddz-face) {
     display: flex;
     width: 1.5rem;
@@ -150,6 +144,10 @@ import { boardShapes, DOUDIZHU_WHAT, weekShapes } from '../../lib/doudizhu/doudi
     min-width: 0;
     margin-inline-start: 2.75rem;
     padding-bottom: 0.5rem;
+  }
+  /* Closed, it takes no room: the display above would otherwise win over hidden, leaving its padding and a gap. */
+  .body :global(.ddz-week[hidden]) {
+    display: none;
   }
   .body :global(.ddz-games) {
     display: grid;
