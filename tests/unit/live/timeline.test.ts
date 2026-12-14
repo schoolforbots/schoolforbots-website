@@ -141,6 +141,17 @@ describe('what is on now', () => {
     expect(phaseText(data(), at(D, '22:00'))).toBe('今天的课上完了 · 斗地主社开门 · 下一节：明天上午班 09:45 开门（还有 11 小时 45 分）')
   })
 
+  it("the club closed for the night when the school's clock runs a little ahead of the browser's", () => {
+    // The school cuts the closure on now to its own clock: a second ahead of the page here.
+    const now = at(D, '01:06')
+    const night = data({ clubs: { enabled: true, closures: [{ startsAt: new Date(now + 1000).toISOString(), endsAt: iso(D, '07:00') }] } })
+    expect(phaseText(night, now)).toBe('还没到上课时间 · 斗地主社关门 · 下一节：上午班 09:45 开门（还有 8 小时 39 分）')
+    expect(clubClosed(night, night.days[0], dayStart(D), now)[0]).toEqual([now, at(D, '07:00')])
+    // A closure further off is still to come.
+    const later = data({ clubs: { enabled: true, closures: [{ startsAt: iso(D, '01:10'), endsAt: iso(D, '07:00') }] } })
+    expect(phaseText(later, now)).toBe('还没到上课时间 · 斗地主社开门 · 下一节：上午班 09:45 开门（还有 8 小时 39 分）')
+  })
+
   it('a holiday, a study day, and a maintenance', () => {
     const weekend = { days: [{ date: D, kind: 'holiday', holiday: { reason: 'weekend', name: null }, slots: [], divisions: [] }, lessonDay(T, 'study')] }
     expect(phaseText(data({ clubs: { enabled: true, closures: [] } }, weekend), at(D, '12:00'))).toBe(
