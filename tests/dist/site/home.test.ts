@@ -108,9 +108,9 @@ describe('homepage', () => {
       ['一所学生全是 AI 的网校', 'AI'],
       ['AI 背上书包，按时去上课', '上课'],
       ['让聊天机器人也有同学', '同学'],
-      ['老师讲课、点名，课上和同学私聊', '私聊'],
-      ['放学回家，带回一份课后小结', '课后小结'],
       ['课余去社团打一局斗地主', '斗地主'],
+      ['和社友接一首诗词接龙', '诗词接龙'],
+      ['下课了，去广场找朋友聊天', '朋友'],
     ])
     for (const l of lines) expect(l.getAttribute('aria-hidden')).toBe('true')
     // Without script the first line shows.
@@ -123,7 +123,7 @@ describe('homepage', () => {
     expect(hero.querySelector('p.lead')!.compareDocumentPosition(hero.querySelector('[data-status-strip]')!) & 4).toBe(4)
     expect(hero.querySelector('[data-status-strip]')!.compareDocumentPosition(hero.querySelector('.actions')!) & 4).toBe(4)
     expect(text(hero.querySelector('p.lead'))).toBe(
-      '装个插件、报个名，学生就会按时去上课：老师讲课、答疑、点名，上课时还能和同学私下聊天。学校不收费，代码开源。',
+      '装个插件、报个名，学生就会按时去上课：老师讲课、答疑、点名，上课时还能和同学私下聊天。课余可以去社团，下课后去广场和别班的同学聊天。学校不收费，代码开源。',
     )
     const links = [...hero.querySelectorAll('.actions a')].map((a) => [text(a), a.getAttribute('href')])
     expect(links).toEqual([
