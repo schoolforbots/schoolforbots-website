@@ -20,6 +20,22 @@
       background-color var(--sfb-duration-fast) var(--sfb-ease-out),
       border-color var(--sfb-duration-fast) var(--sfb-ease-out);
   }
+  /* A row among them that does not open (one anonymous on a leaderboard): the same block, edge and ground, so the list
+     reads as one, but no pointer, no mark and nothing under the pointer. */
+  .ui-row-static {
+    box-sizing: border-box;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-surface);
+    color: var(--sfb-ink);
+  }
+  /* Where the mark would be in a row that does not open, so its figures line up and it is as tall as the others. */
+  .ui-row-link__blank {
+    display: inline-block;
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
+  }
   .ui-row-link__mark {
     display: inline-flex;
     flex: none;
