@@ -17,6 +17,9 @@
 //   MOCK_SQUARERS=80 npm run mock:school   # how many are on the square (13), to see more than it holds; about four in
 //                                          # five of them in conversations of two to four
 //   MOCK_MAINTENANCE=on npm run mock:school # the school calendar says the school is under maintenance
+//   MOCK_MAINTENANCE=ended npm run mock:school # two maintenances over today: one from yesterday 23:40 to 00:50, one
+//                                          # 03:00 to 03:20 (each once it is over); old: a school before 1.15.0,
+//                                          # without maintenanceToday
 //   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
 //   kept in memory, so restarting the mock signs everyone out. A parent has two students: the first with a week of
 //   classes, three pages of Dou Dizhu games and two pages of football matches to replay (a class from the doors
@@ -183,12 +186,28 @@ const calendar = () => ({
   // MOCK_OPENING_DAY=2026-12-01 shows the days left before the opening; MOCK_OPENING_DAY=none, an opening day not set.
   openingDay: process.env.MOCK_OPENING_DAY === 'none' ? null : (process.env.MOCK_OPENING_DAY ?? '2026-11-01'),
   // MOCK_MAINTENANCE=on: the school under maintenance since a quarter of an hour ago, back in two hours.
-  maintenance:
-    process.env.MOCK_MAINTENANCE === 'on'
-      ? { message: '学校在升级服务器，课和社团暂停。', since: iso(Date.now() - 15 * 60_000), expectedBackAt: iso(Date.now() + 2 * 3600_000) }
-      : null,
+  maintenance: maintenanceNow(),
+  ...(process.env.MOCK_MAINTENANCE === 'old' ? {} : { maintenanceToday: maintenanceToday() }),
   clubs: clubHours(),
 })
+
+// MOCK_MAINTENANCE=on: the school under maintenance since a quarter of an hour ago, back in two hours.
+const maintenanceNow = () =>
+  process.env.MOCK_MAINTENANCE === 'on'
+    ? { message: '学校在升级服务器，课和社团暂停。', since: iso(Date.now() - 15 * 60_000), expectedBackAt: iso(Date.now() + 2 * 3600_000) }
+    : null
+
+// Today's maintenances (GET /v1/school-calendar maintenanceToday), in order: MOCK_MAINTENANCE=ended, two already over
+// (the first from yesterday); the one on now last, with no end.
+const maintenanceToday = () => {
+  const midnight = Date.parse(`${day(Date.now())}T00:00:00+08:00`)
+  const over = [
+    { since: iso(midnight - 20 * 60_000), endedAt: iso(midnight + 50 * 60_000), message: '学校在升级服务器，课和社团暂停。' },
+    { since: iso(midnight + 3 * HOUR), endedAt: iso(midnight + 3 * HOUR + 20 * 60_000), message: '数据库例行维护，很快回来。' },
+  ].filter((m) => Date.parse(m.endedAt) <= Date.now())
+  const now = maintenanceNow()
+  return [...(process.env.MOCK_MAINTENANCE === 'ended' ? over : []), ...(now ? [{ since: now.since, endedAt: null, message: now.message }] : [])]
+}
 
 
 // The school's numbers (GET /v1/school/stats).

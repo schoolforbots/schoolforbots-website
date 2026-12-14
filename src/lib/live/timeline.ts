@@ -8,7 +8,7 @@
 //
 // From the school, read in the browser:
 //   GET /v1/timetable?days=2  today and tomorrow: a holiday, or the slots' times
-//   GET /v1/school-calendar   the maintenance, and when the clubs are closed in the next 24 hours
+//   GET /v1/school-calendar   the maintenance, the ones already over today, and when the clubs are closed in the next 24 hours
 import { site } from '../../config/site'
 import { notice } from '../ui/notice'
 import { badge } from '../ui/badge'
@@ -44,6 +44,8 @@ export interface TimelineData {
   /** Today and tomorrow, as the school's timetable has them. */
   days: DayPlan[]
   maintenance: { message: string; since: number; expectedBackAt: number | null } | null
+  /** The maintenances over by now that ran into today (one may have begun yesterday); none from an older school. */
+  endedMaintenance: { message: string; since: number; endedAt: number }[]
   /** Whether the clubs are on at all, and when they are closed from now to a day from now. */
   clubs: { enabled: boolean; closures: [number, number][] } | null
 }
@@ -86,8 +88,8 @@ export function parseTimetable(body: unknown): DayPlan[] | null {
   return days
 }
 
-/** The maintenance and the clubs' hours of GET /v1/school-calendar; null when the answer is not one. */
-export function parseCalendarTimes(body: unknown): Pick<TimelineData, 'maintenance' | 'clubs'> | null {
+/** The maintenances and the clubs' hours of GET /v1/school-calendar; null when the answer is not one. */
+export function parseCalendarTimes(body: unknown): Pick<TimelineData, 'maintenance' | 'endedMaintenance' | 'clubs'> | null {
   if (!isObject(body)) return null
   let maintenance: TimelineData['maintenance'] = null
   if (isObject(body.maintenance)) {
@@ -95,6 +97,14 @@ export function parseCalendarTimes(body: unknown): Pick<TimelineData, 'maintenan
     if (since === null || typeof body.maintenance.message !== 'string') return null
     maintenance = { message: body.maintenance.message, since, expectedBackAt: time(body.maintenance.expectedBackAt) }
   } else if (body.maintenance !== null) return null
+  // Today's maintenances (maintenanceToday): the one still on is the maintenance above. An older school has none, and
+  // one that cannot be read is left out.
+  const endedMaintenance: TimelineData['endedMaintenance'] = []
+  for (const m of Array.isArray(body.maintenanceToday) ? body.maintenanceToday : []) {
+    if (!isObject(m) || typeof m.message !== 'string') continue
+    const [since, endedAt] = [time(m.since), time(m.endedAt)]
+    if (since !== null && endedAt !== null && endedAt > since) endedMaintenance.push({ message: m.message, since, endedAt })
+  }
   let clubs: TimelineData['clubs'] = null
   // An older school, without the clubs' hours: the club lane is worked out from the classes alone.
   if (isObject(body.clubs) && typeof body.clubs.enabled === 'boolean' && Array.isArray(body.clubs.closures)) {
@@ -105,7 +115,7 @@ export function parseCalendarTimes(body: unknown): Pick<TimelineData, 'maintenan
     }
     clubs = { enabled: body.clubs.enabled, closures }
   }
-  return { maintenance, clubs }
+  return { maintenance, endedMaintenance, clubs }
 }
 
 /** Midnight in Beijing that starts the school day `date` (YYYY-MM-DD). */
@@ -138,6 +148,12 @@ export function maintenanceSpan(data: TimelineData, now: number): Span | null {
   return [m.since, end]
 }
 
+/** Every maintenance of the day: the ones already over, and the one on now. */
+export function maintenanceSpans(data: TimelineData, now: number): Span[] {
+  const m = maintenanceSpan(data, now)
+  return [...data.endedMaintenance.map((e): Span => [e.since, e.endedAt]), ...(m ? [m] : [])]
+}
+
 /**
  * When the doudizhu club is closed on the day starting `start`: for every class from its doors to its dismissal (the
  * school's closures say so from now on; before now, the day's slots stand for them), a maintenance, and all day when
@@ -150,8 +166,7 @@ export function clubClosed(data: TimelineData, day: DayPlan | undefined, start: 
   // The closures the school gave run from now; the slots, the day's classes, for the hours before.
   for (const s of day?.slots ?? []) if (!data.clubs || s.doorsOpenAt < now) spans.push([s.doorsOpenAt, s.endsAt])
   for (const c of data.clubs?.closures ?? []) spans.push(c)
-  const m = maintenanceSpan(data, now)
-  if (m) spans.push(m)
+  spans.push(...maintenanceSpans(data, now))
   return merge(spans, start, end)
 }
 
@@ -162,8 +177,7 @@ export function clubClosed(data: TimelineData, day: DayPlan | undefined, start: 
 export function othersClosed(data: TimelineData, start: number, now: number): Span[] {
   const end = start + DAY_MS
   if (data.clubs && !data.clubs.enabled) return [[start, end]]
-  const m = maintenanceSpan(data, now)
-  return merge(m ? [m] : [], start, end)
+  return merge(maintenanceSpans(data, now), start, end)
 }
 
 /** The lane of the after-class activities open all day, and what it takes in (its name's tooltip). */
@@ -293,6 +307,9 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
   const start = dayStart(date)
   const m = maintenanceSpan(data, now)
   const cut = m ? merge([m], start, start + DAY_MS)[0] : undefined
+  const maintenances = maintenanceSpans(data, now)
+  // When a maintenance began: yesterday's said so.
+  const since = (t: number) => (t < start ? `${clock(t)}（昨天）` : clock(t))
 
   const head = el('p', 'phase')
   head.append(badge(`现在 ${clock(now)}`, { tone: 'num', size: 'lg', className: 'now-at' }), ' ', phaseLine(phaseText(data, now)))
@@ -343,7 +360,7 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
   const why = (s: Span): string[] => {
     if (data.clubs && !data.clubs.enabled) return ['学校暂时关了社团']
     const out: string[] = []
-    if (m && overlaps(s, m)) out.push('学校维护')
+    if (maintenances.some((x) => overlaps(s, x))) out.push('学校维护')
     if (today?.slots.some((x) => overlaps(s, [x.doorsOpenAt, x.endsAt]))) out.push('上课的时候关门')
     return out
   }
@@ -361,12 +378,22 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
 
   // Over every lane: the maintenance, what is past, and the line at now.
   const over = el('div', 'over-lanes')
+  const ended = data.endedMaintenance.flatMap((e) => merge([[e.since, e.endedAt]], start, start + DAY_MS).map((s) => ({ e, s })))
+  for (const { e, s } of ended) {
+    over.append(
+      block('maintenance', s, start, `maintenance-${e.since}`, {
+        title: '学校维护 · 已结束',
+        time: `${since(e.since)}–${clock(e.endedAt)}`,
+        lines: [e.message],
+      }),
+    )
+  }
   if (cut && data.maintenance) {
     const back = data.maintenance.expectedBackAt
     over.append(
       block('maintenance', cut, start, 'maintenance', {
         title: '学校维护',
-        time: back === null ? `${clock(data.maintenance.since)} 开始，恢复时间未定` : `${clock(data.maintenance.since)}–${clock(back)}（预计）`,
+        time: back === null ? `${since(data.maintenance.since)} 开始，恢复时间未定` : `${since(data.maintenance.since)}–${clock(back)}（预计）`,
         lines: [data.maintenance.message],
       }),
     )
@@ -392,7 +419,7 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
     ['lesson', '上课'],
     ['doors', '开门等上课'],
     ['open', '社团开门'],
-    ...(cut ? [['maintenance', '维护']] : []),
+    ...(cut || ended.length ? [['maintenance', '维护']] : []),
   ]) {
     const item = el('span')
     item.append(el('i', cls), text)

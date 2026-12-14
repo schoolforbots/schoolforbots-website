@@ -38,7 +38,7 @@ describe('reading the school', () => {
     const m = parseCalendarTimes(calendar({ maintenance: { message: '升级', since: iso(D, '23:00'), expectedBackAt: null } }))!
     expect(m.maintenance).toEqual({ message: '升级', since: at(D, '23:00'), expectedBackAt: null })
     expect(m.clubs?.closures).toEqual([[at(D, '19:45'), at(D, '20:31')]])
-    expect(parseCalendarTimes({ maintenance: null })).toEqual({ maintenance: null, clubs: null })
+    expect(parseCalendarTimes({ maintenance: null })).toEqual({ maintenance: null, endedMaintenance: [], clubs: null })
   })
 })
 
@@ -62,6 +62,70 @@ describe('the lanes', () => {
     expect(clubClosed(off, off.days[0], dayStart(D), at(D, '12:00'))).toEqual([[dayStart(D), dayStart(T)]])
     const m = data({ maintenance: { message: '升级', since: iso(D, '23:00'), expectedBackAt: iso(T, '01:00') } })
     expect(othersClosed(m, dayStart(D), at(D, '23:30'))).toEqual([[at(D, '23:00'), dayStart(T)]])
+  })
+})
+
+describe('the maintenances already over today', () => {
+  // One from yesterday into today, one this morning, and the one on now (listed too, with no end).
+  const today = [
+    { since: iso('2026-12-01', '23:40'), endedAt: iso(D, '00:50'), message: '升级服务器' },
+    { since: iso(D, '03:00'), endedAt: iso(D, '03:20'), message: '数据库维护' },
+    { since: iso(D, '23:00'), endedAt: null, message: '升级' },
+  ]
+  const now = at(D, '23:30')
+  const withToday = () => data({ maintenance: { message: '升级', since: iso(D, '23:00'), expectedBackAt: null }, maintenanceToday: today })
+
+  it('takes the ones over from maintenanceToday, not the one on now; none from an older school or a bad entry', () => {
+    expect(withToday().endedMaintenance).toEqual([
+      { message: '升级服务器', since: at('2026-12-01', '23:40'), endedAt: at(D, '00:50') },
+      { message: '数据库维护', since: at(D, '03:00'), endedAt: at(D, '03:20') },
+    ])
+    expect(data().endedMaintenance).toEqual([])
+    expect(data({ maintenanceToday: [{ since: 'x', endedAt: iso(D, '01:00'), message: '坏' }, 3, today[1]] }).endedMaintenance).toHaveLength(1)
+    expect(data({ maintenanceToday: 'nope' }).endedMaintenance).toEqual([])
+  })
+
+  it('closes both clubs for them, cut to today', () => {
+    const m = withToday()
+    expect(othersClosed(m, dayStart(D), now)).toEqual([
+      [dayStart(D), at(D, '00:50')],
+      [at(D, '03:00'), at(D, '03:20')],
+      // The one on now, its end unknown: to a quarter of an hour past now.
+      [at(D, '23:00'), at(D, '23:45')],
+    ])
+    const closed = clubClosed(m, m.days[0], dayStart(D), now)
+    expect(closed[0]).toEqual([dayStart(D), at(D, '00:50')])
+    expect(closed[1]).toEqual([at(D, '03:00'), at(D, '03:20')])
+  })
+
+  it('draws each one hatched over the lanes, with its time (yesterday said so) and what the school said', () => {
+    const root = document.createElement('div')
+    const body = document.createElement('div')
+    root.append(body)
+    document.body.replaceChildren(root)
+    setUpTips(root, body)
+    renderTimeline(body, withToday(), now)
+    const marks = [...body.querySelectorAll<HTMLElement>('.over-lanes .maintenance')]
+    expect(marks.map((n) => n.getAttribute('aria-label'))).toEqual([
+      '学校维护 · 已结束，23:40（昨天）–00:50',
+      '学校维护 · 已结束，03:00–03:20',
+      '学校维护，23:00 开始，恢复时间未定',
+    ])
+    expect(marks[0].style.left).toBe('0%')
+    marks[1].focus()
+    expect(root.querySelector('.tip')?.textContent).toContain('数据库维护')
+    // The club closed then says why.
+    body.querySelector<HTMLElement>('[data-key="others-closed-1"]')!.focus()
+    expect(root.querySelector('.tip')?.textContent).toContain('学校维护')
+    expect(body.querySelector('.legend')?.textContent).toContain('维护')
+  })
+
+  it('shows the legend for a maintenance over even when none is on now', () => {
+    const root = document.createElement('div')
+    renderTimeline(root, data({ maintenanceToday: today.slice(0, 2) }), at(D, '12:00'))
+    expect(root.querySelectorAll('.over-lanes .maintenance')).toHaveLength(2)
+    expect(root.querySelector('.legend')?.textContent).toContain('维护')
+    expect(phaseText(data({ maintenanceToday: today.slice(0, 2) }), at(D, '12:00'))).toBe('课间 · 斗地主社开门 · 下一节：下午班 14:45 开门（还有 2 小时 45 分）')
   })
 })
 
