@@ -570,8 +570,9 @@ export function mountPlaygroundPage(): void {
     shown = { asked: date, answer }
     const day = typeof answer === 'object' ? answer.date : date
     drawDayBar(day)
-    // No day to move from: nothing played yet, the playground closed, or the school unreachable.
-    dayBar.hidden = day === null || answer === 'closed' || answer === 'unreachable'
+    // No day to move from: nothing played yet, the playground closed, or the school unreachable with no day asked. A day
+    // asked that could not be read keeps the bar, to pick another.
+    dayBar.hidden = day === null || answer === 'closed'
     body.replaceChildren(resultsBody(answer, date, today, { query, onQuery: (q) => (query = q) }))
     const id = wantedMatch()
     if (id) showMatch(id, false)
