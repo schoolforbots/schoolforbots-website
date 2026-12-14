@@ -19,6 +19,8 @@ import { schoolParts } from '../school/time'
 import { nearestBlock } from './fit'
 
 const DAY_MS = 86_400_000
+/** How far the school's clock may run ahead of the browser's before a closure it says is on now looks still to come. */
+const CLOCK_SKEW_MS = 60_000
 /** How often the data is read again, and the line moved. */
 const READ_EVERY_MS = 5 * 60_000
 const DRAW_EVERY_MS = 30_000
@@ -165,7 +167,9 @@ export function clubClosed(data: TimelineData, day: DayPlan | undefined, start: 
   const spans: Span[] = []
   // The closures the school gave run from now; the slots, the day's classes, for the hours before.
   for (const s of day?.slots ?? []) if (!data.clubs || s.doorsOpenAt < now) spans.push([s.doorsOpenAt, s.endsAt])
-  for (const c of data.clubs?.closures ?? []) spans.push(c)
+  // A closure on when the school answered starts at the school's own clock, which can run a little ahead of this one:
+  // one that starts within a minute of now counts as on already.
+  for (const [from, to] of data.clubs?.closures ?? []) spans.push([from > now && from - now <= CLOCK_SKEW_MS ? now : from, to])
   spans.push(...maintenanceSpans(data, now))
   return merge(spans, start, end)
 }
