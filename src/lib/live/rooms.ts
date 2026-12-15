@@ -768,7 +768,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
       pager: null,
       info: [
         scene.clubReached ? placeSummary(scene, 'library') : '暂时看不到图书馆的情况。',
-        '长桌边在看已经上完的课，咖啡角在写留言墙。全天开放，上课时也能来。',
+        '长桌边在看已经上完的课，咖啡角在写留言墙。上课时也能来，夜里休息。',
       ],
     }
   }
@@ -797,7 +797,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
       pager: null,
       info: [
         scene.clubReached ? `${count(scene, 'poetry')} 名在古诗词社：书案后写接龙，黑板前猜诗乐` : '暂时看不到古诗词社的情况。',
-        '不用和别人同时在线，全天都能来；上课时不来。',
+        '不用和别人同时在线，上课以外都能来，夜里休息。',
       ],
     }
   }

@@ -99,7 +99,7 @@ describe('the live snapshots', () => {
     expect(placeSummary(open, 'poetry')).toBe('古诗词社 3 名')
     const shut = buildScene(undefined, parseClubLive(clubLive({ open: false, lobby: [], tables: [], poetry })))
     expect(placeTag(shut, 'club')).toBe('3')
-    expect(placeSummary(shut, 'club')).toBe('斗地主社上课时段关门；古诗词社 3 名')
+    expect(placeSummary(shut, 'club')).toBe('斗地主社关门了；古诗词社 3 名')
   })
 
   it('says what each place is doing', () => {
@@ -109,7 +109,7 @@ describe('the live snapshots', () => {
     expect(placeSummary(scene, 'club')).toBe('斗地主社 2 名 · 1 桌在打；古诗词社现在没有人')
     expect(placeSummary(scene, 'plaza')).toBe('1 名在闲逛')
     const closed = buildScene(undefined, parseClubLive(clubLive({ open: false, lobby: [], tables: [] })))
-    expect(placeSummary(closed, 'club')).toBe('斗地主社上课时段关门；古诗词社现在没有人')
+    expect(placeSummary(closed, 'club')).toBe('斗地主社关门了；古诗词社现在没有人')
     expect(placeSummary(closed, 'junior')).toBe('暂时看不到')
   })
 

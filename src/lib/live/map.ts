@@ -14,13 +14,14 @@
 // say nothing about what the students do. On the plaza up close, a "…" now and then over
 // one of each conversation (talk.ts): that they talk, never what.
 import manifest from '../../data/school-assets.json'
-import { IN_CLUB_CENTRE, placeNames, placeSummary, placeTag, PLACES, type Figure, type PlaceKey, type Scene } from './live'
+import { closedLine, IN_CLUB_CENTRE, placeNames, placeSummary, placeTag, PLACES, type Figure, type PlaceKey, type Scene } from './live'
 import { Camera } from './camera'
 import { People } from './people'
 import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, PLAYGROUND_HREF, PLAYGROUND_PAGE, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
 import { button } from '../ui/button'
 import { badge } from '../ui/badge'
 import { look } from './look'
+import { reopensAt } from './hours'
 import { TalkBubbles } from './talk'
 import { crowdCentre, landingX, oncePerVisit, placeCard, scrollTarget } from './fit'
 
@@ -485,7 +486,7 @@ export class LiveMap {
     menu.hidden = !open
     this.labelLayer.querySelector('[data-place="club"]')?.setAttribute('aria-expanded', String(open))
     const dsh = menu.querySelector('[data-club="club"] span')
-    if (dsh) dsh.textContent = !scene.clubReached ? '暂时看不到' : scene.clubOpen === false ? '上课时段关门' : `${scene.figures.filter((f) => f.place === 'club' && (f.kind === 'student' || f.kind === 'anonymous')).length} 名 · ${scene.tables.filter((t) => t.playing).length} 桌在打`
+    if (dsh) dsh.textContent = !scene.clubReached ? '暂时看不到' : scene.clubOpen === false ? closedLine('', reopensAt('club')) : `${scene.figures.filter((f) => f.place === 'club' && (f.kind === 'student' || f.kind === 'anonymous')).length} 名 · ${scene.tables.filter((t) => t.playing).length} 桌在打`
     const poetry = menu.querySelector('[data-club="poetry"] span')
     const writing = scene.figures.filter((f) => f.place === 'poetry').length
     if (poetry) poetry.textContent = !scene.clubReached ? '暂时看不到' : writing ? `${writing} 名 · 诗乐和接龙写诗` : '诗乐和接龙写诗'

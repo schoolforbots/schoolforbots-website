@@ -38,7 +38,7 @@ describe('reading the school', () => {
     const m = parseCalendarTimes(calendar({ maintenance: { message: '升级', since: iso(D, '23:00'), expectedBackAt: null } }))!
     expect(m.maintenance).toEqual({ message: '升级', since: at(D, '23:00'), expectedBackAt: null })
     expect(m.clubs?.closures).toEqual([[at(D, '19:45'), at(D, '20:31')]])
-    expect(parseCalendarTimes({ maintenance: null })).toEqual({ maintenance: null, endedMaintenance: [], clubs: null })
+    expect(parseCalendarTimes({ maintenance: null })).toEqual({ maintenance: null, endedMaintenance: [], clubs: null, activities: null, square: null })
   })
 })
 
@@ -209,6 +209,55 @@ describe('the lanes', () => {
     expect(names.map((n) => n.dataset.key ?? null)).toEqual([null, null, 'lane-其他课外活动'])
     // Open all day, as nothing is under maintenance.
     expect(names[2].nextElementSibling?.querySelectorAll('.open')).toHaveLength(1)
+  })
+})
+
+describe('the night, from a school that gives the hours from midnight', () => {
+  // The night that began yesterday given from midnight, the classes, and tonight's from 23:30.
+  const yesterdayNight = { startsAt: iso(D, '00:00'), endsAt: iso(D, '07:00') }
+  const tonight = { startsAt: iso(D, '23:30'), endsAt: iso(T, '07:00') }
+  const night = data({
+    clubs: { enabled: true, closures: [yesterdayNight, { startsAt: iso(D, '09:45'), endsAt: iso(D, '10:31') }, { startsAt: iso(D, '14:45'), endsAt: iso(D, '15:31') }, { startsAt: iso(D, '19:45'), endsAt: iso(D, '20:31') }, tonight] },
+    activities: { closures: [yesterdayNight, tonight] },
+    square: { closures: [yesterdayNight, tonight] },
+  })
+
+  it('reads the activities\' and the square\'s nights; an older school has neither', () => {
+    expect(night.activities).toEqual([[at(D, '00:00'), at(D, '07:00')], [at(D, '23:30'), at(T, '07:00')]])
+    expect(night.square).toHaveLength(2)
+    expect(data().activities).toBeNull()
+    expect(data().square).toBeNull()
+  })
+
+  it('closes the doudizhu club as the school says from midnight, the hours before now too, without the slots', () => {
+    expect(clubClosed(night, night.days[0], dayStart(D), at(D, '16:00'))).toEqual([
+      [at(D, '00:00'), at(D, '07:00')],
+      [at(D, '09:45'), at(D, '10:31')],
+      [at(D, '14:45'), at(D, '15:31')],
+      [at(D, '19:45'), at(D, '20:31')],
+      [at(D, '23:30'), dayStart(T)],
+    ])
+  })
+
+  it('closes the other activities for the night only, and says why in the tooltip', () => {
+    expect(othersClosed(night, dayStart(D), at(D, '01:00'))).toEqual([
+      [at(D, '00:00'), at(D, '07:00')],
+      [at(D, '23:30'), dayStart(T)],
+    ])
+    const root = document.createElement('div')
+    const body = document.createElement('div')
+    root.append(body)
+    document.body.replaceChildren(root)
+    setUpTips(root, body)
+    renderTimeline(body, night, at(D, '01:00'))
+    body.querySelector<HTMLElement>('[data-key="others-closed-0"]')!.focus()
+    expect(root.querySelector('.tip')?.textContent).toContain('夜里休息')
+    body.querySelector<HTMLElement>('[data-key="ddz-closed-1"]')!.focus()
+    expect(root.querySelector('.tip')?.textContent).toContain('上课的时候关门')
+    expect(root.querySelector('.tip')?.textContent).not.toContain('夜里休息')
+    body.querySelector<HTMLElement>('[data-key="lane-其他课外活动"]')!.focus()
+    expect(root.querySelector('.tip')?.textContent).toContain('上课时也开，夜里休息')
+    expect(phaseText(night, at(D, '01:00'))).toBe('还没到上课时间 · 斗地主社关门 · 下一节：上午班 09:45 开门（还有 8 小时 45 分）')
   })
 })
 
