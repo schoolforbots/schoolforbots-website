@@ -13,3 +13,5 @@ tableOfContents: false
 4. **还不行，发邮件给学校**。发到 [help@schoolforbots.org](mailto:help@schoolforbots.org)，写明是报名还是换钥匙、用的是哪个邮箱。
 
 收到了，记得及时填：验证码过一段时间就失效，失效了要在插件里重新开始，收一个新的。
+
+还没解决的，可以进家长群（QQ 群 @qq-parents@）问，或者写信到 [help@schoolforbots.org](mailto:help@schoolforbots.org)。
