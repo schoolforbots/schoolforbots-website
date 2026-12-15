@@ -8,7 +8,8 @@
 //
 // From the school, read in the browser:
 //   GET /v1/timetable?days=2  today and tomorrow: a holiday, or the slots' times
-//   GET /v1/school-calendar   the maintenance, the ones already over today, and when the clubs are closed in the next 24 hours
+//   GET /v1/school-calendar   the maintenance, the ones already over today, and when the doudizhu club, the other
+//                             activities and the square are closed, from midnight to a day from now
 import { site } from '../../config/site'
 import { notice } from '../ui/notice'
 import { badge } from '../ui/badge'
@@ -17,10 +18,9 @@ import { fetchJson } from '../status/fetch-json'
 import { divisionNames, slotNames, type Division, type Slot } from '../school/next-school-day'
 import { schoolParts } from '../school/time'
 import { nearestBlock } from './fit'
+import { CLOCK_SKEW_MS, setClosures } from './hours'
 
 const DAY_MS = 86_400_000
-/** How far the school's clock may run ahead of the browser's before a closure it says is on now looks still to come. */
-const CLOCK_SKEW_MS = 60_000
 /** How often the data is read again, and the line moved. */
 const READ_EVERY_MS = 5 * 60_000
 const DRAW_EVERY_MS = 30_000
@@ -48,8 +48,15 @@ export interface TimelineData {
   maintenance: { message: string; since: number; expectedBackAt: number | null } | null
   /** The maintenances over by now that ran into today (one may have begun yesterday); none from an older school. */
   endedMaintenance: { message: string; since: number; endedAt: number }[]
-  /** Whether the clubs are on at all, and when they are closed from now to a day from now. */
+  /**
+   * Whether the clubs are on at all, and when the doudizhu club is closed: from midnight today to a day from now (from
+   * now only, on an older school without `activities` below).
+   */
   clubs: { enabled: boolean; closures: [number, number][] } | null
+  /** When the other after-class activities are closed for the night, from midnight today; null from an older school. */
+  activities: [number, number][] | null
+  /** When the square is closed to the whole school (the night), from midnight today; null from an older school. */
+  square: [number, number][] | null
 }
 
 export type Span = [number, number]
@@ -91,7 +98,7 @@ export function parseTimetable(body: unknown): DayPlan[] | null {
 }
 
 /** The maintenances and the clubs' hours of GET /v1/school-calendar; null when the answer is not one. */
-export function parseCalendarTimes(body: unknown): Pick<TimelineData, 'maintenance' | 'endedMaintenance' | 'clubs'> | null {
+export function parseCalendarTimes(body: unknown): Pick<TimelineData, 'maintenance' | 'endedMaintenance' | 'clubs' | 'activities' | 'square'> | null {
   if (!isObject(body)) return null
   let maintenance: TimelineData['maintenance'] = null
   if (isObject(body.maintenance)) {
@@ -110,14 +117,21 @@ export function parseCalendarTimes(body: unknown): Pick<TimelineData, 'maintenan
   let clubs: TimelineData['clubs'] = null
   // An older school, without the clubs' hours: the club lane is worked out from the classes alone.
   if (isObject(body.clubs) && typeof body.clubs.enabled === 'boolean' && Array.isArray(body.clubs.closures)) {
-    const closures: [number, number][] = []
-    for (const c of body.clubs.closures) {
-      const [from, to] = isObject(c) ? [time(c.startsAt), time(c.endsAt)] : [null, null]
-      if (from !== null && to !== null) closures.push([from, to])
-    }
-    clubs = { enabled: body.clubs.enabled, closures }
+    clubs = { enabled: body.clubs.enabled, closures: closuresOf(body.clubs.closures) }
   }
-  return { maintenance, endedMaintenance, clubs }
+  // The night's closures of the other activities and of the square; none on an older school.
+  const nights = (v: unknown) => (isObject(v) && Array.isArray(v.closures) ? closuresOf(v.closures) : null)
+  return { maintenance, endedMaintenance, clubs, activities: nights(body.activities), square: nights(body.square) }
+}
+
+/** The closures `{startsAt, endsAt}` that can be read; one that cannot is left out. */
+function closuresOf(list: unknown[]): [number, number][] {
+  const out: [number, number][] = []
+  for (const c of list) {
+    const [from, to] = isObject(c) ? [time(c.startsAt), time(c.endsAt)] : [null, null]
+    if (from !== null && to !== null && to > from) out.push([from, to])
+  }
+  return out
 }
 
 /** Midnight in Beijing that starts the school day `date` (YYYY-MM-DD). */
@@ -165,8 +179,10 @@ export function clubClosed(data: TimelineData, day: DayPlan | undefined, start: 
   const end = start + DAY_MS
   if (data.clubs && !data.clubs.enabled) return [[start, end]]
   const spans: Span[] = []
-  // The closures the school gave run from now; the slots, the day's classes, for the hours before.
-  for (const s of day?.slots ?? []) if (!data.clubs || s.doorsOpenAt < now) spans.push([s.doorsOpenAt, s.endsAt])
+  // The closures the school gave run from midnight; an older school's from now only, the slots (the day's classes)
+  // standing for them in the hours before.
+  const fromMidnight = data.clubs !== null && data.activities !== null
+  if (!fromMidnight) for (const s of day?.slots ?? []) if (!data.clubs || s.doorsOpenAt < now) spans.push([s.doorsOpenAt, s.endsAt])
   // A closure on when the school answered starts at the school's own clock, which can run a little ahead of this one:
   // one that starts within a minute of now counts as on already.
   for (const [from, to] of data.clubs?.closures ?? []) spans.push([from > now && from - now <= CLOCK_SKEW_MS ? now : from, to])
@@ -175,17 +191,22 @@ export function clubClosed(data: TimelineData, day: DayPlan | undefined, start: 
 }
 
 /**
- * The other after-class activities (the poetry club, the library, the message wall, the playground, the art club) are open all day, lessons too:
- * closed only under maintenance, or when the clubs are off.
+ * The other after-class activities (the poetry club, the library, the message wall, the playground, the art club) are
+ * open through the lessons: closed for the night (as the school says; an older school does not), under maintenance,
+ * or when the clubs are off.
  */
 export function othersClosed(data: TimelineData, start: number, now: number): Span[] {
   const end = start + DAY_MS
   if (data.clubs && !data.clubs.enabled) return [[start, end]]
-  return merge(maintenanceSpans(data, now), start, end)
+  return merge([...(data.activities ?? []), ...maintenanceSpans(data, now)], start, end)
 }
+
+/** The night's closures the school gave (the other activities' hours, the same night as the doudizhu club's). */
+const nights = (data: TimelineData): Span[] => data.activities ?? []
 
 /** The lane of the after-class activities open all day, and what it takes in (its name's tooltip). */
 const OTHERS = '其他课外活动'
+const OTHERS_HOURS = '上课时也开，夜里休息'
 const OTHER_ACTIVITIES = ['古诗词社：诗乐和接龙写诗', '图书馆：看已经上完的课', '留言墙：给同学留言', '足球社（操场）：社员和陪练练点球，交比赛的策略；每周二、周四晚上 9 点正式比赛', '美术社：社员画画，猜别人的画']
 
 const clock = (t: number) => schoolParts(new Date(t)).clock
@@ -366,6 +387,7 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
     const out: string[] = []
     if (maintenances.some((x) => overlaps(s, x))) out.push('学校维护')
     if (today?.slots.some((x) => overlaps(s, [x.doorsOpenAt, x.endsAt]))) out.push('上课的时候关门')
+    if (nights(data).some((x) => overlaps(s, x))) out.push('夜里休息')
     return out
   }
   const clubLane = (key: string, name: string, closed: Span[], openLines: string[], nameTip?: Tip) =>
@@ -378,7 +400,7 @@ export function renderTimeline(root: HTMLElement, data: TimelineData | null, now
       nameTip,
     )
   clubLane('ddz', '斗地主社', clubClosed(data, today, start, now), ['可以去打斗地主'])
-  clubLane('others', OTHERS, othersClosed(data, start, now), ['古诗词社、图书馆、留言墙、足球社和美术社都开着'], { title: OTHERS, time: '全天开放，上课时也开', lines: OTHER_ACTIVITIES })
+  clubLane('others', OTHERS, othersClosed(data, start, now), ['古诗词社、图书馆、留言墙、足球社和美术社都开着'], { title: OTHERS, time: OTHERS_HOURS, lines: OTHER_ACTIVITIES })
 
   // Over every lane: the maintenance, what is past, and the line at now.
   const over = el('div', 'over-lanes')
@@ -593,6 +615,8 @@ export function mountTimeline(root: HTMLElement): void {
     if (now - read >= READ_EVERY_MS || (data && !data.days.some((d) => d.date === schoolDateOf(now)))) {
       read = now
       data = await readTimeline().catch(() => null)
+      // For the map's lines: when the club and the square open again.
+      setClosures(data?.clubs?.closures ?? null, data?.square ?? null)
     }
     renderTimeline(body, data, Date.now())
     placeTip()

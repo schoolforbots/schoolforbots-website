@@ -20,6 +20,12 @@
 //   MOCK_MAINTENANCE=ended npm run mock:school # two maintenances over today: one from yesterday 23:40 to 00:50, one
 //                                          # 03:00 to 03:20 (each once it is over); old: a school before 1.15.0,
 //                                          # without maintenanceToday
+//   MOCK_NIGHT=21:00-10:30 npm run mock:school # when the clubs, the other activities and the square close for the
+//                                          # night and open again (23:30-07:00), to see the night by day; the
+//                                          # calendar gives each from midnight (1.16.0 on), and the club's and the
+//                                          # square's open in the club's live answer say it. MOCK_HOURS=old: a school
+//                                          # before 1.16.0, the club's closures from now only, no night for the
+//                                          # others or the square, the square open all night
 //   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
 //   kept in memory, so restarting the mock signs everyone out. A parent has two students: the first with a week of
 //   classes, three pages of Dou Dizhu games and two pages of football matches to replay (a class from the doors
@@ -131,16 +137,40 @@ function timetable() {
   return { today: day(today), lessonsPlannedThrough: day(today + 3 * 24 * HOUR), days }
 }
 
-// When the clubs are closed in the next 24 hours (the calendar's clubs): each class from its doors to a minute after.
+// The night: when the clubs close (MOCK_NIGHT, 23:30 by default) and open again (07:00), as minutes after midnight.
+const oldHours = process.env.MOCK_HOURS === 'old'
+const [nightFrom, nightTo] = (/^(\d\d):(\d\d)-(\d\d):(\d\d)$/.exec(process.env.MOCK_NIGHT ?? '') ?? [0, 23, 30, 7, 0].map(String))
+  .slice(1)
+  .map(Number)
+  .reduce((a, n, i) => (i % 2 ? [...a.slice(0, -1), a.at(-1) + n * MIN] : [...a, n * HOUR]), [])
+/** The night's closures from today's midnight to a day from now: the one begun yesterday from midnight on. */
+function nights(now) {
+  const today = midnightOf(now)
+  const out = []
+  for (const m of [today - 24 * HOUR, today, today + 24 * HOUR]) out.push([m + nightFrom, m + 24 * HOUR + nightTo])
+  return clip(out, today, now + 24 * HOUR)
+}
+/** Spans cut to [from, to), the ones outside dropped, as {startsAt, endsAt}. */
+const clip = (spans, from, to) =>
+  spans
+    .map(([a, b]) => [Math.max(a, from), Math.min(b, to)])
+    .filter(([a, b]) => b > a)
+    .map(([a, b]) => ({ startsAt: iso(a), endsAt: iso(b) }))
+const inNight = (now) => nights(now).some((c) => Date.parse(c.startsAt) <= now && now < Date.parse(c.endsAt))
+
+// When the doudizhu club is closed (the calendar's clubs): each class from its doors to a minute after, and the night;
+// from today's midnight to a day from now. MOCK_HOURS=old: from now on, and the classes only.
 function clubHours() {
   const now = Date.now()
   const today = midnightOf(now)
-  if (state === 'none') return { enabled: true, closures: [] }
-  const closures = [...daySlots(today), ...daySlots(today + 24 * HOUR)]
-    .map((s) => ({ startsAt: s.doorsOpenAt, endsAt: iso(Date.parse(s.endsAt) + MIN) }))
-    .filter((c) => Date.parse(c.endsAt) > now && Date.parse(c.startsAt) < now + 24 * HOUR)
-  return { enabled: true, closures }
+  if (state === 'none') return { enabled: true, closures: oldHours ? [] : nights(now) }
+  const classes = [...daySlots(today), ...daySlots(today + 24 * HOUR)].map((s) => [Date.parse(s.doorsOpenAt), Date.parse(s.endsAt) + MIN])
+  if (oldHours) return { enabled: true, closures: clip(classes, now, now + 24 * HOUR) }
+  const all = [...classes, ...nights(now).map((c) => [Date.parse(c.startsAt), Date.parse(c.endsAt)])].sort((a, b) => a[0] - b[0])
+  return { enabled: true, closures: clip(all, today, now + 24 * HOUR) }
 }
+// The other activities and the square: closed for the night only (1.16.0 on).
+const nightHours = () => (oldHours ? {} : { activities: { closures: nights(Date.now()) }, square: { closures: nights(Date.now()) } })
 
 function notices() {
   const now = Date.now()
@@ -189,6 +219,7 @@ const calendar = () => ({
   maintenance: maintenanceNow(),
   ...(process.env.MOCK_MAINTENANCE === 'old' ? {} : { maintenanceToday: maintenanceToday() }),
   clubs: clubHours(),
+  ...nightHours(),
 })
 
 // MOCK_MAINTENANCE=on: the school under maintenance since a quarter of an hour ago, back in two hours.
@@ -300,8 +331,10 @@ function conversations(students) {
   return { conversations: out }
 }
 const square = () => (squareMode === 'none' ? {} : { square: { open: true, students: squareMode === 'class' ? onSquare() : [] } })
+// The club's square: closed for the night (1.16.0 on), and no one on it then.
 const clubSquare = () => {
   if (squareMode !== 'club') return {}
+  if (!oldHours && inNight(Date.now())) return { square: { open: false, students: [], conversations: [] } }
   const students = onSquare()
   return { square: { open: true, students, ...conversations(students) } }
 }
@@ -376,6 +409,8 @@ function clubLive() {
   // The art club: a few who used its keyed routes lately (none while it is closed); MOCK_ART=old: not said.
   const artists = Number(process.env.MOCK_ARTISTS ?? 3)
   const art = artMode === 'old' ? {} : { art: { students: artMode === 'closed' ? [] : Array.from({ length: artists }, (_, i) => person(enrolled(60 + i))) } }
+  // The doudizhu club closed for the night, its tables empty then.
+  if (!oldHours && inNight(now)) return { generatedAt: iso(now), open: false, lobby: [], tables: [], ...poetry, ...library, ...playground, ...art, ...sq }
   return { generatedAt: iso(now), open: true, lobby, tables, ...poetry, ...library, ...playground, ...art, ...sq }
 }
 

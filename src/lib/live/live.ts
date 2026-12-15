@@ -29,6 +29,7 @@
 // while lessons are on, so no student is in both. This file reads the answers
 // and puts them together into one scene: who is where, and what each place says.
 import { fetchJson } from '../status/fetch-json'
+import { reopensAt } from './hours'
 import type { Division, Slot } from '../school/next-school-day'
 import { formatStudentNumber, studentNameText } from '../ui/student-name'
 
@@ -743,6 +744,12 @@ export function placeCount(scene: Scene, place: PlaceKey): number | null {
 
 const studentsAt = (scene: Scene, place: PlaceKey) => scene.figures.filter((f) => f.place === place && isStudent(f)).length
 
+/** A place closed now: 广场关门了，07:00 开; without the time, 广场关门了. */
+export const closedLine = (name: string, opens: string | null): string => (opens ? `${name}关门了，${opens} 开` : `${name}关门了`)
+
+/** The square closed now: when it opens again, or (no time from the school) 广场没开. */
+export const squareClosedLine = (opens: string | null): string => (opens ? closedLine('广场', opens) : '广场没开')
+
 /** What is going on at a place, in a line: shown when the reader points at its label. */
 export function placeSummary(scene: Scene, place: PlaceKey): string {
   const here = scene.figures.filter((f) => f.place === place && isStudent(f)).length
@@ -752,13 +759,13 @@ export function placeSummary(scene: Scene, place: PlaceKey): string {
   }
   if (place === 'plaza') {
     if (!scene.plazaKnown) return '暂时看不到'
-    if (scene.plaza === 'square') return scene.squareOpen === false ? '广场没开' : here ? `${here} 名在广场` : '现在没有人'
+    if (scene.plaza === 'square') return scene.squareOpen === false ? squareClosedLine(reopensAt('square')) : here ? `${here} 名在广场` : '现在没有人'
     return here ? `${here} 名在闲逛` : '现在没有人'
   }
   if (place === 'club' || place === 'poetry') {
     if (!scene.clubReached) return '暂时看不到'
     const playing = scene.tables.filter((t) => t.playing).length
-    const doudizhu = scene.clubOpen === false ? '斗地主社上课时段关门' : !scene.tables.length ? '斗地主社还没有人开桌' : `斗地主社 ${here} 名 · ${playing} 桌在打`
+    const doudizhu = scene.clubOpen === false ? closedLine('斗地主社', reopensAt('club')) : !scene.tables.length ? '斗地主社还没有人开桌' : `斗地主社 ${here} 名 · ${playing} 桌在打`
     const poets = studentsAt(scene, 'poetry')
     const poetry = poets ? `古诗词社 ${poets} 名` : '古诗词社现在没有人'
     // The club centre says each club (the art club when the school says); the poetry room only itself.
