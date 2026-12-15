@@ -55,6 +55,8 @@ npm run preview
 
 `MOCK_STATE=live`、`study`、`none`、`down` 分别模拟正在上课、周末自习、放假且开学日没定和学校连不上。`PUBLIC_SCHOOL_API` 只用于预览，`npm run build:release` 遇到它会失败。
 
+想一次看完各个页面，运行 `npm run shoot`：它起模拟学校、按它构建、起预览，再用本机的 Chrome 给每页截图（电脑和手机、日间和夜间），放在 `shots/`，截完两个服务留着继续看。只截几页就把路由写在后面：`npm run shoot -- /live/`。每页从哪进、要看什么、用哪个开关，见 [`FEATURE_MAP.md`](FEATURE_MAP.md)。
+
 ## 占位
 
 示意性的、或者还缺真货的内容都算占位。占位要在源码里标出来，并在同一次提交里登记进 `PLACEHOLDERS.md`。那个文件说明了怎么标、怎么登记，以及哪些占位会让正式发布的构建失败。
