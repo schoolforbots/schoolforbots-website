@@ -55,6 +55,8 @@ npm run preview
 
 `MOCK_STATE=live`, `study`, `none` and `down` mock a lesson under way, weekend study, a break with no reopening day set and an unreachable school. `PUBLIC_SCHOOL_API` is for previews only; `npm run build:release` fails when it is set.
 
+To look over every page at once, run `npm run shoot`: it starts the mock school, builds the site against it, serves the build, and screenshots each page with the computer's own Chrome (on a computer and a phone, by day and by night) into `shots/`, leaving both servers up to look around. To shoot only some pages, name their routes: `npm run shoot -- /live/`. Where each page is reached, what to look at and which switch shows it are in [`FEATURE_MAP.md`](FEATURE_MAP.md) (in Chinese).
+
 ## Placeholders
 
 Anything illustrative or still missing is a placeholder. It must be marked in the source and registered in `PLACEHOLDERS.md` in the same commit. That file explains how to mark one, how to register it, and which placeholders block a release build.
