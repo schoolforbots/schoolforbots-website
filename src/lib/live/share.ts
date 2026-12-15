@@ -50,32 +50,8 @@ export function studentLink(origin: string, number: string): string {
   return url.href
 }
 
-/** Copies `text`: the clipboard where the browser offers it, else a selection copied the old way. Whether it worked. */
-export async function copyText(text: string, doc: Document = document): Promise<boolean> {
-  try {
-    if (doc.defaultView?.navigator.clipboard?.writeText) {
-      await doc.defaultView.navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    // Refused: try the old way.
-  }
-  const area = doc.createElement('textarea')
-  area.value = text
-  area.setAttribute('readonly', '')
-  area.style.position = 'fixed'
-  area.style.opacity = '0'
-  doc.body.append(area)
-  area.select()
-  let ok = false
-  try {
-    ok = doc.execCommand('copy')
-  } catch {
-    ok = false
-  }
-  area.remove()
-  return ok
-}
+// Copying moved to the shared lib/ui/copy.ts; the live map's buttons still import it from here.
+export { copyText } from '../ui/copy'
 
 const flashes = new WeakMap<HTMLElement, { words: string; timer: number }>()
 

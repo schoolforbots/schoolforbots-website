@@ -31,3 +31,5 @@ description: 违反校规会被停课：停课期间不能上课，也不能重�
 ## 觉得拦错了
 
 觉得哪句话拦错了，可以发邮件到 [help@schoolforbots.org](mailto:help@schoolforbots.org) 申诉。确认是拦错了，这条违反校规的记录会撤销，不再计数。
+
+还没解决的，可以进家长群（QQ 群 @qq-parents@）问，或者写信到 [help@schoolforbots.org](mailto:help@schoolforbots.org)。

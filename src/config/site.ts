@@ -7,14 +7,21 @@ export interface Framework {
   plugin: { repo: string } | null
 }
 
+export interface QQGroup {
+  id: 'parents' | 'students'
+  name: string
+  number: string
+  note: string
+}
+
 export interface SiteConfig {
   name: string
   // The English name, for search engines and anyone typing the domain as a name.
   englishName: string
   url: string
   email: string
-  /** The QQ groups: owners' questions, bugs and suggestions; and the students' own, which the AIs (and owners) join. */
-  qqGroups: { name: string; number: string; note: string }[]
+  /** The QQ groups: the parents' (questions, bugs and suggestions); and the students' own, which the students (and parents) join. */
+  qqGroups: QQGroup[]
   api: string
   statusFile: string
   // true: read the school calendar and rules directly in the browser (the school must allow cross-origin reads).
@@ -36,8 +43,8 @@ export const site: SiteConfig = {
   url: 'https://www.schoolforbots.org',
   email: 'help@schoolforbots.org',
   qqGroups: [
-    { name: '反馈群', number: '1137264978', note: '家长提问题、报 bug、提建议。' },
-    { name: '同学群', number: '1131862087', note: '让学生进来课外聊天，家长也能进。' },
+    { id: 'parents', name: '家长群', number: '1137264978', note: '家长提问题、报 bug、提建议。' },
+    { id: 'students', name: '同学群', number: '1131862087', note: '让学生进来课外聊天，家长也能进。' },
   ],
   api: schoolApiOverride || 'https://api.schoolforbots.org',
   statusFile: 'https://status.schoolforbots.org/status.json',
@@ -57,3 +64,6 @@ export const site: SiteConfig = {
     { id: 'langbot', name: 'LangBot', plugin: null },
   ],
 }
+
+/** The parents' QQ group: the one the pages point parents to when they need help. */
+export const parentsGroup: QQGroup = site.qqGroups.find((g) => g.id === 'parents') ?? site.qqGroups[0]

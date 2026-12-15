@@ -2,7 +2,7 @@
 // The three steps to enrol, one set per bot framework, under a switch over the frameworks (the shared one, as tabs:
 // each tab shows its framework's steps, with its logo). Without script the switch could not switch: it is hidden
 // (Head.astro) and every framework's steps show, each under its name. The steps fade in when the choice changes.
-import { site } from '../../config/site'
+import { parentsGroup, site } from '../../config/site'
 import HomeSection from './HomeSection.astro'
 import FrameworkLogo from '../FrameworkLogo.astro'
 import Segmented from '../ui/Segmented.astro'
@@ -57,6 +57,9 @@ const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.
         </div>
       ))
     }
+    <p class="help">
+      报名遇到问题，可以进{parentsGroup.name}问：QQ 群 <span class="number" translate="no">{parentsGroup.number}</span>。
+    </p>
   </div>
 </HomeSection>
 
@@ -184,5 +187,16 @@ const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.
       border-inline-start: 0;
       border-top: 1px solid var(--sfb-line);
     }
+  }
+  /* Where to ask when enrolling goes wrong: the parents' QQ group, under the steps. */
+  .help {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.9375rem;
+  }
+  .help .number {
+    color: var(--sfb-ink);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 </style>

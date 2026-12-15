@@ -1,11 +1,15 @@
 ---
 // The parent's sign-in in the top bar. Signed out (and without script): a link to /login/, back to this page after.
-// Signed in: a button that opens a small card with the address, the way to the children's replays and the way out.
+// Signed in: a button that opens a small card with the address, the way to the children's replays, the parents' QQ group
+// (a click copies the number) and the way out. The narrow menu lists the QQ groups just above its line, so the line
+// does not repeat the group.
 // `popup` for the wide bar; otherwise a line for the narrow screens' menu. The state comes from the school (lib/parent/account.ts); nothing is kept here.
 import UserRound from '@lucide/astro/icons/user-round'
 import UserRoundCheck from '@lucide/astro/icons/user-round-check'
 import LogOut from '@lucide/astro/icons/log-out'
 import Clapperboard from '@lucide/astro/icons/clapperboard'
+import Copy from '@lucide/astro/icons/copy'
+import { parentsGroup } from '../../config/site'
 import Button from '../ui/Button.astro'
 import Card from '../ui/Card.astro'
 
@@ -38,6 +42,14 @@ const { popup = false } = Astro.props
           <p class="who">已用这个邮箱登录</p>
           <p class="email" data-account-email translate="no" />
           <Button class="replays" variant="quiet" size="sm" href="/replays/" icon={Clapperboard} data-account-replays>看回放</Button>
+          <p class="group" data-account-group>
+            <span>
+              {parentsGroup.name} QQ <span class="number" translate="no">{parentsGroup.number}</span>
+            </span>
+            <Button variant="quiet" size="sm" icon={Copy} data-copy={parentsGroup.number} label={`复制${parentsGroup.name}群号`} hidden>
+              <span data-copy-label>复制</span>
+            </Button>
+          </p>
           <Button class="out" variant="quiet" size="sm" icon={LogOut} data-sign-out>退出登录</Button>
         </Card>
       </details>
@@ -54,7 +66,9 @@ const { popup = false } = Astro.props
 
 <script>
   import { mountParentAccounts } from '../../lib/parent/account-mount'
+  import { enhanceCopyButtons } from '../../lib/ui/copy'
   mountParentAccounts()
+  for (const account of document.querySelectorAll<HTMLElement>('[data-parent-account]')) enhanceCopyButtons(account)
 </script>
 
 <style>
@@ -65,9 +79,9 @@ const { popup = false } = Astro.props
   .who-button {
     --ui-button-inline: 0.75rem;
   }
-  .sign-in[hidden],
-  .signed-in[hidden],
-  .signed-in-line[hidden] {
+  /* Above the menu line's own display: flex further down, which would otherwise show the sign-in link to a parent
+     already signed in. */
+  .account :is(.sign-in, .signed-in, .signed-in-line)[hidden] {
     display: none;
   }
   .account :global(svg) {
@@ -103,6 +117,23 @@ const { popup = false } = Astro.props
   }
   .replays {
     margin-top: 0.25rem;
+  }
+  /* The parents' QQ group: the number, and a button that copies it. */
+  .group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    color: var(--sfb-ink);
+    font-size: 0.875rem;
+  }
+  .card .group {
+    margin-top: 0.25rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--sfb-line);
+  }
+  .group .number {
+    font-variant-numeric: tabular-nums;
   }
   /* In the compact bar (Header.astro), only the icon; the link and the button keep their names. */
   @media (67rem <= width < 90rem), (width >= 90rem) and (scripting: enabled) {

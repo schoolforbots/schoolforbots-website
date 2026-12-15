@@ -3,6 +3,7 @@ import starlight from '@astrojs/starlight'
 import { satteri } from '@astrojs/markdown-satteri'
 import { site } from './src/config/site.ts'
 import glossaryTerms from './src/lib/glossary/hast-terms.mjs'
+import qqNumbers from './src/lib/content/hast-qq-numbers.mjs'
 
 export default defineConfig({
   site: site.url,
@@ -12,7 +13,9 @@ export default defineConfig({
   scopedStyleStrategy: 'where',
   // Marks the first glossary term of each kind on a docs page, with a tooltip and a link to the glossary.
   // Sätteri is Astro's own Markdown processor; spelled out here to add the plugin. Starlight adds its plugins to it.
-  markdown: { processor: satteri({ hastPlugins: [glossaryTerms] }) },
+  // Writes the QQ group numbers from site.ts where a page says @qq-parents@ (or another group's id), so no page keeps
+  // its own copy of a number.
+  markdown: { processor: satteri({ hastPlugins: [glossaryTerms, qqNumbers(site.qqGroups)] }) },
   integrations: [
     starlight({
       title: site.name,
