@@ -57,6 +57,7 @@ export const describeOptions = (deps: MountDeps, now: Date) => ({
 export async function mountStatusStrip(el: HTMLElement, deps: MountDeps): Promise<void> {
   try {
     const view = await readStatus(deps)
+    el.dataset.maintenance = String(underMaintenance(view))
     render(el, describeStatus(view, describeOptions(deps, deps.now())))
   } catch {
     render(el, describeStatus({ kind: 'unknown' }, describeOptions(deps, new Date())))

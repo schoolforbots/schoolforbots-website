@@ -2,10 +2,13 @@
 // the class and club snapshots every five seconds while it is in view, and the
 // list of the enrolled less often (residents.ts), and draws them on the map
 // (map.ts), in the club's list, and as the head count; the preview reads class and
-// club every half minute for the head count only.
+// club every half minute for a public activity summary.
+import { poll } from './poll'
+import { summarize, type Summary } from './summary'
+import { renderChannels } from './channels'
 import { site } from '../../config/site'
 import { mountTimeline } from './timeline'
-import { placeNames, readLive, type Figure, type Scene } from './live'
+import { placeNames, type Figure, type Scene } from './live'
 import { LiveMap } from './map'
 import { CampusReader } from './residents'
 import { findStudent, parseStudentNumber, searchStudents, viewOf } from './find'
@@ -20,10 +23,6 @@ import { listHeight } from './fit'
 const PAGE_EVERY_MS = 5000
 /** What the search's placeholder says is read, before the first snapshot. */
 const FIND_WHAT = '校园里的情况'
-const PREVIEW_EVERY_MS = 30_000
-/** A snapshot older than this is shown as stale. */
-const STALE_MS = 30_000
-
 const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -33,42 +32,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node
 }
 
-/** Reads every `everyMs` while the tab is visible, and at once when it comes back. */
-function poll(everyMs: number, read: () => Promise<void>): void {
-  let timer: number | undefined
-  const run = async () => {
-    window.clearTimeout(timer)
-    try {
-      await read()
-    } finally {
-      timer = window.setTimeout(() => void (document.hidden ? undefined : run()), everyMs)
-    }
-  }
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) void run()
-  })
-  void run()
-}
-
-// ---------------------------------------------------------------------------
-// The head count and the live dot.
-
-function headCount(scene: Scene): string {
-  if (!scene.classReached && !scene.clubReached) return '连不上学校'
-  const out = scene.students ? `${scene.students} 名在上课、在社团或在广场` : '现在没有人在上课、在社团或在广场'
-  return scene.dorm === null ? out : `${out} · ${scene.dorm} 名在宿舍`
-}
-
-function renderStatus(root: HTMLElement, scene: Scene, now: number): void {
-  const status = root.querySelector<HTMLElement>('[data-live-status]')
-  if (!status) return
-  const reached = scene.classReached || scene.clubReached
-  const age = scene.generatedAt ? now - Date.parse(scene.generatedAt) : Infinity
-  status.dataset.state = !reached ? 'down' : age > STALE_MS ? 'stale' : 'live'
-  status.querySelector('span')!.textContent = !reached ? '连不上' : age > STALE_MS ? `${Math.round(age / 1000)} 秒前` : '实时'
-}
-
-// ---------------------------------------------------------------------------
 // Looking a student up by name or number, in the search over the map's top right.
 
 /**
@@ -364,12 +327,21 @@ export function mountLivePage(): void {
   const mapRoot = root.querySelector<HTMLElement>('[data-live-map]')
   const map = mapRoot ? new LiveMap(mapRoot) : null
   // The view is named in the address (#junior, #club/<table>), so the back button leaves a building.
-  void map?.go(parseHash(location.hash))
+  let latest: { scene: Scene; summary: Summary } | undefined
+  const refreshChannels = () => {
+    if (latest) renderChannels(root, latest.scene, latest.summary, location.hash)
+  }
+  const initial = parseHash(location.hash)
+  void map?.go(initial)
+  if (hashOf(initial) !== '#' && window.scrollY === 0) {
+    root.querySelector<HTMLElement>('[data-live-bar]')?.scrollIntoView({ block: 'start' })
+  }
   // The places, tables and classes are links to #… addresses. Followed by the browser, "#" would jump to the top of the
   // page; instead the page changes the address itself and moves the map, and the back button moves it back.
   // Changes the address to `href` (a view) and moves the map there; the back button moves it back.
   const goTo = (href: string) => {
     if (href !== (location.hash || '#')) history.pushState(null, '', href === '#' ? location.pathname + location.search : href)
+    refreshChannels()
     return map?.go(parseHash(href))
   }
   if (map) map.navigate = (href) => void goTo(href)
@@ -379,7 +351,10 @@ export function mountLivePage(): void {
     e.preventDefault()
     void goTo(a.getAttribute('href') ?? '#')
   })
-  window.addEventListener('popstate', () => void map?.go(parseHash(location.hash)))
+  window.addEventListener('popstate', () => {
+    refreshChannels()
+    void map?.go(parseHash(location.hash))
+  })
 
   // "在地图上看" on a club's card: the map goes to the place (into its room when it has one), and the page up to the map.
   root.addEventListener('click', (e: MouseEvent) => {
@@ -391,7 +366,6 @@ export function mountLivePage(): void {
     root.querySelector<HTMLElement>('[data-live-bar]')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
   })
 
-  let empty = root.querySelector<HTMLElement>('[data-live-empty]')
   const reader = new CampusReader(sources())
   const find = setUpFind(root, map, goTo)
   if (map) {
@@ -403,11 +377,10 @@ export function mountLivePage(): void {
     const now = Date.now()
     map?.render(scene)
     void find.update(scene)
-    root.querySelector('[data-live-count]')!.textContent = headCount(scene)
-    renderStatus(root, scene, now)
+    latest = { scene, summary: summarize(scene, now) }
+    refreshChannels()
     renderDoudizhu(root, scene)
     renderClubCounts(root, scene)
-    if (empty) empty.hidden = map?.currentView.kind !== 'campus' || scene.students > 0 || (scene.dorm ?? 0) > 0 || !(scene.classReached || scene.clubReached)
   })
 
   // The timeline under the map: today, where the day is now (timeline.ts).
@@ -417,16 +390,3 @@ export function mountLivePage(): void {
   // The clubs' cards: what each shows beside its count, read from the clubs' own answers (clubs.ts).
   mountClubReads(root, poll)
 }
-
-export function mountLivePreview(): void {
-  const root = document.querySelector<HTMLElement>('[data-live-preview]')
-  if (!root) return
-  const count = root.querySelector<HTMLElement>('[data-live-count]')
-  poll(PREVIEW_EVERY_MS, async () => {
-    const scene = await readLive(sources())
-    const reached = scene.classReached || scene.clubReached
-    root.dataset.state = reached ? 'live' : 'down'
-    if (count) count.textContent = reached ? (scene.students ? `现在有 ${scene.students} 名学生在上课、在社团或在广场` : '现在没有人在上课、在社团或在广场') : '去看看校园里谁在'
-  })
-}
-

@@ -30,7 +30,6 @@ import { bubbleShapes } from '../../lib/wall/wall-feed'
 import { WALL_WHAT } from '../../lib/wall/wall-mount'
 import { BUBBLE_WAIT } from '../../lib/ui/bubble'
 import Card from '../ui/Card.astro'
-import Notice from '../ui/Notice.astro'
 import Badge from '../ui/Badge.astro'
 import Bento from '../ui/Bento.astro'
 import BentoCard from '../ui/BentoCard.astro'
@@ -60,6 +59,12 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span><Skeleton shape="word" width={2} inline what="连接状态" /></span></span>
   </header>
 
+  <nav class="channels" aria-label="选择校园现场" data-channels>
+    <div class="choices" data-choices></div>
+    <p data-channel-note role="status"></p>
+    <Button size="sm" variant="secondary" href="/library/" data-archive hidden>去图书馆看往期课程</Button>
+  </nav>
+
   <section id="panel-map" class="panel" aria-label="校园地图">
     <div class="frame" data-live-frame>
       <div class="map-scroll">
@@ -71,7 +76,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
               <div class="figures" data-live-figures></div>
             </div>
           </div>
-          <Notice class="empty sfb-day" tone="empty" boxed center data-live-empty hidden>现在没有人在上课，也没有人在社团。上课时间和社团开门的时候再来看看。</Notice>
         </div>
       </div>
       {/* Back up one level: from a table to its hall, from a club to the club centre, from a building to the campus. */}
@@ -1116,13 +1120,32 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .figures :global(.figure) {
     pointer-events: auto;
   }
-  .empty {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    max-width: 20rem;
-    transform: translate(-50%, -50%);
+  .channels {
+    padding: 0 0.75rem 0.6rem;
+    border-inline: 1px solid var(--sfb-line);
+    background: var(--sfb-surface);
   }
+  .choices {
+    position: relative;
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding: 0.25rem;
+    scroll-padding-inline: 0.25rem;
+  }
+  .choices :global(a) {
+    flex: none;
+    min-height: 2.75rem;
+  }
+  .choices :global([aria-current]) {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+  .channels p {
+    margin: 0.35rem 0;
+    color: var(--sfb-ink);
+  }
+  .channels p:empty, .channels :global([hidden]) { display: none; }
   .note {
     margin: 0;
     padding: 0.625rem 1rem;

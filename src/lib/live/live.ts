@@ -453,6 +453,9 @@ export interface Scene {
   squareOpen: boolean | null
   /** Students in the dorm; null when any of the three answers is missing, since then no one can tell who is there. */
   dorm: number | null
+  classAt: string | null
+  clubAt: string | null
+  plazaAt: string | null
   generatedAt: string | null
 }
 
@@ -702,6 +705,9 @@ export function buildScene(cls: ClassLive | undefined, club: ClubLive | undefine
     plazaKnown,
     squareOpen: square ? square.open : null,
     dorm: dorm ? dorm.length : null,
+    classAt: cls?.generatedAt ?? null,
+    clubAt: club?.generatedAt ?? null,
+    plazaAt: (club?.square || !square ? club : cls)?.generatedAt ?? null,
     generatedAt: times.length ? times.sort()[0] : null,
   }
 }
@@ -810,7 +816,7 @@ export async function read<T>(src: LiveSources, path: string, parse: (body: unkn
 
 export const readSnapshots = (src: LiveSources) => Promise.all([read(src, '/v1/class/live', parseClassLive), read(src, '/v1/club/live', parseClubLive)])
 
-/** Class and club only, without the dorm: enough for the homepage's head count. */
+/** Class and club only, without the dorm: enough for the homepage window. */
 export async function readLive(src: LiveSources): Promise<Scene> {
   return buildScene(...(await readSnapshots(src)))
 }

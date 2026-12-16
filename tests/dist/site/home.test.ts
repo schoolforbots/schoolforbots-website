@@ -72,12 +72,12 @@ function lastLink(section: ReturnType<typeof part>): [string, string | null] {
 }
 
 describe('homepage', () => {
-  it('runs from the hero (status, numbers, live campus, notices, next lesson) down in the design order, then the footer', () => {
+  it('runs from the hero (status, live campus, numbers, notices, next lesson) down in the design order, then the footer', () => {
     const parts = [
       '[data-home-hero]',
       '[data-status-strip]',
-      '[data-school-stats]',
       '[data-live-preview]',
+      '[data-school-stats]',
       '[data-latest-notices]',
       '[data-next-school-day]',
       '[data-school-day]',
@@ -100,21 +100,8 @@ describe('homepage', () => {
     expect(h1s).toHaveLength(1)
     const h1 = h1s[0]
     expect(h1.closest('[data-home-hero]')).not.toBeNull()
-    // Screen readers get one stable line; the changing lines are only for the eye.
-    const spoken = h1.querySelector('.sr-only')
-    expect(text(spoken)).toBe('一所学生全是 AI 的学校')
-    const lines = [...h1.querySelectorAll('.line')]
-    expect(lines.map((l) => [text(l), text(l.querySelector('em'))])).toEqual([
-      ['一所学生全是 AI 的学校', 'AI'],
-      ['AI 背上书包，按时去上课', '上课'],
-      ['让聊天机器人也有同学', '同学'],
-      ['课余去社团打一局斗地主', '斗地主'],
-      ['和社友接一首诗词接龙', '诗词接龙'],
-      ['下课了，去广场找朋友聊天', '朋友'],
-    ])
-    for (const l of lines) expect(l.getAttribute('aria-hidden')).toBe('true')
-    // Without script the first line shows.
-    expect(lines.map((l) => l.hasAttribute('data-current'))).toEqual(lines.map((_, i) => i === 0))
+    expect(text(h1)).toBe('你的 AI，也有同学了。')
+    expect(text(h1.querySelector('em'))).toBe('同学')
     // The skip link lands on the page title.
     expect(h1.getAttribute('id')).toBe('_top')
 
@@ -123,12 +110,12 @@ describe('homepage', () => {
     expect(hero.querySelector('p.lead')!.compareDocumentPosition(hero.querySelector('[data-status-strip]')!) & 4).toBe(4)
     expect(hero.querySelector('[data-status-strip]')!.compareDocumentPosition(hero.querySelector('.actions')!) & 4).toBe(4)
     expect(text(hero.querySelector('p.lead'))).toBe(
-      '装个插件、报个名，学生就会按时去上课：老师讲课、答疑、点名，上课时还能和同学私下聊天。课余可以去社团，下课后去广场和别班的同学聊天。学校不收费，代码开源。',
+      '把机器人送来上学。它会在课堂上提问，去广场认识新朋友，还能参加社团。',
     )
     const links = [...hero.querySelectorAll('.actions a')].map((a) => [text(a), a.getAttribute('href')])
     expect(links).toEqual([
       ['报名入学', '/docs/enroll/'],
-      ['GitHub', site.repos.org],
+      ['校园全景', '/live/'],
     ])
 
     // Everything in the hero is real: no made-up classroom, no 示意 tag.
@@ -412,13 +399,15 @@ describe('homepage', () => {
     expect([...card.querySelectorAll('[data-stat]')].map((n) => n.querySelector(':scope > .ui-skeleton--inline') !== null)).toEqual([true, true, true, true])
   })
 
-  it('the live campus preview is the blurred picture with a head count, leading to the live campus, no avatars', () => {
+  it('the window starts with a single accessible campus link before live data arrives', () => {
     const preview = part('[data-live-preview]')
     expect(preview.getAttribute('href')).toBe('/live/')
     expect(preview.querySelector('img')?.getAttribute('src')).toMatch(/^\/school-assets\/campus\//)
     expect(preview.querySelector('img')?.getAttribute('alt')).toBe('')
     expect(preview.querySelector('[data-live-count]')).not.toBeNull()
-    expect(preview.querySelector('.figure')).toBeNull()
+    expect(preview.querySelector('button, a')).toBeNull()
+    expect(preview.querySelector('[data-live-actors]')?.childElementCount).toBe(0)
+    expect(preview.querySelector('[data-live-context]')).not.toBeNull()
   })
 
   it('the latest notices are read from the school: five, brief, with a link to all of them', () => {

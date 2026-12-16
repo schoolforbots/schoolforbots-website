@@ -63,6 +63,8 @@ function dayNodes(day: SchoolDay, now: Date): Node[] {
 }
 
 export function renderSchoolDay(root: HTMLElement, view: SchoolDayView, now: Date): void {
+  const next = view.kind === 'day' && view.day.slots.find(slot => Date.parse(slot.doorsOpenAt) > now.getTime())
+  root.dataset.nextOpening = next ? next.doorsOpenAt : ''
   root.dataset.state = view.kind
   const body = root.querySelector<HTMLElement>('[data-next-school-day-body]')
   if (!body) return

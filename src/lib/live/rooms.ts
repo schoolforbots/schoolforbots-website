@@ -57,7 +57,13 @@ export const ART_PAGE = '/art/'
 
 /** The view an address names; anything it does not name is the campus. */
 export function parseHash(hash: string): View {
-  const [where, which, page] = decodeURIComponent(hash.replace(/^#\/?/, '')).split('/')
+  let parts: string[]
+  try {
+    parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
+  } catch {
+    return { kind: 'campus' }
+  }
+  const [where, which, page] = parts
   if ((DIVISIONS as readonly string[]).includes(where)) return { kind: 'building', division: where as Division, room: which || null }
   if (where === 'clubs') return { kind: 'campus', clubs: true }
   if (where === 'playground') return { kind: 'campus', list: 'playground' }

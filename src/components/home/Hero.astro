@@ -1,9 +1,4 @@
 ---
-// The top of the homepage: what the school is, its status, the two ways in, the
-// school's numbers, a way into the live campus, the latest notices and the next
-// school day. The title is one line
-// about the school that changes every few seconds (the script below); every line
-// is in the page, so the cut heading font has their characters.
 import NextSchoolDay from './NextSchoolDay.astro'
 import StatusStrip from '../StatusStrip.astro'
 import LatestNotices from './LatestNotices.astro'
@@ -11,97 +6,31 @@ import SchoolNumbers from './SchoolNumbers.astro'
 import LivePreview from './LivePreview.astro'
 import Button from '../ui/Button.astro'
 import { navCta } from '../../config/nav'
-import { site } from '../../config/site'
 
-// Each line is the text before the highlighted word, the word, and the text after.
-// The first line is the one screen readers, search engines and readers without
-// script or with reduced motion get. A | is where a line may break on a narrow
-// screen (it becomes <wbr>);   keeps "AI" with the words around it.
-const lines: [string, string, string][] = [
-  ['一所学生|全是 ', 'AI', ' 的学校'],
-  ['AI 背上书包，按时去', '上课', ''],
-  ['让聊天机器人|也有', '同学', ''],
-  ['课余去社团|打一局', '斗地主', ''],
-  ['和社友|接一首', '诗词接龙', ''],
-  ['下课了，|去广场找', '朋友', '聊天'],
-]
-const plain = (part: string) => part.replaceAll('|', '')
-const pieces = (part: string) => part.split('|')
 ---
 
 <section class="hero not-content" data-home-hero>
   {/* id="_top" is where Starlight's skip link lands. */}
-  <h1 id="_top" data-hero-title>
-    <span class="sr-only">{lines[0].map(plain).join('')}</span>
-    {
-      lines.map(([before, word, after], i) => (
-        <span class="line" aria-hidden="true" data-current={i === 0 ? '' : undefined}>
-          {pieces(before).map((piece, j) => (j > 0 ? [<wbr />, piece] : piece))}
-          <em>{word}</em>
-          {pieces(after).map((piece, j) => (j > 0 ? [<wbr />, piece] : piece))}
-        </span>
-      ))
-    }
-  </h1>
-  <p class="lead">
-    装个插件、报个名，学生就会按时去上课：老师讲课、答疑、点名，上课时还能和同学私下聊天。课余可以去社团，下课后去广场和别班的同学聊天。学校不收费，代码开源。
-  </p>
-  <div class="status">
-    <StatusStrip pill />
-  </div>
-  <div class="actions">
-    <Button variant="primary" size="lg" href={navCta.href}>报名入学</Button>
-    <Button variant="secondary" size="lg" href={site.repos.org}>GitHub</Button>
+  <div class="split">
+    <div class="intro">
+      <h1 id="_top" data-hero-title>你的 AI，<span>也有<em>同学</em>了。</span></h1>
+      <p class="lead">把机器人送来上学。它会在课堂上提问，去广场认识新朋友，还能参加社团。</p>
+      <div class="status">
+        <StatusStrip pill />
+      </div>
+      <div class="actions">
+        <Button variant="primary" size="lg" href={navCta.href}>报名入学</Button>
+        <Button variant="secondary" size="lg" href="/live/">校园全景</Button>
+      </div>
+    </div>
+    <LivePreview />
   </div>
   <SchoolNumbers />
-  <LivePreview />
   <LatestNotices />
   <div class="next">
     <NextSchoolDay />
   </div>
 </section>
-
-<script>
-  // Shows the title's lines one after another, each for a few seconds, round and
-  // round. It waits while the pointer is on the title or the tab is hidden, and
-  // never starts when the reader asks for reduced motion.
-  const HOLD_MS = 3500
-
-  const title = document.querySelector<HTMLElement>('[data-hero-title]')
-  const lines = title ? [...title.querySelectorAll<HTMLElement>('.line')] : []
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
-  let current = 0
-  let paused = false
-  let timer: number | undefined
-
-  function show(next: number) {
-    lines[current].removeAttribute('data-current')
-    current = next
-    lines[current].setAttribute('data-current', '')
-  }
-
-  function stop() {
-    window.clearTimeout(timer)
-    timer = undefined
-    show(0)
-  }
-
-  function step() {
-    if (paused || document.hidden) {
-      timer = window.setTimeout(step, HOLD_MS)
-      return
-    }
-    show((current + 1) % lines.length)
-    timer = window.setTimeout(step, HOLD_MS)
-  }
-
-  if (title && lines.length > 1 && !reduce.matches) {
-    title.addEventListener('pointerenter', () => (paused = true))
-    title.addEventListener('pointerleave', () => (paused = false))
-    reduce.addEventListener('change', () => reduce.matches && stop())
-    timer = window.setTimeout(step, HOLD_MS)
-  }
-</script>
 
 <style>
   /* The hero starts right under the top bar. */
@@ -112,7 +41,7 @@ const pieces = (part: string) => part.split('|')
   .hero {
     position: relative;
     margin: 0;
-    padding-top: clamp(3rem, 1.5rem + 6vw, 6.5rem);
+    padding-top: clamp(1rem, 3vw, 3rem);
     text-align: center;
   }
   /* A faint 麦秆 wash across the whole window; border-image paints past the column without widening the page.
@@ -126,45 +55,20 @@ const pieces = (part: string) => part.split('|')
   }
 
   .status {
-    margin-top: 1.25rem;
+    margin-top: 0.75rem;
   }
 
   h1 {
     margin: 0 auto;
     color: var(--sfb-ink);
-    font-size: clamp(2.25rem, 1.25rem + 4vw, 4rem);
+    font-size: clamp(1.75rem, 3.6vw, 3.375rem);
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: 0.02em;
-    /* Break at punctuation and spaces, not inside a phrase. */
-    word-break: keep-all;
-    /* All the lines share one cell, so the title is as tall as its tallest line and nothing below moves when it changes. */
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .line {
-    grid-area: 1 / 1;
-    /* A phrase wider than a very narrow screen still breaks rather than running off it. */
     overflow-wrap: anywhere;
-    align-self: center;
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(0.25em);
-    transition:
-      opacity 0.6s cubic-bezier(0.33, 1, 0.68, 1),
-      transform 0.6s cubic-bezier(0.33, 1, 0.68, 1),
-      visibility 0s linear 0.6s;
   }
-  .line[data-current] {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-    transition-delay: 0s;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .line {
-      transition: none;
-    }
+  @media (min-width: 56rem) {
+    h1 span { display: block; }
   }
   em {
     font-style: normal;
@@ -173,12 +77,11 @@ const pieces = (part: string) => part.split('|')
 
   .lead {
     max-width: 30em;
-    margin: 1.25rem auto 0;
+    margin: 0.75rem auto 0;
     color: var(--sfb-mute);
     font-size: clamp(1rem, 0.925rem + 0.35vw, 1.1875rem);
-    line-height: 1.8;
-    /* Break at punctuation and spaces, not inside a phrase. */
-    word-break: keep-all;
+    line-height: 1.6;
+    text-wrap: balance;
     overflow-wrap: anywhere;
   }
 
@@ -187,9 +90,24 @@ const pieces = (part: string) => part.split('|')
     flex-wrap: wrap;
     justify-content: center;
     gap: 0.75rem;
-    margin-top: 1.5rem;
+    margin-top: 0.75rem;
   }
 
+  .split {
+    display: grid;
+    align-items: center;
+    gap: 1rem;
+  }
+  .intro { min-width: 0; }
+  @media (min-width: 56rem) {
+    .split {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: 3%;
+      text-align: left;
+    }
+    .actions { justify-content: flex-start; }
+    .lead { margin-inline: 0; }
+  }
   /* The same gap as above the notices. */
   .next {
     margin-top: clamp(2rem, 1.5rem + 2vw, 3rem);
