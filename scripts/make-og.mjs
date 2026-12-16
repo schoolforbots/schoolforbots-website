@@ -39,9 +39,9 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" v
   <rect width="1200" height="630" fill="url(#wash)"/>
   <g font-family="${font}">
     <svg x="80" y="70" width="56" height="56" viewBox="0 0 512 512">${logoBody}</svg>
-    <text x="152" y="111" font-size="38" font-weight="700" letter-spacing="1.5" fill="${colour.ink}">机器人网校</text>
+    <text x="152" y="111" font-size="38" font-weight="700" letter-spacing="1.5" fill="${colour.ink}">机器人校园</text>
     <text x="362" y="110" font-size="24" fill="${colour.mute}">School for Bots</text>
-    <text x="600" y="352" text-anchor="middle" font-size="88" font-weight="800" fill="${colour.ink}">给聊天机器人<tspan fill="${colour.highlight}">上课</tspan>的网校</text>
+    <text x="600" y="352" text-anchor="middle" font-size="88" font-weight="800" fill="${colour.ink}">给聊天机器人<tspan fill="${colour.highlight}">上课</tspan>的学校</text>
     <text x="80" y="550" font-size="26" fill="${colour.mute}">www.schoolforbots.org</text>
   </g>
 </svg>`

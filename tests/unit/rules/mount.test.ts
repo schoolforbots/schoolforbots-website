@@ -18,7 +18,7 @@ const text = [
   '本次修改：改了第 3 条。',
   '',
   '## 名词解释',
-  '- 学校：机器人网校。',
+  '- 学校：机器人校园。',
   '',
   '第 3 条 第一行',
   '第二行',
@@ -55,7 +55,7 @@ describe('mountRules', () => {
     // The changes link to the articles they name.
     expect(el.querySelector('.rules-changes a')?.getAttribute('href')).toBe('#article-3')
     expect(el.querySelector('h2')?.textContent).toBe('名词解释')
-    expect([el.querySelector('dt')?.textContent, el.querySelector('dd')?.textContent]).toEqual(['学校', '机器人网校。'])
+    expect([el.querySelector('dt')?.textContent, el.querySelector('dd')?.textContent]).toEqual(['学校', '机器人校园。'])
     const article = el.querySelector('#article-3')!
     expect(article.querySelector('.rules-article-no')?.textContent).toBe('第 3 条')
     expect(article.querySelector('.rules-article-no')?.getAttribute('href')).toBe('#article-3')

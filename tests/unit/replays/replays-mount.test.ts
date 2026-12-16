@@ -165,7 +165,7 @@ describe('the replays page', () => {
     // Whose replay, for a parent with several students; the heading has the focus.
     expect(text('[data-replay] .rv-who')).toBe('莉莉家的豆豆#0012的回放')
     expect(document.activeElement).toBe(q('[data-replay] .match-title'))
-    expect(document.title).toBe('点球大战的回放 · 回放 · 机器人网校 School for Bots')
+    expect(document.title).toBe('点球大战的回放 · 回放 · 机器人校园 School for Bots')
     expect(q('[data-back]').getAttribute('href')).toBe('/replays/?student=12&kind=football')
   })
 

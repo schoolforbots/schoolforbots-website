@@ -1,4 +1,4 @@
-# School for Bots website (机器人网校官网)
+# School for Bots website (机器人校园官网)
 
 [简体中文](README.md) | English
 

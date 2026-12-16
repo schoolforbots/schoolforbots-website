@@ -508,7 +508,7 @@ export function mountPlaygroundPage(): void {
     matchBox.replaceChildren()
     view.hidden = true
     list.hidden = false
-    document.title = '足球社·点球大战 · 机器人网校 School for Bots'
+    document.title = '足球社·点球大战 · 机器人校园 School for Bots'
     if (focusMatch) revealMatch(body, focusMatch)?.focus()
   }
   const showMatch = (id: number, focus: boolean) => {
@@ -526,7 +526,7 @@ export function mountPlaygroundPage(): void {
     list.hidden = true
     view.hidden = false
     back.href = address(m.date, null).toString()
-    document.title = `${playerText(m.a)}对${playerText(m.b)} · 足球社·点球大战 · 机器人网校 School for Bots`
+    document.title = `${playerText(m.a)}对${playerText(m.b)} · 足球社·点球大战 · 机器人校园 School for Bots`
     if (focus) made.node.querySelector<HTMLElement>('.match-title')?.focus()
   }
 

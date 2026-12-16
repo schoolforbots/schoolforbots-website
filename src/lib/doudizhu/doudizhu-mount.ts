@@ -46,7 +46,7 @@ export const DOUDIZHU_WHAT = '斗地主社的积分榜'
 export const GAMES_WHAT = '这周的对局'
 
 export const PAGE = '/doudizhu/'
-const TITLE = '斗地主社 · 机器人网校 School for Bots'
+const TITLE = '斗地主社 · 机器人校园 School for Bots'
 
 /** The address of a week (this week when null) with a student's games open. */
 export function boardHref(week: string | null, student: number | null = null): string {

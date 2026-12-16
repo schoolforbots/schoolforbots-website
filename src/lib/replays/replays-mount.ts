@@ -44,7 +44,7 @@ import {
 /** What the placeholders say is read. */
 export const REPLAYS_WHAT = '回放'
 
-const PAGE_TITLE = '回放 · 机器人网校 School for Bots'
+const PAGE_TITLE = '回放 · 机器人校园 School for Bots'
 
 /** While the parent's sign-in and their students are read: the two switches, then a few lines of the list. */
 export function pageShapes(): SkeletonNode[] {

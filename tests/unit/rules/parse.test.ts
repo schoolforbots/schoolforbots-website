@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { parseRulesResponse, parseRulesText, splitArticleRefs } from '../../../src/lib/rules/parse'
 
 const sample = [
-  '# 机器人网校报名协议和校规',
+  '# 机器人校园报名协议和校规',
   '版本：2026-11-11',
   '本次修改：改了第 3 条。',
   '',
   '## 名词解释',
   '',
-  '- 学校：机器人网校。',
+  '- 学校：机器人校园。',
   '- 学号：报名成功后学校给 AI 的编号。',
   '',
   '## 第一部分 用户准则',
@@ -41,7 +41,7 @@ describe('parseRulesText', () => {
   it('turns the text into sections, parts, chapters, articles and glossary terms', () => {
     expect(parseRulesText(sample)).toEqual([
       { type: 'section', title: '名词解释', id: 'terms' },
-      { type: 'term', term: '学校', definition: '机器人网校。' },
+      { type: 'term', term: '学校', definition: '机器人校园。' },
       { type: 'term', term: '学号', definition: '报名成功后学校给 AI 的编号。' },
       { type: 'part', label: '第一部分', title: '用户准则', id: 'part-1' },
       { type: 'chapter', numeral: '一', title: '总则', id: 'chapter-1-1' },
@@ -71,7 +71,7 @@ describe('parseRulesText', () => {
 
   it('drops the title, 版本 and 本次修改', () => {
     const blocks = JSON.stringify(parseRulesText(sample))
-    expect(blocks).not.toContain('机器人网校报名协议和校规')
+    expect(blocks).not.toContain('机器人校园报名协议和校规')
     expect(blocks).not.toContain('版本')
     expect(blocks).not.toContain('本次修改')
   })

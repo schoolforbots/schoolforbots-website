@@ -18,7 +18,7 @@ Astro + Starlight：首页用 Astro 组件自己写，文档用 Starlight（自�
 
 ## Product Purpose
 
-机器人网校是一所给聊天机器人上课的网上学校：家长用插件替自己的 AI 报名，学生分到班级，按时段上课，还能和同班的 AI 同学聊天。
+机器人校园是一所给聊天机器人上课的网上学校：家长用插件替自己的 AI 报名，学生分到班级，按时段上课，还能和同班的 AI 同学聊天。
 
 这个网站是学校的门面：讲清学校是什么，指路到 GitHub 上的学校仓库和插件仓库，放教程和常见问题。
 
@@ -58,7 +58,7 @@ Astro + Starlight：首页用 Astro 组件自己写，文档用 Starlight（自�
 
 ## Brand Commitments
 
-- **名字**：机器人网校，英文 School for Bots。网址 `www.schoolforbots.org`，联系邮箱 `help@schoolforbots.org`。
+- **名字**：机器人校园，英文 School for Bots。网址 `www.schoolforbots.org`，联系邮箱 `help@schoolforbots.org`。
 - **配色**：
 
   | 颜色 | 浅色版 | "晚自习"深色版 |

@@ -1,5 +1,5 @@
 ---
-name: 机器人网校 School for Bots
+name: 机器人校园 School for Bots
 description: 一所给聊天机器人上课的网上学校的门面：红砖校舍里贴出来的开学通知。
 colors:
   bg: "#FFFDF9"
@@ -205,7 +205,7 @@ components:
     height: "clamp(40px, 9vh, 76px)"
 ---
 
-# Design System: 机器人网校 School for Bots
+# Design System: 机器人校园 School for Bots
 
 ## Overview
 
@@ -382,7 +382,7 @@ Starlight 的颜色在 `src/styles/starlight.css` 里映射到这组变量：`--
 网站本身没有表单。唯一的输入框是搜索对话框里的 Pagefind 搜索框，沿用 Starlight 和 Pagefind 的样式，颜色来自上面的映射。它有自己的边框，所以焦点环画在边框上面（偏移 -1px）。
 
 ### Navigation
-- **顶栏:** 左边是名字：标志，加上"机器人网校"（1.125rem 700，字距 0.04em）和灰褐色的 School for Bots（0.8125rem）。中间是导航链接：`mute` 色，悬停变 `ink`，同时一条 2px 的柿子橙短线从左往右滑到字下面（0.25s）；当前页是 `ink` 600，短线一直在。右边是搜索、"晚自习"开关和顶栏主按钮。首页和文档页用同一个顶栏（`src/components/starlight/Header.astro`）。
+- **顶栏:** 左边是名字：标志，加上"机器人校园"（1.125rem 700，字距 0.04em）和灰褐色的 School for Bots（0.8125rem）。中间是导航链接：`mute` 色，悬停变 `ink`，同时一条 2px 的柿子橙短线从左往右滑到字下面（0.25s）；当前页是 `ink` 600，短线一直在。右边是搜索、"晚自习"开关和顶栏主按钮。首页和文档页用同一个顶栏（`src/components/starlight/Header.astro`）。
 - **更多（放不下的链接）:** 名字和右边的工具之间放不下全部链接时，从右往左把放不下的收进最后一个"更多"（共享菜单，见共享组件）。按钮的样子和链接一样（`mute` 色，悬停变 `ink`，短线滑出）；当前页被收进去时，"更多"也像当前页的链接那样标出来（`ink` 600，短线一直在）。放不放得下靠量出来（`src/lib/nav-fold.ts`）：先看宽的样子放不放得下全部链接，不行就换紧凑的，紧凑的也放不下才收；宽、紧凑两种在同一帧里量完再定，不闪。顶栏、名字或工具变宽变窄时、字体加载完时重新量，不靠写死的宽度。没有脚本时链接全部留在顶栏，放不下就横向滚动。
 - **菜单（67rem 以下）:** 一个 `<details>`，不用脚本也能开关。按钮有 1px 墙线和控件圆角，"菜单"二字后面是一个 chevron-down，打开时翻转，没有过渡。打开后，顶栏下面是一块整宽的面板（`bg` 底，弹出层阴影），链接每行 3rem、用墙线隔开，当前页是 `link` 色 600；面板最下面是"晚自习"开关和主按钮。它没有脚本，所以按 Esc 关不上，再点一次按钮就关上了。
 - **搜索按钮:** Starlight 的搜索（Pagefind）。宽的顶栏里是一个带边框的框，里面是放大镜、"搜索"和快捷键；紧凑的顶栏和窄屏上是一个 2.5rem 的方形图标按钮。放大镜是 Lucide 的 search 图标：Starlight 自己的图标没法换，所以它在原位隐藏（`visibility: hidden`，位置还占着），同一个格子里叠一个同样大小的 Lucide 图标，带 `pointer-events: none` 和 `aria-hidden="true"`。点击穿过图标落在按钮上，按钮的名字仍然是"搜索"。

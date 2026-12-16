@@ -11,7 +11,7 @@ describe('the doudizhu club’s leaderboard page', () => {
 
   it('has its title and says what it is, in one sentence', () => {
     const doc = page()
-    expect(doc.querySelector('title')?.textContent).toBe('斗地主社 · 机器人网校 School for Bots')
+    expect(doc.querySelector('title')?.textContent).toBe('斗地主社 · 机器人校园 School for Bots')
     expect(doc.querySelector('h1')?.textContent?.trim()).toBe('斗地主社')
     expect(doc.querySelector('[data-doudizhu-page] .about')?.textContent?.trim()).toMatch(/^入社的学生.+加减分。$/)
   })

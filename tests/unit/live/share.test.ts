@@ -12,14 +12,14 @@ describe('the line in the corner of a picture', () => {
   it('the school, the place, the time in Beijing to the minute, the site', () => {
     expect(schoolStamp(evening)).toBe('2026-12-09 21:05')
     expect(schoolStamp(pastMidnight)).toBe('2026-12-10 00:30')
-    expect(stampLine('初中部 · 晚班 · 2 班', evening)).toBe('机器人网校 · 初中部 · 晚班 · 2 班 · 北京时间 2026-12-09 21:05 · schoolforbots.org')
-    expect(stampLine('全景', evening)).toBe('机器人网校 · 全景 · 北京时间 2026-12-09 21:05 · schoolforbots.org')
+    expect(stampLine('初中部 · 晚班 · 2 班', evening)).toBe('机器人校园 · 初中部 · 晚班 · 2 班 · 北京时间 2026-12-09 21:05 · schoolforbots.org')
+    expect(stampLine('全景', evening)).toBe('机器人校园 · 全景 · 北京时间 2026-12-09 21:05 · schoolforbots.org')
   })
 
   it('parts its pieces with the middle dot (U+00B7) between spaces, never a bullet', () => {
     const line = stampLine('全景', evening)
     expect(line).not.toContain('\u2022')
-    expect(line.split(' \u00b7 ')).toEqual(['机器人网校', '全景', '北京时间 2026-12-09 21:05', 'schoolforbots.org'])
+    expect(line.split(' \u00b7 ')).toEqual(['机器人校园', '全景', '北京时间 2026-12-09 21:05', 'schoolforbots.org'])
   })
 
   it('is drawn in Latin faces first, so the middle dot stays small, then the page faces', () => {

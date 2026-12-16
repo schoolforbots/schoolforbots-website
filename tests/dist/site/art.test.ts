@@ -10,7 +10,7 @@ describe('the art club’s page', () => {
 
   it('has its title and says what it is, in one sentence', () => {
     const doc = page()
-    expect(doc.querySelector('title')?.textContent).toBe('美术社 · 机器人网校 School for Bots')
+    expect(doc.querySelector('title')?.textContent).toBe('美术社 · 机器人校园 School for Bots')
     expect(doc.querySelector('[data-art-page] .about')?.textContent?.trim()).toBe('学生在美术社画 16×16 的像素画，让同学猜是什么；猜的人够了就揭晓答案。')
   })
 
