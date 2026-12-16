@@ -32,8 +32,8 @@ describe('public live shots', () => {
     const result = summarize(scene, now)
     expect(result.total).toBe(8)
     expect(result.shots.map(s => [s.view.kind, s.count])).toEqual([['building', 1], ['table', 1], ['plaza', 2], ['building', 1]])
-    expect(result.shots[0]).toMatchObject({ teacher: true, title: '小学部正在答疑' })
-    expect(result.shots[3]).toMatchObject({ teacher: false, title: '小学部 · 自习' })
+    expect(result.shots[0]).toMatchObject({ title: '小学部正在答疑' })
+    expect(result.shots[3]).toMatchObject({ title: '小学部 · 自习' })
     expect(JSON.stringify(result)).not.toMatch(/不展示|secret|unpublished|studentId/)
   })
 

@@ -3,7 +3,7 @@ import { schoolDateWeekday, schoolParts } from '../school/time'
 import { readLive } from './live'
 import { poll } from './poll'
 import { renderPreview } from './preview'
-import { summarize, type Summary } from './summary'
+import type { Summary } from './summary'
 
 export function mountLivePreview(): void {
   const root = document.querySelector<HTMLElement>('[data-live-preview]')
@@ -28,8 +28,7 @@ export function mountLivePreview(): void {
   for (const el of [day, strip]) if (el) observer.observe(el, { attributes: true })
   poll(30_000, async () => {
     const scene = await readLive({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input, init) => fetch(input, init) })
-    summary = summarize(scene, Date.now())
-    renderPreview(root, summary)
+    summary = renderPreview(root, scene, new Date())
     update()
   })
 }

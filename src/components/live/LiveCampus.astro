@@ -1,4 +1,5 @@
 ---
+import './avatar.css'
 // The live campus page: a bird's-eye picture of the school with everyone in class
 // or in the club drawn where they are, and every other student in the dorm,
 // connected or not (lib/live/live-mount.ts), and under it today's timeline; then the
@@ -1002,16 +1003,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     flex: none;
     width: var(--size);
     height: var(--size);
-    overflow: hidden;
-    border: 2px solid var(--figure-border);
-    border-radius: 50%;
-    background: var(--figure-bg);
-  }
-  .frame :global(.avatar img) {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
 
   /* A note that comes up at the bottom middle of the map and goes after a few seconds. */
@@ -1327,10 +1318,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     display: block;
     width: 100%;
     height: 100%;
-    border: 2px solid var(--figure-border);
-    border-radius: 50%;
-    overflow: hidden;
-    background: var(--figure-bg);
     box-shadow: 0 0.2rem 0.5rem rgb(0 0 0 / 0.35);
     transform: translate(var(--dx, 0), var(--dy, 0));
     transition: transform 1.4s ease-in-out;
@@ -1350,13 +1337,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .map :global(.figure[data-sized]:hover),
   .map :global(.figure[data-sized]:focus-visible) {
     z-index: 1;
-  }
-  /* A block: as text, a picture smaller than a line of text would be pushed down out of its circle. */
-  .map :global(.figure img) {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
   /* The student looked for: a ring in the school's orange, over everyone around. */
   .map :global(.figure[data-found]) {

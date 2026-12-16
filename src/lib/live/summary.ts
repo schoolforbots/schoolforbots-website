@@ -7,7 +7,6 @@ export interface Shot {
   view: View
   title: string
   caption: string
-  teacher?: boolean
   count: number
 }
 
@@ -45,7 +44,6 @@ export function summarize(scene: Scene, now: number): Summary {
       const target = active ? interactive : other
       target.push({
         view: { kind: 'building', division: c.division, room },
-        teacher: c.kind === 'lesson' && scene.figures.some(f => f.kind === 'teacher' && f.room === room),
         title: divisionNames[c.division] + (active && c.step.name === 'qa' ? '正在' : ' · ') + action,
         caption: `${count} 名学生在教室`,
         count,
