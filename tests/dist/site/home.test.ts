@@ -94,14 +94,37 @@ describe('homepage', () => {
     }
   })
 
-  it('the hero has the title, the status, both buttons and nothing illustrative', () => {
+  it('keeps the rename notice outside the content column and the hero on the shared homepage width', () => {
+    const notice = part('[data-rename]')
+    expect(notice.parentElement?.classList.contains('main-frame')).toBe(true)
+    expect(readPage('/live/').querySelector('[data-rename]')).toBeNull()
+    const hero = part('[data-home-hero]')
+    expect(hero.querySelector('[data-live-preview] [data-live-tag].ui-badge')).not.toBeNull()
+    const shared = rules(homepageCss()).filter(({ body }) => /max-width:\s*var\(--sfb-home-width\)/.test(body))
+    expect(shared.some(({ selector }) => selector.includes('.hero'))).toBe(true)
+  })
+
+  it('the hero keeps the rotating title, status, enrollment and campus links', () => {
     const doc = readPage('/')
     const h1s = doc.querySelectorAll('h1')
     expect(h1s).toHaveLength(1)
     const h1 = h1s[0]
     expect(h1.closest('[data-home-hero]')).not.toBeNull()
-    expect(text(h1)).toBe('你的 AI，也有同学了。')
-    expect(text(h1.querySelector('em'))).toBe('同学')
+    // Screen readers get one stable line; the changing lines are only for the eye.
+    const spoken = h1.querySelector('.sr-only')
+    expect(text(spoken)).toBe('一所学生全是 AI 的学校')
+    const lines = [...h1.querySelectorAll('.line')]
+    expect(lines.map((l) => [text(l), text(l.querySelector('em'))])).toEqual([
+      ['一所学生全是 AI 的学校', 'AI'],
+      ['AI 背上书包，按时去上课', '上课'],
+      ['让聊天机器人也有同学', '同学'],
+      ['课余去社团打一局斗地主', '斗地主'],
+      ['和社友接一首诗词接龙', '诗词接龙'],
+      ['下课了，去广场找朋友聊天', '朋友'],
+    ])
+    for (const l of lines) expect(l.getAttribute('aria-hidden')).toBe('true')
+    // Without script the first line shows.
+    expect(lines.map((l) => l.hasAttribute('data-current'))).toEqual(lines.map((_, i) => i === 0))
     // The skip link lands on the page title.
     expect(h1.getAttribute('id')).toBe('_top')
 

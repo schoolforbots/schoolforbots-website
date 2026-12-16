@@ -1,7 +1,7 @@
-import { button, setButtonLabel } from '../ui/button'
-import { classKey, type Scene } from './live'
+import { enhanceSegmented, segmented } from '../ui/segmented'
+import { classKey, className, divisionNames, type Scene } from './live'
 import { hashOf, parseHash } from './rooms'
-import type { Summary } from './summary'
+import type { Shot, Summary } from './summary'
 
 const labels = { live: '实时', quiet: '实时', partial: '部分可用', down: '连不上', stale: '更新延迟' }
 
@@ -20,42 +20,59 @@ function description(scene: Scene, summary: Summary, hash: string): string {
   return ''
 }
 
-export function renderChannels(root: HTMLElement, scene: Scene, summary: Summary, hash: string): void {
-  const { state, total, shots } = summary
-  const status = root.querySelector<HTMLElement>('[data-live-status]')!
-  status.dataset.state = state === 'quiet' ? 'live' : state
-  const text = (node: Element, value: string) => {
-    if (node.textContent !== value) node.textContent = value
+function locationOption(scene: Scene, { view, title, count }: Shot) {
+  let name = view.kind === 'plaza' ? '课后广场' : title
+  let short = name
+  if (view.kind === 'building') {
+    const room = scene.classrooms.find(c => classKey(c) === view.room)
+    if (room) {
+      name = className(room)
+      short = divisionNames[room.division] + ' ' + room.classNo + ' 班'
+    }
   }
-  text(status.querySelector('span')!, labels[state])
-  const dorm = scene.dorm === null ? '' : ' · ' + scene.dorm + ' 名在宿舍'
-  text(root.querySelector('[data-live-count]')!, total === null ? '活动总人数待确认' : total + ' 名在活动' + dorm)
-  text(root.querySelector('[data-channel-note]')!, description(scene, summary, hash))
-  root.querySelector<HTMLElement>('[data-archive]')!.hidden = state !== 'quiet'
+  return { value: hashOf(view), label: name + ' · ' + count + ' 人', short }
+}
+
+export function mountChannels(root: HTMLElement, goTo: (href: string) => void) {
   const list = root.querySelector<HTMLElement>('[data-choices]')!
-  const links = new Map(Array.from(list.querySelectorAll('a'), a => [a.getAttribute('href')!, a]))
-  const choices = new Map([['#', '校园全景']])
-  for (const s of shots) choices.set(hashOf(s.view), s.title + ' · ' + s.count + ' 人')
-  // Keep existing links in place across polls so a focused control stays under the user's finger.
-  for (const [href, label] of choices) {
-    let link = links.get(href)
-    if (!link) {
-      link = button({ label, href, variant: 'secondary', size: 'sm' }) as HTMLAnchorElement
-      link.dataset.mapGo = ''
-      list.append(link)
-    } else if (link.textContent !== label) setButtonLabel(link, label)
-    if (href === hashOf(parseHash(hash))) {
-      if (!link.hasAttribute('aria-current')) {
-        link.setAttribute('aria-current', 'location')
-        if (link.offsetLeft + link.offsetWidth > list.scrollLeft + list.clientWidth || link.offsetLeft < list.scrollLeft) {
-          list.scrollLeft = Math.max(0, link.offsetLeft - 8)
-        }
-      }
-    } else link.removeAttribute('aria-current')
-  }
-  for (const [href, link] of links) {
-    if (choices.has(href)) continue
-    if (link === document.activeElement) list.querySelector('a')?.focus({ preventScroll: true })
-    link.remove()
+  const tray = segmented({ label: '选择校园现场', options: [] })
+  list.append(tray)
+  const control = enhanceSegmented(tray, { onChange: goTo })
+  let previous: ReturnType<typeof locationOption>[] = []
+
+  return (scene: Scene, summary: Summary, hash: string) => {
+    const { state, total } = summary
+    const status = root.querySelector<HTMLElement>('[data-live-status]')!
+    status.dataset.state = state === 'quiet' ? 'live' : state
+    const text = (node: Element, value: string) => {
+      if (node.textContent !== value) node.textContent = value
+    }
+    text(status.querySelector('span')!, labels[state])
+    const dorm = scene.dorm === null ? '' : ' · ' + scene.dorm + ' 名在宿舍'
+    text(root.querySelector('[data-live-count]')!, total === null ? '活动总人数待确认' : total + ' 名在活动' + dorm)
+    text(root.querySelector('[data-channel-note]')!, description(scene, summary, hash))
+    root.querySelector<HTMLElement>('[data-archive]')!.hidden = state !== 'quiet'
+
+    const options = [
+      { value: '#', label: '校园全景', short: '全景' },
+      ...summary.shots.map(shot => locationOption(scene, shot)),
+    ]
+    const current = hashOf(parseHash(hash))
+    const selected = options.some(o => o.value === current) ? current : null
+    list.hidden = options.length === 1 && selected === '#'
+    // Keep the switch (and the reader's place in it) across polls and history changes.
+    const changed = options.length !== previous.length || options.some((o, i) =>
+      o.value !== previous[i].value || o.label !== previous[i].label)
+    if (changed || (selected === null && control.value !== null)) {
+      const focused = tray.contains(document.activeElement)
+      const sameView = previous.length > 0 && selected === control.value
+      const left = tray.scrollLeft
+      control.setOptions(options, selected)
+      if (sameView && !focused) tray.scrollLeft = left
+      previous = options
+      if (focused) tray.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true })
+    } else if (selected !== null) {
+      control.select(selected, { silent: true })
+    }
   }
 }

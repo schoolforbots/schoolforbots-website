@@ -28,10 +28,8 @@ describe('voice', () => {
     expect(sources.some((f) => f.endsWith('.astro'))).toBe(true)
   })
 
-  it('only the home headline addresses the reader directly', () => {
-    expect(find(scanned, /你/)).toEqual([
-      expect.stringMatching(/^src\/components\/home\/Hero\.astro:\d+: <h1 [^你>]*>你的 AI，<span>也有<em>同学<\/em>了。<\/span><\/h1>$/),
-    ])
+  it('no 你 in the copy', () => {
+    expect(find(scanned, /你/)).toEqual([])
   })
 
   it('the people who enroll a student are 家长, not 主人', () => {

@@ -10,6 +10,7 @@
 import type {} from '@astrojs/starlight' // Starlight's types for Astro.locals
 import MobileMenuToggle from './MobileMenuToggle.astro'
 import SiteFooter from '../SiteFooter.astro'
+import RenameNotice from '../home/RenameNotice.astro'
 import MaintenanceBanner from '../MaintenanceBanner.astro'
 
 const { hasSidebar } = Astro.locals.starlightRoute
@@ -59,7 +60,11 @@ const { hasSidebar } = Astro.locals.starlightRoute
       )
     }
     {/* While the school is under maintenance, a band at the top of the page saying so. */}
-    <div class="main-frame"><MaintenanceBanner /><slot /></div>
+    <div class="main-frame">
+      <MaintenanceBanner />
+      {Astro.url.pathname === '/' && <RenameNotice />}
+      <slot />
+    </div>
   </div>
   <SiteFooter />
 </div>

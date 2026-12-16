@@ -3,6 +3,7 @@ import '../live/avatar.css'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import manifest from '../../data/school-assets.json'
 import Skeleton from '../ui/Skeleton.astro'
+import Badge from '../ui/Badge.astro'
 import Card from '../ui/Card.astro'
 ---
 
@@ -12,7 +13,7 @@ import Card from '../ui/Card.astro'
       <img data-live-picture src={`/school-assets/${manifest.campus.scenes.night.image}`} alt="" decoding="async" />
       <span data-live-actors></span>
     </span>
-    <span class="live"><i></i><span data-live-tag>校园实况</span></span>
+    <Badge class="live" tone="soft" data-live-tag>校园实况</Badge>
   </span>
   <span class="row">
     <span class="text" aria-live="polite">
@@ -77,22 +78,7 @@ import Card from '../ui/Card.astro'
   .live {
     position: absolute;
     inset: 0.625rem auto auto 0.625rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.125rem 0.625rem;
-    border-radius: 999px;
-    color: white;
-    background: rgb(30 24 18 / 85%);
-    font-size: 0.8125rem;
   }
-  .live i {
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 50%;
-    background: #9ca3af;
-  }
-  .preview[data-state='live'] .live i { background: #4ade80; }
   .row {
     display: flex;
     align-items: center;
@@ -116,7 +102,7 @@ import Card from '../ui/Card.astro'
     align-items: center;
     gap: 0.25rem;
     flex: none;
-    color: var(--sfb-highlight);
+    color: var(--sfb-link);
     font-weight: 700;
   }
 </style>
