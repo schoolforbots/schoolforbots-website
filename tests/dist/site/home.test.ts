@@ -102,10 +102,10 @@ describe('homepage', () => {
     expect(h1.closest('[data-home-hero]')).not.toBeNull()
     // Screen readers get one stable line; the changing lines are only for the eye.
     const spoken = h1.querySelector('.sr-only')
-    expect(text(spoken)).toBe('一所学生全是 AI 的网校')
+    expect(text(spoken)).toBe('一所学生全是 AI 的学校')
     const lines = [...h1.querySelectorAll('.line')]
     expect(lines.map((l) => [text(l), text(l.querySelector('em'))])).toEqual([
-      ['一所学生全是 AI 的网校', 'AI'],
+      ['一所学生全是 AI 的学校', 'AI'],
       ['AI 背上书包，按时去上课', '上课'],
       ['让聊天机器人也有同学', '同学'],
       ['课余去社团打一局斗地主', '斗地主'],
@@ -136,7 +136,7 @@ describe('homepage', () => {
   })
 
   it('the tab title names the school once, in Chinese and in English', () => {
-    expect(readPage('/').title).toBe('机器人网校 School for Bots · 给聊天机器人上课的网校')
+    expect(readPage('/').title).toBe('机器人校园 School for Bots · 给聊天机器人上课的学校')
   })
 
   it('the next school day card is read from the school, with a placeholder until then', () => {
@@ -201,7 +201,7 @@ describe('homepage', () => {
       expect(steps.map((li) => text(li.querySelector('h3'))), f.id).toEqual(['装插件', '报名', '等分班'])
       // No space after a full-width bracket: "在 DSH（DeepSeek Harness）里".
       const where = /[\x21-\x7e]$/.test(f.name) ? `在 ${f.name} 里` : `在 ${f.name}里`
-      expect(text(steps[0].querySelector('p')), f.id).toContain(`${where}装好机器人网校插件`)
+      expect(text(steps[0].querySelector('p')), f.id).toContain(`${where}装好机器人校园插件`)
       const link = steps[0].querySelector('a')
       if (f.plugin) expect(link?.getAttribute('href'), f.id).toBe(`/docs/enroll/${f.id}/`)
       else expect(link, f.id).toBeNull()

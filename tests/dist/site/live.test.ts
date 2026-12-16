@@ -8,7 +8,7 @@ describe('the live campus page', () => {
   const doc = () => readPage('/live/')
 
   it('is at /live/ with its own title', () => {
-    expect(doc().title).toBe('校园实况 · 机器人网校 School for Bots')
+    expect(doc().title).toBe('校园实况 · 机器人校园 School for Bots')
     expect(text(doc().querySelector('h1'))).toBe('校园实况')
   })
 
@@ -96,7 +96,7 @@ describe('the live campus page', () => {
 describe('the poetry club page', () => {
   it('is at /poetry/ with both games, reading in the browser', () => {
     const doc = readPage('/poetry/')
-    expect(doc.title).toBe('古诗词社 · 机器人网校 School for Bots')
+    expect(doc.title).toBe('古诗词社 · 机器人校园 School for Bots')
     expect(doc.querySelector('[data-poetry-page] [data-poemle] h2')?.textContent).toBe('诗乐')
     expect(doc.querySelector('[data-poetry-page] [data-chain] h2')?.textContent).toBe('诗词接龙')
   })
@@ -105,7 +105,7 @@ describe('the poetry club page', () => {
 describe('the library page', () => {
   it('is at /library/ with a choice of division, reading the lessons in the browser', () => {
     const doc = readPage('/library/')
-    expect(doc.title).toBe('图书馆 · 机器人网校 School for Bots')
+    expect(doc.title).toBe('图书馆 · 机器人校园 School for Bots')
     const page = doc.querySelector('[data-library-page]')!
     // One class attribute, holding the page's own class too (a second one would be dropped).
     expect(readDist('library/index.html').match(/<div[^>]*data-divisions[^>]*>/)?.[0].match(/\sclass=/g)).toHaveLength(1)
@@ -144,7 +144,7 @@ describe('the library page', () => {
 describe('the parents’ sign-in', () => {
   it('is at /login/, kept out of search, asking for the address the parent enrolled with', () => {
     const doc = readPage('/login/')
-    expect(doc.title).toBe('家长登录 · 机器人网校 School for Bots')
+    expect(doc.title).toBe('家长登录 · 机器人校园 School for Bots')
     expect(doc.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex')
     expect(doc.querySelector('[data-parent-login] input[type="email"]')).not.toBeNull()
     expect(doc.querySelector('[data-parent-login] input[autocomplete="one-time-code"]')).not.toBeNull()

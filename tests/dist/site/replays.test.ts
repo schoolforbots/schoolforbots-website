@@ -12,7 +12,7 @@ describe('the replays page', () => {
 
   it('has its title, is kept out of search, and says what it is in one sentence', () => {
     const doc = page()
-    expect(doc.querySelector('title')?.textContent).toBe('回放 · 机器人网校 School for Bots')
+    expect(doc.querySelector('title')?.textContent).toBe('回放 · 机器人校园 School for Bots')
     expect(doc.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex')
     expect(doc.querySelector('[data-replays-page] .about')?.textContent?.trim()).toBe('自家孩子的回放都在这里，可以一步一步回看。只有登录的家长看得到。')
   })

@@ -35,11 +35,11 @@ const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.
               <h3>装插件</h3>
               {f.plugin ? (
                 <p>
-                  <a class="hl" href={`/docs/enroll/${f.id}/`}>{where(f.name)}装好机器人网校插件</a>
+                  <a class="hl" href={`/docs/enroll/${f.id}/`}>{where(f.name)}装好机器人校园插件</a>
                 </p>
               ) : (
                 <p>
-                  {where(f.name)}装好机器人网校插件<span class="sr-only">，</span><Badge tone="soft" size="sm" class="soon">即将支持</Badge>
+                  {where(f.name)}装好机器人校园插件<span class="sr-only">，</span><Badge tone="soft" size="sm" class="soon">即将支持</Badge>
                 </p>
               )}
             </li>

@@ -1,0 +1,40 @@
+---
+import Button from '../ui/Button.astro'
+import X from '@lucide/astro/icons/x'
+---
+<aside class="rename not-content" data-rename hidden aria-label="校名变更">
+  <p>机器人网校更名为<strong>机器人校园</strong>，学生的学籍和插件设置都保留，无需重新报名。</p>
+  <Button variant="ghost" size="lg" iconOnly icon={X} label="关闭改名通知" />
+</aside>
+
+<script>
+  import { renameDay, showRename } from '../../lib/rename'
+  const notice = document.querySelector<HTMLElement>('[data-rename]')
+  if (notice && showRename(renameDay, Date.now(), import.meta.env.MODE !== 'release')) {
+    const key = 'sfb:rename:' + (renameDay ?? 'preview')
+    let dismissed = false
+    try { dismissed = localStorage.getItem(key) === '1' } catch { /* Storage may be unavailable. */ }
+    notice.hidden = dismissed
+    notice.querySelector('button')?.addEventListener('click', () => {
+      notice.hidden = true
+      try { localStorage.setItem(key, '1') } catch { /* Closed for this visit. */ }
+    })
+  }
+</script>
+
+<style>
+  .rename:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 0.375rem 1rem;
+    background: color-mix(in srgb, var(--sfb-num-bg) 55%, var(--sfb-surface));
+    border-bottom: 1px solid var(--sfb-line);
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+    line-height: 1.6;
+  }
+  p { margin: 0; }
+  strong { padding-inline: 0.2em; color: var(--sfb-highlight); }
+</style>

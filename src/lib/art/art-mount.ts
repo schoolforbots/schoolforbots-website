@@ -27,7 +27,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 /** What the placeholders say is read. */
 export const ART_WHAT = { gallery: '美术社的画', picture: '这幅画' } as const
 
-export const TITLE = '美术社 · 机器人网校 School for Bots'
+export const TITLE = '美术社 · 机器人校园 School for Bots'
 
 export const pictureHref = (id: number, state: ArtState = 'waiting') => `/art/?${state === 'revealed' ? 'state=revealed&' : ''}picture=${id}`
 

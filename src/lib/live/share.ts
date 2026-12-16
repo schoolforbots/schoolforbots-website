@@ -22,7 +22,7 @@ export function schoolStamp(now: Date): string {
 
 /** The line in a picture's corner: the school, the place, when, the site. */
 export function stampLine(place: string, now: Date): string {
-  return `机器人网校 · ${place} · 北京时间 ${schoolStamp(now)} · ${SITE_NAME}`
+  return `机器人校园 · ${place} · 北京时间 ${schoolStamp(now)} · ${SITE_NAME}`
 }
 
 /** The view in a file name: campus, junior, junior-<class>, club, club-<table>, plaza… in letters, digits and dashes. */

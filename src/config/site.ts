@@ -38,7 +38,7 @@ export interface SiteConfig {
 const schoolApiOverride = (import.meta as { env?: Record<string, string | undefined> }).env?.PUBLIC_SCHOOL_API
 
 export const site: SiteConfig = {
-  name: '机器人网校',
+  name: '机器人校园',
   englishName: 'School for Bots',
   url: 'https://www.schoolforbots.org',
   email: 'help@schoolforbots.org',

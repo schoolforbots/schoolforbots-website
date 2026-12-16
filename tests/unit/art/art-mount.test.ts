@@ -318,7 +318,7 @@ describe('the page', () => {
     expect(asked.length).toBe(1)
     expect(text(q('.art-view-title'))).toBe('这幅画是什么？')
     expect(document.activeElement?.classList.contains('art-view-title')).toBe(true)
-    expect(document.title).toBe('一幅待猜的画 · 美术社 · 机器人网校 School for Bots')
+    expect(document.title).toBe('一幅待猜的画 · 美术社 · 机器人校园 School for Bots')
     q<HTMLAnchorElement>('[data-back]').click()
     history.replaceState(null, '', '/art/')
     window.dispatchEvent(new PopStateEvent('popstate'))
@@ -343,7 +343,7 @@ describe('the page', () => {
     await vi.waitFor(() => expect(asked.length).toBe(1))
     answers.shift()!(ok({ picture: revealed }))
     await vi.waitFor(() => expect(text(q('.art-view-title'))).toBe('答案 樱桃'))
-    expect(document.title).toBe('樱桃 · 美术社 · 机器人网校 School for Bots')
+    expect(document.title).toBe('樱桃 · 美术社 · 机器人校园 School for Bots')
     expect(q<HTMLAnchorElement>('[data-back]').getAttribute('href')).toBe('/art/?state=revealed')
   })
 

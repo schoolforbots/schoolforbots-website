@@ -178,7 +178,7 @@ export function mountLibraryPage(): void {
     body.replaceChildren(skeleton(lessonShapes(), { what: LIBRARY_WHAT.lesson, className: 'lesson-wait' }))
     void readLesson(sources(), lessonId).then((lesson) => {
       body.replaceChildren(lessonBody(lesson))
-      if (typeof lesson === 'object') document.title = `${lesson.title} · 图书馆 · 机器人网校 School for Bots`
+      if (typeof lesson === 'object') document.title = `${lesson.title} · 图书馆 · 机器人校园 School for Bots`
     })
     return
   }
