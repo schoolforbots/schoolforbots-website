@@ -60,11 +60,11 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span><Skeleton shape="word" width={2} inline what="连接状态" /></span></span>
   </header>
 
-  <nav class="channels" aria-label="选择校园现场" data-channels>
-    <div class="choices" data-choices></div>
+  <div class="channels" data-channels>
+    <div data-choices hidden></div>
     <p data-channel-note role="status"></p>
     <Button size="sm" variant="secondary" href="/library/" data-archive hidden>去图书馆看往期课程</Button>
-  </nav>
+  </div>
 
   <section id="panel-map" class="panel" aria-label="校园地图">
     <div class="frame" data-live-frame>
@@ -275,6 +275,19 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
       box-shadow: 0 0 0 0.5rem transparent;
     }
   }
+
+  .channels {
+    padding: 0 0.75rem 0.6rem;
+    border-inline: 1px solid var(--sfb-line);
+    background: var(--sfb-surface);
+  }
+  .channels p {
+    margin: 0.5rem 0 0;
+    color: var(--sfb-mute);
+    font-size: 0.9375rem;
+  }
+  .channels :global([data-archive]) { margin-top: 0.5rem; }
+  .channels p:empty, .channels :global([hidden]) { display: none; }
 
   .panel {
     border: 1px solid var(--sfb-line);
@@ -1111,32 +1124,6 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .figures :global(.figure) {
     pointer-events: auto;
   }
-  .channels {
-    padding: 0 0.75rem 0.6rem;
-    border-inline: 1px solid var(--sfb-line);
-    background: var(--sfb-surface);
-  }
-  .choices {
-    position: relative;
-    display: flex;
-    gap: 0.5rem;
-    overflow-x: auto;
-    padding: 0.25rem;
-    scroll-padding-inline: 0.25rem;
-  }
-  .choices :global(a) {
-    flex: none;
-    min-height: 2.75rem;
-  }
-  .choices :global([aria-current]) {
-    outline: 2px solid currentColor;
-    outline-offset: -2px;
-  }
-  .channels p {
-    margin: 0.35rem 0;
-    color: var(--sfb-ink);
-  }
-  .channels p:empty, .channels :global([hidden]) { display: none; }
   .note {
     margin: 0;
     padding: 0.625rem 1rem;

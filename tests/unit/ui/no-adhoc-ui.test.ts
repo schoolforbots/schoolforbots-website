@@ -211,8 +211,6 @@ describe('no hand-made switches or loading lines', () => {
     const allowed: Counts = {
       // The school's status above the homepage title: its own component, an icon, the words and a link in one line.
       'components/StatusStrip.astro': 1,
-      // 校园实况 over the darkened campus picture: white on the picture, in neither theme's colours.
-      'components/home/LivePreview.astro': 1,
       // Over the map: the note that comes and goes at its foot, and a "+N" drawn among the avatars.
       'components/live/LiveCampus.astro': 2,
     }

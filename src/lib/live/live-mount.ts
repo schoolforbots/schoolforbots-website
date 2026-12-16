@@ -5,7 +5,7 @@
 // club every half minute for a public activity summary.
 import { poll } from './poll'
 import { summarize, type Summary } from './summary'
-import { renderChannels } from './channels'
+import { mountChannels } from './channels'
 import { site } from '../../config/site'
 import { mountTimeline } from './timeline'
 import { placeNames, type Figure, type Scene } from './live'
@@ -328,8 +328,9 @@ export function mountLivePage(): void {
   const map = mapRoot ? new LiveMap(mapRoot) : null
   // The view is named in the address (#junior, #club/<table>), so the back button leaves a building.
   let latest: { scene: Scene; summary: Summary } | undefined
+  const renderChannels = mountChannels(root, href => void goTo(href))
   const refreshChannels = () => {
-    if (latest) renderChannels(root, latest.scene, latest.summary, location.hash)
+    if (latest) renderChannels(latest.scene, latest.summary, location.hash)
   }
   const initial = parseHash(location.hash)
   void map?.go(initial)

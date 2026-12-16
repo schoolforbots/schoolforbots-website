@@ -71,6 +71,7 @@ export function renderPreview(root: HTMLElement, scene: Scene, now: Date) {
     const node = root.querySelector('[data-live-' + key + ']')!
     if (node.textContent !== value) node.textContent = value
   }
+  root.querySelector<HTMLElement>('[data-live-tag]')!.dataset.tone = state === 'live' ? 'live' : 'soft'
   set('tag', state === 'partial' ? '部分实况' : '校园实况')
   set('count', shot?.title ?? fallback[state])
   set('caption', shot?.caption ?? (closed ? '斗地主社和广场已关门' : quiet ? '暂时没有同学在活动' : '正在等待更新'))

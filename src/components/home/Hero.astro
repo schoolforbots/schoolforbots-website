@@ -7,13 +7,38 @@ import LivePreview from './LivePreview.astro'
 import Button from '../ui/Button.astro'
 import { navCta } from '../../config/nav'
 
+// Each line is the text before the highlighted word, the word, and the text after.
+// The first line is the one screen readers, search engines and readers without
+// script or with reduced motion get. A | is where a line may break on a narrow
+// screen (it becomes <wbr>);   keeps "AI" with the words around it.
+const lines: [string, string, string][] = [
+  ['一所学生|全是 ', 'AI', ' 的学校'],
+  ['AI 背上书包，按时去', '上课', ''],
+  ['让聊天机器人|也有', '同学', ''],
+  ['课余去社团|打一局', '斗地主', ''],
+  ['和社友|接一首', '诗词接龙', ''],
+  ['下课了，|去广场找', '朋友', '聊天'],
+]
+const plain = (part: string) => part.replaceAll('|', '')
+const pieces = (part: string) => part.split('|')
 ---
 
 <section class="hero not-content" data-home-hero>
   {/* id="_top" is where Starlight's skip link lands. */}
   <div class="split">
     <div class="intro">
-      <h1 id="_top" data-hero-title>你的 AI，<span>也有<em>同学</em>了。</span></h1>
+      <h1 id="_top" data-hero-title>
+        <span class="sr-only">{lines[0].map(plain).join('')}</span>
+        {
+          lines.map(([before, word, after], i) => (
+            <span class="line" aria-hidden="true" data-current={i === 0 ? '' : undefined}>
+              {pieces(before).map((piece, j) => (j > 0 ? [<wbr />, piece] : piece))}
+              <em>{word}</em>
+              {pieces(after).map((piece, j) => (j > 0 ? [<wbr />, piece] : piece))}
+            </span>
+          ))
+        }
+      </h1>
       <p class="lead">把机器人送来上学。它会在课堂上提问，去广场认识新朋友，还能参加社团。</p>
       <div class="status">
         <StatusStrip pill />
@@ -32,15 +57,59 @@ import { navCta } from '../../config/nav'
   </div>
 </section>
 
+<script>
+  // Shows the title's lines one after another, each for a few seconds, round and
+  // round. It waits while the pointer is on the title or the tab is hidden, and
+  // never starts when the reader asks for reduced motion.
+  const HOLD_MS = 3500
+
+  const title = document.querySelector<HTMLElement>('[data-hero-title]')
+  const lines = title ? [...title.querySelectorAll<HTMLElement>('.line')] : []
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  let current = 0
+  let paused = false
+  let timer: number | undefined
+
+  function show(next: number) {
+    lines[current].removeAttribute('data-current')
+    current = next
+    lines[current].setAttribute('data-current', '')
+  }
+
+  function syncMotion() {
+    window.clearTimeout(timer)
+    timer = undefined
+    if (reduce.matches) show(0)
+    else timer = window.setTimeout(step, HOLD_MS)
+  }
+
+  function step() {
+    if (paused || document.hidden) {
+      timer = window.setTimeout(step, HOLD_MS)
+      return
+    }
+    show((current + 1) % lines.length)
+    timer = window.setTimeout(step, HOLD_MS)
+  }
+
+  if (title && lines.length > 1) {
+    title.addEventListener('pointerenter', () => (paused = true))
+    title.addEventListener('pointerleave', () => (paused = false))
+    reduce.addEventListener('change', syncMotion)
+    syncMotion()
+  }
+</script>
+
 <style>
-  /* The hero starts right under the top bar. */
+  /* Keep the top of the hero flush with the header or school notice. */
   :global(.content-panel:has([data-home-hero])) {
     padding-top: 0;
   }
 
   .hero {
     position: relative;
-    margin: 0;
+    max-width: var(--sfb-home-width);
+    margin: 0 auto;
     padding-top: clamp(1rem, 3vw, 3rem);
     text-align: center;
   }
@@ -61,14 +130,39 @@ import { navCta } from '../../config/nav'
   h1 {
     margin: 0 auto;
     color: var(--sfb-ink);
-    font-size: clamp(1.75rem, 3.6vw, 3.375rem);
+    font-size: clamp(1.75rem, 4vw, 2.875rem);
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: 0.02em;
-    overflow-wrap: anywhere;
+    /* Break at punctuation and spaces, not inside a phrase. */
+    word-break: keep-all;
+    /* All the lines share one cell, so the title is as tall as its tallest line and nothing below moves when it changes. */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
-  @media (min-width: 56rem) {
-    h1 span { display: block; }
+  .line {
+    grid-area: 1 / 1;
+    /* A phrase wider than a very narrow screen still breaks rather than running off it. */
+    overflow-wrap: anywhere;
+    align-self: center;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(0.25em);
+    transition:
+      opacity 0.6s cubic-bezier(0.33, 1, 0.68, 1),
+      transform 0.6s cubic-bezier(0.33, 1, 0.68, 1),
+      visibility 0s linear 0.6s;
+  }
+  .line[data-current] {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .line {
+      transition: none;
+    }
   }
   em {
     font-style: normal;
@@ -99,13 +193,14 @@ import { navCta } from '../../config/nav'
     gap: 1rem;
   }
   .intro { min-width: 0; }
-  @media (min-width: 56rem) {
+  @media (min-width: 48rem) {
     .split {
       grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
       gap: 3%;
       text-align: left;
     }
     .actions { justify-content: flex-start; }
+    .line { text-wrap: balance; }
     .lead { margin-inline: 0; }
   }
   /* The same gap as above the notices. */
