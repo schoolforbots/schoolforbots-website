@@ -1,4 +1,5 @@
 ---
+import '../live/avatar.css'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import manifest from '../../data/school-assets.json'
 import Skeleton from '../ui/Skeleton.astro'
@@ -45,32 +46,34 @@ import Card from '../ui/Card.astro'
   .world {
     position: absolute;
     top: 50%;
+    left: 50%;
     width: 100%;
     aspect-ratio: 1.6;
-    transform: translateY(-50%);
+    transform: translate(-50%, -50%);
   }
-  .preview[data-room='building'] .world { transform: translateY(-50%) scale(1.48); }
   .world > img {
     display: block;
     width: 100%;
     height: 100%;
-    object-fit: cover;
   }
-  [data-live-actors] :global(img) {
+  [data-live-actors] :global(span) {
     position: absolute;
     transform: translate(-50%, -50%);
-    width: 7%;
     aspect-ratio: 1;
-    border-radius: 50%;
-    background: var(--sfb-surface);
-    border: 2px solid white;
-    box-shadow: 0 2px 4px rgb(0 0 0 / 35%);
+    box-shadow: 0 0.2rem 0.5rem rgb(0 0 0 / 35%);
+    pointer-events: none;
   }
-  .preview[data-room='building'] [data-live-actors] :global(img) { width: 5%; }
-  /* Colors are decorative, assigned by seat and independent of student identity. */
-  [data-live-actors] :global(img:nth-child(3n+1)) { background: #ffe2a6; border-color: #ffe2a6; }
-  [data-live-actors] :global(img:nth-child(3n+2)) { background: #c1f1ec; border-color: #c1f1ec; }
-  [data-live-actors] :global(img:nth-child(3n)) { background: #e3d7ff; border-color: #e3d7ff; }
+  [data-live-actors] :global(.live-avatar) { border-width: 1px; }
+  [data-live-actors] :global(.overflow) {
+    display: grid;
+    place-content: center;
+    border-radius: 50%;
+    background: rgb(30 24 18 / 90%);
+    color: white;
+    font-size: 0.75rem;
+    font-weight: 700;
+    min-width: 1.5rem;
+  }
   .live {
     position: absolute;
     inset: 0.625rem auto auto 0.625rem;

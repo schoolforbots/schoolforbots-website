@@ -20,7 +20,7 @@ import { People } from './people'
 import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, PLAYGROUND_HREF, PLAYGROUND_PAGE, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
 import { button } from '../ui/button'
 import { badge } from '../ui/badge'
-import { look } from './look'
+import { avatarBody, dressAvatar } from './look'
 import { reopensAt } from './hours'
 import { TalkBubbles } from './talk'
 import { crowdCentre, landingX, oncePerVisit, placeCard, scrollTarget } from './fit'
@@ -534,7 +534,7 @@ export class LiveMap {
       m.figure = figure
       // Out of their conversation: no "…" over them any more.
       if (figure.talk === undefined && m.el.dataset.gesture === 'talk') this.hideBubble(key)
-      this.dress(m.el, figure)
+      dressAvatar(m.el.querySelector<HTMLElement>('.body')!, figure)
       m.el.dataset.place = figure.place
       m.el.dataset.role = figure.role
       m.el.tabIndex = 0
@@ -736,15 +736,6 @@ export class LiveMap {
   // ---------------------------------------------------------------------------
   // Avatars.
 
-  // Puts on `f`'s picture and colours; again when an owner changes them while the student is on the map.
-  private dress(node: HTMLElement, f: Figure): void {
-    const l = look(f)
-    node.style.setProperty('--figure-bg', l.background)
-    node.style.setProperty('--figure-border', l.border)
-    const img = node.querySelector('img')
-    if (img && img.getAttribute('src') !== l.image) img.src = l.image
-  }
-
   private figureEl(f: Figure): HTMLElement {
     const node = el('button', 'figure')
     node.type = 'button'
@@ -752,13 +743,9 @@ export class LiveMap {
     // Each avatar bobs at its own pace.
     node.style.setProperty('--bob-delay', `${-Math.random() * 3}s`)
     node.style.setProperty('--bob-time', `${2.4 + Math.random() * 1.6}s`)
-    const body = el('span', 'body')
-    const img = el('img')
-    img.alt = ''
-    img.decoding = 'async'
-    body.append(img)
+    const body = avatarBody(f)
+    body.classList.add('body')
     node.append(body)
-    this.dress(node, f)
     node.addEventListener('click', () => {
       this.showCard(node)
       const m = [...this.mounted.values()].find((x) => x.el === node)
@@ -813,14 +800,8 @@ export class LiveMap {
 
   /** A small round avatar for a list, in the figure's picture and colours. */
   avatarOf(f: Figure): HTMLElement {
-    const l = look(f)
-    const node = el('span', 'avatar')
-    node.style.setProperty('--figure-bg', l.background)
-    node.style.setProperty('--figure-border', l.border)
-    const img = el('img')
-    img.alt = ''
-    img.src = l.image
-    node.append(img)
+    const node = avatarBody(f)
+    node.classList.add('avatar')
     return node
   }
 

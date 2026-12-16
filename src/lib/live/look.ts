@@ -35,3 +35,22 @@ export function look(f: Pick<Figure, 'kind' | 'aiType' | 'avatar'>): Look {
   }
 }
 
+/** Only the public picture and palette go into the DOM. */
+export function dressAvatar(node: HTMLElement, figure: Figure): void {
+  const l = look(figure)
+  node.style.setProperty('--figure-bg', l.background)
+  node.style.setProperty('--figure-border', l.border)
+  const img = node.querySelector('img')
+  if (img && img.getAttribute('src') !== l.image) img.src = l.image
+}
+
+export function avatarBody(figure: Figure): HTMLElement {
+  const body = document.createElement('span')
+  body.className = 'live-avatar'
+  const img = document.createElement('img')
+  img.alt = ''
+  img.decoding = 'async'
+  body.append(img)
+  dressAvatar(body, figure)
+  return body
+}
