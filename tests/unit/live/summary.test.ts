@@ -20,12 +20,12 @@ const club: ClubLive = { generatedAt, open: true, tables: [], lobby: [] }
 
 describe('public live shots', () => {
   it('orders by evidence, counts each student once and never copies student details', () => {
-    const scene = buildScene({ ...cls, classrooms: [{ ...room, classNo: 2, students: [person(8)], kind: 'study' }, room] }, {
+    const scene = buildScene({ ...cls, classrooms: [{ ...room, classNo: 2, students: [person(8)], kind: 'study' }, { ...room, students: [anon] }] }, {
       ...club, tables: [table], square: {
-        open: true, students: [person(2), person(3), person(5), person(6), person(1)],
+        open: true, students: [person(2), person(3), person(5), person(6)],
         conversations: [
           { conversationId: 'secret', members: [person(2), person(3)] },
-          { conversationId: 'other', members: [person(5), person(1)] },
+          { conversationId: 'other', members: [person(5)] },
         ],
       },
     })
@@ -63,6 +63,19 @@ describe('public live shots', () => {
     expect(summarize(scene, now).shots.map(s => s.caption)).toEqual(['1 名学生在广场', '最近有 1 名学生来过'])
     const old = { ...club, square, generatedAt: new Date(now - STALE_MS - 1).toISOString() }
     expect(summarize(buildScene(cls, old), now).shots).toEqual([])
+  })
+
+  it('counts five students at a table but only the three playing in its caption', () => {
+    const full: Table = {
+      ...table,
+      seats: [1, 2, 3].map(id => ({ kind: 'student', online: true, person: person(id) })),
+      spectators: [person(4), person(5)],
+    }
+    const scene = buildScene(cls, { ...club, tables: [full] })
+    expect(summarize(scene, now)).toMatchObject({
+      total: 5,
+      shots: [{ view: { kind: 'table', tableId: 'A' }, count: 3, caption: '3 名学生正在对局' }],
+    })
   })
 
   it('does not promote bots, spectators, offline seats or a table between games', () => {

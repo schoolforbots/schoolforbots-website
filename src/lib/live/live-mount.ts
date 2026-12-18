@@ -1,8 +1,3 @@
-// The live campus page (/live/) and the homepage's preview of it. The page reads
-// the class and club snapshots every five seconds while it is in view, and the
-// list of the enrolled less often (residents.ts), and draws them on the map
-// (map.ts), in the club's list, and as the head count; the preview reads class and
-// club every half minute for a public activity summary.
 import { poll } from './poll'
 import { summarize, type Summary } from './summary'
 import { mountChannels } from './channels'
@@ -10,7 +5,7 @@ import { site } from '../../config/site'
 import { mountTimeline } from './timeline'
 import { placeNames, type Figure, type Scene } from './live'
 import { LiveMap } from './map'
-import { CampusReader } from './residents'
+import { watchCampus } from './feed'
 import { findStudent, parseStudentNumber, searchStudents, viewOf } from './find'
 import { hashOf, parseHash } from './rooms'
 import { skeletonWord } from '../ui/skeleton'
@@ -367,14 +362,12 @@ export function mountLivePage(): void {
     root.querySelector<HTMLElement>('[data-live-bar]')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
   })
 
-  const reader = new CampusReader(sources())
   const find = setUpFind(root, map, goTo)
   if (map) {
     map.onGoToStudent = find.goToStudent
     setUpShare(root, map)
   }
-  poll(PAGE_EVERY_MS, async () => {
-    const scene = await reader.read()
+  watchCampus(sources(), PAGE_EVERY_MS, scene => {
     const now = Date.now()
     map?.render(scene)
     void find.update(scene)

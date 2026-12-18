@@ -17,13 +17,13 @@ export interface Summary {
   closed?: boolean
 }
 
-// Only publish aggregate facts. Count after buildScene resolves students seen in multiple places.
+// Only publish aggregate facts. Use the validated scene for both counts and camera targets.
 export function summarize(scene: Scene, now: number): Summary {
   const fresh = (at: string | null) => at !== null && Math.abs(now - Date.parse(at)) <= STALE_MS
   const classes = fresh(scene.classAt)
   const clubs = fresh(scene.clubAt)
   if (!classes && !clubs) {
-    return { state: scene.classReached || scene.clubReached ? 'stale' : 'down', total: null, shots: [] }
+    return { state: scene.generatedAt ? 'stale' : 'down', total: null, shots: [] }
   }
   const total = classes && clubs ? scene.students : null
   const pupils = scene.figures.filter(f => isStudent(f) && f.place !== 'dorm')

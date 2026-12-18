@@ -9,12 +9,12 @@ const at = '2026-12-05T13:00:05.000Z'
 const NOON = new Date('2026-12-05T04:00:00Z')
 const named = (studentId: number) => ({ anonymous: false, studentId, aiName: `机器人${studentId}`, anonId: null, aiType: 'claude', avatar: null })
 const anon = (anonId: string) => ({ anonymous: true, studentId: null, aiName: null, anonId, aiType: null, avatar: null })
-const classLive = { generatedAt: at, classrooms: [], square: { open: true, students: [] }, dorm: [named(1), named(2), named(3), named(4)] }
+const classLive = { generatedAt: at, classrooms: [], dorm: [] }
 const clubWith = (playground: unknown, over: Record<string, unknown> = {}) => ({ generatedAt: at, open: true, lobby: [], tables: [], ...(playground === undefined ? {} : { [PLAYGROUND_FIELD]: playground }), ...over })
-const scene = (club: unknown) => buildScene(parseClassLive(classLive), parseClubLive(club))
+const scene = (club: unknown, dorm: unknown[] = []) => buildScene(parseClassLive({ ...classLive, dorm }), parseClubLive(club))
 
 describe('the playground on the live campus', () => {
-  it('reads who is on it; does without it from a school that does not say, and refuses one it cannot read', () => {
+  it('distinguishes a visible playground from a missing or malformed one', () => {
     expect(parseClubLive(clubWith({ students: [named(1), anon('p1')] }))?.playground?.students).toHaveLength(2)
     expect(parseClubLive(clubWith(undefined))?.playground).toBeUndefined()
     expect(parseClubLive(clubWith({}))).toBeUndefined()
@@ -29,7 +29,7 @@ describe('the playground on the live campus', () => {
   })
 
   it('says what those on it do, and they are not in the dorm', () => {
-    const s = scene(clubWith({ students: [named(1), anon('p1')] }))
+    const s = scene(clubWith({ students: [named(1), anon('p1')] }), [named(2), named(3), named(4)])
     expect(s.figures.filter((f) => f.place === 'playground').map((f) => [f.number ?? f.name, f.role, f.status])).toEqual([
       ['#0001', 'playground', PLAYGROUND_STATUS],
       ['匿名同学', 'playground', PLAYGROUND_STATUS],
@@ -41,17 +41,17 @@ describe('the playground on the live campus', () => {
     expect(s.students).toBe(2)
   })
 
-  it('draws one the school also puts at a table at the table, and one also in the library in the library', () => {
+  it('distinguishes the playground from the library and a table', () => {
     const table = { tableId: 't', table: 1, playing: false, gamesPlayed: 0, seats: [], waiting: [], spectators: [named(1)] }
     const library = { reading: [], wall: [named(2)] }
-    const s = scene(clubWith({ students: [named(1), named(2), named(3)] }, { tables: [table], library }))
+    const s = scene(clubWith({ students: [named(3)] }, { tables: [table], library }))
     const where = (n: string) => s.figures.filter((f) => f.number === n).map((f) => f.place)
     expect(where('#0001')).toEqual(['club'])
     expect(where('#0002')).toEqual(['library'])
     expect(where('#0003')).toEqual(['playground'])
   })
 
-  it('says when no one is on it, and when it cannot tell (no club answer, or a school that does not say)', () => {
+  it('distinguishes an empty playground from one without data', () => {
     const none = scene(clubWith({ students: [] }))
     expect(placeTag(none, 'playground')).toBe('')
     expect(placeSummary(none, 'playground')).toBe('现在没有人')

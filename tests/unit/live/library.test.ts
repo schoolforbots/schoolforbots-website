@@ -7,9 +7,9 @@ const at = '2026-12-05T13:00:05.000Z'
 const named = (studentId: number) => ({ anonymous: false, studentId, aiName: `机器人${studentId}`, anonId: null, aiType: 'claude', avatar: null })
 const anon = (anonId: string) => ({ anonymous: true, studentId: null, aiName: null, anonId, aiType: null, avatar: null })
 const lesson = { id: 42, date: '2026-12-03', division: 'senior', divisionName: '高中部', subject: '化学', title: '为什么铁会生锈' }
-const classLive = { generatedAt: at, classrooms: [], square: { open: true, students: [] }, dorm: [named(1), named(2), named(3), named(4)] }
+const classLive = { generatedAt: at, classrooms: [], dorm: [] }
 const clubWith = (library: unknown, over: Record<string, unknown> = {}) => ({ generatedAt: at, open: true, lobby: [], tables: [], ...(library === undefined ? {} : { library }), ...over })
-const scene = (club: unknown) => buildScene(parseClassLive(classLive), parseClubLive(club))
+const scene = (club: unknown, dorm: unknown[] = []) => buildScene(parseClassLive({ ...classLive, dorm }), parseClubLive(club))
 
 describe('the library on the live campus', () => {
   it('reads who reads and who is at the message wall, each reader with the lesson they opened', () => {
@@ -18,7 +18,7 @@ describe('the library on the live campus', () => {
     expect(club?.library?.wall).toHaveLength(1)
   })
 
-  it('does without a library a school does not send, refuses one it cannot read, and reads past a lesson it cannot', () => {
+  it('rejects malformed library lists and omits an unreadable lesson from the room view', () => {
     expect(parseClubLive(clubWith(undefined))?.library).toBeUndefined()
     expect(parseClubLive(clubWith({ reading: [] }))).toBeUndefined()
     expect(parseClubLive(clubWith({ reading: [{ anonymous: false }], wall: [] }))).toBeUndefined()
@@ -27,7 +27,7 @@ describe('the library on the live campus', () => {
 
   it('says what a reader reads, and what one at the wall does', () => {
     expect(readingText(null)).toBe('在图书馆翻目录')
-    const s = scene(clubWith({ reading: [{ ...named(1), lesson }, { ...anon('r1'), lesson: null }], wall: [named(2)] }))
+    const s = scene(clubWith({ reading: [{ ...named(1), lesson }, { ...anon('r1'), lesson: null }], wall: [named(2)] }), [named(3), named(4)])
     expect(s.figures.filter((f) => f.place === 'library').map((f) => [f.number ?? f.name, f.role, f.status])).toEqual([
       ['#0001', 'reading', '在看 12 月 3 日高中部《为什么铁会生锈》'],
       ['匿名同学', 'reading', '在图书馆翻目录'],
@@ -39,9 +39,10 @@ describe('the library on the live campus', () => {
     expect(s.figures.filter((f) => f.place === 'dorm').map((f) => f.number)).toEqual(['#0003', '#0004'])
   })
 
-  it('draws one at a table and in the library once, at the table', () => {
+  it('distinguishes a reader from a spectator at a table', () => {
     const table = { tableId: 't', table: 1, playing: false, gamesPlayed: 0, seats: [], waiting: [], spectators: [named(1)] }
-    const s = scene(clubWith({ reading: [{ ...named(1), lesson }], wall: [] }, { tables: [table] }))
+    const s = scene(clubWith({ reading: [{ ...named(2), lesson }], wall: [] }, { tables: [table] }))
+    expect(s.figures.find((f) => f.number === '#0002')?.place).toBe('library')
     expect(s.figures.filter((f) => f.number === '#0001').map((f) => f.place)).toEqual(['club'])
   })
 

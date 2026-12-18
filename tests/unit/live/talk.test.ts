@@ -9,7 +9,7 @@ const NOON = new Date('2026-12-09T04:00:00.000Z')
 const named = (studentId: number, aiName = `机器人${studentId}`) => ({ anonymous: false, studentId, aiName, anonId: null, aiType: 'claude', avatar: null })
 const anon = (anonId: string) => ({ anonymous: true, studentId: null, aiName: null, anonId, aiType: null, avatar: null })
 const talk = (conversationId: string, members: unknown[]) => ({ conversationId, members })
-const classLive = { generatedAt: at, classrooms: [], square: { open: true, students: [] } }
+const classLive = { generatedAt: at, classrooms: [] }
 const clubLive = (students: unknown[], conversations?: unknown, over: Record<string, unknown> = {}) => ({
   generatedAt: at,
   open: true,
@@ -29,7 +29,7 @@ describe('who talks with whom on the square', () => {
     expect(square?.conversations).toEqual([{ conversationId: 'c1', members: [named(2), anon('a1')] }])
   })
 
-  it('keeps the square, everyone walking about, from a school without them or with ones it cannot read', () => {
+  it('never infers a conversation from unreadable groups in the square view', () => {
     const people = [named(1), named(2)]
     for (const bad of [undefined, null, 'c1', [{ conversationId: 3, members: people }], [{ conversationId: 'c1', members: 'x' }], [{ conversationId: 'c1', members: [{ anonymous: false }] }], [{ conversationId: '', members: people }], [talk('c1', people), 7]]) {
       const club = parseClubLive(clubLive(people, bad))
@@ -64,16 +64,11 @@ describe('who talks with whom on the square', () => {
     expect(onPlaza(s).map((f) => [f.status, f.talk])).toEqual([[STROLL_STATUS, undefined]])
   })
 
-  it('names a companion drawn elsewhere, as the conversation has them', () => {
-    // 5 is in the club's lobby too, so drawn there; on the square their companion still talks with them.
-    const s = scene([named(1), named(5, '大厅')], [talk('c1', [named(1), named(5, '大厅')])], { lobby: [named(5, '大厅')] })
-    expect(s.figures.filter((f) => f.key === 's:5').map((f) => f.place)).toEqual(['club'])
-    expect(statusOf(s, 's:1')).toBe('在跟 大厅 #0005 说话')
-  })
-
-  it('leaves the lobby on the plaza of a school without the square walking about, as before', () => {
-    const s = buildScene(parseClassLive({ generatedAt: at, classrooms: [] }), parseClubLive({ generatedAt: at, open: true, lobby: [named(5)], tables: [] }))
-    expect(onPlaza(s).map((f) => [f.status, f.talk])).toEqual([['在广场闲逛', undefined]])
+  it('does not mention someone who has left the conversation for the lobby', () => {
+    const s = scene([named(1)], [talk('c1', [named(1)])], { lobby: [named(5, '大厅')] })
+    expect(s.figures.find((f) => f.key === 's:5')).toMatchObject({ place: 'club', role: 'lobby' })
+    expect(statusOf(s, 's:1')).toBe(STROLL_STATUS)
+    expect(onPlaza(s)).toHaveLength(1)
   })
 })
 
@@ -174,8 +169,8 @@ describe('the plaza up close in conversations', () => {
     expect(over.placed.every((p) => p.figure.status === STROLL_STATUS)).toBe(true)
   })
 
-  it('draws everyone walking about from a school without conversations', () => {
-    const layout = layoutFor(scene([named(1), named(2), named(3)]), { kind: 'plaza' }, NOON)
+  it('draws everyone walking about when there are no conversations', () => {
+    const layout = layoutFor(scene([named(1), named(2), named(3)], []), { kind: 'plaza' }, NOON)
     expect(layout.placed).toHaveLength(3)
     expect(layout.talks).toEqual([])
     for (const p of layout.placed) expect(inside(p.at)).toBe(true)

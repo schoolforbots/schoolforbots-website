@@ -11,13 +11,13 @@ const NOON = new Date('2026-12-05T04:00:00Z')
 const NIGHT = new Date('2026-12-05T13:00:00Z')
 const named = (studentId: number) => ({ anonymous: false, studentId, aiName: `机器人${studentId}`, anonId: null, aiType: 'claude', avatar: null })
 const anon = (anonId: string) => ({ anonymous: true, studentId: null, aiName: null, anonId, aiType: null, avatar: null })
-const classLive = { generatedAt: at, classrooms: [], square: { open: true, students: [] }, dorm: [named(1), named(2), named(3), named(4)] }
+const classLive = { generatedAt: at, classrooms: [], dorm: [] }
 const clubWith = (art: unknown, over: Record<string, unknown> = {}) => ({ generatedAt: at, open: true, lobby: [], tables: [], ...(art === undefined ? {} : { [ART_FIELD]: art }), ...over })
-const scene = (club: unknown) => buildScene(parseClassLive(classLive), parseClubLive(club))
+const scene = (club: unknown, dorm: unknown[] = []) => buildScene(parseClassLive({ ...classLive, dorm }), parseClubLive(club))
 const EASELS = manifest.rooms.artRoom.seats.easels.length
 
 describe('the art club on the live campus', () => {
-  it('reads who is in it; does without it from a school that does not say, and refuses one it cannot read', () => {
+  it('distinguishes a visible art room from a missing or malformed one', () => {
     expect(ART_FIELD).toBe('art')
     expect(parseClubLive(clubWith({ students: [named(1), anon('a1')] }))?.art?.students).toHaveLength(2)
     expect(parseClubLive(clubWith(undefined))?.art).toBeUndefined()
@@ -26,7 +26,7 @@ describe('the art club on the live campus', () => {
   })
 
   it('says what those in it do, and they are not in the dorm', () => {
-    const s = scene(clubWith({ students: [named(1), anon('a1')] }))
+    const s = scene(clubWith({ students: [named(1), anon('a1')] }), [named(2), named(3), named(4)])
     expect(s.figures.filter((f) => f.place === 'art').map((f) => [f.number ?? f.name, f.role, f.status])).toEqual([
       ['#0001', 'art', ART_STATUS],
       ['匿名同学', 'art', ART_STATUS],
@@ -38,11 +38,11 @@ describe('the art club on the live campus', () => {
     expect(s.students).toBe(2)
   })
 
-  it('draws a student once: at a table, in the poetry room, the library or on the playground before the art room', () => {
+  it('shows simultaneous activities at their assigned places', () => {
     const table = { tableId: 't', table: 1, playing: false, gamesPlayed: 0, seats: [], waiting: [], spectators: [named(1)] }
     const s = scene(
       clubWith(
-        { students: [named(1), named(2), named(3), named(4), named(5), anon('x')] },
+        { students: [named(5)] },
         { tables: [table], poetry: { jielong: [named(2)], poemle: [] }, library: { reading: [], wall: [named(3)] }, playground: { students: [named(4), anon('x')] } },
       ),
     )
@@ -63,11 +63,11 @@ describe('the art club on the live campus', () => {
     expect(placeTag(s, 'club')).toBe('3')
     expect(placeSummary(s, 'club')).toBe('斗地主社还没有人开桌；古诗词社 1 名；美术社 2 名')
     expect(placeSummary(scene(clubWith({ students: [] })), 'club')).toBe('斗地主社还没有人开桌；古诗词社现在没有人；美术社现在没有人')
-    // A school that does not say leaves the art club out of the line.
+    // An absent art room leaves its count unknown.
     expect(placeSummary(scene(clubWith(undefined)), 'club')).toBe('斗地主社还没有人开桌；古诗词社现在没有人')
   })
 
-  it('says when no one is in it, and when it cannot tell (no club answer, or a school that does not say)', () => {
+  it('distinguishes an empty art room from one without data', () => {
     const none = scene(clubWith({ students: [] }))
     expect(placeTag(none, 'art')).toBe('')
     expect(placeSummary(none, 'art')).toBe('现在没有人')
