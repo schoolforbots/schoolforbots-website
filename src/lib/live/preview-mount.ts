@@ -1,7 +1,6 @@
 import { site } from '../../config/site'
 import { schoolDateWeekday, schoolParts } from '../school/time'
-import { readLive } from './live'
-import { poll } from './poll'
+import { watchCampus } from './feed'
 import { renderPreview } from './preview'
 import type { Summary } from './summary'
 
@@ -26,8 +25,7 @@ export function mountLivePreview(): void {
   }
   const observer = new MutationObserver(update)
   for (const el of [day, strip]) if (el) observer.observe(el, { attributes: true })
-  poll(30_000, async () => {
-    const scene = await readLive({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input, init) => fetch(input, init) })
+  watchCampus({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input, init) => fetch(input, init) }, 30_000, scene => {
     summary = renderPreview(root, scene, new Date())
     update()
   })

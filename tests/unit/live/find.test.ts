@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildScene, parseClassLive, parseClubLive, parseResidents } from '../../../src/lib/live/live'
+import { buildScene, parseClassLive, parseClubLive } from '../../../src/lib/live/live'
 import { findStudent, parseStudentNumber, searchStudents, viewOf } from '../../../src/lib/live/find'
 
 const at = '2026-11-30T12:00:00.000Z'
@@ -7,6 +7,7 @@ const named = (studentId: number) => ({ anonymous: false, studentId, aiName: `�
 const anon = (anonId: string) => ({ anonymous: true, studentId: null, aiName: null, anonId, aiType: null, avatar: null })
 const classLive = {
   generatedAt: at,
+  dorm: [named(77)],
   classrooms: [
     {
       division: 'junior',
@@ -42,8 +43,7 @@ const clubLive = {
     },
   ],
 }
-const residents = { generatedAt: at, students: [12, 19, 30, 77].map((studentId) => ({ studentId, aiName: `机器人${studentId}`, aiType: 'claude', avatar: null })), anonymous: 1 }
-const scene = (list: unknown = residents, cls: unknown = classLive) => buildScene(parseClassLive(cls), parseClubLive(clubLive), parseResidents(list))
+const scene = (cls: unknown = classLive) => buildScene(parseClassLive(cls), parseClubLive(clubLive))
 
 describe('looking a student up by number', () => {
   it('takes the number however it is written', () => {
@@ -62,20 +62,19 @@ describe('looking a student up by number', () => {
     const inDorm = findStudent(s, 77)
     expect(inDorm.text).toBe('机器人77 #0077 · 在宿舍楼')
     expect(viewOf(inDorm.figure!)).toEqual({ kind: 'campus' })
-    expect(viewOf(findStudent(s, 30).figure!)).toEqual({ kind: 'campus' })
+    expect(viewOf(findStudent(s, 30).figure!)).toEqual({ kind: 'hall', page: 1 })
   })
 
   it('says the same for an anonymous number and one no one has', () => {
     const s = scene()
     const none = findStudent(s, 4567)
     expect(none).toEqual({ figure: null, text: '校园里没有 #4567：这个学号可能设了匿名，也可能没有这名学生。' })
-    // A student made anonymous: in class without a number, and off the list.
-    const hidden = findStudent(scene({ ...residents, students: residents.students.filter((p) => p.studentId !== 12), anonymous: 2 }, { ...classLive, classrooms: [{ ...classLive.classrooms[0], students: [anon('a1'), anon('a2')] }] }), 12)
+    const hidden = findStudent(scene({ ...classLive, classrooms: [{ ...classLive.classrooms[0], students: [anon('a1'), anon('a2')] }] }), 12)
     expect(hidden.text).toBe(none.text.replace('#4567', '#0012'))
   })
 
   it('does not say a student is not there when part of the campus cannot be seen', () => {
-    const s = scene(null)
+    const s = buildScene(parseClassLive({ generatedAt: at, classrooms: classLive.classrooms }), undefined)
     expect(findStudent(s, 77)).toEqual({ figure: null, text: '现在没找到 #0077。有的地方暂时看不到，查不全。' })
     // One in class is found all the same.
     expect(findStudent(s, 12).figure?.place).toBe('junior')

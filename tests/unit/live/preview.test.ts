@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
+import { mountChannels } from '../../../src/lib/live/channels'
 import { renderPreview } from '../../../src/lib/live/preview'
 import { buildScene, type LivePerson, type Scene, type Classroom } from '../../../src/lib/live/live'
 import { layoutFor, parseHash } from '../../../src/lib/live/rooms'
@@ -65,6 +66,28 @@ describe('campus window', () => {
     expect(root.innerHTML).toContain(publicImage)
     compare(root, classroom([anonymous]))
     expect(root.innerHTML).not.toContain(publicImage)
+  })
+
+  it('takes the preview, channel selection and close-up from one classroom with a partial update', () => {
+    const root = card()
+    const live = document.createElement('div')
+    live.innerHTML = '<div data-live-status><span></span></div><div data-live-count></div><p data-channel-note></p><a data-archive></a><nav data-choices></nav>'
+    const channels = mountChannels(live, () => {})
+    const { classrooms } = classroom([{ ...person(1), aiName: 'Private'.repeat(60) }, anonymous])
+    const cls = { generatedAt, classrooms }
+    const full = buildScene({ ...cls, dorm: [person(7)] }, club)
+    const partial = buildScene(cls, undefined)
+    for (const scene of [full, partial, full]) {
+      const summary = renderPreview(root, scene, now)
+      channels(scene, summary, root.hash)
+      const view = parseHash(root.hash)
+      expect(view).toEqual({ kind: 'building', division: 'junior', room: 'junior-evening-2' })
+      expect(layoutFor(scene, view, now).placed.filter(p => p.figure.role === 'pupil')).toHaveLength(2)
+      expect(live.querySelector<HTMLElement>('[aria-checked="true"]')?.dataset.value).toBe(root.hash)
+      expect(live.querySelector('[data-channel-note]')?.textContent).toBe('初中部正在答疑 · 2 名学生在教室')
+      expect(live.querySelector('[data-live-count]')?.textContent).toBe(scene === full ? '2 名在活动 · 1 名在宿舍' : '活动总人数待确认')
+      expect(root.outerHTML + live.outerHTML).not.toContain('Private')
+    }
   })
 
   it('uses the same overflow seat and count as the full classroom', () => {

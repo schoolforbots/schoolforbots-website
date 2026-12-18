@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { buildScene, parseClassLive, parseClubLive, placeSummary, placeTag, readLive, stepText } from '../../../src/lib/live/live'
+import { buildScene, parseClassLive, parseClubLive, placeSummary, placeTag, stepText } from '../../../src/lib/live/live'
 import { capacity, look, slots } from '../../../src/lib/live/map'
 import manifest from '../../../src/data/school-assets.json'
-import { fakeFetch } from '../school/fixtures'
 
 const named = (studentId: number, aiName: string, aiType: string | null = 'claude', avatar: unknown = null) => ({ anonymous: false, studentId, aiName, anonId: null, aiType, avatar })
 const anon = (anonId: string) => ({ anonymous: true, studentId: null, aiName: null, anonId, aiType: null, avatar: null })
@@ -40,6 +39,7 @@ const clubLive = (over: Record<string, unknown> = {}) => ({
   generatedAt: '2026-11-27T07:10:01.000Z',
   open: true,
   lobby: [named(26, '星河')],
+  square: { open: true, students: [], conversations: [] },
   tables: [table()],
   ...over,
 })
@@ -69,7 +69,7 @@ describe('the live snapshots', () => {
     expect(who['s:12']).toMatchObject({ place: 'junior', name: '小鲸', number: '#0012' })
     expect(who['s:12'].status).toContain('讲第 2/4 段')
     expect(who['anon:k3j9x0a8b7c6']).toMatchObject({ kind: 'anonymous', name: '匿名同学', number: null })
-    expect(who['s:26'].place).toBe('plaza')
+    expect(who['s:26']).toMatchObject({ place: 'club', role: 'lobby' })
     expect(who['s:19'].status).toBe('1 号桌 · 在打第 4 局')
     expect(who['anon:zz1'].status).toBe('1 号桌 · 在旁边看')
     expect(who['teacher:junior:afternoon:2'].kind).toBe('teacher')
@@ -84,7 +84,7 @@ describe('the live snapshots', () => {
     const scene = buildScene(parseClassLive(classLive()), parseClubLive(clubLive()))
     expect(placeTag(scene, 'junior')).toBe('2')
     expect(placeTag(scene, 'primary')).toBe('')
-    expect(placeTag(scene, 'club')).toBe('2')
+    expect(placeTag(scene, 'club')).toBe('3')
     const closed = buildScene(undefined, parseClubLive(clubLive({ open: false, lobby: [], tables: [] })))
     // The doudizhu club shut is not the club centre shut: the poetry club is open all day.
     expect(placeTag(closed, 'club')).toBe('')
@@ -94,8 +94,8 @@ describe('the live snapshots', () => {
   it('counts both clubs on the club centre, and says each', () => {
     const poetry = { jielong: [named(41, '墨墨')], poemle: [named(42, '笺笺'), anon('p7')] }
     const open = buildScene(parseClassLive(classLive()), parseClubLive(clubLive({ poetry })))
-    expect(placeTag(open, 'club')).toBe('5')
-    expect(placeSummary(open, 'club')).toBe('斗地主社 2 名 · 1 桌在打；古诗词社 3 名')
+    expect(placeTag(open, 'club')).toBe('6')
+    expect(placeSummary(open, 'club')).toBe('斗地主社 3 名 · 1 桌在打；古诗词社 3 名')
     expect(placeSummary(open, 'poetry')).toBe('古诗词社 3 名')
     const shut = buildScene(undefined, parseClubLive(clubLive({ open: false, lobby: [], tables: [], poetry })))
     expect(placeTag(shut, 'club')).toBe('3')
@@ -106,8 +106,8 @@ describe('the live snapshots', () => {
     const scene = buildScene(parseClassLive(classLive()), parseClubLive(clubLive()))
     expect(placeSummary(scene, 'junior')).toBe('1 个班 · 2 名在上课 · 光的折射')
     expect(placeSummary(scene, 'primary')).toBe('现在没有课')
-    expect(placeSummary(scene, 'club')).toBe('斗地主社 2 名 · 1 桌在打；古诗词社现在没有人')
-    expect(placeSummary(scene, 'plaza')).toBe('1 名在闲逛')
+    expect(placeSummary(scene, 'club')).toBe('斗地主社 3 名 · 1 桌在打；古诗词社现在没有人')
+    expect(placeSummary(scene, 'plaza')).toBe('现在没有人')
     const closed = buildScene(undefined, parseClubLive(clubLive({ open: false, lobby: [], tables: [] })))
     expect(placeSummary(closed, 'club')).toBe('斗地主社关门了；古诗词社现在没有人')
     expect(placeSummary(closed, 'junior')).toBe('暂时看不到')
@@ -121,9 +121,8 @@ describe('the live snapshots', () => {
     expect(stepText({ name: 'segment', segment: 0, segments: 0 }, 'study')).toBe('自习')
   })
 
-  it('shows what one service says when the other does not answer', async () => {
-    const api = 'https://api.test'
-    const scene = await readLive({ api, timeoutMs: 1000, fetch: fakeFetch({ [`${api}/v1/class/live`]: 503, [`${api}/v1/club/live`]: clubLive() }) })
+  it('keeps the club and its lobby visible when classrooms are unavailable', () => {
+    const scene = buildScene(undefined, parseClubLive(clubLive()))
     expect(scene.classReached).toBe(false)
     expect(scene.clubReached).toBe(true)
     expect(scene.students).toBe(3)
@@ -231,8 +230,9 @@ describe('avatars', () => {
     }
   })
 
-  it('never carry a type for an anonymous student, whatever the school sends', () => {
-    const club = parseClubLive(clubLive({ lobby: [{ ...anon('q1'), aiType: 'claude', avatar: { background: 'red', border: 'red' } }] }))!
-    expect(club.lobby[0]).toMatchObject({ aiType: null, avatar: null })
+  it('rejects identifying fields on an anonymous student', () => {
+    for (const hidden of [{ aiType: 'claude' }, { avatar: { background: 'red', border: 'red' } }, { studentId: 3 }, { aiName: '豆豆' }]) {
+      expect(parseClubLive(clubLive({ lobby: [{ ...anon('q1'), ...hidden }] }))).toBeUndefined()
+    }
   })
 })

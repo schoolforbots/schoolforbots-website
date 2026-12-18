@@ -728,7 +728,7 @@ export function panelFor(scene: Scene, layout: Layout): Panel {
   const view = layout.view
   const campusStep = { name: '全景', href: hashOf({ kind: 'campus' }) }
   const places: PanelLink[] = [
-    { href: '#', name: '全景', tag: String(scene.students + (scene.dorm ?? 0) || ''), current: view.kind === 'campus' && view.list !== 'playground' },
+    { href: '#', name: '全景', tag: scene.classReached && scene.clubReached ? String(scene.students + (scene.dorm ?? 0) || '') : '—', current: view.kind === 'campus' && view.list !== 'playground' },
     ...DIVISIONS.map((d) => ({
       href: hashOf({ kind: 'building', division: d, room: null }),
       name: divisionNames[d],

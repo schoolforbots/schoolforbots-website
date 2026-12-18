@@ -9,13 +9,12 @@
 //   MOCK_STATE=study | none | down         # weekend study, a break with no day set, school unreachable
 //   MOCK_STATE=campus npm run mock:school  # the live campus with classes and the club both busy (not a real
 //                                          # moment: the club closes during lessons, but it shows every place)
-//   MOCK_DORM=none npm run mock:school     # a school before 1.6.0: no dorm in GET /v1/class/live
-//   MOCK_SQUARE=class npm run mock:school  # a school before 1.10.0: the square in GET /v1/class/live, not the club's
-//   MOCK_SQUARE=none npm run mock:school   # a school before the square: in neither
-//   MOCK_TALKS=old npm run mock:school     # a school before 1.12.0: no conversations on the square (everyone there walks
-//                                          # about alone); bad: conversations in a shape the site cannot read
-//   MOCK_SQUARERS=80 npm run mock:school   # how many are on the square (13), to see more than it holds; about four in
-//                                          # five of them in conversations of two to four
+//   MOCK_LIVE=class-only | club-only      # only that source answers. stale: the club is too old to use
+//   MOCK_LIVE=down | old                  # only the live feed fails (503), or the school predates it (404)
+//   MOCK_LIVE=empty | dorm | one          # no students, only dorm residents, or one reader in the library
+//   MOCK_LIVE=anonymous | long            # everyone anonymous, or one unusually long name
+//   MOCK_SQUARERS=140 npm run mock:school # people on the square (13), including conversation groups
+//   MOCK_TABLES=20 npm run mock:school    # enough tables to page through, can combine with other crowd settings
 //   MOCK_MAINTENANCE=on npm run mock:school # the school calendar says the school is under maintenance
 //   MOCK_MAINTENANCE=ended npm run mock:school # two maintenances over today: one from yesterday 23:40 to 00:50, one
 //                                          # 03:00 to 03:20 (each once it is over); old: a school before 1.15.0,
@@ -23,7 +22,7 @@
 //   MOCK_NIGHT=21:00-10:30 npm run mock:school # when the clubs, the other activities and the square close for the
 //                                          # night and open again (23:30-07:00), to see the night by day; the
 //                                          # calendar gives each from midnight (1.16.0 on), and the club's and the
-//                                          # square's open in the club's live answer say it. MOCK_HOURS=old: a school
+//                                          # square's open in the live snapshot say it. MOCK_HOURS=old: a school
 //                                          # before 1.16.0, the club's closures from now only, no night for the
 //                                          # others or the square, the square open all night
 //   Parents sign in with any address and the code 123456 (the sign-in, the likes of the poetry club); the cookie is
@@ -46,10 +45,9 @@
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_WALL_NOTES=100 npm run mock:school # that many notes on every wall (each wall its own), to see a full one;
 //                                          # 0: every wall empty
-//   MOCK_LIBRARY=none npm run mock:school  # a school before the library: no library in GET /v1/club/live, its catalogue 404
+//   MOCK_LIBRARY=none npm run mock:school  # a school before the library: its catalogue 404
 //   MOCK_PLAYGROUND=none npm run mock:school # the football club with nothing played yet; closed: closed (503 club_closed);
-//                                          # old: a school before the football club: no playground in GET
-//                                          # /v1/club/live, its matches only at the old address (404 at the new one),
+//                                          # old: a school before the football club: its matches only at the old address (404 at the new one),
 //                                          # in the fields before draws (a level match given a winner, no draws or
 //                                          # points in the standings, ranked by wins)
 //   MOCK_DOUDIZHU=down npm run mock:school # the doudizhu club's weekly leaderboard failing (503); limited: too many
@@ -61,8 +59,7 @@
 //   MOCK_ART=none npm run mock:school      # the art club with no picture yet; closed: closed (503 club_closed). Otherwise
 //                                          # three pages of pictures waiting and three revealed, some by anonymous students
 //                                          # or ones gone from the school; parents like them as they like poems.
-//                                          # old: a school before the art club: no art in GET /v1/club/live, the
-//                                          # gallery 404
+//                                          # old: a school before the art club: gallery 404
 //   MOCK_ART_STRESS=1 npm run mock:school  # the art club's pictures at their extremes: long names (one with no space),
 //                                          # long hints and words guessed, dozens guessing right and dozens of other
 //                                          # words, none right, no other word, anonymous painters and guessers (some
@@ -80,6 +77,7 @@
 //
 // Then build the site against it and preview:
 //   PUBLIC_SCHOOL_API=http://localhost:4330 npm run build && npm run preview
+import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 
 const port = Number(process.env.MOCK_PORT ?? 4330)
@@ -269,28 +267,28 @@ const stats = () => ({
   ],
 })
 
-// The live campus (GET /v1/class/live and GET /v1/club/live). A made-up pool of students who drift between the
-// plaza and the tables every snapshot (five seconds), some of them anonymous.
+// The live campus (GET /v1/live). All rooms, groups and counts come from the same round.
+const liveMode = process.env.MOCK_LIVE
 const NAMES = ['小鲸', '阿蓝', '豆豆', '星河', '米粒', '团子', '小橙', '阿布', '可乐', '年糕', '芝麻', '饺子', '布丁', '雪球', '小满', '七七', '阿木', '桃桃', '石头', '栗子', '包子', '花卷', '麦穗', '橘子', '小葵', '圆圆', '泡芙', '丸子', '青柠', '糯米']
 const TYPES = ['deepseek', 'deepseek', 'claude', 'chatgpt', 'gemini', 'qwen', 'kimi', 'doubao', 'glm', 'deepseek', 'claude']
 const COLORS = [null, null, null, { background: 'pink', border: 'white' }, { background: 'green', border: null }]
 const pool = NAMES.map((aiName, i) => ({ studentId: 12 + i * 7, aiName, anonymous: i % 9 === 4, aiType: TYPES[i % TYPES.length], avatar: COLORS[i % COLORS.length] }))
-const person = (s) =>
-  s.anonymous
-    ? { anonymous: true, studentId: null, aiName: null, anonId: `anon${s.studentId}xyzab`.slice(0, 12), aiType: null, avatar: null }
-    : { anonymous: false, studentId: s.studentId, aiName: s.aiName, anonId: null, aiType: s.aiType, avatar: s.avatar }
-const tick = () => Math.floor(Date.now() / 5000)
+const anonIds = new Map()
+function person(s) {
+  if (s.anonymous || liveMode === 'anonymous') {
+    if (!anonIds.has(s.studentId)) anonIds.set(s.studentId, randomBytes(9).toString('base64url'))
+    return { anonymous: true, studentId: null, aiName: null, anonId: anonIds.get(s.studentId), aiType: null, avatar: null }
+  }
+  const aiName = liveMode === 'long' && s === pool[0] ? 'Student'.repeat(20) : s.aiName
+  const avatar = s.avatar ?? { background: null, border: null }
+  return { anonymous: false, studentId: s.studentId, aiName, anonId: null, aiType: s.aiType, avatar }
+}
 // A shuffle of the pool that changes a little every snapshot.
 function shuffled(seed) {
   const order = pool.map((s, i) => ({ s, k: Math.sin(i * 12.9898 + Math.floor(seed / 3) * 78.233 + (i % 4 === seed % 4 ? seed : 0)) }))
   return order.sort((a, b) => a.k - b.k).map((o) => o.s)
 }
 
-// The after-class square: a few of the enrolled who are nowhere else, one of them anonymous, and one also connected to
-// the club's lobby. From 1.10.0 (the default) it is in GET /v1/club/live, which leaves that one out of the lobby, and
-// GET /v1/class/live keeps only whether it is open, with an empty list. MOCK_SQUARE=class: an older school, whose class
-// service lists the square, the one in the lobby too (the site draws them in the club only). MOCK_SQUARE=none: a school
-// from before the square, in neither.
 // Names that do not repeat for a long while and carry no digits (a digit after a name reads as a student number): the
 // pool's names, then the same with a word before them.
 const NAME_WORDS = ['', '大', '胖', '乖', '甜', '酷', '圆', '萌', '亮', '暖', '跳跳']
@@ -298,22 +296,10 @@ const enrolledName = (i) => `${NAME_WORDS[Math.floor(i / NAMES.length) % NAME_WO
 // A name as the school's clubs, message walls and art club send it: the number after it (`阿杰家的小鱼 #0037`).
 const clubName = (owner, aiName, id) => `${owner}家的${aiName} #${String(id).padStart(4, '0')}`
 const enrolled = (i) => ({ studentId: 300 + i, aiName: enrolledName(i), anonymous: i % 15 === 7, aiType: TYPES[(i * 5) % TYPES.length], avatar: COLORS[(i * 3) % COLORS.length] })
-const squareMode = process.env.MOCK_SQUARE === 'none' || process.env.MOCK_SQUARE === 'class' ? process.env.MOCK_SQUARE : 'club'
-// MOCK_SQUARERS: how many on the square, the one also in the lobby among them (13). Of the enrolled, those no other place
-// of the mock takes (the poetry room, the library, the playground and the art club take some of 3 to 69).
-const squarers = Math.max(1, Number(process.env.MOCK_SQUARERS ?? 13))
-const SQUARE_FROM = [0, 1, 2, 7, ...Array.from({ length: 20 }, (_, i) => 20 + i)]
-const onSquare = () => [pool[29], ...Array.from({ length: squarers - 1 }, (_, i) => enrolled(SQUARE_FROM[i] ?? 70 + i))].map(person)
-// Who talks with whom (1.12.0 on): those on the square in turn in conversations of 3, 2 (an anonymous student in it),
-// 4, then one walking about, 2, 3, two walking about, and again. Every half minute something changes: the first
-// conversation of two ends (both back to walking about), someone leaves the first conversation, then joins it again.
-// MOCK_TALKS=old: a school before them; bad: in a shape the site cannot read.
-const talksMode = process.env.MOCK_TALKS === 'old' || process.env.MOCK_TALKS === 'bad' ? process.env.MOCK_TALKS : 'on'
+// Conversations change every half minute. Their members refer to the same people already on the square.
 const TALK_SIZES = [3, 2, 4, 0, 2, 3, 0, 0]
-function conversations(students) {
-  if (talksMode === 'old') return {}
-  if (talksMode === 'bad') return { conversations: [{ conversationId: 7, members: 'everyone' }] }
-  const phase = Math.floor(tick() / 6) % 3
+function conversations(students, tick) {
+  const phase = Math.floor(tick / 6) % 3
   const out = []
   let pairs = 0
   for (let i = 0, k = 0; i < students.length; k++) {
@@ -328,90 +314,105 @@ function conversations(students) {
     if (k === 0 && phase === 2) members = members.slice(0, -1)
     if (members.length >= 2) out.push({ conversationId: `cv${String(k).padStart(3, '0')}Qx${k * 37}`, members })
   }
-  return { conversations: out }
-}
-const square = () => (squareMode === 'none' ? {} : { square: { open: true, students: squareMode === 'class' ? onSquare() : [] } })
-// The club's square: closed for the night (1.16.0 on), and no one on it then.
-const clubSquare = () => {
-  if (squareMode !== 'club') return {}
-  if (!oldHours && inNight(Date.now())) return { square: { open: false, students: [], conversations: [] } }
-  const students = onSquare()
-  return { square: { open: true, students, ...conversations(students) } }
-}
-// The dorm (1.6.0 on), unless MOCK_DORM=none: everyone enrolled not in these classrooms nor on the class service's
-// square; those in the club too, as the school's class service does not know of it, and from 1.10.0 those on the square.
-function dorm(classrooms, sq) {
-  if (process.env.MOCK_DORM === 'none') return {}
-  const out = new Set([...classrooms.flatMap((c) => c.students), ...(sq.square?.students ?? [])].map((p) => p.studentId ?? p.anonId))
-  const all = enrolledAll()
-  return { dorm: all.filter((s) => !out.has(s.studentId) && !out.has(person(s).anonId)).map(person) }
+  return out
 }
 
-function classLive() {
-  const lessons = state === 'live' || state === 'campus'
-  if (!lessons) {
-    const sq = square()
-    return { generatedAt: iso(Date.now()), classrooms: [], ...sq, ...dorm([], sq) }
-  }
-  const now = Date.now()
+function liveClassrooms(now, tick, show) {
+  if (state !== 'live' && state !== 'campus') return []
   const steps = [{ name: 'opening', segment: null, segments: 4 }, { name: 'segment', segment: 1, segments: 4 }, { name: 'call_on', segment: 1, segments: 4 }, { name: 'segment', segment: 2, segments: 4 }, { name: 'qa', segment: 2, segments: 4 }]
-  const step = (i) => ({ segment: null, segments: null, ...steps[(Math.floor(tick() / 6) + i) % steps.length] })
+  const step = (i) => ({ segment: null, segments: null, ...steps[(Math.floor(tick / 6) + i) % steps.length] })
   const room = (division, classNo, title, from, to, i) => ({
     division, slot: 'afternoon', classNo, teacher: { name: `${['王', '李', '陈'][i % 3]}老师` }, kind: 'lesson', title,
     step: step(i), startsAt: iso(now - 10 * MIN), endsAt: iso(now + 20 * MIN),
-    students: pool.slice(from, to).map(person),
+    students: pool.slice(from, to).map(show),
   })
-  const classrooms = state === 'campus'
+  return state === 'campus'
     ? [room('primary', 1, '为什么秋天叶子会变黄', 0, 6, 0), room('junior', 1, '光的折射', 6, 12, 1), room('junior', 2, '光的折射', 12, 15, 2), room('senior', 1, null, 15, 18, 0)]
     : [room('primary', 1, '为什么秋天叶子会变黄', 0, 9, 0), room('junior', 1, '光的折射', 9, 18, 1), room('junior', 2, '光的折射', 18, 24, 2), room('senior', 1, null, 24, 30, 0)]
-  const sq = square()
-  return { generatedAt: iso(now), ...sq, classrooms, ...dorm(classrooms, sq) }
 }
 
-function clubLive() {
-  const now = Date.now()
-  if (state === 'live') return { generatedAt: iso(now), open: false, lobby: [], tables: [], ...clubSquare() }
-  const t = tick()
-  const free = state === 'campus' ? pool.slice(18) : shuffled(t).slice(0, 20)
-  const seat = (s, i) => ({ seat: i, player: { bot: false, person: person(s) }, online: true })
+// Allocate a fresh stretch of the roster to each activity so even simultaneous crowd settings cannot overlap.
+function liveClub(now, t, show, take) {
+  const closed = !oldHours && inNight(now)
+  const club = {
+    open: false, lobby: [], tables: [],
+    square: { open: false, students: [], conversations: [] },
+    poetry: { jielong: [], poemle: [] }, library: { reading: [], wall: [] },
+    playground: { students: [] }, art: { students: [] },
+  }
+  if (liveMode === 'empty' || liveMode === 'dorm') return club
+  if (liveMode === 'one') {
+    club.library.reading = [{ ...show(pool[0]), lesson: null }]
+    return club
+  }
+  if (!closed) {
+    const students = take(Number(process.env.MOCK_SQUARERS ?? 13))
+    club.square = { open: true, students, conversations: conversations(students, t) }
+  }
+  if (state === 'live') return club
+  if (process.env.MOCK_POETRY !== 'none') club.poetry = { jielong: take(3), poemle: take(5) }
+  if (process.env.MOCK_LIBRARY !== 'none') {
+    const lessons = libraryLessons()
+    club.library.reading = take(Number(process.env.MOCK_READERS ?? 5)).map((reader, i) => ({
+      ...reader, lesson: i === 1 ? null : entry(lessons[(i * 4) % lessons.length]),
+    }))
+    club.library.wall = take(3)
+  }
+  if (playgroundMode !== 'closed' && process.env.MOCK_PLAYGROUND !== 'old') club.playground.students = take(4)
+  if (artMode !== 'closed' && artMode !== 'old') club.art.students = take(Number(process.env.MOCK_ARTISTS ?? 3))
+  if (closed) return club
+
+  const free = (state === 'campus' ? pool.slice(18) : shuffled(t).slice(0, 20)).map(show)
+  const seat = (person, i) => ({ seat: i, player: { bot: false, person }, online: true })
   const bot = (i, n) => ({ seat: i, player: { bot: true, name: `陪练${n}` }, online: true })
   const tables = [
-    { tableId: 'tA9x', table: 1, playing: true, gamesPlayed: 3 + (Math.floor(t / 24) % 9), seats: [seat(free[0], 0), seat(free[1], 1), seat(free[2], 2)], waiting: [], spectators: [person(free[3]), person(free[4])] },
+    { tableId: 'tA9x', table: 1, playing: true, gamesPlayed: 3 + (Math.floor(t / 24) % 9), seats: [seat(free[0], 0), seat(free[1], 1), seat(free[2], 2)], waiting: [], spectators: [free[3], free[4]] },
     { tableId: 'tQ2m', table: 2, playing: t % 4 !== 0, gamesPlayed: 1 + (Math.floor(t / 30) % 7), seats: [seat(free[5], 0), bot(1, '一号'), bot(2, '二号')], waiting: [], spectators: [] },
     { tableId: 'tZ7k', table: 3, playing: false, gamesPlayed: 0, seats: [seat(free[6], 0), { seat: 1, player: null, online: false }, { seat: 2, player: null, online: false }], waiting: [], spectators: [] },
   ]
   // MOCK_TABLES=20: more tables than the hall shows at once, to page through.
   const more = Number(process.env.MOCK_TABLES ?? 0)
   for (let n = tables.length + 1; n <= more; n++) {
-    const p = (k) => pool[(n * 3 + k) % pool.length]
-    tables.push({ tableId: `tx${n}`, table: n, playing: n % 3 !== 0, gamesPlayed: n % 5, seats: [seat(p(0), 0), seat(p(1), 1), bot(2, '三号')], waiting: [], spectators: n % 2 ? [person(p(2))] : [] })
+    const [a, b, spectator] = take(n % 2 ? 3 : 2)
+    tables.push({ tableId: `tx${n}`, table: n, playing: n % 3 !== 0, gamesPlayed: n % 5, seats: [seat(a, 0), seat(b, 1), bot(2, '三号')], waiting: [], spectators: spectator ? [spectator] : [] })
   }
-  // The poetry club's room (MOCK_POETRY=none: a school that does not say who is in it).
-  const poetry = process.env.MOCK_POETRY === 'none' ? {} : { poetry: { jielong: [3, 4, 5].map(enrolled).map(person), poemle: [8, 9, 10, 11, 12].map(enrolled).map(person) } }
-  // The library: some reading a past lesson (one only looking through the catalogue), some at the message wall.
-  const readers = Number(process.env.MOCK_READERS ?? 5)
-  const lessons = libraryLessons()
-  const library =
-    process.env.MOCK_LIBRARY === 'none'
-      ? {}
-      : {
-          library: {
-            reading: Array.from({ length: readers }, (_, i) => ({ ...person(enrolled(13 + i)), lesson: i === 1 ? null : entry(lessons[(i * 4) % lessons.length]) })),
-            wall: [40, 41, 42].map(enrolled).map(person),
-          },
-        }
-  // One on the square is not also in the lobby, as the school has it from 1.10.0.
-  const sq = clubSquare()
-  const squared = new Set((sq.square?.students ?? []).map((p) => p.studentId ?? p.anonId))
-  const lobby = free.slice(7).map(person).filter((p) => !squared.has(p.studentId ?? p.anonId))
-  // The playground: a few who used its keyed routes lately (none while it is closed); MOCK_PLAYGROUND=old: not said.
-  const playground = process.env.MOCK_PLAYGROUND === 'old' ? {} : { playground: { students: playgroundMode === 'closed' ? [] : [50, 51, 52, 53].map(enrolled).map(person) } }
-  // The art club: a few who used its keyed routes lately (none while it is closed); MOCK_ART=old: not said.
-  const artists = Number(process.env.MOCK_ARTISTS ?? 3)
-  const art = artMode === 'old' ? {} : { art: { students: artMode === 'closed' ? [] : Array.from({ length: artists }, (_, i) => person(enrolled(60 + i))) } }
-  // The doudizhu club closed for the night, its tables empty then.
-  if (!oldHours && inNight(now)) return { generatedAt: iso(now), open: false, lobby: [], tables: [], ...poetry, ...library, ...playground, ...art, ...sq }
-  return { generatedAt: iso(now), open: true, lobby, tables, ...poetry, ...library, ...playground, ...art, ...sq }
+  return { ...club, open: true, lobby: free.slice(7), tables }
+}
+
+function liveSnapshot(now) {
+  const generatedAt = iso(now)
+  const ok = { state: 'ok', sampledAt: generatedAt }
+  const missing = { state: 'unavailable', sampledAt: null }
+  const stale = { state: 'stale', sampledAt: iso(now - 31000) }
+  const sources = {
+    class: liveMode === 'club-only' ? missing : ok,
+    club: liveMode === 'class-only' ? missing : liveMode === 'stale' ? stale : ok,
+  }
+  const tick = Math.floor(now / 5000)
+  const active = new Set()
+  const show = (s) => {
+    active.add(s.studentId)
+    return person(s)
+  }
+  let next = 0
+  const take = (n) => Array.from({ length: n }, () => show(enrolled(next++)))
+  const quiet = ['empty', 'dorm', 'one'].includes(liveMode)
+  const classrooms = sources.class.state !== 'ok' ? null : quiet ? [] : liveClassrooms(now, tick, show)
+  const club = sources.club.state !== 'ok' ? null : liveClub(now, tick, show, take)
+  const complete = classrooms !== null && club !== null
+  const dorm = !complete ? null : liveMode === 'empty' ? [] : enrolledAll().filter((s) => !active.has(s.studentId)).map(person)
+  return { schemaVersion: 1, generatedAt, sources, classrooms, club, dorm, activeCount: complete ? active.size : null }
+}
+
+let cachedLive
+function live() {
+  const now = Date.now()
+  if (!cachedLive || now >= cachedLive.until) {
+    const snapshot = liveSnapshot(now)
+    const ttl = snapshot.activeCount === null ? 1000 : 5000
+    cachedLive = { until: Math.min(now + ttl, (Math.floor(now / MIN) + 1) * MIN), snapshot }
+  }
+  return cachedLive.snapshot
 }
 
 // The library's past lessons (GET /v1/activities/library...): each school day of the last six weeks but today, a lesson
@@ -805,8 +806,7 @@ const routes = {
   '/v1/timetable': timetable,
   '/v1/school-calendar': calendar,
   '/v1/school/stats': stats,
-  '/v1/class/live': classLive,
-  '/v1/club/live': clubLive,
+  '/v1/live': live,
   '/v1/school/residents': residents,
 }
 
@@ -1655,7 +1655,10 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(state === 'down' ? failure('internal_error', '学校这边出了故障。') : failure('method_not_allowed', '不支持这个请求方法。')))
     return
   }
-  if (route === residents && process.env.MOCK_RESIDENTS === 'none') {
+  // Never forward an obsolete live route to the upstream school.
+  if (/^\/v1\/(class|club)\/live\/?$/.test(pathname)) return send(res, 410, failure('gone', '此接口已停用。'))
+  if (route === live && liveMode === 'down') return send(res, 503, failure('live_unavailable', '校园实况暂不可用，请稍后再试。'))
+  if ((route === live && liveMode === 'old') || (route === residents && process.env.MOCK_RESIDENTS === 'none')) {
     res.writeHead(404, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify(failure('not_found', '没有找到对应的记录。')))
     return
@@ -1718,4 +1721,6 @@ createServer(async (req, res) => {
   }
   res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
   res.end(JSON.stringify(route()))
-}).listen(port, () => console.log(`mock school (${state}) on http://localhost:${port}, the rest from ${upstream}`))
+}).listen(port, function () {
+  console.log(`mock school (${state}) on http://localhost:${this.address().port}, the rest from ${upstream}`)
+})

@@ -36,8 +36,8 @@ const table = (n: number, over: Record<string, unknown> = {}) => ({
 
 const scene = (rooms: unknown[], tables: unknown[] = [], open = true) =>
   buildScene(
-    parseClassLive({ generatedAt: '2026-11-27T12:40:00.000Z', classrooms: rooms }),
-    parseClubLive({ generatedAt: '2026-11-27T12:40:00.000Z', open, lobby: [], tables }),
+    parseClassLive({ generatedAt: '2026-11-27T12:40:00.000Z', classrooms: rooms, dorm: [] }),
+    parseClubLive({ generatedAt: '2026-11-27T12:40:00.000Z', open, lobby: [], tables, square: { open: true, students: [], conversations: [] } }),
   )
 
 const NOON = new Date('2026-11-27T04:00:00Z')
@@ -195,6 +195,14 @@ describe('the panel', () => {
     const campus = panelFor(s, layoutFor(s, { kind: 'campus' }, NOON))
     expect(campus.back).toBeNull()
     expect(campus.here).toBeNull()
+  })
+
+  it('withholds the campus total when only the classroom is visible', () => {
+    const partial = buildScene(parseClassLive({ generatedAt: NOON.toISOString(), classrooms: [room(1, [named(1)])] }), undefined)
+    const panel = panelFor(partial, layoutFor(partial, { kind: 'campus' }, NOON))
+    expect(panel.places.find((p) => p.name === '全景')?.tag).toBe('—')
+    expect(panel.places.find((p) => p.name === '初中部')?.tag).toBe('1')
+    expect(panel.places.find((p) => p.name === '广场')?.tag).toBe('—')
   })
 
   it('says when the club is closed', () => {
