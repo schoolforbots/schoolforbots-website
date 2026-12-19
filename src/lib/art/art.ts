@@ -152,8 +152,12 @@ async function read(src: ArtSources, path: string, signedIn: boolean): Promise<u
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), src.timeoutMs)
   try {
-    // Signed out, only `{ signal }`: anything more could make the request one that needs a CORS preflight.
-    const res = await src.fetch(`${src.api}${path}`, signedIn ? { credentials: 'include', signal: controller.signal } : { signal: controller.signal })
+    // A removed picture or a change of anonymity must also be seen when revisiting the same URL.
+    const res = await src.fetch(`${src.api}${path}`, {
+      cache: 'no-store',
+      signal: controller.signal,
+      ...(signedIn ? { credentials: 'include' } : {}),
+    })
     const text = await res.text()
     let body: unknown = null
     try {
@@ -189,7 +193,8 @@ export async function readGallery(src: ArtSources, q: { state: ArtState; before?
 export async function readPicture(src: ArtSources, id: number, signedIn = false): Promise<ArtPicture | ArtFailure> {
   const body = await read(src, `/v1/clubs/art/pictures/${id}`, signedIn)
   if (isFailure(body)) return body
-  return (isObject(body) && parsePicture(body.picture)) || 'unreachable'
+  const picture = isObject(body) ? parsePicture(body.picture) : undefined
+  return picture?.id === id ? picture : 'unreachable'
 }
 
 // ---------------------------------------------------------------------------
