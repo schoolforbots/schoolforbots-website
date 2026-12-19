@@ -140,3 +140,34 @@ it('withdraws a named search result when the next snapshot anonymizes the studen
   expect(result.textContent).not.toContain('小柏')
   expect(frame().querySelector('[data-found]')).toBeNull()
 })
+
+it('ignores an input event still queued for the replaced search box', async () => {
+  const first = mountLivePage()
+  const old = frame().querySelector('input')!
+  const second = mountLivePage()
+  stops.push(first, second)
+  await flush()
+  old.value = '0001'
+  old.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+  expect(location.search).toBe('')
+})
+
+it('stops a pending picture decode without waiting for its timeout or redrawing the new frame', async () => {
+  const first = mountCampusStage(frame())
+  stops.push(first.dispose)
+  await flush()
+  const image = first.map.stageEl.querySelector('img')!
+  const decode = vi.fn(() => new Promise<void>(() => {}))
+  image.decode = decode
+  const moving = first.map.go({ kind: 'art' })
+  await vi.advanceTimersByTimeAsync(600)
+  expect(decode).toHaveBeenCalledTimes(1)
+  const second = mountCampusStage(frame())
+  stops.push(second.dispose)
+  await moving
+  await flush()
+  expect(first.map.busy).toBe(false)
+  expect(second.map.currentView.kind).toBe('campus')
+  second.dispose()
+  expect(vi.getTimerCount()).toBe(0)
+})

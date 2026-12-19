@@ -64,52 +64,52 @@ const { width, height } = manifest.campus
   </aside>
   {/* The map's top right: looking a student up, and under it a student's details. */}
   <div class="side sfb-day" data-live-side>
-  {/* A phone: the search folded to this button, beside the places' panel; it opens the search under them. */}
-  {explore && <>
-  <Button class="find-open" variant="secondary" pill iconOnly icon={Search} label="找学生" aria-expanded="false" aria-controls="live-find" data-find-open />
-  {/*
-    Looking a student up by name or number (lib/live/live-mount.ts): matches as one types, from everyone the map
-    knows by name; picking one takes the map where they are and marks them.
-  */}
-  <div class="find" id="live-find" data-live-find role="search" aria-label="找学生">
-    <div class="find-box">
-      <Search size={16} aria-hidden="true" />
-      <input
-        id="live-find-input"
-        type="search"
-        role="combobox"
-        aria-label="按名字或学号找学生"
-        aria-autocomplete="list"
-        aria-expanded="false"
-        aria-controls="live-find-list"
-        autocomplete="off"
-        placeholder="找学生：名字或学号"
-        maxlength="40"
-      />
-      <Button class="find-clear" variant="ghost" size="sm" pill iconOnly icon={X} iconSize={15} label="清除" data-find-clear hidden />
-    </div>
-    <ul class="find-list" id="live-find-list" role="listbox" aria-label="找到的学生" data-find-list hidden></ul>
-    <p class="find-result" data-live-find-result aria-live="polite" hidden></p>
-  </div>
-  </>}
-  {/* A student's details, for a signed-in parent who clicked their avatar (lib/live/people.ts). */}
-  <aside class="detail-panel" data-live-detail aria-label="学生详情" hidden>
-    <div class="detail-head">
-      <button type="button" class="panel-toggle" data-detail-toggle aria-expanded="true" aria-controls="live-detail-body">
-        <UserRound size={15} aria-hidden="true" />
-        <span class="where" data-detail-name>学生详情</span>
-        <ChevronUp class="fold" size={15} aria-hidden="true" />
-        <span class="sr-only">收起或展开学生详情</span>
-      </button>
-      <Button class="detail-close" variant="ghost" size="sm" iconOnly icon={X} iconSize={15} label="关闭学生详情" data-detail-close />
-    </div>
-    <div class="detail-body" id="live-detail-body" data-detail-body></div>
-    <div class="detail-actions" data-detail-actions>
-      <Button variant="secondary" size="sm" icon={MapPin} data-detail-go>去他所在的地方</Button>
-      <Button variant="quiet" size="sm" icon={Link} data-detail-copy>复制链接</Button>
-      <span class="sr-only" data-detail-said aria-live="polite"></span>
-    </div>
-  </aside>
+    {/* A phone: the search folded to this button, beside the places' panel; it opens the search under them. */}
+    {explore && <>
+      <Button class="find-open" variant="secondary" pill iconOnly icon={Search} label="找学生" aria-expanded="false" aria-controls="live-find" data-find-open />
+      {/*
+        Looking a student up by name or number (lib/live/live-mount.ts): matches as one types, from everyone the map
+        knows by name; picking one takes the map where they are and marks them.
+      */}
+      <div class="find" id="live-find" data-live-find role="search" aria-label="找学生">
+        <div class="find-box">
+          <Search size={16} aria-hidden="true" />
+          <input
+            id="live-find-input"
+            type="search"
+            role="combobox"
+            aria-label="按名字或学号找学生"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="live-find-list"
+            autocomplete="off"
+            placeholder="找学生：名字或学号"
+            maxlength="40"
+          />
+          <Button class="find-clear" variant="ghost" size="sm" pill iconOnly icon={X} iconSize={15} label="清除" data-find-clear hidden />
+        </div>
+        <ul class="find-list" id="live-find-list" role="listbox" aria-label="找到的学生" data-find-list hidden></ul>
+        <p class="find-result" data-live-find-result aria-live="polite" hidden></p>
+      </div>
+    </>}
+    {/* A student's details, for a signed-in parent who clicked their avatar (lib/live/people.ts). */}
+    <aside class="detail-panel" data-live-detail aria-label="学生详情" hidden>
+      <div class="detail-head">
+        <button type="button" class="panel-toggle" data-detail-toggle aria-expanded="true" aria-controls="live-detail-body">
+          <UserRound size={15} aria-hidden="true" />
+          <span class="where" data-detail-name>学生详情</span>
+          <ChevronUp class="fold" size={15} aria-hidden="true" />
+          <span class="sr-only">收起或展开学生详情</span>
+        </button>
+        <Button class="detail-close" variant="ghost" size="sm" iconOnly icon={X} iconSize={15} label="关闭学生详情" data-detail-close />
+      </div>
+      <div class="detail-body" id="live-detail-body" data-detail-body></div>
+      {explore && <div class="detail-actions" data-detail-actions>
+        <Button variant="secondary" size="sm" icon={MapPin} data-detail-go>去他所在的地方</Button>
+        <Button variant="quiet" size="sm" icon={Link} data-detail-copy>复制链接</Button>
+        <span class="sr-only" data-detail-said aria-live="polite"></span>
+      </div>}
+    </aside>
   </div>
   {/* Everyone in the dorm, or everyone folded into a "+N": a list, as there is no picture of them. */}
   <section class="people-list sfb-day" data-live-list role="dialog" aria-labelledby="live-list-title" hidden>

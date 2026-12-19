@@ -44,6 +44,15 @@ describe('the live campus page', () => {
     }
   })
 
+  it('mounts one campus stage with the free page’s search, sharing and student navigation', () => {
+    const page = doc().querySelector('[data-live-page]')!
+    expect(page.querySelectorAll('[data-live-frame]')).toHaveLength(1)
+    const frame = page.querySelector('[data-live-frame]')!
+    for (const selector of ['[data-live-stage]', '[data-live-find] input', '[data-share-shot]', '[data-share-copy]', '[data-detail-go]']) {
+      expect(frame.querySelectorAll(selector), selector).toHaveLength(1)
+    }
+  })
+
   it('says that anonymous students show no student number', () => {
     expect(text(doc().querySelector('[data-live-page] .note'))).toContain('匿名同学')
     expect(text(doc().querySelector('[data-live-page] .note'))).toContain('不显示学号')

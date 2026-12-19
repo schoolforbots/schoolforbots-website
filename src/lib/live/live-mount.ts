@@ -163,7 +163,7 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
 
   // A student picked: the map goes where they are and marks them; a signed-in parent sees their details.
   const pick = (f: Figure) => {
-    if (!input || !f.number) return
+    if (signal.aborted || !input || !f.number) return
     input.value = label(f)
     clear?.toggleAttribute('hidden', false)
     closeList()
@@ -189,13 +189,13 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
     side?.toggleAttribute('data-find-open', open)
     opener?.setAttribute('aria-expanded', String(open))
   }
-  opener?.addEventListener('pointerdown', () => (pressingOpener = true))
+  opener?.addEventListener('pointerdown', () => (pressingOpener = true), { signal })
   opener?.addEventListener('click', () => {
     pressingOpener = false
     const open = !side?.hasAttribute('data-find-open')
     setOpen(open)
     if (open) input?.focus()
-  })
+  }, { signal })
   // Left empty, it folds again when the focus goes elsewhere.
   input?.addEventListener('blur', () =>
     void waitFor(signal, 0).then(() => {
@@ -203,6 +203,7 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
       if (side?.contains(document.activeElement)) return
       setOpen(false)
     }),
+    { signal },
   )
 
   input?.addEventListener('input', () => {
@@ -210,11 +211,11 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
     // Typing again lets go of the one picked.
     if (id !== null) reset()
     showMatches()
-  })
+  }, { signal })
   input?.addEventListener('focus', () => {
     if (input.value && id === null) showMatches()
-  })
-  input?.addEventListener('blur', closeList)
+  }, { signal })
+  input?.addEventListener('blur', closeList, { signal })
   input?.addEventListener('keydown', (e) => {
     const open = list !== null && !list.hidden
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -241,7 +242,7 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
       setOpen(false)
       opener?.focus()
     }
-  })
+  }, { signal })
   clear?.addEventListener('click', () => {
     if (!input) return
     input.value = ''
@@ -249,7 +250,7 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
     closeList()
     reset()
     input.focus()
-  })
+  }, { signal })
 
   const asked = new URL(location.href).searchParams.get('student')
   if (asked && input) {
@@ -299,7 +300,7 @@ function setUpShare(root: HTMLElement, map: LiveMap, signal: AbortSignal): void 
     const ok = await copyText(location.href)
     if (signal.aborted) return
     flashLabel(copy, ok ? '已复制' : '复制失败', said)
-  })
+  }, { signal })
   shot?.addEventListener('click', async () => {
     if (shot.hasAttribute('data-busy')) return
     setButtonBusy(shot, true)
@@ -317,8 +318,8 @@ function setUpShare(root: HTMLElement, map: LiveMap, signal: AbortSignal): void 
       flashLabel(shot, '截图失败', said)
       return
     }
-    setButtonBusy(shot, false)
-  })
+    if (!signal.aborted) setButtonBusy(shot, false)
+  }, { signal })
 }
 
 export function mountLivePage(): () => void {
