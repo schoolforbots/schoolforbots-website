@@ -481,6 +481,8 @@ export function mountArtPage(signal?: AbortSignal): void {
   addEventListener('pagehide', suspend, { signal })
   addEventListener('pageshow', resume, { signal })
 
+  // A link opened in a background tab may not be seen until long after the first load.
+  if (document.hidden) return suspend()
   const id = wantedPicture()
   if (id) void showPicture(id, false)
   else void load()
