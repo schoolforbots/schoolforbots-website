@@ -419,9 +419,6 @@ summary {
  * While the next page comes (lib/page-placeholder.ts): the page's content put
  * away, and the placeholder shaped like a page of text in its place.
  */
-main[data-leaving] > :not([data-page-placeholder]) {
-  display: none;
-}
 /* Where the window scrolls to show it whole: its top under the top bar and the 本页内容 bar. */
 main[data-leaving] > [data-page-placeholder] {
   scroll-margin-top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height));

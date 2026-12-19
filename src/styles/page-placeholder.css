@@ -1,0 +1,3 @@
+main[data-leaving] > :not([data-page-placeholder]) {
+  display: none;
+}

@@ -98,7 +98,8 @@ export class LiveMap {
   private readonly stage: HTMLElement
   private readonly title: HTMLElement
   private readonly camera: Camera | null
-  private moving = false
+  private movement?: AbortController
+  private get moving() { return !!this.movement }
   private pending = false
   private readonly labelLayer: HTMLElement
   private readonly layer: HTMLElement
@@ -145,6 +146,7 @@ export class LiveMap {
   constructor(private readonly root: HTMLElement, private readonly signal = new AbortController().signal) {
     this.effects = new MapEffects(signal)
     signal.addEventListener('abort', () => {
+      this.movement?.abort()
       window.clearInterval(this.fidget)
       this.bubbles.stop()
       this.navigate = null
@@ -293,6 +295,31 @@ export class LiveMap {
     return this.layout?.view ?? this.view
   }
 
+  /** A guided move also resets a manually zoomed or panned view, even when staying in the same room. */
+  guide(view: View): Promise<void> {
+    this.stopMove()
+    this.people?.closeList(false, false)
+    this.people?.closeDetail()
+    this.playgroundOpen = false
+    this.hideCard()
+    this.camera?.reset(false)
+    const move = this.go(view)
+    if (!this.moving && this.layout) this.land(this.layout, undefined)
+    return move
+  }
+
+  /** A reader took over. Keep the picture already on screen and discard any queued destination. */
+  stopMove(): void {
+    if (!this.moving || this.signal.aborted) return
+    this.movement?.abort()
+    this.movement = undefined
+    this.view = this.currentView
+    this.pending = false
+    void this.pose(SHARP)
+    this.stage.style.transition = ''
+    if (this.scene) this.render(this.scene)
+  }
+
   /** Goes to `view`, with a move from the one shown when there is something to move from. */
   async go(view: View): Promise<void> {
     if (this.signal.aborted) return
@@ -324,25 +351,27 @@ export class LiveMap {
           ? { scale: 2.4, at: focusPoint(next.view, from, scene), blur: 8, opacity: 0 }
           : { scale: 0.97, at: [0.5, 0.5], blur: 6, opacity: 0 }
 
-    this.moving = true
+    const movement = this.movement = new AbortController()
+    const { signal } = movement
     this.hideCard()
     // Each view starts from its whole picture.
     this.camera?.reset(false)
     try {
-      await this.pose(out, true)
-      if (this.signal.aborted) return
+      await this.pose(out, signal)
+      if (signal.aborted) return
       this.draw(this.scene ?? scene)
-      await this.pose(into, false)
+      void this.pose(into)
       // The new picture loaded before it shows, or it would come up blank.
-      if (this.signal.aborted) return
-      await waitFor(this.signal, 1500, this.picture.decode())
-      if (this.signal.aborted) return
-      await this.pose(SHARP, true)
+      await waitFor(signal, 1500, this.picture.decode())
+      if (signal.aborted) return
+      await this.pose(SHARP, signal)
     } finally {
-      if (!this.signal.aborted) this.stage.style.transition = ''
-      this.moving = false
+      if (this.movement === movement) {
+        if (!signal.aborted) this.stage.style.transition = ''
+        this.movement = undefined
+      }
     }
-    if (this.signal.aborted) return
+    if (signal.aborted) return
     // The card of the student looked for, now that the picture holds still.
     this.markFound()
     if (this.pending && this.scene) {
@@ -352,7 +381,7 @@ export class LiveMap {
   }
 
   // Puts the stage in `p`, moving there (and waiting for it) or at once.
-  private pose(p: Pose, move: boolean): Promise<void> {
+  private pose(p: Pose, move?: AbortSignal): Promise<void> {
     const s = this.stage.style
     s.transition = move ? `transform ${MOVE_MS}ms ${EASE}, filter ${MOVE_MS}ms ${EASE}, opacity ${MOVE_MS}ms ${EASE}` : 'none'
     s.transformOrigin = `${p.at[0] * 100}% ${p.at[1] * 100}%`
@@ -363,7 +392,7 @@ export class LiveMap {
       void this.stage.offsetWidth
       return Promise.resolve()
     }
-    return waitFor(this.signal, MOVE_MS + 30)
+    return waitFor(move, MOVE_MS + 30)
   }
 
   /** Shows `scene` in the current view, keeping the avatars that stay; while moving between views, after the move. */
@@ -393,7 +422,8 @@ export class LiveMap {
     this.renderPanel(panelFor(scene, layout))
     if (fresh) this.land(layout, from)
     this.people?.update(scene.figures)
-    this.showPlayground(layout.view)
+    // Guided shots must not open a dialog over the picture or move keyboard focus.
+    if (!this.frame?.hasAttribute('data-guided')) this.showPlayground(layout.view)
     this.root.dataset.view = layout.view.kind
     this.startFidgeting()
     if (layout.view.kind === 'plaza' && !this.reduce.matches) this.bubbles.sync()

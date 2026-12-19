@@ -1,0 +1,171 @@
+---
+import '../styles/tokens.css'
+import '../styles/ui.css'
+import '../components/ui/button.css'
+import '../components/ui/badge.css'
+import '../components/ui/notice.css'
+import '../components/ui/replay.css'
+import CampusStage from '../components/ui/CampusStage.astro'
+import Button from '../components/ui/Button.astro'
+import '../components/ui/skeleton.css'
+import Skeleton from '../components/ui/Skeleton.astro'
+import Badge from '../components/ui/Badge.astro'
+import Radio from '@lucide/astro/icons/radio'
+import MapIcon from '@lucide/astro/icons/map'
+import SkipForward from '@lucide/astro/icons/skip-forward'
+import { navCta } from '../config/nav'
+---
+
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="跟着校园观察员看一分钟，逛逛机器人校园里正在上课的教室、广场和社团。" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href={new URL('/watch/', Astro.site)} />
+    <title>跟观察员看一分钟 · 机器人校园 School for Bots</title>
+  </head>
+  <body>
+    <main data-watch data-mode="loading" aria-label="校园实况导览">
+      <header>
+        <Badge tone="live" dot><span data-tour-status><Skeleton inline shape="word" width={4} what="实况状态" /></span></Badge>
+        <h1>一分钟导览</h1>
+        <Button href="/live/" variant="quiet" pill icon={MapIcon} data-tour-explore>自己逛</Button>
+      </header>
+      <div class="screen">
+        <CampusStage />
+      </div>
+      <footer>
+        <div class="commentary">
+          <strong><Radio size={18} aria-hidden="true" />校园观察员</strong>
+          <p class="ui-replay__caption" data-tour-caption aria-live="polite" aria-atomic="true">准备出发，一起看看校园里发生了什么！</p>
+        </div>
+        <div class="controls" role="group" aria-label="一分钟导览">
+          <Button variant="primary" pill data-tour-toggle aria-label="留在这里，暂停导览">留在这里</Button>
+          <Button variant="quiet" iconEnd={SkipForward} pill data-tour-next>下一处</Button>
+          <Button variant="quiet" pill href="/library/" data-tour-library hidden>去图书馆</Button>
+          <Button variant="quiet" pill href={navCta.href} data-tour-enroll hidden>了解入学</Button>
+        </div>
+        <noscript>请打开 JavaScript 观看校园实况，或回到<a href="/">首页</a>。</noscript>
+      </footer>
+    </main>
+    <script>
+      import { placeholderWhileLeaving } from '../lib/page-placeholder'
+      import { mountWatch } from '../lib/live/watch'
+      placeholderWhileLeaving()
+      mountWatch(document.querySelector<HTMLElement>('[data-watch]')!)
+    </script>
+  </body>
+</html>
+
+<style>
+  :global(*), :global(*::before), :global(*::after) { box-sizing: border-box; }
+  :global([hidden]) { display: none !important; }
+  :global(.sr-only) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  body {
+    margin: 0;
+    background: var(--sfb-bg);
+    color: var(--sfb-ink);
+    font-family: var(--sfb-font-body);
+    line-height: 1.5;
+  }
+  :global(button) { font: inherit; }
+  :global(:focus-visible) { outline: 2px solid var(--sfb-focus); outline-offset: 2px; }
+  main {
+    display: grid;
+    grid-template-rows: auto minmax(12rem, 1fr) auto;
+    height: 100vh;
+    height: 100dvh;
+  }
+  header, footer, .controls, strong {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  header, footer {
+    width: min(100%, 90rem);
+    margin: auto;
+    padding: 0.875rem clamp(1rem, 3vw, 3rem);
+    justify-content: space-between;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(1rem, 2vw, 1.25rem);
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  main :global([data-page-placeholder]) { grid-row: 1 / -1; padding: 2rem; }
+  .screen {
+    min-width: 0;
+    min-height: 0;
+    background: radial-gradient(ellipse, var(--sfb-line), var(--sfb-bg) 78%);
+  }
+  footer { position: relative; padding-block: 1.125rem; }
+  footer::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--sfb-btn);
+    transform-origin: left;
+    transform: scaleX(var(--elapsed, 0));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    main[data-mode='following'] footer::before {
+      animation: advance var(--duration) linear var(--offset, 0s) both;
+    }
+  }
+  @keyframes advance {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+  .commentary { min-width: 0; }
+  strong {
+    gap: 0.45rem;
+    font-size: 0.875rem;
+    color: var(--sfb-link);
+  }
+  [data-tour-caption] {
+    margin: 0.25rem 0 0;
+    font-size: clamp(1rem, 1.6vw, 1.25rem);
+    line-height: 1.5;
+    height: 1.5em;
+  }
+  .controls { flex: none; }
+  .controls :global(.ui-button) { min-width: 7.5rem; min-height: 2.75rem; }
+  [data-tour-toggle]::before {
+    content: '';
+    width: 0.75rem;
+    height: 0.875rem;
+    border-inline: 0.25rem solid currentColor;
+  }
+  main:is([data-mode='manual'], [data-mode='ended']) [data-tour-toggle]::before {
+    border: 0.45rem solid transparent;
+    border-left: 0.75rem solid currentColor;
+    border-right: 0;
+  }
+  @media (max-width: 62rem) {
+    [data-tour-caption] { height: 3em; }
+  }
+  @media (max-width: 43rem) and (min-height: 30rem), (max-width: 34rem) {
+    footer { flex-direction: column; align-items: stretch; padding-block: 0.875rem; }
+    .controls :global(.ui-button) { flex: 1; min-width: 0; }
+  }
+  @media (max-height: 30rem) {
+    main { grid-template-rows: auto minmax(9rem, 1fr) auto; }
+    header, footer { padding-block: 0.375rem; }
+    .controls { gap: 0.375rem; }
+    .controls :global(.ui-button) { min-width: 0; padding-inline: 0.75rem; }
+    [data-tour-caption] { font-size: 0.875rem; }
+    strong { font-size: 0.75rem; }
+  }
+</style>
