@@ -6,7 +6,7 @@ import { candidates, choose, type Reason, type Target, type Visit } from './sele
 
 const DWELL = 15_000
 const LINE_MS = 5_000
-const LIMIT = 60_000
+export const LIMIT = 60_000
 
 interface Intent {
   sequence: number
@@ -17,7 +17,7 @@ interface Intent {
   source: 'class' | 'club' | 'club.square'
 }
 
-interface Stage {
+export interface Stage {
   sequence: number
   frame: number
   view: View
@@ -27,7 +27,7 @@ interface Stage {
   visibleSpectators?: number
 }
 
-interface Input {
+export interface Input {
   now: number // wall clock, for freshness
   monotonic: number // elapsed clock, for the tour
   facts?: Facts // omit on a timer wake or a stage callback

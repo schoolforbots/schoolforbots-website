@@ -151,15 +151,17 @@ export class People {
     }, TOAST_MS)
   }
 
+  closeDetail(): void {
+    if (this.detail) this.detail.hidden = true
+    this.shown = null
+  }
+
   private setUpDetail(): void {
     const d = this.detail
     if (!d) return
     const { signal } = this.hooks
     d.querySelector('[data-detail-toggle]')?.addEventListener('click', () => this.setFolded(!d.hasAttribute('data-folded'), true), { signal })
-    d.querySelector('[data-detail-close]')?.addEventListener('click', () => {
-      d.hidden = true
-      this.shown = null
-    }, { signal })
+    d.querySelector('[data-detail-close]')?.addEventListener('click', () => this.closeDetail(), { signal })
     // The way to where the student is, and the link that finds them.
     const said = d.querySelector<HTMLElement>('[data-detail-said]')
     d.querySelector('[data-detail-go]')?.addEventListener('click', () => {
@@ -268,14 +270,14 @@ export class People {
   }
 
   /** Closes the list: `byReader` when the reader did, which tells whoever opened it. */
-  closeList(byReader = false): void {
+  closeList(byReader = false, restoreFocus = true): void {
     if (!this.list || this.list.hidden) return
     this.list.hidden = true
     this.source = null
     const onClose = this.onClose
     this.onClose = null
     if (byReader) onClose?.()
-    this.opener?.focus()
+    if (restoreFocus) this.opener?.focus()
     this.opener = null
   }
 }

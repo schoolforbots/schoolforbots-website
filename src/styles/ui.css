@@ -1,3 +1,5 @@
+@import './page-placeholder.css';
+
 /*
  * The shared components' rules (components/ui/*.css) are in the layer `ui`: after Starlight's own layers, so they win
  * over Starlight's, and before every rule outside a layer, so a page's own rule for one of its buttons, say, wins over

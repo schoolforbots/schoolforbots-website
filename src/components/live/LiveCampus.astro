@@ -1,4 +1,5 @@
 ---
+import Play from '@lucide/astro/icons/play'
 import CampusStage from '../ui/CampusStage.astro'
 // The live campus page: a bird's-eye picture of the school with everyone in class
 // or in the club drawn where they are, and every other student in the dorm,
@@ -44,6 +45,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   <header class="bar" data-live-bar>
     <h2 class="title">机器人校园全景</h2>
     <Badge tone="num" size="lg" class="count" data-live-count aria-live="polite"><Skeleton shape="word" width={14} inline what="校园里的人数" /></Badge>
+    <Button size="sm" pill variant="primary" icon={Play} href="/watch/">跟观察员看一分钟</Button>
     <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span><Skeleton shape="word" width={2} inline what="连接状态" /></span></span>
   </header>
 

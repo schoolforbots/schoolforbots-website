@@ -12,6 +12,19 @@ describe('the live campus page', () => {
     expect(text(doc().querySelector('h1'))).toBe('校园实况')
   })
 
+  it('offers a separate tour using the same stage, with free exploration and enrollment a link away', () => {
+    expect(doc().querySelector('a[href="/watch/"]')?.textContent).toContain('一分钟')
+    const page = readPage('/watch/')
+    expect(page.title).toContain('机器人校园')
+    const root = page.querySelector('[data-watch]')!
+    expect(root.querySelectorAll('[data-live-frame] [data-live-map] [data-live-stage]')).toHaveLength(1)
+    expect(root.querySelector('[data-live-find], [data-live-share], [data-live-timeline], [data-detail-go], [data-live-wall]')).toBeNull()
+    expect(root.querySelector('[data-tour-explore]')?.getAttribute('href')).toBe('/live/')
+    expect(root.querySelector('[data-tour-enroll][hidden]')?.getAttribute('href')).toBe('/docs/enroll/')
+    expect(root.querySelector('[data-tour-caption][aria-live="polite"]')).not.toBeNull()
+    expect(root.querySelectorAll('button[data-tour-toggle],button[data-tour-next]')).toHaveLength(2)
+  })
+
   it('has no switch over the map; the map and timeline, the wall, the clubs, then the school overview', () => {
     const page = doc().querySelector('[data-live-page]')!
     expect(page.querySelector('[role="tablist"], [role="tab"], [role="tabpanel"]')).toBeNull()

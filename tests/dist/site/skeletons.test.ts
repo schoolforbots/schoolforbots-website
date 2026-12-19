@@ -135,7 +135,7 @@ describe('a placeholder while the next page comes', () => {
       if (seen.has(ref)) continue
       seen.add(ref)
       if (!ref.endsWith('.js')) continue
-      for (const [, spec] of readFileSync(distPath(ref.slice(1)), 'utf8').matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)) {
+      for (const [, spec] of readFileSync(distPath(ref.slice(1)), 'utf8').matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)) {
         queue.push(posix.join(posix.dirname(ref), spec))
       }
     }
