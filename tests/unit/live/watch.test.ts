@@ -21,7 +21,7 @@ beforeEach(() => {
       this.matches('.map-scroll, [data-live-map]') ? new DOMRect(0, 0, 300, 200) : new DOMRect()
   })
   document.body.innerHTML = `<main data-watch>
-    <span data-tour-status></span><p data-tour-caption></p>
+    <h1 data-tour-title></h1><span data-tour-status></span><p data-tour-caption></p>
     <button data-tour-toggle></button><button data-tour-next></button>
     <a data-tour-explore></a><a data-tour-enroll hidden></a><a data-tour-library hidden></a>
     <div data-live-frame><div class="map-scroll"><div data-live-map><div data-live-camera>
@@ -124,4 +124,29 @@ it('does not narrate a failed decode and withdraws the caption when the source f
   await advance(4500)
   expect(line()).toContain('暂时连不上')
   expect(el('watch').dataset.mode).toBe('following')
+})
+
+it('shows a neutral message for a stuck decoder and ignores its late completion', async () => {
+  let finish!: () => void
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  vi.mocked(HTMLImageElement.prototype.decode).mockReturnValue(pending)
+  dispose = mountWatch(el('watch'))
+  await advance(4900)
+  expect(line()).toContain('画面暂时')
+  el('tour-toggle').click()
+  finish()
+  await advance(300)
+  expect(line()).toContain('暂停')
+})
+
+it('reframes once before using a short line and does not lose the actual room link', async () => {
+  dispose = mountWatch(el('watch'))
+  await advance(500)
+  const child = document.querySelector<HTMLElement>('[data-role="pupil"]')!
+  child.getBoundingClientRect = () => new DOMRect(-8, 60, 24, 24)
+  await advance(1600)
+  expect(el('live-frame').hasAttribute('data-fit')).toBe(true)
+  expect(el('tour-title').textContent).toContain('小学部')
+  expect(line()).toBe('答疑时间！会有什么好问题呢？')
+  expect(el('tour-explore').getAttribute('href')).toContain('#primary')
 })
