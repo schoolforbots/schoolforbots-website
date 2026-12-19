@@ -19,7 +19,6 @@
 import { ART_PAGE, CLUBS_HREF, DIVISIONS, hashOf, PLAYGROUND_HREF, type View } from './view'
 export { ART_PAGE, CLUBS_HREF, hashOf, parseHash, PLAYGROUND_HREF, PLAYGROUND_PAGE, type View } from './view'
 import manifest from '../../data/school-assets.json'
-import type { Division } from '../school/next-school-day'
 import { inHours } from './scene'
 import { classKey, className, divisionNames, IN_CLUB_CENTRE, isStudent, placeNames, placeSummary, placeTag, PLACES, slotNames, stepText, type Classroom, type Figure, type PlaceKey, type Scene, type Table } from './live'
 
