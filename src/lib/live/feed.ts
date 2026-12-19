@@ -3,7 +3,7 @@ import {
   type LiveSources, type Scene, type Square,
 } from './live'
 import { poll } from './poll'
-import { sampleTime, STALE_MS } from './facts'
+import { fresh, STALE_MS } from './facts'
 
 // null is explicitly missing. undefined is an invalid response, never an empty location.
 function sampledAt(source: unknown): string | null | undefined {
@@ -83,11 +83,9 @@ export function watchCampus(src: LiveSources, everyMs: number, render: (scene: S
   function show(scene: Scene) {
     window.clearTimeout(expiry)
     const now = Date.now()
-    const fresh = (at: string | null, previous: number) => {
-      const time = sampleTime(at, now)
-      return time !== null && time >= previous
-    }
-    const next = visible(scene, fresh(scene.classAt, classTime), fresh(scene.clubAt, clubTime))
+    const next = visible(scene,
+      fresh(scene.classAt ? Date.parse(scene.classAt) : null, now, classTime),
+      fresh(scene.clubAt ? Date.parse(scene.clubAt) : null, now, clubTime))
     if (next.classAt) classTime = Date.parse(next.classAt)
     if (next.clubAt) clubTime = Date.parse(next.clubAt)
     const deadlines = [next.classAt, next.clubAt].flatMap(at => at ? [Date.parse(at) + STALE_MS + 1] : [])
@@ -109,7 +107,7 @@ export function watchCampus(src: LiveSources, everyMs: number, render: (scene: S
     const at = Date.parse(scene.generatedAt!)
     // A skewed response must not set a watermark that blocks later healthy rounds.
     if (at > Date.now() + STALE_MS) return show({ ...buildScene(undefined, undefined), generatedAt: scene.generatedAt })
-    if (at < generated || scene.generatedAt === current?.generatedAt) return
+    if (at <= generated) return
     generated = at
     show(scene)
   })
