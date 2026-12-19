@@ -665,7 +665,7 @@ export class LiveMap {
       }
     }
     set(folded, false)
-    toggle?.addEventListener('click', () => set(!panel.hasAttribute('data-folded'), true))
+    toggle?.addEventListener('click', () => set(!panel.hasAttribute('data-folded'), true), { signal: this.signal })
   }
 
   private renderPanel(p: Panel): void {

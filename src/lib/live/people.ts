@@ -78,7 +78,7 @@ export class People {
     this.detail = frame.querySelector<HTMLElement>('[data-live-detail]')
     this.list = frame.querySelector<HTMLElement>('[data-live-list]')
     this.setUpDetail()
-    this.list?.querySelector('[data-list-close]')?.addEventListener('click', () => this.closeList(true))
+    this.list?.querySelector('[data-list-close]')?.addEventListener('click', () => this.closeList(true), { signal: hooks.signal })
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.list && !this.list.hidden) this.closeList(true)
     }, { signal: hooks.signal })
@@ -87,7 +87,7 @@ export class People {
 
   /** Someone was clicked: a named student's details, or (unless `quiet`) the note to sign in; nothing for anyone else. */
   async open(f: Figure, quiet = false): Promise<void> {
-    if (!opensDetail(f)) return
+    if (this.hooks.signal?.aborted || !opensDetail(f)) return
     const who = await account()
     if (this.hooks.signal?.aborted) return
     if (!who.signedIn) {
@@ -154,17 +154,18 @@ export class People {
   private setUpDetail(): void {
     const d = this.detail
     if (!d) return
-    d.querySelector('[data-detail-toggle]')?.addEventListener('click', () => this.setFolded(!d.hasAttribute('data-folded'), true))
+    const { signal } = this.hooks
+    d.querySelector('[data-detail-toggle]')?.addEventListener('click', () => this.setFolded(!d.hasAttribute('data-folded'), true), { signal })
     d.querySelector('[data-detail-close]')?.addEventListener('click', () => {
       d.hidden = true
       this.shown = null
-    })
+    }, { signal })
     // The way to where the student is, and the link that finds them.
     const said = d.querySelector<HTMLElement>('[data-detail-said]')
     d.querySelector('[data-detail-go]')?.addEventListener('click', () => {
       const f = this.current()
       if (f) this.goToStudent?.(f)
-    })
+    }, { signal })
     const copy = d.querySelector<HTMLElement>('[data-detail-copy]')
     copy?.addEventListener('click', async () => {
       const f = this.current()
@@ -172,7 +173,7 @@ export class People {
       const ok = await copyText(studentLink(location.origin, f.number))
       if (this.hooks.signal?.aborted) return
       flashLabel(copy, ok ? '已复制' : '复制失败', said)
-    })
+    }, { signal })
     try {
       if (sessionStorage.getItem(DETAIL_KEY) === 'folded') this.setFolded(true)
     } catch {
