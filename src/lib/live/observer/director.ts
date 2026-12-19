@@ -14,6 +14,7 @@ interface Intent {
   location: string
   session?: number
   reason: Reason
+  source: 'class' | 'club' | 'club.square'
 }
 
 interface Stage {
@@ -21,6 +22,9 @@ interface Stage {
   frame: number
   view: View
   visibility: 'clear' | 'limited' | 'not-ready'
+  // Only count student roles that are actually visible after cropping and overlays.
+  visibleSeats?: number
+  visibleSpectators?: number
 }
 
 interface Input {
@@ -69,25 +73,40 @@ function end(tour: Tour): Tour {
 
 function move(tour: Tour, target: Target, reason: Reason) {
   const { view, location, session } = target
-  tour.intent = tour.request = { view, location, session, sequence: ++tour.sequence, reason }
+  tour.offerStay = false
+  const source = view.kind === 'building' ? 'class' : view.kind === 'plaza' ? 'club.square' : 'club'
+  tour.intent = tour.request = { view, location, session, sequence: ++tour.sequence, reason, source }
   tour.entered = tour.nextChoice = undefined
   tour.visibility = tour.speech = undefined
 }
 
 function present(tour: Tour, target: Target, input: Input, last?: Tour) {
   const history = tour.history!
-  const { stage, now } = input
+  const { stage } = input
   const frame = history.facts.generatedAt
-  if (frame !== last?.history?.facts.generatedAt) tour.visibility = undefined
+  const source = target.view.kind === 'building' ? 'class' : 'club'
+  if (frame !== last?.history?.facts.generatedAt) {
+    tour.visibility = undefined
+    // An intervening frame can invalidate a question before its own paint ever completes.
+    if (!history.continuous[source] || tour.speech?.shownAt === undefined ||
+        (tour.speech.followUp && lineFor(target, history.facts, true)?.followUp !== tour.speech.followUp)) {
+      tour.speech = undefined
+    }
+  }
   if (stage && stage.sequence === tour.sequence && stage.frame === frame) {
     if (hashOf(stage.view) !== target.location || stage.visibility === 'not-ready') {
       tour.visibility = tour.speech = undefined
       return
     }
-    tour.visibility = stage.visibility
+    const missingRoles = target.view.kind === 'table' &&
+      (stage.visibleSeats !== 3 || stage.visibleSpectators !== 2)
+    tour.visibility = missingRoles ? 'limited' : stage.visibility
   }
   if (!tour.visibility) return
-  const cue = lineFor(target, history.facts, tour.visibility === 'clear')
+  const played = target.change && tour.visits.some(v =>
+    v.location === target.location && v.changeAt === target.change?.at)
+  const skip = played && tour.speech?.changeAt !== target.change?.at
+  const cue = lineFor(skip ? { ...target, change: undefined } : target, history.facts, tour.visibility === 'clear')
   if (!cue) {
     tour.speech = undefined
     return
@@ -101,7 +120,7 @@ function present(tour: Tour, target: Target, input: Input, last?: Tour) {
   // Start the clock only after this exact caption was shown on the intended frame.
   if (speech.shownAt === undefined && input.displayed === speech.token && last?.caption?.token === speech.token &&
       last.history?.facts.generatedAt === frame) {
-    speech.shownAt = now
+    speech.shownAt = tour.elapsed
     if (tour.entered === undefined) {
       tour.entered = tour.elapsed
       tour.nextChoice = tour.elapsed + DWELL
@@ -111,12 +130,12 @@ function present(tour: Tour, target: Target, input: Input, last?: Tour) {
     }
     if (speech.changeAt !== undefined) tour.visits.at(-1)!.changeAt = speech.changeAt
   }
-  if (speech.shownAt !== undefined && now >= speech.shownAt + LINE_MS && !speech.second && speech.followUp) {
+  if (speech.shownAt !== undefined && tour.elapsed >= speech.shownAt + LINE_MS && !speech.second && speech.followUp) {
     speech = { ...speech, token: ++tour.token, second: true, shownAt: undefined }
   }
   tour.speech = speech
   const text = speech.second ? speech.followUp : speech.text
-  if (text && (speech.shownAt === undefined || now < speech.shownAt + LINE_MS)) {
+  if (text && (speech.shownAt === undefined || tour.elapsed < speech.shownAt + LINE_MS)) {
     tour.caption = { token: speech.token, text }
   }
 }
@@ -135,7 +154,7 @@ function schedule(tour: Tour, now: number) {
     }
     for (const change of history.changes) delays.push(change.at + CHANGE_MS - now)
   }
-  if (speech?.shownAt !== undefined) delays.push(speech.shownAt + LINE_MS - now)
+  if (speech?.shownAt !== undefined) delays.push(speech.shownAt + LINE_MS - tour.elapsed)
   const future = delays.filter(delay => delay > 0)
   tour.nextIn = future.length ? Math.min(...future) : undefined
   return tour
@@ -150,37 +169,41 @@ export function step(last: Tour | undefined, input: Input): Tour {
   const tour: Tour = {
     ...last, elapsed, monotonic, mode: last?.mode ?? 'following', sequence: last?.sequence ?? 0,
     token: last?.token ?? 0, visits: last?.visits.map(v => ({ ...v })) ?? [],
-    request: undefined, caption: undefined, offerStay: false, unavailable: false,
+    request: undefined, caption: undefined, unavailable: false,
   }
   if (action === 'end' || elapsed >= LIMIT) return end(tour)
+  const resume = tour.mode === 'manual'
+  const manual = action === 'pause' || action === 'hide' || (resume && action !== 'resume' && action !== 'next')
+  tour.mode = manual ? 'manual' : 'following'
   const facts = input.facts ?? last?.history?.facts
   if (!facts) return schedule(tour, now)
-  const history = tour.history = advance(last?.history, facts, now)
+  const history = tour.history = advance(last?.history, facts, now, resume)
   const targets = candidates(history)
   const current = targets.find(t => t.location === tour.intent?.location && t.session === tour.intent.session)
   tour.unavailable = !targets.length || (!!tour.intent && !current)
-  if (action === 'pause' || action === 'hide' || (tour.mode === 'manual' && action !== 'resume' && action !== 'next')) {
-    tour.mode = 'manual'
+  if (manual) {
+    tour.offerStay = false
     tour.visibility = tour.speech = undefined
     history.changes = []
     history.pending = undefined
     return schedule(tour, now)
   }
 
-  const resume = tour.mode === 'manual'
-  tour.mode = 'following'
   const due = tour.nextChoice !== undefined && elapsed >= tour.nextChoice
   if (tour.visits.length >= 4 && (!current || due || action === 'next')) return end(tour)
   let selected = current
   if (!current || due || action === 'next' || resume) {
-    const next = resume && action === 'resume' && current ? current :
-      choose(targets, tour.visits, elapsed, action === 'next' ? tour.intent?.location : current?.location)
+    const alternative = choose(targets, tour.visits, elapsed, action === 'next' ? tour.intent?.location : current?.location)
+    // Recover the same view without counting a return visit when it is the only one left.
+    const recover = current ? undefined : targets.find(t => t.location === tour.visits.at(-1)?.location)
+    const next = resume && action === 'resume' && current ? current : alternative ?? recover
     if (next) {
       selected = next
-      move(tour, next, resume ? 'resumed' : !tour.visits.length ? 'opening' :
+      move(tour, next, resume || next === recover ? 'resumed' : !tour.visits.length ? 'opening' :
         tour.visits.some(v => v.location === next.location) ? 'return' : next.change ? 'change' : 'unseen')
       tour.unavailable = false
     } else if (!current) {
+      tour.offerStay = false
       tour.intent = tour.visibility = tour.speech = undefined
       tour.nextChoice = tour.entered = undefined
     } else {

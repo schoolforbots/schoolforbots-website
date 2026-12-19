@@ -12,6 +12,7 @@ type Event =
 
 export type Change = Event & { location: string; at: number }
 export interface History extends Evidence {
+  continuous: { class: boolean; club: boolean }
   changes: Change[]
   pending?: { from: number; at: number }
   lastGrowth?: number
@@ -21,8 +22,8 @@ export const roomKey = (room: ClassFacts) => hashOf({ kind: 'building', division
 export const tableKey = (table: TableFacts) => hashOf({ kind: 'table', tableId: table.tableId })
 
 /** Only consecutive, independent samples of the same source can establish a change. */
-export function advance(previous: History | undefined, input: Facts, now: number): History {
-  const { evidence, classroom, club } = observe(previous, input, now)
+export function advance(previous: History | undefined, input: Facts, now: number, resume = false): History {
+  const { evidence, classroom, club } = observe(previous, input, now, resume)
   const { facts } = evidence
   const changes: Change[] = []
   const existing = new Map(previous?.changes.filter(c => now < c.at + CHANGE_MS).map(c => [c.location, c]))
@@ -55,7 +56,7 @@ export function advance(previous: History | undefined, input: Facts, now: number
     }
   }
 
-  const history: History = { ...evidence, changes }
+  const history: History = { ...evidence, changes, continuous: { class: !!classroom, club: !!club } }
   if (previous?.lastGrowth !== undefined && previous.day === evidence.day && now - previous.lastGrowth < GROWTH_COOLDOWN) {
     history.lastGrowth = previous.lastGrowth
   }
