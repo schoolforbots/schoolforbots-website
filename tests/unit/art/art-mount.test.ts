@@ -269,6 +269,7 @@ describe('the page', () => {
   })
   afterEach(() => {
     controller.abort()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -339,6 +340,20 @@ describe('the page', () => {
     expect(q('[data-picture-view]').hidden).toBe(true)
     expect(q('[data-list]').hidden).toBe(false)
     expect(document.querySelectorAll('.art-grid > li')).toHaveLength(3)
+  })
+
+  it('waits to read a picture opened in a background tab until it first becomes visible', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    history.replaceState(null, '', '/art/?picture=999')
+    mountArtPage(controller.signal)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(asked).toEqual([])
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(asked.length).toBe(1))
+    expect(asked[0]).toMatch(/\/pictures\/999$/)
+    answers.shift()!(new Response(null, { status: 500 }))
+    await vi.waitFor(() => expect(text(q('[data-picture]'))).toContain('暂时读不到这幅画'))
   })
 
   it('drops the answer on pagehide and checks for closure once on return', async () => {
