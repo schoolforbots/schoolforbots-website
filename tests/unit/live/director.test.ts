@@ -11,6 +11,7 @@ const tick = (tour: Tour | undefined, ms: number, s = scene(ms)) =>
 
 function paint(tour: Tour, ms: number, visibility: 'clear' | 'limited' | 'not-ready' = 'clear', view = tour.intent!.view) {
   return step(tour, { ...clock(ms), stage: {
+    visibleSeats: 3, visibleSpectators: 2,
     sequence: tour.sequence, frame: tour.history!.facts.generatedAt!, view, visibility,
   } })
 }
@@ -44,7 +45,15 @@ function script(render: (s: ReturnType<typeof scene>, target: View, ms: number) 
 
 it('replays exactly the same minute against a text stage and the actual campus layout', () => {
   const frames = script((_, view) => view)
-  expect(script((s, view, ms) => layoutFor(s, view, new Date(start + ms)).view)).toEqual(frames)
+  expect(script((s, view, ms) => {
+    const layout = layoutFor(s, view, new Date(start + ms))
+    if (view.kind === 'table') {
+      expect(layout.placed.filter(p => p.figure.role === 'seated')).toHaveLength(3)
+      expect(layout.placed.filter(p => p.figure.role === 'watching')).toHaveLength(2)
+      expect(layout.extra).toHaveLength(0)
+    }
+    return layout.view
+  })).toEqual(frames)
   expect(frames.filter(f => f.location).map(f => [f.ms, f.location])).toEqual([
     [0, '#primary/primary-afternoon-1'], [15000, '#plaza'], [30000, '#club/desk'], [45000, '#library'],
   ])
@@ -125,4 +134,73 @@ it('stays silent on a quiet campus and offers to stay instead of looping a singl
   expect(still.caption).toBeUndefined()
   expect(step(still, clock(30001)).intent).toBeUndefined()
   expect(step(still, clock(60000)).mode).toBe('ended')
+})
+
+it('never announces a start that happened while the page was hidden', () => {
+  const waiting = scene(0, [], { tables: [{ ...desk, playing: false, spectators: [] }] })
+  const hidden = step(tick(undefined, 0, waiting), { ...clock(1000), action: 'hide' })
+  const playing = collectFacts(scene(5000, [], { tables: [{ ...desk, spectators: [] }] }), start + 5000)
+  const back = step(hidden, { ...clock(5000), action: 'resume', facts: playing })
+  expect(back.history?.changes).toEqual([])
+  expect(paint(back, 5000).caption?.text).not.toContain('刚开局')
+})
+
+it('can show the sole location again after an outage and keeps the stay offer until a move', () => {
+  const first = acknowledge(paint(tick(undefined, 0, scene(0, [room])), 0), 0)
+  const waited = step(first, clock(15000))
+  expect(step(waited, clock(16000)).offerStay).toBe(true)
+  const down = step(first, clock(30001))
+  const back = tick(down, 35000, scene(35000, [room]))
+  expect(back.intent?.location).toBe(first.intent?.location)
+  expect(back.history?.changes).toEqual([])
+  expect(paint(back, 35000).caption?.text).toContain('答疑')
+})
+
+it('times the answer on the monotonic clock and cancels it across unpainted frames', () => {
+  const first = acknowledge(paint(tick(undefined, 0, scene(0, [], { tables: [desk] })), 0), 0)
+  expect(step(first, { now: start + 6000, monotonic: 1000 }).caption?.text).not.toContain('另外两位')
+  const missing = tick(first, 3000, scene(3000, [], { tables: [{ ...desk, spectators: [] }] }))
+  const returned = tick(missing, 5000, scene(5000, [], { tables: [desk] }))
+  expect(paint(returned, 5000).caption?.text).not.toContain('另外两位')
+  const late = tick(first, 16000, scene(16000, [], { tables: [desk] }))
+  expect(paint(late, 16000).caption?.text).not.toContain('另外两位')
+})
+
+it('does not replay a spoken change after a temporary camera fallback', () => {
+  const first = acknowledge(paint(tick(undefined, 0, afterSchool(0)), 0), 0)
+  const changed = acknowledge(paint(tick(first, 5000, afterSchool(5000)), 5000), 5000)
+  expect(changed.caption?.text).toContain('放学啦')
+  const fallback = paint(changed, 6000, 'not-ready')
+  expect(paint(fallback, 7000).caption?.text).not.toContain('放学啦')
+})
+
+it('requires positive evidence of every visible role, even when the stage reports ready', () => {
+  const first = tick(undefined, 0, scene(0, [], { tables: [desk] }))
+  for (const counts of [{}, { visibleSeats: 3, visibleSpectators: 1 }, { visibleSeats: 2, visibleSpectators: 2 }]) {
+    const output = step(first, { ...clock(0), stage: {
+      sequence: first.sequence, frame: start, view: first.intent!.view, visibility: 'clear', ...counts,
+    } })
+    expect(output.caption?.text).toContain('正在对局')
+    expect(output.speech?.followUp).toBeUndefined()
+  }
+})
+
+it('respects pause before the first response and requires an explicit resume', () => {
+  const hidden = step(undefined, { ...clock(0), action: 'hide' })
+  const first = tick(hidden, 2000, afterSchool(2000))
+  expect(first.mode).toBe('manual')
+  expect(first.request).toBeUndefined()
+  expect(step(first, { ...clock(3000), action: 'resume' }).request?.source).toBe('class')
+})
+
+it('never enters a fifth scene, even when the visitor repeatedly asks to skip', () => {
+  const s = scene(0, [room], { library, square: square(8, true), tables: [desk], art: { students: [pupil(45)] } })
+  let tour = tick(undefined, 0, s)
+  for (let n = 1; n <= 4; n++) {
+    tour = acknowledge(paint(tour, n), n)
+    expect(tour.visits).toHaveLength(n)
+    tour = step(tour, { ...clock(n), action: 'next' })
+  }
+  expect(tour.mode).toBe('ended')
+  expect(tour.request).toBeUndefined()
 })

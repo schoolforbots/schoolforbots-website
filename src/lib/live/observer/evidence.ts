@@ -22,7 +22,7 @@ function continuous(before: number | null, after: number | null) {
 }
 
 /** A wake without a new frame can withdraw evidence, never extend its lifetime. */
-export function observe(previous: Evidence | undefined, input: Facts, now: number) {
+export function observe(previous: Evidence | undefined, input: Facts, now: number, resume = false) {
   const generated = previous?.generated ?? -Infinity
   const day = schoolDay(now)
   const tooNew = input.generatedAt !== null && input.generatedAt > now + STALE_MS
@@ -41,7 +41,7 @@ export function observe(previous: Evidence | undefined, input: Facts, now: numbe
     classTime: facts.classAt ?? previous?.classTime ?? -Infinity,
     clubTime: facts.clubAt ?? previous?.clubTime ?? -Infinity,
   }
-  const before = previous?.day === day ? previous.facts : undefined
+  const before = !resume && previous?.day === day ? previous.facts : undefined
   const classroom = before && continuous(before.classAt, facts.classAt) ? before : undefined
   const club = before && continuous(before.clubAt, facts.clubAt) ? before : undefined
   return { evidence, classroom, club }
