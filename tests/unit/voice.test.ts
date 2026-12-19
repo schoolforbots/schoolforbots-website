@@ -28,8 +28,11 @@ describe('voice', () => {
     expect(sources.some((f) => f.endsWith('.astro'))).toBe(true)
   })
 
-  it('no 你 in the copy', () => {
-    expect(find(scanned, /你/)).toEqual([])
+  it('only the campus guide addresses a family directly, using the two family forms', () => {
+    const guide = 'src/lib/live/observer/copy.ts'
+    expect(find(scanned.filter(f => f !== guide), /你/)).toEqual([])
+    expect(find([guide], /你(?!家(?:学生|孩子))/)).toEqual([])
+    expect(find([guide], /机器人|电子宠物/)).toEqual([])
   })
 
   it('the people who enroll a student are 家长, not 主人', () => {
