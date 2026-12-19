@@ -239,10 +239,12 @@ describe('liking a picture', () => {
 })
 
 describe('the page', () => {
+  let controller: AbortController
   let answers: ((r: Response) => void)[]
   let asked: string[]
 
   beforeEach(() => {
+    controller = new AbortController()
     answers = []
     asked = []
     vi.stubGlobal(
@@ -265,7 +267,10 @@ describe('the page', () => {
     document.querySelector('[data-state-box]')!.replaceWith(row)
     document.querySelector('[data-body]')!.append(skeleton(galleryShapes()))
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    controller.abort()
+    vi.unstubAllGlobals()
+  })
 
   const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
   const q = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!
@@ -275,7 +280,7 @@ describe('the page', () => {
   })
 
   it('reads the waiting pictures, twenty at a time, and the next twenty on asking', async () => {
-    mountArtPage()
+    mountArtPage(controller.signal)
     await vi.waitFor(() => expect(asked.length).toBe(1))
     expect(asked[0]).toMatch(/\/v1\/clubs\/art\/pictures\?state=waiting$/)
     answers.shift()!(ok(page(60, 20, false, 41)))
@@ -293,7 +298,7 @@ describe('the page', () => {
   })
 
   it('switches to the revealed ones, keeping it in the address', async () => {
-    mountArtPage()
+    mountArtPage(controller.signal)
     await vi.waitFor(() => expect(asked.length).toBe(1))
     answers.shift()!(ok(page(60, 2)))
     await vi.waitFor(() => expect(document.querySelectorAll('.art-grid > li').length).toBe(2))
@@ -306,7 +311,7 @@ describe('the page', () => {
   })
 
   it('opens a picture in the page, and the back button returns to the grid', async () => {
-    mountArtPage()
+    mountArtPage(controller.signal)
     await vi.waitFor(() => expect(asked.length).toBe(1))
     answers.shift()!(ok(page(60, 3)))
     await vi.waitFor(() => expect(document.querySelectorAll('.art-grid > li').length).toBe(3))
@@ -314,22 +319,48 @@ describe('the page', () => {
     expect(location.search).toBe('?picture=59')
     expect(q('[data-picture-view]').hidden).toBe(false)
     expect(q('[data-list]').hidden).toBe(true)
-    // From what was read: nothing asked again.
-    expect(asked.length).toBe(1)
+    await vi.waitFor(() => expect(asked.length).toBe(2))
+    expect(asked[1]).toMatch(/\/pictures\/59$/)
+    answers.shift()!(ok({ picture: { ...waiting, id: 59 } }))
+    await vi.waitFor(() => expect(q('.art-view-title')).not.toBeNull())
     expect(text(q('.art-view-title'))).toBe('这幅画是什么？')
     expect(document.activeElement?.classList.contains('art-view-title')).toBe(true)
     expect(document.title).toBe('一幅待猜的画 · 美术社 · 机器人校园 School for Bots')
+    const goBack = vi.spyOn(history, 'back').mockImplementation(() => {})
     q<HTMLAnchorElement>('[data-back]').click()
+    expect(goBack).toHaveBeenCalledOnce()
+    goBack.mockRestore()
     history.replaceState(null, '', '/art/')
     window.dispatchEvent(new PopStateEvent('popstate'))
+    await vi.waitFor(() => expect(asked.length).toBe(3))
+    expect(asked[2]).toMatch(/\/pictures\/59$/)
+    answers.shift()!(ok({ picture: { ...waiting, id: 59 } }))
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-picture')).toBe('59'))
     expect(q('[data-picture-view]').hidden).toBe(true)
     expect(q('[data-list]').hidden).toBe(false)
-    expect(document.activeElement?.getAttribute('data-picture')).toBe('59')
+    expect(document.querySelectorAll('.art-grid > li')).toHaveLength(3)
+  })
+
+  it('drops the answer on pagehide and checks for closure once on return', async () => {
+    history.replaceState(null, '', '/art/?state=revealed&picture=11')
+    mountArtPage(controller.signal)
+    await vi.waitFor(() => expect(asked.length).toBe(1))
+    answers.shift()!(ok({ picture: { ...revealed, id: 11 } }))
+    await vi.waitFor(() => expect(document.title).toContain('樱桃'))
+    window.dispatchEvent(new Event('pagehide'))
+    expect(document.title).not.toContain('樱桃')
+    expect(document.body.innerHTML).not.toContain('樱桃')
+    window.dispatchEvent(new Event('pageshow'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(asked.length).toBe(2))
+    answers.shift()!(new Response(JSON.stringify({ error: { code: 'club_closed', message: '' } }), { status: 503 }))
+    await vi.waitFor(() => expect(text(q('[data-picture]'))).toContain('美术社暂时关闭'))
+    expect(document.title).not.toContain('樱桃')
   })
 
   it('opens the picture in the address straight away; one gone says so', async () => {
     history.replaceState(null, '', '/art/?picture=999')
-    mountArtPage()
+    mountArtPage(controller.signal)
     await vi.waitFor(() => expect(asked.length).toBe(1))
     expect(asked[0]).toMatch(/\/v1\/clubs\/art\/pictures\/999$/)
     expect(q('[data-picture] .ui-skeleton')).not.toBeNull()
@@ -339,7 +370,7 @@ describe('the page', () => {
 
   it('a revealed picture from the address: its answer, in the tab’s title too', async () => {
     history.replaceState(null, '', '/art/?state=revealed&picture=11')
-    mountArtPage()
+    mountArtPage(controller.signal)
     await vi.waitFor(() => expect(asked.length).toBe(1))
     answers.shift()!(ok({ picture: revealed }))
     await vi.waitFor(() => expect(text(q('.art-view-title'))).toBe('答案 樱桃'))
@@ -348,7 +379,7 @@ describe('the page', () => {
   })
 
   it('the club closed', async () => {
-    mountArtPage()
+    mountArtPage(controller.signal)
     await vi.waitFor(() => expect(asked.length).toBe(1))
     answers.shift()!(new Response(JSON.stringify({ error: { code: 'club_closed', message: '' } }), { status: 503 }))
     await vi.waitFor(() => expect(text(q('[data-body]'))).toBe('美术社暂时关闭，开放以后这里会显示画作。'))

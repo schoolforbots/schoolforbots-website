@@ -99,7 +99,7 @@ function clipped<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
 }
 
 /** What a like button does here: where it is, and what the school's refusals mean. */
-function likeFor(p: ArtPicture, ctx: LikeContext, onChange?: () => void): HTMLElement {
+function likeFor(p: ArtPicture, ctx: LikeContext): HTMLElement {
   return makeLikeButton(
     { likes: p.likes, liked: p.liked },
     {
@@ -109,7 +109,6 @@ function likeFor(p: ArtPicture, ctx: LikeContext, onChange?: () => void): HTMLEl
       onChange: (s) => {
         p.likes = s.likes
         p.liked = s.liked
-        onChange?.()
       },
     },
   )
@@ -235,7 +234,7 @@ const gallerySkeleton = (state: ArtState) =>
   skeleton(state === 'revealed' ? revealedShapes() : galleryShapes(), { what: ART_WHAT.gallery, className: `${gridClass(state)} art-wait` })
 
 /** A picture opened: big, with the hint and the guesses so far; once revealed, the answer and who guessed it. */
-export function pictureView(p: ArtPicture | 'closed' | 'missing' | 'unreachable', ctx: LikeContext, onLike?: () => void): HTMLElement {
+export function pictureView(p: ArtPicture | 'closed' | 'missing' | 'unreachable', ctx: LikeContext): HTMLElement {
   if (p === 'closed') return notice('美术社暂时关闭，开放以后这里会显示画作。', { tone: 'closed' })
   if (p === 'missing') return notice('这幅画不在了。', { tone: 'empty' })
   if (p === 'unreachable') return notice('暂时读不到这幅画，过一会儿再来看看。', { tone: 'error' })
@@ -250,7 +249,7 @@ export function pictureView(p: ArtPicture | 'closed' | 'missing' | 'unreachable'
   else title.textContent = '这幅画是什么？'
   heading.append(title)
   const like = el('div', 'art-view-like')
-  like.append(likeFor(p, ctx, onLike))
+  like.append(likeFor(p, ctx))
   head.append(heading, like)
   const body = el('div', 'art-view-body')
   const figure = el('figure', 'art-view-picture')
@@ -299,7 +298,7 @@ export function pictureView(p: ArtPicture | 'closed' | 'missing' | 'unreachable'
 
 const stateOf = (s: string | null): ArtState => (s === 'revealed' ? 'revealed' : 'waiting')
 
-export function mountArtPage(): void {
+export function mountArtPage(signal?: AbortSignal): void {
   const root = document.querySelector<HTMLElement>('[data-art-page]')
   if (!root) return
   const list = root.querySelector<HTMLElement>('[data-list]')!
@@ -320,8 +319,6 @@ export function mountArtPage(): void {
   const listHref = (state: ArtState) => (state === 'revealed' ? '/art/?state=revealed' : '/art/')
 
   let state = stateOf(params().get('state'))
-  // The pictures read, by id, so one opened from the grid shows at once.
-  const known = new Map<number, ArtPicture>()
   let shownState: ArtState | null = null
   let asked = 0
   let pending: AbortController | null = null
@@ -338,6 +335,7 @@ export function mountArtPage(): void {
 
   // "再看 20 幅", while there are more.
   const showMore = (grid: HTMLElement | null, before: number | null) => {
+    moreBox.hidden = false
     moreBox.replaceChildren()
     if (!grid || before === null) return
     let next: number | null = before
@@ -349,10 +347,7 @@ export function mountArtPage(): void {
       more.disabled = false
       if (typeof page !== 'object') return void setButtonLabel(more, '暂时读不到，再试一次')
       setButtonLabel(more, '再看 20 幅')
-      for (const p of page.pictures) {
-        known.set(p.id, p)
-        grid.append(pictureCard(p, ctx))
-      }
+      for (const p of page.pictures) grid.append(pictureCard(p, ctx))
       next = page.nextBefore
       if (next === null) more.remove()
     })
@@ -372,26 +367,45 @@ export function mountArtPage(): void {
     const answer = first ? await read : await whileLoading(read, { show: () => body.replaceChildren(gallerySkeleton(wanted)), signal: ctrl.signal })
     if (mine !== asked) return
     shownState = wanted
-    if (typeof answer === 'object') for (const p of answer.pictures) known.set(p.id, p)
     const node = galleryBody(answer, wanted, ctx)
     body.replaceChildren(node)
     showMore(node.classList.contains('art-grid') ? node : null, typeof answer === 'object' ? answer.nextBefore : null)
   }
 
-  // The grid, or a picture, as the address says.
-  const showList = (focus: number | null) => {
+  function clearGrid() {
+    shownState = null
+    body.replaceChildren(gallerySkeleton(state))
+    moreBox.replaceChildren()
+  }
+
+  // Keep the reader's place in a paged grid, but never restore the opened card without checking it again.
+  const showList = async (focus: number | null) => {
+    const mine = ++asked
     openId = null
     pictureBox.replaceChildren()
+    document.title = TITLE
     view.hidden = true
     list.hidden = false
-    document.title = TITLE
-    if (shownState !== state) void load()
-    else if (focus) body.querySelector<HTMLElement>(`a[data-picture="${focus}"]`)?.focus()
+    const grid = body.querySelector('.art-grid')
+    const card = grid?.querySelector(`li[data-id="${focus}"]`)
+    if (focus && card && grid && shownState === state) {
+      body.replaceChildren(gallerySkeleton(state))
+      moreBox.hidden = true
+      const p = await readPicture(sources(), focus, ctx.signedIn)
+      if (mine !== asked) return
+      if (typeof p === 'object' && p.revealed === (state === 'revealed')) {
+        card.replaceWith(pictureCard(p, ctx))
+        body.replaceChildren(grid)
+        moreBox.hidden = false
+        body.querySelector<HTMLElement>(`a[data-picture="${focus}"]`)?.focus()
+        return
+      }
+    }
+    clearGrid()
+    void load()
   }
-  // A like given in the picture shows on its card in the grid too.
-  const refreshCard = (p: ArtPicture) => body.querySelector(`li[data-id="${p.id}"]`)?.replaceWith(pictureCard(p, ctx))
   const drawPicture = (p: ArtPicture | 'closed' | 'missing' | 'unreachable', focus: boolean) => {
-    const node = pictureView(p, ctx, typeof p === 'object' ? () => refreshCard(p) : undefined)
+    const node = pictureView(p, ctx)
     pictureBox.replaceChildren(node)
     if (typeof p === 'object') {
       // The answer in the tab's title only once it is revealed.
@@ -401,17 +415,21 @@ export function mountArtPage(): void {
     if (focus) node.querySelector<HTMLElement>('.art-view-title')?.focus()
   }
   const showPicture = async (id: number, focus: boolean) => {
+    const mine = ++asked
+    pending?.abort()
     openId = id
+    document.title = TITLE
     list.hidden = true
     view.hidden = false
+    // Keep just the slot for the return trip, without the previous picture, names or answer.
+    body.querySelector(`li[data-id="${id}"]`)?.replaceChildren()
     back.href = listHref(state)
-    const p = known.get(id)
-    if (p) return drawPicture(p, focus)
     pictureBox.replaceChildren(skeleton(pictureShapes(), { what: ART_WHAT.picture, className: 'art-view-wait' }))
     await signedIn
+    if (mine !== asked) return
     const answer = await readPicture(sources(), id, ctx.signedIn)
-    if (openId !== id) return
-    if (typeof answer === 'object') known.set(answer.id, answer)
+    if (mine !== asked) return
+    if (shownState && (typeof answer !== 'object' || answer.revealed !== (shownState === 'revealed'))) clearGrid()
     drawPicture(answer, focus)
   }
 
@@ -431,17 +449,37 @@ export function mountArtPage(): void {
       history.replaceState(null, '', back.href)
       state = stateOf(new URL(back.href, location.href).searchParams.get('state'))
       stateSwitch.select(state, { silent: true, animate: false })
-      showList(from)
+      void showList(from)
     }
   })
-  addEventListener('popstate', () => {
+  const navigate = (focus: boolean) => {
     const from = openId
     state = stateOf(params().get('state'))
     stateSwitch.select(state, { silent: true, animate: false })
     const id = wantedPicture()
-    if (id) void showPicture(id, true)
-    else showList(from)
-  })
+    if (id) void showPicture(id, focus)
+    else void showList(from)
+  }
+  // A tab restored from the background or back-forward cache needs fresh public data, even at the same address.
+  let suspended = false
+  const suspend = () => {
+    if (suspended) return
+    suspended = true
+    ++asked
+    pending?.abort()
+    document.title = TITLE
+    pictureBox.replaceChildren()
+    clearGrid()
+  }
+  const resume = () => {
+    if (!suspended || document.hidden) return
+    suspended = false
+    navigate(false)
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? suspend() : resume(), { signal })
+  addEventListener('popstate', () => { if (!suspended) navigate(true) }, { signal })
+  addEventListener('pagehide', suspend, { signal })
+  addEventListener('pageshow', resume, { signal })
 
   const id = wantedPicture()
   if (id) void showPicture(id, false)

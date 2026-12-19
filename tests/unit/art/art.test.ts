@@ -92,6 +92,7 @@ describe('asking the school', () => {
     const page = await readGallery(src(200, { pictures: [revealed], nextBefore: null }, seen), { state: 'revealed', before: 30 })
     expect(seen.url).toBe('https://api.test/v1/clubs/art/pictures?state=revealed&before=30')
     expect(seen.init?.credentials).toBeUndefined()
+    expect(seen.init?.cache).toBe('no-store')
     expect(typeof page === 'object' && page.pictures[0].word).toBe('樱桃')
     await readGallery(src(200, { pictures: [], nextBefore: null }, seen), { state: 'waiting', signedIn: true })
     expect(seen.url).toBe('https://api.test/v1/clubs/art/pictures?state=waiting')
@@ -104,6 +105,7 @@ describe('asking the school', () => {
     expect(await readGallery(src(404, failure('not_found')), { state: 'waiting' })).toBe('unreachable')
     expect(await readGallery(src(200, { nope: 1 }), { state: 'waiting' })).toBe('unreachable')
     expect(await readPicture(src(404, failure('not_found')), 5)).toBe('missing')
+    expect(await readPicture(src(200, { picture: waiting }), 5)).toBe('unreachable')
     expect(await readPicture(src(503, failure('club_closed')), 5)).toBe('closed')
     // The older way of writing the code is still read.
     expect(await readPicture(src(503, { error: 'club_closed' }), 5)).toBe('closed')
