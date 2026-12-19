@@ -3,6 +3,7 @@
 // head has how many students are there, from the same snapshot as the map and read with it (live-mount.ts); its body
 // what is going on now, read from the answers the clubs' own pages read; its foot the way to the place on the map and
 // to the club's own page.
+import { poll as startPoll } from './poll'
 import { site } from '../../config/site'
 import { notice } from '../ui/notice'
 import { badge, type BadgeTone } from '../ui/badge'
@@ -254,7 +255,6 @@ function schoolClock(moment: Date): { date: string; hour: number } {
   return { date: `${get('year')}-${get('month')}-${get('day')}`, hour: Number(get('hour')) }
 }
 
-type Poll = (everyMs: number, read: () => Promise<void>) => void
 
 /** Fills a card's body, and turns it grey when the place is closed. */
 function fill(root: ParentNode, key: ClubKey, nodes: Node[], closed = false): void {
@@ -266,33 +266,41 @@ function fill(root: ParentNode, key: ClubKey, nodes: Node[], closed = false): vo
 }
 
 /** Reads, every so often while the page is in view, what the poetry club, art club, football club and library cards show. */
-export function mountClubReads(root: ParentNode, poll: Poll): void {
+export function mountClubReads(root: ParentNode, signal: AbortSignal): void {
+  const poll = (everyMs: number, read: () => Promise<void>) => {
+    signal.addEventListener('abort', startPoll(everyMs, read), { once: true })
+  }
   const src = sources()
   if (cardOf(root, 'poetry'))
     poll(POETRY_EVERY_MS, async () => {
       const today = schoolDay(new Date())
       const [chain, poemle] = await Promise.all([readChainToday(src), readPoemleDay(src, addDays(today, -1))])
+      if (signal.aborted) return
       fill(root, 'poetry', poetryBody(chain, poemle))
     })
   if (cardOf(root, 'art'))
     poll(ART_EVERY_MS, async () => {
       let state: ArtState = 'waiting'
       let answer = await readGallery(src, { state })
+      if (signal.aborted) return
       if (typeof answer === 'object' && !answer.pictures.length) {
         state = 'revealed'
         answer = await readGallery(src, { state })
       }
+      if (signal.aborted) return
       fill(root, 'art', artBody(answer, state), answer === 'closed')
     })
   if (cardOf(root, 'football'))
     poll(FOOTBALL_EVERY_MS, async () => {
       const now = schoolClock(new Date())
       const answer = await readResults(src, null)
+      if (signal.aborted) return
       fill(root, 'football', footballBody(answer, nextMatchDay(now.date, now.hour), now.date), answer === 'closed')
     })
   if (cardOf(root, 'library'))
     poll(LIBRARY_EVERY_MS, async () => {
       const catalog = await readCatalog(src, { division: null, month: null })
+      if (signal.aborted) return
       fill(root, 'library', libraryBody(catalog), catalog === 'missing')
     })
 }

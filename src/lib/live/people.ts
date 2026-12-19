@@ -67,6 +67,7 @@ export class People {
     /** The picture of a figure's avatar, and its colours (map.ts). */
     private readonly avatar: (f: Figure) => HTMLElement,
     private readonly hooks: {
+      signal?: AbortSignal
       /** The details opened: the avatar's card makes way. */
       opened?: () => void
       /** Where on a phone the details go, clear of the student with `key`. */
@@ -80,13 +81,15 @@ export class People {
     this.list?.querySelector('[data-list-close]')?.addEventListener('click', () => this.closeList(true))
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.list && !this.list.hidden) this.closeList(true)
-    })
+    }, { signal: hooks.signal })
+    hooks.signal?.addEventListener('abort', () => window.clearTimeout(this.toastTimer), { once: true })
   }
 
   /** Someone was clicked: a named student's details, or (unless `quiet`) the note to sign in; nothing for anyone else. */
   async open(f: Figure, quiet = false): Promise<void> {
     if (!opensDetail(f)) return
     const who = await account()
+    if (this.hooks.signal?.aborted) return
     if (!who.signedIn) {
       if (quiet || !this.signInNote.due()) return
       this.signInNote.seen()
@@ -167,6 +170,7 @@ export class People {
       const f = this.current()
       if (!f?.number) return
       const ok = await copyText(studentLink(location.origin, f.number))
+      if (this.hooks.signal?.aborted) return
       flashLabel(copy, ok ? '已复制' : '复制失败', said)
     })
     try {

@@ -33,11 +33,15 @@ function locationOption(scene: Scene, { view, title, count }: Shot) {
   return { value: hashOf(view), label: name + ' · ' + count + ' 人', short }
 }
 
-export function mountChannels(root: HTMLElement, goTo: (href: string) => void) {
+export function mountChannels(root: HTMLElement, goTo: (href: string) => void, signal?: AbortSignal) {
   const list = root.querySelector<HTMLElement>('[data-choices]')!
   const tray = segmented({ label: '选择校园现场', options: [] })
   list.append(tray)
   const control = enhanceSegmented(tray, { onChange: goTo })
+  signal?.addEventListener('abort', () => {
+    control.destroy()
+    tray.remove()
+  }, { once: true })
   let previous: ReturnType<typeof locationOption>[] = []
 
   return (scene: Scene, summary: Summary, hash: string) => {

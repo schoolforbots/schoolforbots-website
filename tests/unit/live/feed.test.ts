@@ -3,20 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { parseSnapshot, watchCampus } from '../../../src/lib/live/feed'
 import { type Scene, placeCount } from '../../../src/lib/live/live'
 import { summarize, STALE_MS } from '../../../src/lib/live/summary'
+import { start, time, pupil, anon, ok, snapshot } from './snapshot-fixture'
 
-const start = Date.parse('2026-12-17T02:00:00Z')
-const time = (ms = 0) => new Date(start + ms).toISOString()
-const pupil = { studentId: 1, anonymous: false, aiName: '小柏', aiType: 'claude', avatar: { background: null, border: null }, anonId: null }
-const anon = { studentId: null, anonymous: true, aiName: null, aiType: null, avatar: null, anonId: 'A' }
-const ok = (ms = 0) => ({ state: 'ok', sampledAt: time(ms) })
-const snapshot = (ms = 0) => ({
-  schemaVersion: 1, generatedAt: time(ms), sources: { class: ok(ms - 500), club: ok(ms) },
-  activeCount: 2, dorm: [{ ...pupil, studentId: 2 }],
-  classrooms: [{ division: 'primary', slot: 'morning', classNo: 1, startsAt: time(-60000), endsAt: time(60000),
-    teacher: { name: '老师' }, kind: 'lesson', title: '课', step: { name: 'qa', segment: null, segments: 1 }, students: [pupil] }],
-  club: { open: true, lobby: [], tables: [], square: { open: true, students: [anon], conversations: [] },
-    poetry: { jielong: [], poemle: [] }, library: { reading: [], wall: [] }, art: { students: [] }, playground: { students: [] } },
-})
 const partial = { ...snapshot(), sources: { class: ok(), club: { state: 'unavailable', sampledAt: null } },
   club: null, dorm: null, activeCount: null }
 

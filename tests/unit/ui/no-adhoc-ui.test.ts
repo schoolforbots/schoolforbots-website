@@ -114,8 +114,6 @@ const SWITCHES_ALLOWED: Counts = {
 
 /* Buttons that are not the shared one, and why. */
 const BUTTONS_ALLOWED: Counts = {
-  // The title bars of the map's two floating panels: the whole bar folds its panel, a heading more than a button.
-  'components/live/LiveCampus.astro': 2,
   // Starlight's docs menu button, placed and hidden on wide screens by Starlight's own layered rules, which the shared
   // button's display would outweigh; styles/starlight.css gives it the bar's other buttons' look.
   'components/starlight/MobileMenuToggle.astro': 1,
@@ -211,8 +209,6 @@ describe('no hand-made switches or loading lines', () => {
     const allowed: Counts = {
       // The school's status above the homepage title: its own component, an icon, the words and a link in one line.
       'components/StatusStrip.astro': 1,
-      // Over the map: the note that comes and goes at its foot, and a "+N" drawn among the avatars.
-      'components/live/LiveCampus.astro': 2,
     }
     expect(compare(scanRules(PILL), allowed, 'hand-made badges', 'components/ui/Badge.astro or lib/ui/badge.ts')).toEqual([])
   })
@@ -221,9 +217,7 @@ describe('no hand-made switches or loading lines', () => {
     // The glossary's terms in the docs are built as HTML trees at build time, where no component runs: the same
     // attributes as tooltipAttrs(), with its class.
     expect(compare(scan(TOOLTIP_ROLE), { 'lib/glossary/hast-terms.mjs': 1 }, 'hand-made tooltip roles', 'components/ui/Tooltip.astro or lib/ui/tooltip.ts')).toEqual([])
-    // Drawn on the map, not tooltips: the note at its foot, a student's card beside the avatar, the room's title, a
-    // tossed card in a game.
-    expect(compare(scanRules(FLOATING), { 'components/live/LiveCampus.astro': 4 }, 'hand-made floating cards', 'components/ui/Tooltip.astro or lib/ui/tooltip.ts')).toEqual([])
+    expect(compare(scanRules(FLOATING), {}, 'hand-made floating cards', 'components/ui/Tooltip.astro or lib/ui/tooltip.ts')).toEqual([])
   })
 
   it('menus of links use the shared one', () => {

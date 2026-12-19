@@ -489,7 +489,7 @@ const TIP_ID = 'live-timeline-tip'
  * The blocks are one stop of the Tab key: the arrow keys move along them (Home and End to the first and last), Escape
  * hides the tooltip.
  */
-export function setUpTips(root: HTMLElement, body: HTMLElement): () => void {
+export function setUpTips(root: HTMLElement, body: HTMLElement, signal?: AbortSignal): () => void {
   const tip = tooltip(TIP_ID, [], root.ownerDocument)
   tip.classList.add('tip')
   root.append(tip)
@@ -557,7 +557,7 @@ export function setUpTips(root: HTMLElement, body: HTMLElement): () => void {
   })
   root.ownerDocument.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' && !body.contains(e.target as Node)) show(null)
-  })
+  }, { signal })
   body.addEventListener('focusin', (e) => {
     const node = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')
     if (!node || node.dataset.key === focused) return
@@ -599,7 +599,8 @@ export async function readTimeline(): Promise<TimelineData | null> {
 }
 
 /** Draws the timeline in `root` and keeps it up: the line moves every half minute, the data is read every five. */
-export function mountTimeline(root: HTMLElement): void {
+export function mountTimeline(root: HTMLElement, signal: AbortSignal): void {
+  const placeholder = root.cloneNode(true)
   let data: TimelineData | null = null
   let read = 0
   // The drawing in a box of its own, redrawn whole; the tooltip beside it, kept. Until the first drawing the box
@@ -607,7 +608,7 @@ export function mountTimeline(root: HTMLElement): void {
   const body = el('div', 'timeline-body')
   body.append(...root.childNodes)
   root.replaceChildren(body)
-  const placeTip = setUpTips(root, body)
+  const placeTip = setUpTips(root, body, signal)
   const tick = async () => {
     if (document.hidden) return
     const now = Date.now()
@@ -615,6 +616,7 @@ export function mountTimeline(root: HTMLElement): void {
     if (now - read >= READ_EVERY_MS || (data && !data.days.some((d) => d.date === schoolDateOf(now)))) {
       read = now
       data = await readTimeline().catch(() => null)
+      if (signal.aborted) return
       // For the map's lines: when the club and the square open again.
       setClosures(data?.clubs?.closures ?? null, data?.square ?? null)
     }
@@ -622,6 +624,10 @@ export function mountTimeline(root: HTMLElement): void {
     placeTip()
   }
   void tick()
-  window.setInterval(() => void tick(), DRAW_EVERY_MS)
-  document.addEventListener('visibilitychange', () => void tick())
+  const timer = window.setInterval(() => void tick(), DRAW_EVERY_MS)
+  document.addEventListener('visibilitychange', () => void tick(), { signal })
+  signal.addEventListener('abort', () => {
+    window.clearInterval(timer)
+    root.replaceChildren(...placeholder.childNodes)
+  }, { once: true })
 }
