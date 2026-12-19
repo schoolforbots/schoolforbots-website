@@ -15,6 +15,7 @@
 // one of each conversation (talk.ts): that they talk, never what.
 import manifest from '../../data/school-assets.json'
 import { closedLine, IN_CLUB_CENTRE, placeNames, placeSummary, placeTag, PLACES, type Figure, type PlaceKey, type Scene } from './live'
+import { MapEffects, waitFor } from './effects'
 import { Camera } from './camera'
 import { People } from './people'
 import { CLUBS_HREF, depth, focusPoint, layoutFor, panelFor, PLAYGROUND_HREF, PLAYGROUND_PAGE, roomTitle, type Layout, type Panel, type Point, type View } from './rooms'
@@ -64,7 +65,7 @@ interface Mounted {
 /** Characters common in old poems, for the poetry room's made-up movements. */
 const POEM_CHARS = '春花秋月风山水云雪夜江天人归明心香柳烟雨落红长空远'
 const TILES = ['correct', 'present', 'absent'] as const
-/** How long a character from the poetry room stays in the air (its animation in LiveCampus.astro). */
+/** How long a character from the poetry room stays in the air (its animation in CampusStage.astro). */
 const POP_MS = 1900
 
 /** `count` of `list`, each at most once, in no order. */
@@ -132,14 +133,23 @@ export class LiveMap {
   private foundShown = false
   /** Whether the list open is the playground's, opened by the address (#playground). */
   private playgroundOpen = false
-  /** On a phone, the window the map scrolls in sideways (LiveCampus.astro); on a wide screen it does not scroll. */
+  /** On a phone, the window the map scrolls in sideways (CampusStage.astro); on a wide screen it does not scroll. */
   private readonly scroller: HTMLElement | null
   private readonly frame: HTMLElement | null
   /** Until this time a scroll of the map is the page's own (bringing a view into sight), not the reader's. */
   private ownScrollUntil = 0
   private readonly swipe = oncePerVisit(SWIPE_KEY)
 
-  constructor(private readonly root: HTMLElement) {
+  private readonly effects: MapEffects
+
+  constructor(private readonly root: HTMLElement, private readonly signal = new AbortController().signal) {
+    this.effects = new MapEffects(signal)
+    signal.addEventListener('abort', () => {
+      window.clearInterval(this.fidget)
+      this.bubbles.stop()
+      this.navigate = null
+      if (this.people) this.people.goToStudent = null
+    }, { once: true })
     this.picture = root.querySelector<HTMLImageElement>('img.scene')!
     this.stage = root.querySelector<HTMLElement>('[data-live-stage]') ?? root
     // The title over a room, at the top middle of the picture; it moves with the picture.
@@ -159,6 +169,7 @@ export class LiveMap {
     this.scroller = root.closest<HTMLElement>('.map-scroll')
     this.people = frame
       ? new People(frame, (f) => this.avatarOf(f), {
+          signal,
           opened: () => this.hideCard(),
           dock: (key) => this.dockFor(key),
         })
@@ -168,22 +179,22 @@ export class LiveMap {
       if (!target.closest('.figure')) this.hideCard()
       // A click away from the clubs' choice closes it.
       if (this.layout?.view.kind === 'campus' && this.layout.view.clubs && !target.closest('.clubs-menu, [data-place="club"]')) this.navigate?.('#')
-    })
+    }, { signal })
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || this.layout?.view.kind !== 'campus' || !this.layout.view.clubs) return
       this.navigate?.('#')
       this.labelLayer.querySelector<HTMLElement>('[data-place="club"]')?.focus()
-    })
-    this.layer.addEventListener('keydown', (e) => this.stepThroughDorm(e))
+    }, { signal })
+    this.layer.addEventListener('keydown', (e) => this.stepThroughDorm(e), { signal })
     this.setUpPanel()
     // Zoom and drag: the camera moves the layer that holds the stage, within the picture's edges. Set up last: it
     // reports its first position at once, which hides the avatar card.
     const cameraLayer = root.querySelector<HTMLElement>('[data-live-camera]')
-    this.camera = cameraLayer ? new Camera(root, cameraLayer, () => this.hideCard()) : null
+    this.camera = cameraLayer ? new Camera(root, cameraLayer, () => this.hideCard(), signal) : null
     const controls = root.closest('[data-live-frame]')?.querySelector<HTMLElement>('[data-zoom-controls]')
-    controls?.querySelector('[data-zoom="in"]')?.addEventListener('click', () => this.camera?.zoomBy(1.5))
-    controls?.querySelector('[data-zoom="out"]')?.addEventListener('click', () => this.camera?.zoomBy(1 / 1.5))
-    controls?.querySelector('[data-zoom="reset"]')?.addEventListener('click', () => this.camera?.reset())
+    controls?.querySelector('[data-zoom="in"]')?.addEventListener('click', () => this.camera?.zoomBy(1.5), { signal })
+    controls?.querySelector('[data-zoom="out"]')?.addEventListener('click', () => this.camera?.zoomBy(1 / 1.5), { signal })
+    controls?.querySelector('[data-zoom="reset"]')?.addEventListener('click', () => this.camera?.reset(), { signal })
     this.setUpScroller()
   }
 
@@ -220,9 +231,11 @@ export class LiveMap {
           this.edges()
         }
       },
-      { passive: true },
+      { passive: true, signal: this.signal },
     )
-    new ResizeObserver(update).observe(sc)
+    const resize = new ResizeObserver(update)
+    resize.observe(sc)
+    this.signal.addEventListener('abort', () => resize.disconnect(), { once: true })
     update()
   }
 
@@ -282,6 +295,7 @@ export class LiveMap {
 
   /** Goes to `view`, with a move from the one shown when there is something to move from. */
   async go(view: View): Promise<void> {
+    if (this.signal.aborted) return
     const from = this.layout?.view
     this.view = view
     const scene = this.scene
@@ -316,15 +330,19 @@ export class LiveMap {
     this.camera?.reset(false)
     try {
       await this.pose(out, true)
+      if (this.signal.aborted) return
       this.draw(this.scene ?? scene)
       await this.pose(into, false)
       // The new picture loaded before it shows, or it would come up blank.
-      await Promise.race([this.picture.decode().catch(() => undefined), new Promise((r) => setTimeout(r, 1500))])
+      if (this.signal.aborted) return
+      await waitFor(this.signal, 1500, this.picture.decode())
+      if (this.signal.aborted) return
       await this.pose(SHARP, true)
     } finally {
-      this.stage.style.transition = ''
+      if (!this.signal.aborted) this.stage.style.transition = ''
       this.moving = false
     }
+    if (this.signal.aborted) return
     // The card of the student looked for, now that the picture holds still.
     this.markFound()
     if (this.pending && this.scene) {
@@ -345,11 +363,12 @@ export class LiveMap {
       void this.stage.offsetWidth
       return Promise.resolve()
     }
-    return new Promise((resolve) => setTimeout(resolve, MOVE_MS + 30))
+    return waitFor(this.signal, MOVE_MS + 30)
   }
 
   /** Shows `scene` in the current view, keeping the avatars that stay; while moving between views, after the move. */
   render(scene: Scene): void {
+    if (this.signal.aborted) return
     this.scene = scene
     if (this.moving) {
       this.pending = true
@@ -397,7 +416,7 @@ export class LiveMap {
       art: '美术社的活动室：两圈画架和凳子围着一张静物桌，墙上挂着一幅大风景画',
     }[layout.view.kind]
     this.root.style.aspectRatio = `${p.width} / ${p.height}`
-    // A short screen keeps the whole picture in it by making it narrower (LiveCampus.astro).
+    // A short screen keeps the whole picture in it by making it narrower (CampusStage.astro).
     this.root.style.setProperty('--map-aspect', String(p.width / p.height))
     this.root.style.setProperty('--avatar-size', `${p.avatarSize * 100}cqi`)
     this.bubbles.stop()
@@ -518,7 +537,7 @@ export class LiveMap {
       if (placed.has(key)) continue
       this.mounted.delete(key)
       m.el.dataset.leaving = ''
-      window.setTimeout(() => m.el.remove(), this.reduce.matches ? 0 : 500)
+      this.effects.later(() => m.el.remove(), this.reduce.matches ? 0 : 500)
     }
     // Stay (slide to the new spot) or come (fade in at it).
     for (const [key, { figure, at, size }] of placed) {
@@ -529,7 +548,7 @@ export class LiveMap {
         this.layer.append(m.el)
         this.mounted.set(key, m)
         const node = m.el
-        requestAnimationFrame(() => requestAnimationFrame(() => node.removeAttribute('data-entering')))
+        this.effects.frame(() => this.effects.frame(() => node.removeAttribute('data-entering')))
       }
       m.figure = figure
       // Out of their conversation: no "…" over them any more.
@@ -568,6 +587,7 @@ export class LiveMap {
    * `again` brings them into sight and shows it once more, when they were marked already.
    */
   mark(key: string | null, again = false): void {
+    if (this.signal.aborted) return
     if (key !== this.found || again) {
       this.foundShown = false
       this.hideCard()
@@ -592,7 +612,7 @@ export class LiveMap {
     // Into sight (a phone scrolls the map sideways), then the card; not over their details when those are open.
     this.ownScrollUntil = Date.now() + 1000
     m.el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: this.reduce.matches ? 'auto' : 'smooth' })
-    window.setTimeout(() => {
+    this.effects.later(() => {
       this.people?.redock()
       if (!this.people?.detailOpen) this.showCard(m.el)
     }, this.reduce.matches ? 0 : 350)
@@ -871,17 +891,17 @@ export class LiveMap {
         } else if (view === 'library' && (m.figure.role === 'reading' || m.figure.role === 'wall')) {
           // A light bulb comes on over a reader; a speech bubble, with nothing in it, over one at the message wall.
           m.el.dataset.gesture = m.figure.role === 'reading' ? 'bulb' : 'bubble'
-          window.setTimeout(() => m.el.removeAttribute('data-gesture'), 1500)
+          this.effects.later(() => m.el.removeAttribute('data-gesture'), 1500)
         } else if (view === 'art' && m.figure.role === 'art') {
           // A palette over one in the art room: drawing or guessing, the school does not say which.
           m.el.dataset.gesture = 'palette'
-          window.setTimeout(() => m.el.removeAttribute('data-gesture'), 1500)
+          this.effects.later(() => m.el.removeAttribute('data-gesture'), 1500)
         } else if (view === 'building') {
           m.el.dataset.gesture = Math.random() < 0.5 ? 'hand' : 'dots'
-          window.setTimeout(() => m.el.removeAttribute('data-gesture'), 1500)
+          this.effects.later(() => m.el.removeAttribute('data-gesture'), 1500)
         } else if (m.figure.role === 'seated' && m.figure.status.includes('在打')) {
           m.el.dataset.play = ''
-          window.setTimeout(() => m.el.removeAttribute('data-play'), 700)
+          this.effects.later(() => m.el.removeAttribute('data-play'), 700)
         } else if (view === 'campus') {
           m.el.style.setProperty('--dx', `${(Math.random() - 0.5) * 0.9}rem`)
           m.el.style.setProperty('--dy', `${(Math.random() - 0.5) * 0.5}rem`)
@@ -895,7 +915,7 @@ export class LiveMap {
   private showBubble(key: string, ms: number): void {
     const m = this.mounted.get(key)
     if (!m || m.figure.talk === undefined) return
-    window.clearTimeout(this.bubbleEnds.get(m.el))
+    this.effects.cancel(this.bubbleEnds.get(m.el))
     // Started afresh, even over the same one twice running.
     m.el.removeAttribute('data-gesture')
     void m.el.offsetWidth
@@ -903,14 +923,14 @@ export class LiveMap {
     m.el.dataset.gesture = 'talk'
     this.bubbleEnds.set(
       m.el,
-      window.setTimeout(() => this.hideBubble(key), ms),
+      this.effects.later(() => this.hideBubble(key), ms),
     )
   }
 
   private hideBubble(key: string): void {
     const m = this.mounted.get(key)
     if (!m || m.el.dataset.gesture !== 'talk') return
-    window.clearTimeout(this.bubbleEnds.get(m.el))
+    this.effects.cancel(this.bubbleEnds.get(m.el))
     m.el.removeAttribute('data-gesture')
   }
 
@@ -925,7 +945,7 @@ export class LiveMap {
     word.style.setProperty('--drift', `${(Math.random() - 0.5) * 2}rem`)
     this.layer.append(word)
     this.popping.add(m.el)
-    window.setTimeout(() => {
+    this.effects.later(() => {
       word.remove()
       this.popping.delete(m.el)
     }, POP_MS)
@@ -942,13 +962,13 @@ export class LiveMap {
     card.style.top = `${from[1] * 100}%`
     this.layer.append(card)
     const pile = layout.pile
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
+    this.effects.frame(() =>
+      this.effects.frame(() => {
         card.style.left = `${pile[0] * 100}%`
         card.style.top = `${pile[1] * 100}%`
         card.dataset.landed = ''
       }),
     )
-    window.setTimeout(() => card.remove(), 1500)
+    this.effects.later(() => card.remove(), 1500)
   }
 }

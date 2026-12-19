@@ -42,16 +42,17 @@ export class Camera {
     private readonly frame: HTMLElement,
     private readonly layer: HTMLElement,
     private readonly onChange: (c: CameraState) => void = () => undefined,
+    signal?: AbortSignal,
   ) {
-    frame.addEventListener('wheel', (e) => this.wheel(e), { passive: false })
+    frame.addEventListener('wheel', (e) => this.wheel(e), { passive: false, signal })
     frame.addEventListener('dblclick', (e) => {
       if ((e.target as HTMLElement).closest('a, button')) return
       const r = frame.getBoundingClientRect()
       this.set(zoomAt(this.state, this.state.scale * 2, e.clientX - r.left, e.clientY - r.top, r.width, r.height), true)
-    })
-    frame.addEventListener('pointerdown', (e) => this.down(e))
-    frame.addEventListener('pointermove', (e) => this.move(e))
-    for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) frame.addEventListener(type, (e) => this.up(e))
+    }, { signal })
+    frame.addEventListener('pointerdown', (e) => this.down(e), { signal })
+    frame.addEventListener('pointermove', (e) => this.move(e), { signal })
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) frame.addEventListener(type, (e) => this.up(e), { signal })
     // A drag is not a click: swallow the click that ends one, before the label or avatar under it hears it.
     frame.addEventListener(
       'click',
@@ -61,9 +62,11 @@ export class Camera {
         e.preventDefault()
         e.stopPropagation()
       },
-      true,
+      { capture: true, signal },
     )
-    new ResizeObserver(() => this.set(this.state, false)).observe(frame)
+    const resize = new ResizeObserver(() => this.set(this.state, false))
+    resize.observe(frame)
+    signal?.addEventListener('abort', () => resize.disconnect(), { once: true })
     this.apply(false)
   }
 

@@ -1,11 +1,10 @@
-import { poll } from './poll'
+import { waitFor } from './effects'
 import { summarize, type Summary } from './summary'
 import { mountChannels } from './channels'
-import { site } from '../../config/site'
 import { mountTimeline } from './timeline'
 import { placeNames, type Figure, type Scene } from './live'
-import { LiveMap } from './map'
-import { watchCampus } from './feed'
+import type { LiveMap } from './map'
+import { mountCampusStage } from './stage'
 import { findStudent, parseStudentNumber, searchStudents, viewOf } from './find'
 import { hashOf, parseHash } from './rooms'
 import { skeletonWord } from '../ui/skeleton'
@@ -15,10 +14,8 @@ import { copyText, deliverPicture, flashLabel, shotFileName, stampLine } from '.
 import { drawStage } from './snapshot'
 import { listHeight } from './fit'
 
-const PAGE_EVERY_MS = 5000
 /** What the search's placeholder says is read, before the first snapshot. */
 const FIND_WHAT = '校园里的情况'
-const sources = () => ({ api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init) })
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
@@ -42,7 +39,7 @@ interface Find {
   goToStudent: (f: Figure) => void
 }
 
-function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) => Promise<void> | undefined): Find {
+function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Promise<void>, signal: AbortSignal): Find {
   const box = root.querySelector<HTMLElement>('[data-live-find]')
   const input = box?.querySelector('input')
   const list = box?.querySelector<HTMLElement>('[data-find-list]') ?? null
@@ -60,10 +57,12 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     history.replaceState(history.state, '', url)
   }
 
+  let revision = 0
   const update = async (move: boolean, again = false) => {
+    const current = ++revision
     if (!out) return
     if (id === null) {
-      map?.mark(null)
+      map.mark(null)
       out.hidden = true
       return
     }
@@ -75,20 +74,21 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     }
     const found = findStudent(scene, id)
     // Where they are first, then the mark: marked on the way, their card would come up in the view being left.
-    if (found.figure && map) {
+    if (found.figure) {
       const href = hashOf(viewOf(found.figure))
       const here = location.hash || '#'
       if (following !== here) following = null
       if (move || (following !== null && href !== here)) {
         following = href
         await goTo(href)
+        if (signal.aborted || current !== revision) return
       }
     }
-    map?.mark(found.figure?.key ?? null, again)
+    map.mark(found.figure?.key ?? null, again)
     // With no avatar of their own: in the "+N" of a crowded dorm or playground on the campus, or of the room they are in
     // (the art club's stools, the library's chairs), when that room is the one shown.
     const f = found.figure
-    const folded = f !== null && map !== null && (f.place === 'dorm' || f.place === 'playground' || hashOf(map.currentView) === hashOf(viewOf(f))) && !map.shows(f.key)
+    const folded = f !== null && (f.place === 'dorm' || f.place === 'playground' || hashOf(map.currentView) === hashOf(viewOf(f))) && !map.shows(f.key)
     out.textContent = found.text + (folded ? `（${placeNames[f.place]}人多，地图上收在"+N"里，点开能看到）` : '')
     out.hidden = false
   }
@@ -126,7 +126,7 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     const most = listHeight(top, vv.offsetTop + vv.height, Number.parseFloat(getComputedStyle(list).maxHeight) || usual)
     list.style.maxHeight = `${most}px`
   }
-  window.visualViewport?.addEventListener('resize', fitList)
+  window.visualViewport?.addEventListener('resize', fitList, { signal })
 
   // The matches for what is in the box, from everyone the map knows by name now.
   const showMatches = () => {
@@ -141,7 +141,7 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
         li.setAttribute('role', 'option')
         const who = el('span', 'who')
         who.append(el('strong', undefined, f.name), el('code', undefined, f.number ?? ''))
-        li.append(map?.avatarOf(f) ?? el('span'), who, el('span', 'what', f.place === 'dorm' ? '在宿舍楼' : f.status))
+        li.append(map.avatarOf(f), who, el('span', 'what', f.place === 'dorm' ? '在宿舍楼' : f.status))
         // Picked on pressing, before the box loses the focus and closes the list.
         li.addEventListener('pointerdown', (e) => {
           e.preventDefault()
@@ -170,7 +170,7 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     id = Number(f.number.slice(1))
     keep(id)
     void update(true)
-    map?.showDetail(f)
+    map.showDetail(f)
   }
 
   const reset = () => {
@@ -179,7 +179,7 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     void update(false)
   }
 
-  // ---- A phone: the search folds to a button beside the places' panel and opens under it (LiveCampus.astro).
+  // ---- A phone: the search folds to a button beside the places' panel and opens under it (CampusStage.astro).
   const side = root.querySelector<HTMLElement>('[data-live-side]')
   const opener = root.querySelector<HTMLElement>('[data-find-open]')
   /** Whether the search is folded to its button: on a phone, where that button shows. */
@@ -198,11 +198,11 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
   })
   // Left empty, it folds again when the focus goes elsewhere.
   input?.addEventListener('blur', () =>
-    window.setTimeout(() => {
-      if (pressingOpener || !folds() || input.value || id !== null) return
+    void waitFor(signal, 0).then(() => {
+      if (signal.aborted || pressingOpener || !folds() || input.value || id !== null) return
       if (side?.contains(document.activeElement)) return
       setOpen(false)
-    }, 0),
+    }),
   )
 
   input?.addEventListener('input', () => {
@@ -278,6 +278,7 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
     }
     first = false
     await update(move)
+    if (signal.aborted) return
     // The matches open keep up with the snapshots.
     if (list && !list.hidden && document.activeElement === input) {
       const keepActive = active
@@ -289,13 +290,14 @@ function setUpFind(root: HTMLElement, map: LiveMap | null, goTo: (href: string) 
 }
 
 /** The way to share the view, in the places' panel: its address copied, and a picture of it (share.ts, snapshot.ts). */
-function setUpShare(root: HTMLElement, map: LiveMap): void {
+function setUpShare(root: HTMLElement, map: LiveMap, signal: AbortSignal): void {
   const row = root.querySelector<HTMLElement>('[data-live-share]')
   const said = row?.querySelector<HTMLElement>('[data-share-said]') ?? null
   const copy = row?.querySelector<HTMLElement>('[data-share-copy]')
   const shot = row?.querySelector<HTMLElement>('[data-share-shot]')
   copy?.addEventListener('click', async () => {
     const ok = await copyText(location.href)
+    if (signal.aborted) return
     flashLabel(copy, ok ? '已复制' : '复制失败', said)
   })
   shot?.addEventListener('click', async () => {
@@ -303,11 +305,14 @@ function setUpShare(root: HTMLElement, map: LiveMap): void {
     setButtonBusy(shot, true)
     try {
       // Not halfway between two views.
-      for (let i = 0; map.busy && i < 40; i++) await new Promise((r) => setTimeout(r, 100))
+      for (let i = 0; map.busy && !signal.aborted && i < 40; i++) await waitFor(signal, 100)
+      if (signal.aborted) return
       const now = new Date()
       const blob = await drawStage(map.stageEl, stampLine(map.placeName, now))
+      if (signal.aborted) return
       await deliverPicture(blob, shotFileName(map.currentView, now))
     } catch {
+      if (signal.aborted) return
       setButtonBusy(shot, false)
       flashLabel(shot, '截图失败', said)
       return
@@ -316,42 +321,42 @@ function setUpShare(root: HTMLElement, map: LiveMap): void {
   })
 }
 
-export function mountLivePage(): void {
+export function mountLivePage(): () => void {
   const root = document.querySelector<HTMLElement>('[data-live-page]')
-  if (!root) return
-  const mapRoot = root.querySelector<HTMLElement>('[data-live-map]')
-  const map = mapRoot ? new LiveMap(mapRoot) : null
-  // The view is named in the address (#junior, #club/<table>), so the back button leaves a building.
+  const frame = root?.querySelector<HTMLElement>('[data-live-frame]')
+  if (!root || !frame) return () => {}
+
+  const initial = parseHash(location.hash)
   let latest: { scene: Scene; summary: Summary } | undefined
-  const renderChannels = mountChannels(root, href => void goTo(href))
-  const refreshChannels = () => {
+  const { map, signal, dispose } = mountCampusStage(frame, {
+    initial,
+    navigate: goTo,
+    onScene(scene) {
+      void find.update(scene)
+      latest = { scene, summary: summarize(scene, Date.now()) }
+      refreshChannels()
+      renderDoudizhu(root, scene)
+      renderClubCounts(root, scene)
+    },
+  })
+  const renderChannels = mountChannels(root, goTo, signal)
+  function refreshChannels() {
     if (latest) renderChannels(latest.scene, latest.summary, location.hash)
   }
-  const initial = parseHash(location.hash)
-  void map?.go(initial)
+  // Only manual navigation changes the address. Back and forward restore the view without adding history.
+  function goTo(href: string): Promise<void> {
+    if (signal.aborted) return Promise.resolve()
+    if (href !== (location.hash || '#')) history.pushState(null, '', href === '#' ? location.pathname + location.search : href)
+    refreshChannels()
+    return map.go(parseHash(href))
+  }
   if (hashOf(initial) !== '#' && window.scrollY === 0) {
     root.querySelector<HTMLElement>('[data-live-bar]')?.scrollIntoView({ block: 'start' })
   }
-  // The places, tables and classes are links to #… addresses. Followed by the browser, "#" would jump to the top of the
-  // page; instead the page changes the address itself and moves the map, and the back button moves it back.
-  // Changes the address to `href` (a view) and moves the map there; the back button moves it back.
-  const goTo = (href: string) => {
-    if (href !== (location.hash || '#')) history.pushState(null, '', href === '#' ? location.pathname + location.search : href)
-    refreshChannels()
-    return map?.go(parseHash(href))
-  }
-  if (map) map.navigate = (href) => void goTo(href)
-  root.querySelector<HTMLElement>('[data-live-frame]')?.addEventListener('click', (e: MouseEvent) => {
-    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]')
-    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    e.preventDefault()
-    void goTo(a.getAttribute('href') ?? '#')
-  })
   window.addEventListener('popstate', () => {
     refreshChannels()
-    void map?.go(parseHash(location.hash))
-  })
-
+    void map.go(parseHash(location.hash))
+  }, { signal })
   // "在地图上看" on a club's card: the map goes to the place (into its room when it has one), and the page up to the map.
   root.addEventListener('click', (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-map-go]')
@@ -360,27 +365,13 @@ export function mountLivePage(): void {
     void goTo(a.getAttribute('href') ?? '#')
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     root.querySelector<HTMLElement>('[data-live-bar]')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
-  })
+  }, { signal })
 
-  const find = setUpFind(root, map, goTo)
-  if (map) {
-    map.onGoToStudent = find.goToStudent
-    setUpShare(root, map)
-  }
-  watchCampus(sources(), PAGE_EVERY_MS, scene => {
-    const now = Date.now()
-    map?.render(scene)
-    void find.update(scene)
-    latest = { scene, summary: summarize(scene, now) }
-    refreshChannels()
-    renderDoudizhu(root, scene)
-    renderClubCounts(root, scene)
-  })
-
-  // The timeline under the map: today, where the day is now (timeline.ts).
+  const find = setUpFind(frame, map, goTo, signal)
+  map.onGoToStudent = find.goToStudent
+  setUpShare(frame, map, signal)
   const timeline = root.querySelector<HTMLElement>('[data-live-timeline]')
-  if (timeline) mountTimeline(timeline)
-
-  // The clubs' cards: what each shows beside its count, read from the clubs' own answers (clubs.ts).
-  mountClubReads(root, poll)
+  if (timeline) mountTimeline(timeline, signal)
+  mountClubReads(root, signal)
+  return dispose
 }
