@@ -93,6 +93,16 @@ describe("a signed-in parent's student card", () => {
     signedIn.value = true
   })
 
+  it('does not reopen a student card when a guided shot supersedes a pending account check', async () => {
+    const people = new People(frame(), avatar)
+    const s = figure('s:12')
+    people.update([s])
+    const pending = people.open(s)
+    people.closeDetail()
+    await pending
+    expect(people.detailOpen).toBe(false)
+  })
+
   it('opens, makes the avatar’s card go, and docks clear of the student', async () => {
     const f = frame()
     const opened = vi.fn()

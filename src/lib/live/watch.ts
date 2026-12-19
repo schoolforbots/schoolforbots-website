@@ -63,6 +63,8 @@ export function mountWatch(root: HTMLElement) {
     frame.toggleAttribute('data-guided', mode === 'following')
     const status = offline ? '暂时离线' : quiet ? '校园安静' : summary?.state === 'partial' ? '部分实况' : '校园实况'
     text(get('tour-status'), status)
+    // On a fitted shot, put the room name outside the map so it cannot cover the back row.
+    text(get('tour-title'), frame.hasAttribute('data-fit') ? map.placeName : '一分钟导览')
     const paused = held && held !== here ? '刚才的现场已结束，可以自己逛逛。' : '已暂停导览，现场仍在更新。'
     const line = closing ?? (offline ? '暂时连不上校园，稍后再试试。'
       : mode === 'manual' ? paused
@@ -127,13 +129,18 @@ export function mountWatch(root: HTMLElement) {
     const image = frame.querySelector<HTMLImageElement>('img.scene')!
     const { sequence, location } = intent
     const frameTime = stamp
-    const deadline = performance.now() + 3000
-    const again = () => {
-      if (performance.now() < deadline) retry = window.setTimeout(check, 80)
-      else {
-        failed = true
-        draw()
-      }
+    // Decoding can stall even after an image reports complete. Bound the whole attempt,
+    // including the refit; a later snapshot can try again.
+    const deadline = performance.now() + 2500
+    function timeout() {
+      if (id !== revision) return
+      cancelProbe()
+      failed = true
+      draw()
+    }
+    function again() {
+      if (performance.now() >= deadline) return timeout()
+      retry = window.setTimeout(check, 80)
     }
     function check() {
       if (id !== revision || document.hidden) return
@@ -141,11 +148,17 @@ export function mountWatch(root: HTMLElement) {
       if (!image.complete || !image.naturalWidth) return again()
       if (decoded !== image.src) {
         const src = image.src
+        retry = window.setTimeout(timeout, Math.max(0, deadline - performance.now()))
         void image.decode().then(() => {
           if (id !== revision) return
+          window.clearTimeout(retry)
           decoded = src
           check()
-        }, () => { if (id === revision) again() })
+        }, () => {
+          if (id !== revision) return
+          window.clearTimeout(retry)
+          again()
+        })
         return
       }
       const view = map.currentView
@@ -154,6 +167,7 @@ export function mountWatch(root: HTMLElement) {
       if (reading.visibility === 'not-ready') return again()
       if (reading.visibility === 'limited' && !frame.hasAttribute('data-fit')) {
         frame.setAttribute('data-fit', '')
+        draw()
         paint = requestAnimationFrame(check)
         return
       }
@@ -182,7 +196,7 @@ export function mountWatch(root: HTMLElement) {
   }
   document.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.repeat || e.altKey || e.metaKey || e.ctrlKey ||
-        (e.target as HTMLElement).closest('a,button,input,textarea,select')) return
+        (e.target instanceof Element && e.target.closest('a,button,input,textarea,select'))) return
     if (e.key === ' ') { e.preventDefault(); play() }
     if (e.key === 'ArrowRight' && !next.hidden) { e.preventDefault(); next.click() }
     if (e.key === 'Escape') pause()

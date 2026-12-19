@@ -52,6 +52,7 @@ export class People {
   private toastTimer: number | undefined
   /** The key of the student whose details are open. */
   private shown: string | null = null
+  private detailRequest = 0
   private figures: readonly Figure[] = []
   private source: ListSource | null = null
   /** What had focus before the list opened, to give it back on closing. */
@@ -88,8 +89,9 @@ export class People {
   /** Someone was clicked: a named student's details, or (unless `quiet`) the note to sign in; nothing for anyone else. */
   async open(f: Figure, quiet = false): Promise<void> {
     if (this.hooks.signal?.aborted || !opensDetail(f)) return
+    const request = ++this.detailRequest
     const who = await account()
-    if (this.hooks.signal?.aborted) return
+    if (this.hooks.signal?.aborted || request !== this.detailRequest) return
     if (!who.signedIn) {
       if (quiet || !this.signInNote.due()) return
       this.signInNote.seen()
@@ -152,6 +154,7 @@ export class People {
   }
 
   closeDetail(): void {
+    this.detailRequest++
     if (this.detail) this.detail.hidden = true
     this.shown = null
   }
