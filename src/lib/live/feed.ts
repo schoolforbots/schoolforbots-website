@@ -3,7 +3,7 @@ import {
   type LiveSources, type Scene, type Square,
 } from './live'
 import { poll } from './poll'
-import { STALE_MS } from './summary'
+import { sampleTime, STALE_MS } from './facts'
 
 // null is explicitly missing. undefined is an invalid response, never an empty location.
 function sampledAt(source: unknown): string | null | undefined {
@@ -83,8 +83,10 @@ export function watchCampus(src: LiveSources, everyMs: number, render: (scene: S
   function show(scene: Scene) {
     window.clearTimeout(expiry)
     const now = Date.now()
-    const fresh = (at: string | null, previous: number) => at !== null &&
-      Date.parse(at) >= previous && Math.abs(now - Date.parse(at)) <= STALE_MS
+    const fresh = (at: string | null, previous: number) => {
+      const time = sampleTime(at, now)
+      return time !== null && time >= previous
+    }
     const next = visible(scene, fresh(scene.classAt, classTime), fresh(scene.clubAt, clubTime))
     if (next.classAt) classTime = Date.parse(next.classAt)
     if (next.clubAt) clubTime = Date.parse(next.clubAt)
