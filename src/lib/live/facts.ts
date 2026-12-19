@@ -2,10 +2,13 @@ import { classKey, isStudent, type Scene } from './live'
 
 export const STALE_MS = 30_000
 
-export function sampleTime(at: string | null, now: number): number | null {
-  if (!at) return null
-  const time = Date.parse(at)
-  return Math.abs(now - time) <= STALE_MS ? time : null
+export function fresh(time: number | null, now: number, previous = -Infinity): time is number {
+  return time !== null && time >= previous && Math.abs(now - time) <= STALE_MS
+}
+
+function sampleTime(at: string | null, now: number) {
+  const time = at ? Date.parse(at) : null
+  return fresh(time, now) ? time : null
 }
 
 export type Facts = ReturnType<typeof collectFacts>

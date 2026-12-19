@@ -102,3 +102,20 @@ it('refreshes immediately when the tab returns and stops polling on cleanup', as
   await vi.advanceTimersByTimeAsync(60000)
   expect(fetch).toHaveBeenCalledTimes(2)
 })
+
+it('does not revive a withdrawn identity after an outage, even with an equivalent timestamp', async () => {
+  const next = snapshot(15000)
+  const newer = {
+    ...next, activeCount: 1, classrooms: [{ ...next.classrooms[0], students: [anon] }],
+    club: { ...next.club, square: { ...next.club.square, students: [] } }, dorm: [],
+  }
+  const cached = { ...snapshot(), generatedAt: time().replace('.000Z', 'Z') }
+  const { scenes, stop } = reader([snapshot(), {}, cached, newer])
+  try {
+    await vi.advanceTimersByTimeAsync(10001)
+    expect(scenes.at(-1)).toMatchObject({ figures: [], dorm: null })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(scenes.at(-1)?.figures.filter(f => f.role === 'pupil').map(f => f.kind)).toEqual(['anonymous'])
+    expect(JSON.stringify(scenes.at(-1)?.classrooms)).not.toContain('小柏')
+  } finally { stop() }
+})
