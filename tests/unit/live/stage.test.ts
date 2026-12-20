@@ -136,9 +136,45 @@ it('withdraws a named search result when the next snapshot anonymizes the studen
   await vi.advanceTimersByTimeAsync(3000)
   const result = frame().querySelector('[data-live-find-result]')!
   expect(result.textContent).toContain('小柏')
+  const input = frame().querySelector('input')!
+  expect(input.value).toBe('小柏 #0001')
   await vi.advanceTimersByTimeAsync(2500)
   expect(result.textContent).not.toContain('小柏')
+  expect(input.value).toBe('1')
+  expect(location.search).toBe('?student=1')
+  expect(frame().querySelector('.figure-card')?.textContent).not.toContain('小柏')
   expect(frame().querySelector('[data-found]')).toBeNull()
+})
+
+it('refreshes a picked name after renaming, clears it offline and preserves subsequent typing', async () => {
+  vi.mocked(fetch).mockImplementation(async url => {
+    if (!String(url).endsWith('/v1/live')) return Response.json({})
+    const ms = Date.now() - start
+    if (ms === 10000) return new Response('', { status: 503 })
+    const data = snapshot(ms)
+    if (ms >= 5000) data.classrooms[0].students[0] = { ...data.classrooms[0].students[0], aiName: '小叶' }
+    return Response.json(data)
+  })
+  stops.push(mountLivePage())
+  await flush()
+  const input = frame().querySelector('input')!
+  input.focus()
+  input.value = '0001'
+  input.dispatchEvent(new Event('input'))
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+  expect(input.value).toBe('小柏 #0001')
+  expect(frame().querySelector('[data-find-list]')?.textContent).toBe('')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(input.value).toBe('小叶 #0001')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(input.value).toBe('1')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(input.value).toBe('小叶 #0001')
+  input.value = '小柏'
+  input.dispatchEvent(new Event('input'))
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(input.value).toBe('小柏')
+  expect(location.search).toBe('')
 })
 
 it('ignores an input event still queued for the replaced search box', async () => {

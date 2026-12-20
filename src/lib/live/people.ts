@@ -155,7 +155,11 @@ export class People {
 
   closeDetail(): void {
     this.detailRequest++
-    if (this.detail) this.detail.hidden = true
+    if (this.detail) {
+      this.detail.hidden = true
+      this.detail.querySelector('[data-detail-name]')?.replaceChildren()
+      this.detail.querySelector('[data-detail-body]')?.replaceChildren()
+    }
     this.shown = null
   }
 
@@ -212,14 +216,16 @@ export class People {
     const name = d.querySelector<HTMLElement>('[data-detail-name]')
     const body = d.querySelector<HTMLElement>('[data-detail-body]')
     if (!body) return
-    // Gone from the campus: nowhere to go; the link still finds them when they are back.
+    // Recheck both actions and the heading, including while the details are folded.
     const go = d.querySelector<HTMLElement>('[data-detail-go]')
     if (go) setButtonDisabled(go, !f)
+    const copy = d.querySelector<HTMLElement>('[data-detail-copy]')
+    if (copy) setButtonDisabled(copy, !f?.number)
+    if (name) name.textContent = f?.name ?? '学生详情'
     if (!f) {
       body.replaceChildren(notice('这名学生现在不在校园里。', { tone: 'empty' }))
       return
     }
-    if (name) name.textContent = f.name
     const head = el('div', 'detail-who')
     const words = el('div')
     words.append(el('strong', undefined, f.name))
@@ -276,6 +282,7 @@ export class People {
   closeList(byReader = false, restoreFocus = true): void {
     if (!this.list || this.list.hidden) return
     this.list.hidden = true
+    this.list.querySelector('[data-list-body]')?.replaceChildren()
     this.source = null
     const onClose = this.onClose
     this.onClose = null

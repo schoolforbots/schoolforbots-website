@@ -151,7 +151,7 @@ describe("a signed-in parent's student card", () => {
     expect(copy.textContent).toBe('复制失败')
   })
 
-  it('a student gone from the campus: nowhere to go, the link still there', async () => {
+  it('withdraws the title and actions when the named figure disappears and restores them on return', async () => {
     const f = frame()
     const people = new People(f, avatar)
     const s = figure('s:12')
@@ -159,8 +159,13 @@ describe("a signed-in parent's student card", () => {
     await people.open(s)
     people.update([])
     expect((f.querySelector('[data-detail-go]') as HTMLButtonElement).disabled).toBe(true)
-    expect((f.querySelector('[data-detail-copy]') as HTMLButtonElement).disabled).toBe(false)
+    expect(f.textContent).not.toContain('小鲸')
+    expect((f.querySelector('[data-detail-copy]') as HTMLButtonElement).disabled).toBe(true)
     people.update([s])
     expect((f.querySelector('[data-detail-go]') as HTMLButtonElement).disabled).toBe(false)
+    expect((f.querySelector('[data-detail-copy]') as HTMLButtonElement).disabled).toBe(false)
+    expect(f.querySelector('[data-detail-name]')?.textContent).toBe('小鲸')
+    people.closeDetail()
+    expect(f.textContent).not.toContain('小鲸')
   })
 })
