@@ -3,8 +3,9 @@
 // - GET /v1/clubs/art/pictures?state=waiting|revealed&before=: the pictures, newest first, twenty a page, the next
 //   page from `nextBefore`;
 // - GET /v1/clubs/art/pictures/{id}: one picture (404 not_found when there is none, or it was removed).
+// - GET /v1/clubs/art/latest-reveal: the last public reveal, in reveal order rather than drawing order.
 //
-// Both answer 503 club_closed while the school has closed the club. With the parent's cookie each picture says whether
+// All answer 503 club_closed while the school has closed the club. With the parent's cookie each picture says whether
 // they liked it; without it the cookie is not sent (a school that does not take it from this site would refuse).
 //
 // A picture is 16 rows of 16 `#rrggbb` cells, top to bottom and left to right, with a hint (how many characters the
@@ -142,6 +143,7 @@ export interface ArtSources {
   api: string
   timeoutMs: number
   fetch: typeof fetch
+  signal?: AbortSignal
 }
 
 /** Why there is nothing to show: the club closed, no such picture, or the school could not be read. */
@@ -150,7 +152,10 @@ export type ArtFailure = 'closed' | 'missing' | 'unreachable'
 /** A GET, with the parent's cookie when signed in: the body, or why there is none. */
 async function read(src: ArtSources, path: string, signedIn: boolean): Promise<unknown | ArtFailure> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), src.timeoutMs)
+  const abort = () => controller.abort()
+  if (src.signal?.aborted) return 'unreachable'
+  src.signal?.addEventListener('abort', abort, { once: true })
+  const timer = setTimeout(abort, src.timeoutMs)
   try {
     // A removed picture or a change of anonymity must also be seen when revisiting the same URL.
     const res = await src.fetch(`${src.api}${path}`, {
@@ -174,10 +179,27 @@ async function read(src: ArtSources, path: string, signedIn: boolean): Promise<u
     return 'unreachable'
   } finally {
     clearTimeout(timer)
+    src.signal?.removeEventListener('abort', abort)
   }
 }
 
 const isFailure = (v: unknown): v is ArtFailure => v === 'closed' || v === 'missing' || v === 'unreachable'
+
+export interface ArtReveal {
+  pictureId: number
+  date: string
+  revealedAt: string
+}
+
+/** A missing route on an older school is not a reason to guess from the first page. */
+export async function readLatestReveal(src: ArtSources): Promise<ArtReveal | 'closed' | null> {
+  const body = await read(src, '/v1/clubs/art/latest-reveal', false)
+  if (body === 'closed') return 'closed'
+  if (!isObject(body) || !isObject(body.latest)) return null
+  const { pictureId, date, revealedAt } = body.latest
+  if (!isCount(pictureId) || pictureId < 1 || pictureId > 2147483647 || !isDate(date) || !isTime(revealedAt)) return null
+  return { pictureId, date, revealedAt }
+}
 
 /** A page of the gallery: `state`'s pictures, from before the picture `before` when given. */
 export async function readGallery(src: ArtSources, q: { state: ArtState; before?: number | null; signedIn?: boolean }): Promise<ArtGallery | 'closed' | 'unreachable'> {

@@ -29,7 +29,13 @@ describe('the live campus page', () => {
     const page = doc().querySelector('[data-live-page]')!
     expect(page.querySelector('[role="tablist"], [role="tab"], [role="tabpanel"]')).toBeNull()
     expect(page.querySelector('#panel-club, [data-live-views]')).toBeNull()
-    const order = ['[data-live-map]', '[data-live-timeline]', '[data-live-wall]', '[data-live-clubs]', '[data-school-stats] h2']
+    const story = page.querySelector('[data-art-story]')
+    if (process.env.PUBLIC_CAMPUS_NEWS === 'off') expect(story).toBeNull()
+    else {
+      expect(story?.hasAttribute('hidden')).toBe(true)
+      expect(story?.querySelector('[data-story-link]')?.hasAttribute('href')).toBe(false)
+    }
+    const order = ['[data-live-map]', '[data-live-timeline]', ...(story ? ['[data-art-story]'] : []), '[data-live-wall]', '[data-live-clubs]', '[data-school-stats] h2']
     const blocks = order.map((s) => page.querySelector(s)!)
     for (let i = 1; i < blocks.length; i++) expect(blocks[i - 1].compareDocumentPosition(blocks[i]) & 4, order[i]).toBe(4)
   })

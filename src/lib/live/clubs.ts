@@ -15,6 +15,9 @@ import { blockNode, cardNode, circleNode, linesNode, rowNode, stackNode, type Sk
 import { divisionNames, placeCount, type PlaceKey, type Scene, type Seat } from './live'
 import { addDays, chainTitle, formName, readChainToday, readPoemleDay, schoolDay, type ChainToday, type PoemleDay } from '../poetry/poetry'
 import { readGallery, type ArtGallery, type ArtPicture, type ArtState } from '../art/art'
+import { dayConflict, readStory, type StoryResult } from './art-story'
+import { showArtStory } from '../ui/art-story'
+import { dayStart, schoolDateOf } from './timeline'
 import { pictureHref, pixelArt } from '../art/art-mount'
 import { MATCH_HOUR, matchDayName, nextMatchDay, playerName, readResults, recordText, type ResultsAnswer } from '../playground/playground'
 import { dayName, readCatalog, type LibraryCatalog } from '../library/library'
@@ -177,10 +180,11 @@ export const PICTURES_SHOWN = 4
 
 const pictureLabel = (p: ArtPicture) => (p.revealed && p.word ? `像素画，答案是“${p.word}”` : `像素画，提示：${p.hint.text}`)
 
-export function artBody(answer: ArtGallery | 'closed' | 'unreachable', state: ArtState): Node[] {
+export function artBody(answer: ArtGallery | 'closed' | 'unreachable', state: ArtState, omit?: number): Node[] {
   if (answer === 'closed') return [notice('今天没开门。', { tone: 'closed' })]
   if (answer === 'unreachable') return [notice('暂时读不到美术社的画。', { tone: 'error' })]
-  const pictures = answer.pictures.slice(0, PICTURES_SHOWN)
+  const pictures = answer.pictures.filter(p => p.id !== omit).slice(0, PICTURES_SHOWN)
+  if (!pictures.length && omit !== undefined) return []
   if (!pictures.length) return [notice('还没有画作。', { tone: 'empty' })]
   const list = el('ul', 'art-thumbs')
   for (const p of pictures) {
@@ -265,8 +269,86 @@ function fill(root: ParentNode, key: ClubKey, nodes: Node[], closed = false): vo
   setBentoClosed(card, closed)
 }
 
+/** Commit the gallery and the teaser together so a late thumbnail cannot give the answer away. */
+export function mountArtReads(root: ParentNode, signal: AbortSignal, now = Date.now) {
+  const slot = root.querySelector<HTMLElement>('[data-art-story]')
+  const src = sources()
+  let snapshot: number | null = null
+  let initial = true
+  let expiry: number | undefined
+  let session: AbortController | undefined
+  let stop: (() => void) | undefined
+
+  function clear() {
+    window.clearTimeout(expiry)
+    expiry = undefined
+    if (slot) showArtStory(slot, null, now())
+  }
+
+  async function refresh(active: AbortSignal) {
+    const start = now()
+    const deadline = Math.min(start + ART_EVERY_MS, dayStart(schoolDateOf(start)) + 86_400_000)
+    const source = { ...src, signal: active }
+    const gallery = async () => {
+      const waiting = await readGallery(source, { state: 'waiting' })
+      if (active.aborted || typeof waiting !== 'object' || waiting.pictures.length) return { state: 'waiting', answer: waiting } as const
+      return { state: 'revealed', answer: await readGallery(source, { state: 'revealed' }) } as const
+    }
+    if (slot && !dayConflict(start, snapshot)) {
+      if (initial) showArtStory(slot, 'pending', start)
+      expiry = window.setTimeout(clear, deadline - start)
+    }
+    initial = false
+    // Either endpoint can report closure while the other one is still pending.
+    const close = () => {
+      if (active.aborted) return
+      clear()
+      fill(root, 'art', artBody('closed', 'waiting'), true)
+    }
+    const news = async (): Promise<StoryResult> => {
+      if (!slot || expiry === undefined) return {}
+      const result = await readStory(source, now, () => snapshot)
+      if (result === 'closed') close()
+      return result
+    }
+    const pending = news()
+    const { answer, state } = await gallery()
+    if (answer === 'closed') close()
+    const result = await pending
+    if (active.aborted || answer === 'closed' || result === 'closed') return
+    const end = now()
+    fill(root, 'art', artBody(answer, state, result.omit))
+    if (slot && expiry !== undefined && result.story && end < deadline && end >= start && !dayConflict(end, snapshot)) {
+      showArtStory(slot, result.story, end)
+    } else clear()
+  }
+
+  function suspend() {
+    stop?.()
+    session?.abort()
+    session = undefined
+    clear()
+    if (slot) fill(root, 'art', [])
+  }
+  function resume() {
+    if (signal.aborted || document.hidden || session) return
+    session = new AbortController()
+    const active = session.signal
+    stop = startPoll(ART_EVERY_MS, () => refresh(active))
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? suspend() : resume(), { signal })
+  window.addEventListener('pagehide', suspend, { signal })
+  window.addEventListener('pageshow', resume, { signal })
+  signal.addEventListener('abort', suspend, { once: true })
+  resume()
+  return (at: number | null) => {
+    snapshot = at
+    if (dayConflict(now(), at)) clear()
+  }
+}
+
 /** Reads, every so often while the page is in view, what the poetry club, art club, football club and library cards show. */
-export function mountClubReads(root: ParentNode, signal: AbortSignal): void {
+export function mountClubReads(root: ParentNode, signal: AbortSignal) {
   const poll = (everyMs: number, read: () => Promise<void>) => {
     signal.addEventListener('abort', startPoll(everyMs, read), { once: true })
   }
@@ -277,18 +359,6 @@ export function mountClubReads(root: ParentNode, signal: AbortSignal): void {
       const [chain, poemle] = await Promise.all([readChainToday(src), readPoemleDay(src, addDays(today, -1))])
       if (signal.aborted) return
       fill(root, 'poetry', poetryBody(chain, poemle))
-    })
-  if (cardOf(root, 'art'))
-    poll(ART_EVERY_MS, async () => {
-      let state: ArtState = 'waiting'
-      let answer = await readGallery(src, { state })
-      if (signal.aborted) return
-      if (typeof answer === 'object' && !answer.pictures.length) {
-        state = 'revealed'
-        answer = await readGallery(src, { state })
-      }
-      if (signal.aborted) return
-      fill(root, 'art', artBody(answer, state), answer === 'closed')
     })
   if (cardOf(root, 'football'))
     poll(FOOTBALL_EVERY_MS, async () => {
@@ -303,6 +373,7 @@ export function mountClubReads(root: ParentNode, signal: AbortSignal): void {
       if (signal.aborted) return
       fill(root, 'library', libraryBody(catalog), catalog === 'missing')
     })
+  return cardOf(root, 'art') ? mountArtReads(root, signal) : undefined
 }
 
 /** The doudizhu club's card from the map's snapshot: its tables. */
