@@ -1,7 +1,8 @@
 import { pictureHref, pixelArt } from '../art/art-mount'
-import { schoolDateTime } from '../school/time'
+import { schoolDate, schoolDateTime, schoolParts } from '../school/time'
 
 export interface ArtStory {
+  edition: 'today' | 'recap'
   id: number
   at: number
   rows: string[][]
@@ -14,10 +15,15 @@ export function showArtStory(root: HTMLElement, story: ArtStory | 'pending' | nu
   const time = root.querySelector<HTMLTimeElement>('[data-story-time]')!
   const clue = root.querySelector<HTMLElement>('[data-story-clue]')!
   const link = root.querySelector<HTMLAnchorElement>('[data-story-link]')!
+  const heading = root.querySelector<HTMLElement>('[data-story-heading]')!
+  const back = root.querySelector<HTMLElement>('[data-story-back]')!
   root.hidden = story === null
   root.querySelector<HTMLElement>('[data-story-pending]')!.hidden = story !== 'pending'
   root.querySelector<HTMLElement>('[data-story-content]')!.hidden = !story || story === 'pending'
   if (!story || story === 'pending') {
+    root.removeAttribute('aria-label')
+    heading.textContent = ''
+    back.hidden = true
     picture.replaceChildren()
     time.removeAttribute('datetime')
     time.textContent = clue.textContent = ''
@@ -26,8 +32,13 @@ export function showArtStory(root: HTMLElement, story: ArtStory | 'pending' | nu
     return
   }
   const date = new Date(story.at)
+  const recap = story.edition === 'recap'
+  const title = recap ? `${schoolDate(date, new Date(now))}校园回顾` : root.dataset.today!
+  heading.textContent = title
+  root.setAttribute('aria-label', title)
+  back.hidden = !recap
   time.dateTime = date.toISOString()
-  time.textContent = `${schoolDateTime(date, new Date(now))} 揭晓`
+  time.textContent = `${recap ? schoolParts(date).clock : schoolDateTime(date, new Date(now))} 揭晓`
   picture.replaceChildren(pixelArt(story.rows, '美术社像素画'))
   clue.hidden = !story.clue
   clue.textContent = story.clue

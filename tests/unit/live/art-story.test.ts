@@ -25,7 +25,7 @@ describe('choosing a public reveal', () => {
   it('uses the reveal day, not the drawing day or UTC date, and drops the answer, guesses and identities', async () => {
     const { result, fetch } = select(latest)
     expect(await result).toEqual({
-      omit: 11, story: { id: 11, at: Date.parse(latest.revealedAt), rows: expect.any(Array), clue: '2 个字，一种水果' },
+      omit: 11, story: { edition: 'today', id: 11, at: Date.parse(latest.revealedAt), rows: expect.any(Array), clue: '2 个字，一种水果' },
     })
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       'https://school.test/v1/clubs/art/latest-reveal', 'https://school.test/v1/clubs/art/pictures/11',
@@ -72,8 +72,9 @@ describe('the story and the existing art club card', () => {
     vi.useFakeTimers()
     vi.setSystemTime(now)
     controller = new AbortController()
-    document.body.innerHTML = `<main><section data-art-story hidden><div data-story-pending></div>
-      <div data-story-content><div data-story-picture></div><time data-story-time></time><p data-story-clue></p><a data-story-link>去看答案</a></div></section>
+    document.body.innerHTML = `<main><section data-art-story data-today="今天值得看" hidden><div data-story-pending></div>
+      <div data-story-content><div data-story-picture></div><span data-story-heading></span><time data-story-time></time>
+      <p data-story-clue></p><a data-story-link>去看答案</a><a data-story-back hidden>回到此刻校园</a></div></section>
       <section data-club-card="art"><div data-club-body></div></section></main>`
     root = document.querySelector('main')!
     slot = root.querySelector('[data-art-story]')!
@@ -108,6 +109,72 @@ describe('the story and the existing art club card', () => {
     expect(root.innerHTML).not.toMatch(/樱桃|小鱼|番茄|还没有画作/)
     expect(club.querySelectorAll('a')).toHaveLength(0)
     expect(calls).toHaveLength(4)
+  })
+
+  it('dates a recap by reveal day even across empty days and years, then restores today on a new reveal', async () => {
+    vi.setSystemTime(Date.parse('2027-01-01T00:20:00+08:00'))
+    mount()
+    await tick()
+    expect(slot.hidden).toBe(false)
+    expect(slot.getAttribute('aria-label')).toBe('2026年12月4日校园回顾')
+    expect(slot.querySelector('[data-story-heading]')?.textContent).toBe('2026年12月4日校园回顾')
+    expect(slot.querySelector('time')?.textContent).toBe('07:30 揭晓')
+    expect(slot.querySelector('[data-story-back]')?.hasAttribute('hidden')).toBe(false)
+    expect(slot.querySelector('a')?.search).toBe('?state=revealed&picture=11')
+    expect(club.querySelector('svg')).toBeNull()
+    expect(slot.textContent).not.toMatch(/樱桃|小鱼|番茄|今天/)
+    const revealedAt = new Date().toISOString()
+    index = () => Response.json({ latest: { ...latest, date: '2027-01-01', revealedAt } })
+    detail = () => Response.json({ picture: { ...picture, revealedAt } })
+    await tick(60_000)
+    expect(slot.getAttribute('aria-label')).toBe('今天值得看')
+    expect(slot.querySelector('[data-story-back]')?.hasAttribute('hidden')).toBe(true)
+    expect(slot.querySelector('time')?.textContent).toBe('1月1日 00:20 揭晓')
+  })
+
+  it('withdraws at midnight, revalidates as a recap and never restores the old picture after removal', async () => {
+    vi.setSystemTime(Date.parse('2026-12-04T23:59:59+08:00'))
+    mount()
+    await tick()
+    expect(slot.getAttribute('aria-label')).toBe('今天值得看')
+    await tick(1000)
+    expect(slot.hidden).toBe(true)
+    await tick(59_000)
+    expect(slot.getAttribute('aria-label')).toBe('12月4日校园回顾')
+    expect(calls.filter(url => url.endsWith('/11'))).toHaveLength(2)
+    window.dispatchEvent(new Event('pagehide'))
+    detail = missing
+    window.dispatchEvent(new Event('pageshow'))
+    await tick()
+    expect(slot.hidden).toBe(true)
+    expect(root.querySelector('svg, [data-story-link][href]')).toBeNull()
+    expect(slot.textContent).not.toContain('12月4日')
+  })
+
+  it('expires at 06:00 school time, even without another poll, and skips older details by day', async () => {
+    vi.setSystemTime(Date.parse('2026-12-05T05:59:59+08:00'))
+    mount()
+    await tick(999)
+    expect(slot.hidden).toBe(false)
+    await tick(1)
+    expect(slot.hidden).toBe(true)
+    await tick(59_000)
+    expect(calls.filter(url => url.endsWith('/11'))).toHaveLength(1)
+    expect(slot.hidden).toBe(true)
+    expect(club.querySelector('svg')).not.toBeNull()
+  })
+
+  it('rejects a recap held back by the concurrent gallery until daylight', async () => {
+    vi.setSystemTime(Date.parse('2026-12-05T05:59:59+08:00'))
+    const late = Promise.withResolvers<Response>()
+    gallery = () => late.promise
+    mount()
+    await tick()
+    expect(calls.some(url => url.endsWith('/11'))).toBe(true)
+    await tick(1000)
+    late.resolve(empty())
+    await tick()
+    expect(slot.hidden).toBe(true)
   })
 
   it('excludes the missing original before taking four other thumbnails, even if the list arrives last', async () => {

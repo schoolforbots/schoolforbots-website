@@ -1,6 +1,6 @@
 import { readLatestReveal, readPicture, type ArtPicture, type ArtReveal, type ArtSources } from '../art/art'
 import { fresh } from './facts'
-import { schoolDateOf } from './timeline'
+import { dayStart, schoolDateOf } from './timeline'
 import type { ArtStory } from '../ui/art-story'
 
 function normalized(s: string) {
@@ -24,10 +24,14 @@ function instant(s: string | null) {
   return Number.isFinite(day) && new Date(day).toISOString().startsWith(date) ? Date.parse(s) : NaN
 }
 
-export function isToday(reveal: ArtReveal, now: number, snapshot: number | null) {
+/** Past reveals can fill the early hours until 06:00 at school. Today's take priority all day. */
+export const recapEnd = (now: number) => dayStart(schoolDateOf(now)) + 6 * 3_600_000
+
+function editionOf(reveal: ArtReveal, now: number, snapshot: number | null): ArtStory['edition'] | null {
   const at = instant(reveal.revealedAt)
-  return at <= now && schoolDateOf(at) === reveal.date && schoolDateOf(now) === reveal.date
-    && !dayConflict(now, snapshot)
+  if (!Number.isFinite(at) || at > now || schoolDateOf(at) !== reveal.date || dayConflict(now, snapshot)) return null
+  if (schoolDateOf(now) === reveal.date) return 'today'
+  return now < recapEnd(now) ? 'recap' : null
 }
 
 export function dayConflict(now: number, snapshot: number | null) {
@@ -40,11 +44,13 @@ export type StoryResult = 'closed' | { omit?: number; story?: ArtStory }
 export async function readStory(src: ArtSources, now: () => number, snapshot: () => number | null): Promise<StoryResult> {
   const reveal = await readLatestReveal(src)
   if (reveal === 'closed') return 'closed'
-  if (!reveal || src.signal?.aborted || !isToday(reveal, now(), snapshot())) return {}
+  if (!reveal || src.signal?.aborted) return {}
+  const edition = editionOf(reveal, now(), snapshot())
+  if (!edition) return {}
   const omit = reveal.pictureId
   const picture = await readPicture(src, omit)
   if (picture === 'closed') return 'closed'
   if (typeof picture !== 'object' || !picture.revealed || !picture.word?.trim()
-    || instant(picture.revealedAt) !== instant(reveal.revealedAt) || !isToday(reveal, now(), snapshot())) return { omit }
-  return { omit, story: { id: omit, at: instant(reveal.revealedAt), rows: picture.rows, clue: clue(picture.word, picture.hint) } }
+    || instant(picture.revealedAt) !== instant(reveal.revealedAt) || editionOf(reveal, now(), snapshot()) !== edition) return { omit }
+  return { omit, story: { edition, id: omit, at: instant(reveal.revealedAt), rows: picture.rows, clue: clue(picture.word, picture.hint) } }
 }

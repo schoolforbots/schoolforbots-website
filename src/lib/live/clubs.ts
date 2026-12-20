@@ -15,7 +15,7 @@ import { blockNode, cardNode, circleNode, linesNode, rowNode, stackNode, type Sk
 import { divisionNames, placeCount, type PlaceKey, type Scene, type Seat } from './live'
 import { addDays, chainTitle, formName, readChainToday, readPoemleDay, schoolDay, type ChainToday, type PoemleDay } from '../poetry/poetry'
 import { readGallery, type ArtGallery, type ArtPicture, type ArtState } from '../art/art'
-import { dayConflict, readStory, type StoryResult } from './art-story'
+import { dayConflict, readStory, recapEnd, type StoryResult } from './art-story'
 import { showArtStory } from '../ui/art-story'
 import { dayStart, schoolDateOf } from './timeline'
 import { pictureHref, pixelArt } from '../art/art-mount'
@@ -318,7 +318,12 @@ export function mountArtReads(root: ParentNode, signal: AbortSignal, now = Date.
     if (active.aborted || answer === 'closed' || result === 'closed') return
     const end = now()
     fill(root, 'art', artBody(answer, state, result.omit))
-    if (slot && expiry !== undefined && result.story && end < deadline && end >= start && !dayConflict(end, snapshot)) {
+    const until = result.story?.edition === 'recap' ? Math.min(deadline, recapEnd(start)) : deadline
+    if (slot && expiry !== undefined && result.story && end < until && end >= start && !dayConflict(end, snapshot)) {
+      if (until < deadline) {
+        window.clearTimeout(expiry)
+        expiry = window.setTimeout(clear, until - end)
+      }
       showArtStory(slot, result.story, end)
     } else clear()
   }
