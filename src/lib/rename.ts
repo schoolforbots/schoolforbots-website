@@ -1,6 +1,6 @@
 // Set this once to the coordinated launch date (YYYY-MM-DD, school time).
 // Keeping the date in source prevents subsequent builds from restarting the month.
-export const renameDay: string | null = null
+export const renameDay: string | null = '2026-12-21'
 
 export function showRename(day: string | null, now: number, preview: boolean): boolean {
   if (!day) return preview
