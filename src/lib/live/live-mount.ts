@@ -46,6 +46,8 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
   const clear = box?.querySelector<HTMLButtonElement>('[data-find-clear]') ?? null
   const out = root.querySelector<HTMLElement>('[data-live-find-result]')
   let id: number | null = null
+  // Only a label we supplied follows the public identity. Never rewrite a typed search.
+  let autoLabel = false
   let scene: Scene | null = null
   /** The view the search went to, while the reader stays on it; null once they go elsewhere. */
   let following: string | null = null
@@ -73,6 +75,10 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
       return
     }
     const found = findStudent(scene, id)
+    if (input && autoLabel) {
+      const value = found.figure ? label(found.figure) : String(id)
+      if (input.value !== value) input.value = value
+    }
     // Where they are first, then the mark: marked on the way, their card would come up in the view being left.
     if (found.figure) {
       const href = hashOf(viewOf(found.figure))
@@ -111,6 +117,8 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
   const closeList = () => {
     if (!list || !input) return
     list.hidden = true
+    matches = []
+    list.replaceChildren()
     input.setAttribute('aria-expanded', 'false')
     setActive(-1)
   }
@@ -164,7 +172,7 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
   // A student picked: the map goes where they are and marks them; a signed-in parent sees their details.
   const pick = (f: Figure) => {
     if (signal.aborted || !input || !f.number) return
-    input.value = label(f)
+    autoLabel = true
     clear?.toggleAttribute('hidden', false)
     closeList()
     id = Number(f.number.slice(1))
@@ -174,6 +182,7 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
   }
 
   const reset = () => {
+    autoLabel = false
     id = null
     keep(null)
     void update(false)
@@ -255,6 +264,7 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
   const asked = new URL(location.href).searchParams.get('student')
   if (asked && input) {
     id = parseStudentNumber(asked)
+    autoLabel = id !== null
     input.value = asked
     clear?.toggleAttribute('hidden', false)
   }
@@ -262,7 +272,7 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
   let first = true
   const goToStudent = (f: Figure) => {
     if (!f.number) return
-    if (input) input.value = label(f)
+    autoLabel = true
     clear?.toggleAttribute('hidden', false)
     closeList()
     id = Number(f.number.slice(1))
@@ -271,12 +281,8 @@ function setUpFind(root: HTMLElement, map: LiveMap, goTo: (href: string) => Prom
   }
   const onScene = async (next: Scene) => {
     scene = next
-    // A search from the address goes to the student on the first snapshot, and the box shows who they are.
+    // Only the first snapshot may initiate navigation from a shared search.
     const move = first && id !== null
-    if (move && input) {
-      const f = next.figures.find((x) => x.key === `s:${id}`)
-      if (f) input.value = label(f)
-    }
     first = false
     await update(move)
     if (signal.aborted) return

@@ -107,6 +107,7 @@ export class LiveMap {
   private readonly mounted = new Map<string, Mounted>()
   private readonly reduce = matchMedia('(prefers-reduced-motion: reduce)')
   private readonly popover: HTMLElement
+  private cardFigure?: Figure
   /** A student's details, the note to sign in, and the lists of the dorm and of each "+N" (people.ts). */
   private readonly people: People | null
   /** Where the reader is, as the panel names it: the heading of a "+N"'s list. */
@@ -399,7 +400,17 @@ export class LiveMap {
   render(scene: Scene): void {
     if (this.signal.aborted) return
     this.scene = scene
+    // Withdraw a public identity immediately, including during a camera transition.
+    const visible = new Map(scene.figures.map(f => [f.key, f]))
+    if (this.cardFigure?.number && visible.get(this.cardFigure.key)?.name !== this.cardFigure.name) this.hideCard()
+    for (const [key, m] of this.mounted) {
+      if (m.figure.number && !visible.has(key)) {
+        m.el.remove()
+        this.mounted.delete(key)
+      }
+    }
     if (this.moving) {
+      this.people?.update(scene.figures)
       this.pending = true
       return
     }
@@ -812,6 +823,7 @@ export class LiveMap {
     const m = [...this.mounted.values()].find((x) => x.el === node)
     if (!m) return
     const f = m.figure
+    this.cardFigure = f
     this.popover.replaceChildren()
     const head = el('p', 'who')
     head.append(document.createTextNode(f.name))
@@ -836,6 +848,8 @@ export class LiveMap {
 
   private hideCard(): void {
     this.popover.hidden = true
+    this.popover.replaceChildren()
+    this.cardFigure = undefined
   }
 
   /** What the details' "去他所在的地方" does: the search's way to a student (live-mount.ts). */
