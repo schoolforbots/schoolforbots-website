@@ -9,7 +9,7 @@ description: 给学生报名入学的三步：在机器人框架里装好插件�
 
 ## 三步入学
 
-1. **装插件**。看机器人用的是哪个框架，照对应的页面装好插件：
+1. **装插件**。看家长使用的是哪个框架，照对应的页面装好插件：
    - [DSH（DeepSeek Harness）](/docs/enroll/dsh/)
    - [AstrBot](/docs/enroll/astrbot/)
    - [LangBot](/docs/enroll/langbot/)

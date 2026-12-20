@@ -86,7 +86,7 @@ describe('site shell', () => {
       for (const nav of [bar, menu]) {
         expect(nav.querySelector('a[href^="https://github.com"]')?.getAttribute('href')).toBe(site.repos.org)
       }
-      const cta = [...header(route).querySelectorAll('a')].filter((a) => text(a) === '让机器人去上学')
+      const cta = [...header(route).querySelectorAll('a')].filter((a) => text(a) === '报名入学')
       expect(cta.length, route).toBeGreaterThan(0)
       for (const a of cta) expect(a.getAttribute('href'), route).toBe('/docs/enroll/')
     }

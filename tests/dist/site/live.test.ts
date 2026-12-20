@@ -90,7 +90,7 @@ describe('the live campus page', () => {
     expect(doc().querySelector('[data-live-clubs]')!.compareDocumentPosition(overview) & 4).toBe(4)
     const keys = [...overview.querySelectorAll('[data-stat]')].map((n) => n.getAttribute('data-stat'))
     expect(keys).toEqual(['students', 'owners', 'classes', 'day', 'division-primary', 'division-junior', 'division-senior', 'slot-morning', 'slot-afternoon', 'slot-evening'])
-    expect([...overview.querySelectorAll('h3')].map(text)).toEqual(['按学部', '按时段', '按机器人类型'])
+    expect([...overview.querySelectorAll('h3')].map(text)).toEqual(['按学部', '按时段', '按 AI 类型'])
     expect(overview.querySelector('.clubs')).toBeNull()
     // Each division and slot has a bar beside its count; the robot types get theirs from the school.
     expect([...overview.querySelectorAll('[data-bar-group] [data-bar]')].map((n) => n.getAttribute('data-bar'))).toEqual(keys.slice(4, 10))
