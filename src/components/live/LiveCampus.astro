@@ -55,6 +55,9 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   <div class="channels" data-channels>
     <div data-choices hidden></div>
     <p data-channel-note role="status"></p>
+    {import.meta.env.PUBLIC_CAMPUS_NEWS !== 'off' && (
+      <Button size="sm" variant="primary" data-story-jump hidden>看图猜题</Button>
+    )}
     <Button size="sm" variant="secondary" href="/library/" data-archive hidden>去图书馆看往期课程</Button>
   </div>
 
@@ -180,7 +183,8 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     color: var(--sfb-mute);
     font-size: 0.9375rem;
   }
-  .channels :global([data-archive]) { margin-top: 0.5rem; }
+  .channels :global([data-archive]), .channels :global([data-story-jump]) { margin-top: 0.5rem; }
+  .channels :global([data-story-jump]) { margin-inline-end: 0.5rem; }
   .channels p:empty, .channels :global([hidden]) { display: none; }
 
   .panel {

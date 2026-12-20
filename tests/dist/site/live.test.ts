@@ -38,8 +38,12 @@ describe('the live campus page', () => {
     expect(page.querySelector('[role="tablist"], [role="tab"], [role="tabpanel"]')).toBeNull()
     expect(page.querySelector('#panel-club, [data-live-views]')).toBeNull()
     const story = page.querySelector('[data-art-story]')
-    if (process.env.PUBLIC_CAMPUS_NEWS === 'off') expect(story).toBeNull()
+    if (process.env.PUBLIC_CAMPUS_NEWS === 'off') {
+      expect(story).toBeNull()
+      expect(page.querySelector('[data-story-jump]')).toBeNull()
+    }
     else {
+      expect(page.querySelector('[data-channels] button[data-story-jump][hidden]')).not.toBeNull()
       expect(story?.hasAttribute('hidden')).toBe(true)
       expect(story?.querySelector('[data-story-link]')?.hasAttribute('href')).toBe(false)
       expect(story?.querySelector('[data-story-back][hidden][data-map-go]')?.getAttribute('href')).toBe('#')

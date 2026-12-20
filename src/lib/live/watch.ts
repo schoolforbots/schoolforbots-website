@@ -3,6 +3,7 @@ import { collectFacts, type Facts } from './facts'
 import { measureShot } from './framing'
 import { LIMIT, step, type Input, type Tour } from './observer/director'
 import { mountCampusStage } from './stage'
+import { storyLink, type StoryLink } from './story-link'
 import { summarizeFacts } from './summary'
 import { hashOf, parseHash } from './view'
 
@@ -21,6 +22,7 @@ export function mountWatch(root: HTMLElement) {
   const { map, signal, dispose } = mountCampusStage(frame, {
     onScene(scene) {
       facts = collectFacts(scene, Date.now())
+      checkStory(summarizeFacts(facts).state === 'quiet', scene.generatedAt)
       dispatch({ facts, action: document.hidden ? 'hide' : undefined })
     },
     navigate(href) {
@@ -31,6 +33,8 @@ export function mountWatch(root: HTMLElement) {
   })
 
   let facts: Facts | undefined
+  let story: StoryLink | undefined
+  const checkStory = storyLink(link => { story = link; draw() }, signal)
   let tour: Tour | undefined
   let wake: number | undefined
   let retry: number | undefined
@@ -68,13 +72,18 @@ export function mountWatch(root: HTMLElement) {
     const paused = held && held !== here ? '刚才的现场已结束，可以自己逛逛。' : '已暂停导览，现场仍在更新。'
     const line = closing ?? (offline ? '暂时连不上校园，稍后再试试。'
       : mode === 'manual' ? paused
+      : quiet && story ? `${story.title}，猜猜这位同学画了什么？`
       : quiet ? '校园里静悄悄的，去图书馆翻翻往期课程吧！'
       : !intent ? '正在等下一处现场…'
       : failed ? '画面暂时没准备好，换一处看看吧。'
       : tour.caption?.text ?? (offerStay ? '想留在这里，还是自己逛逛？' : ''))
     text(caption, line)
     get('tour-enroll').hidden = mode !== 'ended'
-    get('tour-library').hidden = !quiet || mode === 'ended'
+    const archive = get<HTMLAnchorElement>('tour-library')
+    archive.hidden = !quiet || mode === 'ended'
+    archive.href = story?.href ?? '/library/'
+    const action = story ? '看图猜题' : '去图书馆'
+    if (archive.textContent !== action) setButtonLabel(archive, action)
     next.hidden = mode === 'ended' || !!quiet
     const label = mode === 'ended' ? '再看一分钟' : mode === 'manual' ? '继续导览' : '留在这里'
     if (toggle.textContent !== label) setButtonLabel(toggle, label)
