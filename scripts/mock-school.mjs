@@ -60,6 +60,8 @@
 //                                          # three pages of pictures waiting and three revealed, some by anonymous students
 //                                          # or ones gone from the school; parents like them as they like poems.
 //                                          # old: a school before the art club: gallery 404
+//   MOCK_ART_NEWS=only npm run mock:school # one reveal also in the gallery. old: no latest route. yesterday: no reveal
+//                                          # today. removed: the featured picture taken down. long: a long unbroken hint.
 //   MOCK_ART_STRESS=1 npm run mock:school  # the art club's pictures at their extremes: long names (one with no space),
 //                                          # long hints and words guessed, dozens guessing right and dozens of other
 //                                          # words, none right, no other word, anonymous painters and guessers (some
@@ -1067,6 +1069,12 @@ const artPerson = (s) => {
   return { anonymous: false, studentId: s.studentId, displayName: clubName(['阿杰', '莉莉', '小王'][s.studentId % 3], s.aiName, s.studentId), aiType: s.aiType, avatar: s.avatar }
 }
 const ART_COUNT = 130
+// Keep timestamps stable between requests. An early drawing outside the first page was the last one guessed.
+const artNews = process.env.MOCK_ART_NEWS
+const artStart = Date.now()
+const featuredId = 80
+const lastReveal = artNews === 'yesterday' ? midnightOf(artStart) - HOUR : Math.max(midnightOf(artStart), artStart - 5 * 60_000)
+const revealOf = (id) => id === featuredId ? lastReveal : lastReveal - (ART_COUNT - id + 1) * 5 * HOUR
 const artLikes = new Map()
 const artLiked = new Map()
 const OTHER_WORDS = ['红球', '番茄', '灯笼', '橘子', '车轮', '樱桃', '帽子', '小船']
@@ -1079,17 +1087,18 @@ function artPicture(id, parent) {
   const right = revealed ? (id % 10 === 0 ? [] : guessers.slice(0, 1 + (id % 3))) : []
   const guessCount = revealed ? Math.max(3, right.length + 1 + (id % 2)) : id % 3
   const others = revealed ? OTHER_WORDS.slice(id % 4, id % 4 + Math.max(0, guessCount - right.length)) : []
-  const created = Date.now() - (ART_COUNT - id) * 5 * HOUR
+  const created = lastReveal - (ART_COUNT - id + 1) * 5 * HOUR - 3 * HOUR
+  const category = artNews === 'long' && id === featuredId ? 'ABCDEFGHIJKLMNOPQRST' : w.category
   if (!artLikes.has(id)) artLikes.set(id, (id * 7) % 9)
   return {
     id,
     date: day(created),
     rows: artRows(w),
     author: artPerson(author),
-    hint: { length: [...w.word].length, category: w.category, text: `${[...w.word].length} 个字，${w.category}` },
+    hint: { length: [...w.word].length, category, text: `${[...w.word].length} 个字，${category}` },
     guessCount,
     revealed,
-    revealedAt: revealed ? iso(created + 3 * HOUR) : null,
+    revealedAt: revealed ? iso(revealOf(id)) : null,
     createdAt: iso(created),
     word: revealed ? w.word : null,
     rightGuessers: right.map(artPerson),
@@ -1133,14 +1142,24 @@ function stressPicture(p) {
   const c = cases[kind]
   return { ...out, ...c, guessCount: Math.max(3, c.rightGuessers.length + c.otherGuesses.length) }
 }
-const artIds = () => (artMode === 'none' ? [] : Array.from({ length: ART_COUNT }, (_, i) => ART_COUNT - i))
+function artIds() {
+  if (artMode === 'none') return []
+  if (artNews === 'only') return [featuredId]
+  return Array.from({ length: ART_COUNT }, (_, i) => ART_COUNT - i).filter(id => artNews !== 'removed' || id !== featuredId)
+}
 /** The answer to an art route (GET or a like), or null when the path is not one: [status, body]. */
 function artRoute(req, path, params) {
   const like = path.match(/^\/v1\/clubs\/art\/pictures\/(\d+)\/like$/)
   const one = path.match(/^\/v1\/clubs\/art\/pictures\/(\d+)$/)
-  if (!like && !one && path !== '/v1/clubs/art/pictures') return null
+  const latest = path === '/v1/clubs/art/latest-reveal'
+  if (!like && !one && !latest && path !== '/v1/clubs/art/pictures') return null
   if (artMode === 'old') return unknownPath
   if (artMode === 'closed') return [503, failure('club_closed', '美术社暂时关闭。')]
+  if (latest && req.method === 'GET') {
+    if (artNews === 'old') return unknownPath
+    const pictureId = artIds().filter(i => i % 2 === 0).sort((a, b) => revealOf(b) - revealOf(a))[0]
+    return [200, { latest: pictureId ? { pictureId, date: day(revealOf(pictureId)), revealedAt: iso(revealOf(pictureId)) } : null }]
+  }
   const parent = parentOf(req)
   const id = Number((like ?? one)?.[1])
   if ((like || one) && !artIds().includes(id)) return [404, failure('not_found', '没有这幅画。')]

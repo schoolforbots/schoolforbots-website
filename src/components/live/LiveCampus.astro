@@ -21,6 +21,7 @@ import { bubbleShapes } from '../../lib/wall/wall-feed'
 import { WALL_WHAT } from '../../lib/wall/wall-mount'
 import { BUBBLE_WAIT } from '../../lib/ui/bubble'
 import Card from '../ui/Card.astro'
+import ArtStory from '../ui/ArtStory.astro'
 import Badge from '../ui/Badge.astro'
 import Bento from '../ui/Bento.astro'
 import BentoCard from '../ui/BentoCard.astro'
@@ -62,6 +63,8 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   <section class="day" aria-label="今天的时间轴" data-live-timeline>
     <Skeleton class="timeline-wait" shapes={timelineShapes} what="今天的课表" />
   </section>
+
+  {import.meta.env.PUBLIC_CAMPUS_NEWS !== 'off' && <ArtStory heading="今天值得看" />}
 
   <Card as="section" pad="md" class="wall-feed" aria-labelledby="live-wall-title" data-live-wall>
     <div class="wall-side">

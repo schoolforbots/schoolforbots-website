@@ -329,6 +329,7 @@ export function mountLivePage(): () => void {
 
   const initial = parseHash(location.hash)
   let latest: { scene: Scene; summary: Summary } | undefined
+  let checkArtDay: ReturnType<typeof mountClubReads>
   const { map, signal, dispose } = mountCampusStage(frame, {
     initial,
     navigate: goTo,
@@ -338,6 +339,7 @@ export function mountLivePage(): () => void {
       refreshChannels()
       renderDoudizhu(root, scene)
       renderClubCounts(root, scene)
+      checkArtDay?.(scene.generatedAt ? Date.parse(scene.generatedAt) : null)
     },
   })
   const renderChannels = mountChannels(root, goTo, signal)
@@ -373,6 +375,6 @@ export function mountLivePage(): () => void {
   setUpShare(frame, map, signal)
   const timeline = root.querySelector<HTMLElement>('[data-live-timeline]')
   if (timeline) mountTimeline(timeline, signal)
-  mountClubReads(root, signal)
+  checkArtDay = mountClubReads(root, signal)
   return dispose
 }
