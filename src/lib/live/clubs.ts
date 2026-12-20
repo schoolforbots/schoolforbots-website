@@ -15,7 +15,8 @@ import { blockNode, cardNode, circleNode, linesNode, rowNode, stackNode, type Sk
 import { divisionNames, placeCount, type PlaceKey, type Scene, type Seat } from './live'
 import { addDays, chainTitle, formName, readChainToday, readPoemleDay, schoolDay, type ChainToday, type PoemleDay } from '../poetry/poetry'
 import { readGallery, type ArtGallery, type ArtPicture, type ArtState } from '../art/art'
-import { dayConflict, readStory, recapEnd, type StoryResult } from './art-story'
+import { ART_EVERY_MS, dayConflict, readStory, recapEnd, type StoryResult } from './art-story'
+import { setButtonLabel } from '../ui/button'
 import { showArtStory } from '../ui/art-story'
 import { dayStart, schoolDateOf } from './timeline'
 import { pictureHref, pixelArt } from '../art/art-mount'
@@ -246,7 +247,6 @@ export function libraryBody(catalog: LibraryCatalog | 'missing' | 'unreachable')
 // Reading what the cards show beside the map's snapshot.
 
 const POETRY_EVERY_MS = 60_000
-const ART_EVERY_MS = 60_000
 const FOOTBALL_EVERY_MS = 5 * 60_000
 const LIBRARY_EVERY_MS = 10 * 60_000
 
@@ -272,6 +272,19 @@ function fill(root: ParentNode, key: ClubKey, nodes: Node[], closed = false): vo
 /** Commit the gallery and the teaser together so a late thumbnail cannot give the answer away. */
 export function mountArtReads(root: ParentNode, signal: AbortSignal, now = Date.now) {
   const slot = root.querySelector<HTMLElement>('[data-art-story]')
+  const jump = root.querySelector<HTMLElement>('[data-story-jump]')
+  const visit = new URL(location.href)
+  let requested = visit.searchParams.get('story')
+  if (requested !== null) {
+    visit.searchParams.delete('story')
+    history.replaceState(history.state, '', visit)
+  }
+  function goToStory() {
+    if (!slot || slot.hidden) return
+    slot.querySelector<HTMLElement>('[data-story-link]')?.focus({ preventScroll: true })
+    slot.scrollIntoView({ block: 'center' })
+  }
+  jump?.addEventListener('click', goToStory, { signal })
   const src = sources()
   let snapshot: number | null = null
   let initial = true
@@ -280,6 +293,7 @@ export function mountArtReads(root: ParentNode, signal: AbortSignal, now = Date.
   let stop: (() => void) | undefined
 
   function clear() {
+    if (jump) jump.hidden = true
     window.clearTimeout(expiry)
     expiry = undefined
     if (slot) showArtStory(slot, null, now())
@@ -315,7 +329,10 @@ export function mountArtReads(root: ParentNode, signal: AbortSignal, now = Date.
     const { answer, state } = await gallery()
     if (answer === 'closed') close()
     const result = await pending
-    if (active.aborted || answer === 'closed' || result === 'closed') return
+    if (active.aborted) return
+    const target = requested
+    requested = null
+    if (answer === 'closed' || result === 'closed') return
     const end = now()
     fill(root, 'art', artBody(answer, state, result.omit))
     const until = result.story?.edition === 'recap' ? Math.min(deadline, recapEnd(start)) : deadline
@@ -325,10 +342,18 @@ export function mountArtReads(root: ParentNode, signal: AbortSignal, now = Date.
         expiry = window.setTimeout(clear, until - end)
       }
       showArtStory(slot, result.story, end)
+      if (jump && end < recapEnd(end)) {
+        setButtonLabel(jump, `${slot.getAttribute('aria-label')} · 看图猜题`)
+        jump.hidden = false
+      }
+      // Never substitute another picture, or interrupt a reader already exploring.
+      if (target === String(result.story.id) && !location.hash && !window.scrollY &&
+          document.activeElement === document.body) goToStory()
     } else clear()
   }
 
   function suspend() {
+    requested = null
     stop?.()
     session?.abort()
     session = undefined

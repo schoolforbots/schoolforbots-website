@@ -3,6 +3,8 @@ import { fresh } from './facts'
 import { dayStart, schoolDateOf } from './timeline'
 import type { ArtStory } from '../ui/art-story'
 
+export const ART_EVERY_MS = 60_000
+
 function normalized(s: string) {
   return s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}\p{Cf}]/gu, '')
 }
