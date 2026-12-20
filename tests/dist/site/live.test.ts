@@ -34,6 +34,9 @@ describe('the live campus page', () => {
     else {
       expect(story?.hasAttribute('hidden')).toBe(true)
       expect(story?.querySelector('[data-story-link]')?.hasAttribute('href')).toBe(false)
+      expect(story?.querySelector('[data-story-back][hidden][data-map-go]')?.getAttribute('href')).toBe('#')
+      expect(story?.getAttribute('data-today')).toBe('今天值得看')
+      expect(page.querySelector('[data-live-bar] h2[tabindex="-1"]')).not.toBeNull()
     }
     const order = ['[data-live-map]', '[data-live-timeline]', ...(story ? ['[data-art-story]'] : []), '[data-live-wall]', '[data-live-clubs]', '[data-school-stats] h2']
     const blocks = order.map((s) => page.querySelector(s)!)

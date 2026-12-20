@@ -360,12 +360,13 @@ export function mountLivePage(): () => void {
     refreshChannels()
     void map.go(parseHash(location.hash))
   }, { signal })
-  // "在地图上看" on a club's card: the map goes to the place (into its room when it has one), and the page up to the map.
+  // Club links and the way back from a recap share the same live map and navigation.
   root.addEventListener('click', (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-map-go]')
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     e.preventDefault()
     void goTo(a.getAttribute('href') ?? '#')
+    if (a.hasAttribute('data-story-back')) root.querySelector<HTMLElement>('[data-live-bar] h2')?.focus({ preventScroll: true })
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     root.querySelector<HTMLElement>('[data-live-bar]')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
   }, { signal })

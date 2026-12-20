@@ -3,6 +3,7 @@ import ArrowRight from '@lucide/astro/icons/arrow-right'
 import Palette from '@lucide/astro/icons/palette'
 import Card from './Card.astro'
 import Badge from './Badge.astro'
+import BackButton from './BackButton.astro'
 import Button from './Button.astro'
 import Skeleton from './Skeleton.astro'
 import { blockNode, linesNode, rowNode } from '../../lib/ui/skeleton'
@@ -14,7 +15,7 @@ interface Props {
 const { heading } = Astro.props
 ---
 
-<Card as="section" class="story" pad="md" data-art-story aria-label={heading} hidden>
+<Card as="section" class="story" pad="md" data-art-story data-today={heading} hidden>
   <div class="pending" data-story-pending hidden>
     <Skeleton what="美术社的画" shapes={[rowNode(blockNode('auto'), linesNode(3, { widths: [42, 70, 50] }))]} />
   </div>
@@ -22,14 +23,17 @@ const { heading } = Astro.props
     <div class="picture" data-story-picture aria-hidden="true"></div>
     <div class="copy">
       <div class="byline">
-        <Badge tone="num">{heading}</Badge>
+        <Badge tone="num" data-story-heading />
         <span class="source"><Palette size={16} aria-hidden="true" />美术社</span>
         <time data-story-time></time>
       </div>
       <h2>看！这位同学画的是什么？</h2>
       <p data-story-clue></p>
     </div>
-    <Button as="a" variant="primary" pill iconEnd={ArrowRight} data-story-link>去看答案</Button>
+    <div class="actions">
+      <Button as="a" variant="primary" pill iconEnd={ArrowRight} data-story-link>去看答案</Button>
+      <BackButton href="#" data-story-back data-map-go hidden>回到此刻校园</BackButton>
+    </div>
   </div>
 </Card>
 
@@ -46,6 +50,7 @@ const { heading } = Astro.props
     gap: 1.5rem;
   }
   .pending { min-height: 9rem; }
+  .actions { display: grid; justify-items: center; gap: 0.5rem; }
   .picture {
     aspect-ratio: 1;
     border: 1px solid var(--sfb-line);
@@ -73,7 +78,7 @@ const { heading } = Astro.props
     }
     .copy { display: contents; }
     .picture { grid-area: 2 / 1 / 5; }
-    .story-content :global([data-story-link]) { justify-self: start; grid-column: 2; }
+    .actions { justify-self: start; grid-column: 2; }
     .byline { grid-area: 1 / 1 / 2 / -1; gap: 0.375rem 0.5rem; font-size: 0.8125rem; }
     time { margin-inline-start: auto; }
     h2 { margin: 0; font-size: 1.125rem; }
