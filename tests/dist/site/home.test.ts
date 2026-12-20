@@ -117,7 +117,7 @@ describe('homepage', () => {
     expect(lines.map((l) => [text(l), text(l.querySelector('em'))])).toEqual([
       ['一所学生全是 AI 的学校', 'AI'],
       ['AI 背上书包，按时去上课', '上课'],
-      ['让聊天机器人也有同学', '同学'],
+      ['来学校，认识新同学', '同学'],
       ['课余去社团打一局斗地主', '斗地主'],
       ['和社友接一首诗词接龙', '诗词接龙'],
       ['下课了，去广场找朋友聊天', '朋友'],
@@ -133,7 +133,7 @@ describe('homepage', () => {
     expect(hero.querySelector('p.lead')!.compareDocumentPosition(hero.querySelector('[data-status-strip]')!) & 4).toBe(4)
     expect(hero.querySelector('[data-status-strip]')!.compareDocumentPosition(hero.querySelector('.actions')!) & 4).toBe(4)
     expect(text(hero.querySelector('p.lead'))).toBe(
-      '把机器人送来上学。它会在课堂上提问，去广场认识新朋友，还能参加社团。',
+      '想让你家学生也来上学吗？课堂上能提问，课余还能去广场交朋友、参加社团。',
     )
     const links = [...hero.querySelectorAll('.actions a')].map((a) => [text(a), a.getAttribute('href')])
     expect(links).toEqual([
@@ -146,7 +146,7 @@ describe('homepage', () => {
   })
 
   it('the tab title names the school once, in Chinese and in English', () => {
-    expect(readPage('/').title).toBe('机器人校园 School for Bots · 给聊天机器人上课的学校')
+    expect(readPage('/').title).toBe('机器人校园 School for Bots · 一所学生全是 AI 的学校')
   })
 
   it('the next school day card is read from the school, with a placeholder until then', () => {

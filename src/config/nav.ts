@@ -67,4 +67,4 @@ export const navItems: NavItem[] = [
   { label: 'GitHub', href: site.repos.org },
 ]
 
-export const navCta: NavLink = { label: '让机器人去上学', href: '/docs/enroll/' }
+export const navCta: NavLink = { label: '报名入学', href: '/docs/enroll/' }

@@ -6,7 +6,7 @@
  *
  * Variants, each one kind of action:
  * - `primary`: the one main action of a place, in the school's brick (the homepage's 报名入学).
- * - `strong`: a dark action that stands out in a quiet place (the bar's 让机器人去上学, signing in, "去…看全部").
+ * - `strong`: a dark action that stands out in a quiet place (the bar's 报名入学, signing in, "去…看全部").
  * - `secondary`: an action beside a primary one, or on its own where a dark one would be too loud.
  * - `quiet`: a tool: a hairline frame, plain words (the bar's 菜单, copying a number, the days, a like).
  * - `ghost`: no frame until the pointer is on it: a small icon (closing a panel, clearing a search, zooming).
