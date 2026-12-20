@@ -41,7 +41,7 @@ export function storyLink(change: (link?: StoryLink) => void, signal?: AbortSign
     const active = session = new AbortController()
     next = Math.min(now + ART_EVERY_MS, recapEnd(now))
     timer = window.setTimeout(clear, next - now)
-    const src = { api: site.api, timeoutMs: site.statusTimeoutMs, fetch: window.fetch.bind(window), signal: active.signal }
+    const src = { api: site.api, timeoutMs: site.statusTimeoutMs, fetch: (url: RequestInfo | URL, init?: RequestInit) => fetch(url, init), signal: active.signal }
     void readStory(src, Date.now, () => sample).then(result => {
       if (active.signal.aborted || result === 'closed' || !result.story) return
       const end = Date.now()

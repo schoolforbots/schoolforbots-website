@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readStory } from '../../../src/lib/live/art-story'
 import { mountArtReads } from '../../../src/lib/live/clubs'
+import { storyLink } from '../../../src/lib/live/story-link'
 import { revealed } from '../art/fixtures'
 
 const latest = { pictureId: 11, date: '2026-12-04', revealedAt: '2026-12-03T23:30:00.000Z' }
@@ -69,10 +70,11 @@ describe('the story and the existing art club card', () => {
   const mount = () => mountArtReads(root, controller.signal)
 
   beforeEach(() => {
+    vi.stubEnv('PUBLIC_CAMPUS_NEWS', 'on')
     vi.useFakeTimers()
     vi.setSystemTime(now)
     controller = new AbortController()
-    document.body.innerHTML = `<main><section data-art-story data-today="今天值得看" hidden><div data-story-pending></div>
+    document.body.innerHTML = `<main><button data-story-jump hidden></button><section data-art-story data-today="今天值得看" hidden><div data-story-pending></div>
       <div data-story-content><div data-story-picture></div><span data-story-heading></span><time data-story-time></time>
       <p data-story-clue></p><a data-story-link>去看答案</a><a data-story-back hidden>回到此刻校园</a></div></section>
       <section data-club-card="art"><div data-club-body></div></section></main>`
@@ -94,6 +96,7 @@ describe('the story and the existing art club card', () => {
   afterEach(() => {
     controller.abort()
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
@@ -109,6 +112,73 @@ describe('the story and the existing art club card', () => {
     expect(root.innerHTML).not.toMatch(/樱桃|小鱼|番茄|还没有画作/)
     expect(club.querySelectorAll('a')).toHaveLength(0)
     expect(calls).toHaveLength(4)
+    expect(root.querySelector('[data-story-jump]')?.hasAttribute('hidden')).toBe(true)
+  })
+
+  it('skips both story reads when news is disabled', async () => {
+    vi.stubEnv('PUBLIC_CAMPUS_NEWS', 'off')
+    vi.setSystemTime(Date.parse('2026-12-05T00:10:00+08:00'))
+    const change = vi.fn()
+    storyLink(change, controller.signal)(true, null)
+    await tick()
+    expect(calls).toHaveLength(0)
+    expect(change).not.toHaveBeenCalled()
+  })
+
+  it('checks only on quiet nights, reuses a verified link across ticks and drops it when the campus wakes up', async () => {
+    const change = vi.fn()
+    const check = storyLink(change, controller.signal)
+    check(true, null)
+    expect(calls).toHaveLength(0)
+    vi.setSystemTime(Date.parse('2026-12-05T00:10:00+08:00'))
+    check(false, null)
+    expect(calls).toHaveLength(0)
+    check(true, null)
+    await tick()
+    check(true, null)
+    expect(calls).toHaveLength(2)
+    expect(change).toHaveBeenCalledWith({ href: '/live/?story=11', title: '12月4日校园回顾' })
+    check(false, null)
+    expect(change).toHaveBeenLastCalledWith()
+  })
+
+  it('never promotes a late response or a removed picture on another page', async () => {
+    vi.setSystemTime(Date.parse('2026-12-05T05:58:00+08:00'))
+    const change = vi.fn()
+    const check = storyLink(change, controller.signal)
+    const late = Promise.withResolvers<Response>()
+    detail = () => late.promise
+    check(true, null)
+    await tick()
+    window.dispatchEvent(new Event('pagehide'))
+    late.resolve(Response.json({ picture }))
+    await tick()
+    detail = missing
+    check(true, null)
+    await tick()
+    expect(change.mock.calls.flat()).toEqual([])
+    expect(calls).toHaveLength(4)
+  })
+
+  it.each([['11', 1], ['12', 0]])('jumps only to the exact revalidated picture for story=%s', async (id, visits) => {
+    vi.setSystemTime(Date.parse('2026-12-05T00:10:00+08:00'))
+    history.replaceState(null, '', '/live/?keep=yes&story=' + id)
+    const scroll = vi.spyOn(slot, 'scrollIntoView')
+    mount()
+    await tick()
+    expect(scroll).toHaveBeenCalledTimes(visits)
+    expect(location.search).toBe('?keep=yes')
+    const jump = root.querySelector<HTMLButtonElement>('[data-story-jump]')!
+    expect(jump.hidden).toBe(false)
+    expect(jump.textContent).toContain('12月4日校园回顾')
+    jump.click()
+    expect(scroll).toHaveBeenCalledTimes(visits + 1)
+    expect(document.activeElement).toBe(slot.querySelector('[data-story-link]'))
+    await tick(60_000)
+    expect(scroll).toHaveBeenCalledTimes(visits + 1)
+    detail = missing
+    await tick(60_000)
+    expect(jump.hidden).toBe(true)
   })
 
   it('dates a recap by reveal day even across empty days and years, then restores today on a new reveal', async () => {

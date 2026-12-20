@@ -2,6 +2,7 @@ import { hashOf, layoutFor, type Layout, type Point } from './rooms'
 import { avatarBody } from './look'
 import { summarize } from './summary'
 import type { Scene } from './live'
+import type { StoryLink } from './story-link'
 
 const actions = {
   building: '进教室', hall: '看大厅', table: '看对局', plaza: '去广场',
@@ -39,7 +40,13 @@ function frame(world: HTMLElement, { picture, placed, extra }: Layout): void {
   world.style.transform = 'translate(-' + offset(xs, 1 / zoom) * 100 + '%, -' + offset(ys, height / zoom) * 100 + '%)'
 }
 
-export function renderPreview(root: HTMLElement, scene: Scene, now: Date) {
+export function quietPreview(root: HTMLElement, story?: StoryLink) {
+  root.setAttribute('href', story?.href ?? '/library/')
+  root.querySelector('[data-live-action]')!.textContent = story ? '看图猜题' : '看往期课程'
+  root.querySelector('[data-live-count]')!.textContent = story?.title ?? fallback.quiet
+}
+
+export function renderPreview(root: HTMLElement, scene: Scene, now: Date, story?: StoryLink) {
   const summary = summarize(scene, now.getTime())
   const { state, shots, closed } = summary
   const shot = shots[0]
@@ -47,7 +54,6 @@ export function renderPreview(root: HTMLElement, scene: Scene, now: Date) {
   root.dataset.state = state
   root.dataset.room = kind
   const quiet = state === 'quiet'
-  root.setAttribute('href', shot ? '/live/' + hashOf(shot.view) : quiet ? '/library/' : '/live/')
   // The playground uses the campus picture. Exclude unrelated buildings and
   // dorm residents from that crop. Unavailable snapshots never supply actors.
   const source = shot && kind !== 'campus' ? scene : {
@@ -73,8 +79,12 @@ export function renderPreview(root: HTMLElement, scene: Scene, now: Date) {
   }
   root.querySelector<HTMLElement>('[data-live-tag]')!.dataset.tone = state === 'live' ? 'live' : 'soft'
   set('tag', state === 'partial' ? '部分实况' : '校园实况')
-  set('count', shot?.title ?? fallback[state])
+  if (quiet) quietPreview(root, story)
+  else {
+    root.setAttribute('href', shot ? '/live/' + hashOf(shot.view) : '/live/')
+    set('count', shot?.title ?? fallback[state])
+    set('action', shot ? actions[kind] : '看全景')
+  }
   set('caption', shot?.caption ?? (closed ? '斗地主社和广场已关门' : quiet ? '暂时没有同学在活动' : '正在等待更新'))
-  set('action', shot ? actions[kind] : quiet ? '看往期课程' : '看全景')
   return summary
 }
