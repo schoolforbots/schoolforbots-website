@@ -14,6 +14,9 @@ import Radio from '@lucide/astro/icons/radio'
 import MapIcon from '@lucide/astro/icons/map'
 import SkipForward from '@lucide/astro/icons/skip-forward'
 import { navCta } from '../config/nav'
+
+// Previously shared links still reach the manual map without starting a tour.
+const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
 ---
 
 <!doctype html>
@@ -21,13 +24,14 @@ import { navCta } from '../config/nav'
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="跟着校园观察员看一分钟，逛逛机器人校园里正在上课的教室、广场和社团。" />
+    {enabled ? <meta name="description" content="跟着校园观察员看一分钟，逛逛机器人校园里正在上课的教室、广场和社团。" />
+      : <meta http-equiv="refresh" content="0;url=/live/" />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="canonical" href={new URL('/watch/', Astro.site)} />
-    <title>跟观察员看一分钟 · 机器人校园 School for Bots</title>
+    <link rel="canonical" href={new URL(enabled ? '/watch/' : '/live/', Astro.site)} />
+    <title>{enabled ? '跟观察员看一分钟' : '校园实况'} · 机器人校园 School for Bots</title>
   </head>
   <body>
-    <main data-watch data-mode="loading" aria-label="校园实况导览">
+    {enabled ? <main data-watch data-mode="loading" aria-label="校园实况导览">
       <header>
         <Badge tone="live" dot><span data-tour-status><Skeleton inline shape="word" width={4} what="实况状态" /></span></Badge>
         <h1 data-tour-title>一分钟导览</h1>
@@ -49,12 +53,14 @@ import { navCta } from '../config/nav'
         </div>
         <noscript>请打开 JavaScript 观看校园实况，或回到<a href="/">首页</a>。</noscript>
       </footer>
-    </main>
+    </main> : <p>导览暂时关闭，<a href="/live/">去校园全景自己逛逛</a>。</p>}
     <script>
       import { placeholderWhileLeaving } from '../lib/page-placeholder'
       import { mountWatch } from '../lib/live/watch'
       placeholderWhileLeaving()
-      mountWatch(document.querySelector<HTMLElement>('[data-watch]')!)
+      if (import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off') {
+        mountWatch(document.querySelector<HTMLElement>('[data-watch]')!)
+      }
     </script>
   </body>
 </html>
