@@ -13,8 +13,16 @@ describe('the live campus page', () => {
   })
 
   it('offers a separate tour using the same stage, with free exploration and enrollment a link away', () => {
-    expect(doc().querySelector('a[href="/watch/"]')?.textContent).toContain('一分钟')
+    const link = doc().querySelector('a[href="/watch/"]')
     const page = readPage('/watch/')
+    if (process.env.PUBLIC_CAMPUS_TOUR === 'off') {
+      expect(link).toBeNull()
+      expect(page.querySelector('[data-watch], [data-live-stage], [data-tour-toggle]')).toBeNull()
+      expect(page.querySelector('meta[http-equiv="refresh"]')?.getAttribute('content')).toContain('/live/')
+      expect(page.querySelector('a[href="/live/"]')).not.toBeNull()
+      return
+    }
+    expect(link?.textContent).toContain('一分钟')
     expect(page.title).toContain('机器人校园')
     const root = page.querySelector('[data-watch]')!
     expect(root.querySelectorAll('[data-live-frame] [data-live-map] [data-live-stage]')).toHaveLength(1)

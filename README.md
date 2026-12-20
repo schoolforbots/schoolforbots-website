@@ -26,6 +26,8 @@
 - `npm run build`：把预览版网站构建到 `dist/`。
 - `npm run build:release`：先检查占位（以及 `calendarCors` 已经打开），再把正式版网站构建到 `dist/`。
 - `npm run preview`：在本机上预览构建好的 `dist/`。
+
+构建时设置 `PUBLIC_CAMPUS_TOUR=off` 可关闭自动导览。校园实况保留手动地图，旧的 `/watch/` 链接会转到 `/live/`。另一个开关 `PUBLIC_CAMPUS_NEWS=off` 只关闭实况页的画作新闻与回顾。两者可以单独使用或同时使用。取消对应设置并重新构建即可恢复。
 - `npm run check`：用 `astro check` 做类型检查。
 - `npm test`：运行单元测试。
 - `npm run make:og`：重新生成 `public/og.png`；需要系统里装有中日韩字体。
