@@ -41,8 +41,7 @@ describe('the live campus page', () => {
     if (process.env.PUBLIC_CAMPUS_NEWS === 'off') {
       expect(story).toBeNull()
       expect(page.querySelector('[data-story-jump]')).toBeNull()
-    }
-    else {
+    } else {
       expect(page.querySelector('[data-channels] button[data-story-jump][hidden]')).not.toBeNull()
       expect(story?.hasAttribute('hidden')).toBe(true)
       expect(story?.querySelector('[data-story-link]')?.hasAttribute('href')).toBe(false)

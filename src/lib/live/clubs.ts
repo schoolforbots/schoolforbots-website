@@ -289,11 +289,18 @@ export function mountArtReads(root: ParentNode, signal: AbortSignal, now = Date.
   let snapshot: number | null = null
   let initial = true
   let expiry: number | undefined
+  let jumpExpiry: number | undefined
   let session: AbortController | undefined
   let stop: (() => void) | undefined
 
+  function hideJump() {
+    window.clearTimeout(jumpExpiry)
+    if (!jump) return
+    jump.hidden = true
+    setButtonLabel(jump, '看图猜题')
+  }
   function clear() {
-    if (jump) jump.hidden = true
+    hideJump()
     window.clearTimeout(expiry)
     expiry = undefined
     if (slot) showArtStory(slot, null, now())
@@ -345,6 +352,7 @@ export function mountArtReads(root: ParentNode, signal: AbortSignal, now = Date.
       if (jump && end < recapEnd(end)) {
         setButtonLabel(jump, `${slot.getAttribute('aria-label')} · 看图猜题`)
         jump.hidden = false
+        if (until > recapEnd(end)) jumpExpiry = window.setTimeout(hideJump, recapEnd(end) - end)
       }
       // Never substitute another picture, or interrupt a reader already exploring.
       if (target === String(result.story.id) && !location.hash && !window.scrollY &&
