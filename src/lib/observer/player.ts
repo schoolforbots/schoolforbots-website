@@ -30,8 +30,8 @@ const messages: Record<string, string> = {
   PROGRAM_BUILD_FAILED: '这期节目未能制作完成，请稍后再来。',
   PROGRAM_UNAVAILABLE: '暂时读不到节目，请稍后重试。',
   RATE_LIMITED: '请求太频繁，请稍后重试。',
-  scene: '这段画面暂时无法展示，可拖动进度条看其他片段或重试。',
-  frame: '这段资料不完整，可拖动进度条看其他片段或重试。',
+  scene: '这段画面暂时无法展示，可拖动进度条或重试。',
+  frame: '这段资料不完整，可拖动进度条或重试。',
 }
 const LIVE_INTERVAL = 250
 const now = () => performance.now()
@@ -99,7 +99,7 @@ export function mountObserver(root: HTMLElement) {
   function controls() {
     const atEnd = episode && position === episode.durationMs
     toggle.disabled = !!atEnd || mustRestore
-    toggle.title = atEnd ? '拖动进度条回到本期' : mustRestore ? '等待重新连接' : ''
+    toggle.title = mustRestore ? '等待重新连接' : ''
     setButtonLabel(toggle, atEnd ? '已结束' : playing ? '暂停' : '继续')
     get('controls').hidden = !episode || expired
     get('tour-enroll').hidden = !atEnd
@@ -448,7 +448,7 @@ export function mountObserver(root: HTMLElement) {
         caption.textContent =
           data.state === 'partial' ? '部分现场暂时不可用' : data.state === 'quiet' ? '校园里静悄悄的' : '校园现场'
         const counts = data.places.map((p) => locations[p.place] + ' ' + p.count + ' 人').join('、')
-        const message = episode ? '本期已结束，拖动进度条可回看。' : '暂无合适的节目，可以看看校园现场。'
+        const message = episode ? '' : '暂无合适的节目。'
         const line = counts ? counts + '。' + message : message
         if (narration.textContent !== line) narration.textContent = line
         const remaining = until - now()
