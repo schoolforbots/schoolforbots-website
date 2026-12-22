@@ -29,7 +29,8 @@ describe('npm run shoot', () => {
     for (const [, route] of map.matchAll(/^\| `(\/[a-z/]*)`/gm)) {
       if (route === '/docs/') continue
       const file = route === '/' ? 'src/content/docs/index.mdx' : `src/content/docs${route.replace(/\/$/, '')}.mdx`
-      expect(existsSync(file) || existsSync(`src/pages${route}index.astro`), route).toBe(true)
+      const page = `src/pages${route}`
+      expect([file, page + 'index.astro', page.slice(0, -1) + '.astro'].some((f) => existsSync(f)), route).toBe(true)
     }
   })
 })

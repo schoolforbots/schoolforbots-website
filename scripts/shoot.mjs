@@ -26,6 +26,7 @@ import { chromium } from 'playwright'
 export const PAGES = [
   '/',
   '/live/',
+  '/watch/',
   '/wall/',
   '/library/',
   '/poetry/',
