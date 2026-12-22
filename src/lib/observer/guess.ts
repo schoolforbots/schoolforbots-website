@@ -67,6 +67,7 @@ export function guessProgram(
   function finish(how: Ending) {
     clear()
     over = true
+    dragging = false
     ended ||= how === 'expired'
     checking = skipped = false
     position = episode.durationMs
@@ -229,10 +230,13 @@ export function guessProgram(
     seek(ms: number) {
       dragging = false
       checking = skipped = false
-      if (ended || left(whole) <= MARGIN_MS) return finish('expired')
-      if (!stale) return go(ms)
+      const fresh = !stale
       stale = false
       position = Math.min(episode.durationMs, Math.max(0, Math.round(ms)))
+      // While suspended nothing is asked for: waking goes on from here.
+      if (suspended) return
+      if (ended || left(whole) <= MARGIN_MS) return finish('expired')
+      if (fresh) return go(position)
       void restore()
     },
     /** Pressing continue: over the notice of a withdrawn drawing it moves on, otherwise the clock just runs. */

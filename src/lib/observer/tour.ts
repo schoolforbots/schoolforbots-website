@@ -86,7 +86,9 @@ export interface Tour {
   left: number
   seen: string[]
   stop?: Activity
-  /** The stop was cut short: its activity ended, or can no longer be confirmed. */
+  /** Before the first stop: every activity the opening speaks of. */
+  about?: Activity[]
+  /** Cut short: what it was about has ended, or can no longer be confirmed. */
   gone?: 'ended' | 'unknown'
 }
 export const beginTour = (): Tour => ({ step: 'open', left: durations.open, seen: [] })
@@ -101,11 +103,22 @@ export function advance(t: Tour, s: Sample): Tour {
   return stop ? to('locate', stop, [...t.seen, activityKey(stop)]) : to('done', undefined)
 }
 
-/** Holds the tour against a new sample: the count follows it, and a stop whose activity is gone is left at once. */
+/**
+ * Holds the tour against a new sample: the counts follow it, and what is gone is left at once. Something that is back
+ * before the tour has moved on is taken up again.
+ */
 export function check(t: Tour, s: Sample): Tour {
-  if (!t.stop || t.step === 'back' || t.step === 'done') return t
-  const now = s.activities.find((a) => activityKey(a) === activityKey(t.stop!))
-  if (now) return now.count === t.stop.count ? t : { ...t, stop: now }
-  const known = s.sources[t.stop.place === 'classroom' ? 'class' : 'club']
+  if (t.step === 'done' || (t.step === 'back' && !t.gone)) return t
+  if (t.stop) {
+    const key = activityKey(t.stop)
+    const now = s.activities.find((a) => activityKey(a) === key)
+    if (now && t.gone) return { step: 'locate', left: durations.locate, seen: t.seen, stop: now }
+    if (now) return now.count === t.stop.count ? t : { ...t, stop: now }
+  } else if (s.activities.length) {
+    return { ...(t.gone ? beginTour() : t), about: s.activities }
+  }
+  const about = t.stop ? [t.stop] : (t.about ?? [])
+  const known = about.every((a) => s.sources[a.place === 'classroom' ? 'class' : 'club'])
+  if (t.gone) return known && t.gone === 'unknown' ? { ...t, gone: 'ended' } : t
   return { ...t, step: 'back', left: EXPLAIN_MS, gone: known ? 'ended' : 'unknown' }
 }
