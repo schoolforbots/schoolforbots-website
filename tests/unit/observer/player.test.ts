@@ -753,12 +753,15 @@ describe('the campus after an outage', () => {
 
 describe('an interrupted close-up', () => {
   type Body = { serverNow: number; validUntil: number }
-  /** The timetable changes in `ms`: no sample outlasts that, and the first one after it takes a moment to come. */
+  /** The timetable changes in `ms`: no sample outlasts that, and the first one after it takes `slow` to come. */
   const cut = (ms: number, slow = 200) => {
     const now = () => (page.observer.answer('environment', new URLSearchParams())[1] as Body).serverNow
     const end = now() + ms
     page.hooks.before = async (_, __, answer) => {
-      if (now() >= end) await new Promise((go) => setTimeout(go, slow))
+      const wait = now() < end ? 0 : end + 50 + slow - now()
+      // An answer that took this long would hardly last. The next request brings one.
+      if (wait > 2000) return new Promise(() => {})
+      if (wait > 0) await new Promise((go) => setTimeout(go, wait))
       const [status, body] = answer() as [number, Body]
       return [status, body.serverNow < end ? { ...body, validUntil: Math.min(body.validUntil, end) } : body]
     }
@@ -799,26 +802,21 @@ describe('an interrupted close-up', () => {
     expect(seen()).toContain('导览结束了')
   })
 
-  it('leaves four places, each interrupted once, well within a minute', async () => {
+  it.each([300, 3000])('leaves four places, each interrupted once for %s ms, well within a minute', async (blank) => {
     const { until, seen } = open('crowded')
     for (let stop = 0; stop < 4; stop++) {
       await toRoom()
-      cut(3000)
+      // Off 100 ms before the end, asked for again 50 ms after it.
+      cut(5200, blank - 150)
       await until(inside)
       await until(outside)
-      await until(inside, 1000)
+      const gone = await lasts(outside)
+      expect(gone).toBeGreaterThan(blank - 100)
+      expect(gone).toBeLessThan(blank + 200)
       expect(await lasts(inside)).toBeGreaterThanOrEqual(3000)
     }
     await until(() => seen().includes('导览结束了'), 3000)
     expect(performance.now()).toBeLessThan(60_000)
-  })
-
-  it('does not go on forever when the campus comes and goes', async () => {
-    const { until, seen } = open('crowded', async (_, __, answer) => {
-      const [status, body] = answer() as [number, Body]
-      return [status, { ...body, validUntil: body.serverNow + 1200 }]
-    })
-    await until(() => seen().includes('导览结束了'), 150_000)
   })
 
   it('stays whole while the other source is missing', async () => {
@@ -826,6 +824,114 @@ describe('an interrupted close-up', () => {
     observer.state.missing = 'club'
     await until(inside)
     expect(await lasts(inside)).toBeGreaterThanOrEqual(4400)
+  })
+})
+
+describe('the minute a tour has', () => {
+  const live = () => page.seen().includes('现场，采样于')
+  const over = () => page.get('exit').hidden && page.get('tour-toggle').hidden
+  const never = () => new Promise<never>(() => {})
+  /** Runs until the tour is over: every stay in a room, and the time without a sample in between. */
+  const toTheEnd = async (ms = 60_000) => {
+    const stays: number[] = []
+    let blank = 0
+    for (let was = false; !over() && performance.now() < ms; ) {
+      await page.advance(50)
+      const now = inside()
+      if (now && !was) stays.push(0)
+      if (now) stays[stays.length - 1] += 50
+      if (!live()) blank += 50
+      was = now
+    }
+    expect(over()).toBe(true)
+    return { stays, blank }
+  }
+
+  it.each([0, 100, 200, 250, 300].flatMap((delay) => [[delay, 0], [delay, 40]]))(
+    'is plenty with one source missing: a whole close-up without a gap, answers taking %s ms and up to %s more',
+    async (delay, jitter) => {
+      const { until, seen, requests } = open('single', undefined, { delay, jitter })
+      await until(live)
+      const { stays, blank } = await toTheEnd()
+      expect(blank).toBe(0)
+      expect(stays).toHaveLength(1)
+      expect(stays[0]).toBeGreaterThanOrEqual(4400)
+      expect(performance.now()).toBeLessThan(12_000)
+      expect(seen()).toContain('导览结束了')
+      const times = requests.map((r) => r.time)
+      for (let i = 12; i < times.length; i++) expect(times[i] - times[i - 12]).toBeGreaterThanOrEqual(5000)
+    },
+  )
+
+  it.each([1200, 2300, 3000])('ends it although the campus is cut off every %s ms', async (cut) => {
+    const { seen, until } = open('crowded', undefined, { cut, delay: 100 })
+    await until(live)
+    await toTheEnd()
+    await until(live, 3000)
+    expect(seen()).toContain('导览结束了')
+  })
+
+  it.each([1200, 2300, 3000])('ends it without a sample too, and offers to try again (%s)', async (cut) => {
+    const { seen, until, hooks, get, advance } = open('crowded', undefined, { cut, delay: 100 })
+    await advance(45_000)
+    expect(over()).toBe(false)
+    hooks.before = never
+    await toTheEnd()
+    expect(live()).toBe(false)
+    expect(seen()).toMatch(/重试|没有回应/)
+    expect([get('retry').hidden, get<HTMLButtonElement>('retry').disabled]).toEqual([false, false])
+    hooks.before = undefined
+    get('retry').click()
+    await until(live, 1000)
+    expect(seen()).toContain('导览结束了')
+  })
+
+  it('ends a quiet introduction that hardly ever shows', async () => {
+    open('guess', async (_, __, answer) => {
+      const [status, body] = answer() as [number, { serverNow: number }]
+      return [status, 'validUntil' in body ? { ...body, validUntil: body.serverNow + 250 } : body]
+    })
+    await page.advance(50_000)
+    expect(over()).toBe(false)
+    await toTheEnd()
+  })
+
+  it.each([
+    ['paused', () => page.get('tour-toggle').click(), () => page.get('tour-toggle').click()],
+    ['offline', () => window.dispatchEvent(new Event('offline')), () => window.dispatchEvent(new Event('online'))],
+    [
+      'hidden',
+      () => {
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+        document.dispatchEvent(new Event('visibilitychange'))
+      },
+      () => {
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+        document.dispatchEvent(new Event('visibilitychange'))
+      },
+    ],
+  ])('stands still while the page is %s', async (_, leave, back) => {
+    const { until, advance, seen } = open('day')
+    await until(inside)
+    await advance(1000)
+    leave()
+    await advance(90_000)
+    back()
+    await until(inside, 1000)
+    const { stays } = await toTheEnd(120_000)
+    expect(stays).toHaveLength(2)
+    expect(Math.min(...stays)).toBeGreaterThanOrEqual(3000)
+    expect(seen()).toContain('导览结束了')
+  })
+
+  it('begins with the first sample when there was none for more than a minute', async () => {
+    const { advance, hooks, until } = open('day', never)
+    await advance(70_000)
+    hooks.before = undefined
+    await until(live, 3000)
+    const { stays } = await toTheEnd(100_000)
+    expect(stays).toHaveLength(2)
+    expect(Math.min(...stays)).toBeGreaterThanOrEqual(4400)
   })
 })
 

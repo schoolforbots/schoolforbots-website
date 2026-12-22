@@ -6,6 +6,10 @@ import { Failure, read } from './read'
 const EVERY_MS = 2000
 /** With one. A little slower, which leaves room for reading again at once when a sample ends early. */
 const STEADY_MS = 2450
+/** With one source missing a sample lasts a second. Also counted from the sending, or a slow network leaves gaps. */
+const BRIEF_MS = 500
+/** A beat that comes this much early will do: the next would be a whole beat late. */
+const EARLY_MS = 10
 /** Sooner than that, but never sooner than this, for a sample that will not last. */
 const SOONEST_MS = 500
 /** The first miss while a sample is still good is made up for early. */
@@ -37,6 +41,7 @@ export function campusFeed(changed: () => void) {
   let deadline: Deadline | undefined
   let trouble: string | undefined
   let next: Deadline | undefined
+  let last: Moment | undefined
   let limit: Deadline | undefined
   /** When the page last asked by itself, three times at most. */
   let recent: Moment[] = []
@@ -50,9 +55,14 @@ export function campusFeed(changed: () => void) {
 
   /** How long the school asked to be left alone, if it did. */
   const wait = () => (limit ? left(limit) : 0)
-  /** With one source missing a sample lasts a single second and has to be followed that fast. */
+  /** One source is missing. */
   const brief = () => !!sample && !(sample.sources.class && sample.sources.club)
-  const crowded = () => !brief() && recent.length === MOST && since(recent[0]) < WINDOW_MS
+  const crowded = () => recent.length === MOST && since(recent[0]) < WINDOW_MS
+  const due = () => {
+    if (closed || wait() > 0) return false
+    if (brief()) return since(last!) >= BRIEF_MS - EARLY_MS
+    return !!next && left(next) <= 0 && !crowded()
+  }
 
   /** Reads again after `ms`, if that is sooner than planned. */
   function sooner(ms: number) {
@@ -66,7 +76,8 @@ export function campusFeed(changed: () => void) {
   async function send() {
     const own: Job = { sent: moment(), request: new AbortController() }
     jobs.push(own)
-    next = { from: own.sent, ms: EVERY_MS }
+    last = own.sent
+    next = { from: last, ms: EVERY_MS }
     try {
       const { data, sent } = await read('environment', own.request.signal)
       if (!jobs.includes(own)) return
@@ -92,7 +103,7 @@ export function campusFeed(changed: () => void) {
       const cut = !brief() && answer.validUntil - answer.sampledAt < SAMPLE_MS
       if (jobs.at(-1) === own) next = { from: sent, ms: STEADY_MS }
       if (cut && rest <= NEAR_END_MS) next = { from: moment(), ms: rest + PAST_MS }
-      else sooner(brief() ? SOONEST_MS : Math.max(SOONEST_MS, rest * 0.6))
+      else sooner(Math.max(SOONEST_MS, rest * 0.6))
     } catch (error) {
       if (!jobs.includes(own)) return
       const { code, wait } = error as Failure
@@ -147,7 +158,7 @@ export function campusFeed(changed: () => void) {
         sample = deadline = undefined
         trouble = outdated ? 'UNSUPPORTED_FORMAT' : closed ? 'unsupported' : 'expired'
       }
-      if (next && left(next) <= 0 && !closed && wait() <= 0 && !crowded()) poll()
+      if (due()) poll()
     },
   }
 }
