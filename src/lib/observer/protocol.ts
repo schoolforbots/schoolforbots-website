@@ -1,3 +1,4 @@
+import { STALE_MS } from '../live/facts'
 import { schoolTimeZone } from '../school/time'
 
 type RecordValue = Record<string, unknown>
@@ -316,6 +317,8 @@ export function withdrawn(x: unknown, e: Episode, at: number): number | undefine
 export const places = ['classroom', 'doudizhu', 'square', 'poetry', 'library', 'playground', 'art'] as const
 export type Place = (typeof places)[number]
 
+const instant = (x: unknown): x is number => ms(x) && Number.isFinite(new Date(x).getTime())
+
 export function environment(x: unknown): x is {
   state: 'active' | 'quiet' | 'partial'
   sampledAt: number
@@ -326,23 +329,27 @@ export function environment(x: unknown): x is {
   if (
     !fields(x, 'schemaVersion state sampledAt serverNow validUntil sources places') ||
     x.schemaVersion !== 1 ||
-    !ms(x.serverNow) ||
-    !ms(x.sampledAt) ||
-    !ms(x.validUntil) ||
+    !instant(x.serverNow) ||
+    !instant(x.sampledAt) ||
+    !instant(x.validUntil) ||
+    x.sampledAt > x.serverNow ||
     x.validUntil <= x.serverNow ||
+    x.validUntil - x.sampledAt > STALE_MS ||
     !fields(x.sources, 'class club') ||
     !Array.isArray(x.places)
   )
     return false
   const samples: number[] = []
-  for (const source of [x.sources.class, x.sources.club]) {
+  const available = new Set<string>()
+  for (const key of ['class', 'club']) {
+    const source = x.sources[key]
     if (!fields(source, 'state sampledAt')) return false
-    if (source.state === 'ok' && ms(source.sampledAt)) samples.push(source.sampledAt)
-    else if (
-      (source.state !== 'stale' && source.state !== 'unavailable') ||
-      (source.sampledAt !== null && !ms(source.sampledAt))
-    )
-      return false
+    if (source.state === 'unavailable' && source.sampledAt === null) continue
+    if (!instant(source.sampledAt) || source.sampledAt > x.serverNow) return false
+    if (source.state === 'stale') continue
+    if (source.state !== 'ok') return false
+    samples.push(source.sampledAt)
+    available.add(key)
   }
   if (
     samples.length === 0 ||
@@ -355,6 +362,7 @@ export function environment(x: unknown): x is {
     if (
       !fields(item, 'place count') ||
       !places.some((p) => p === item.place) ||
+      !available.has(item.place === 'classroom' ? 'class' : 'club') ||
       used.has(item.place) ||
       !ms(item.count) ||
       !item.count

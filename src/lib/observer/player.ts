@@ -343,15 +343,11 @@ export function mountObserver(root: HTMLElement) {
         get('kind').hidden = false
         get('kind').textContent = e.kind === 'day' ? '白天观察' : '午夜猜画'
         time.textContent = '记录于 ' + schoolDateTime(new Date(data.eventAt), new Date(data.serverNow))
-        caption.textContent = data.caption
-        narration.textContent = [
-          data.narration === data.caption ? '' : data.narration,
-          data.art?.answer &&
-            ![data.caption, data.narration].some((text) => text.includes(data.art!.answer!)) &&
-            '答案是' + data.art.answer,
-        ]
-          .filter(Boolean)
-          .join(' ')
+        // A word in the commentary is not a reveal. Lead with the explicit answer even for long captions.
+        const answer = data.art?.phase === 'reveal' ? '答案是' + data.art.answer : ''
+        const explicit = (text: string) => !!answer && (text === answer || text === answer + '。')
+        caption.textContent = answer && !explicit(data.caption) ? answer + '。' + data.caption : data.caption
+        narration.textContent = data.narration === data.caption || explicit(data.narration) ? '' : data.narration
         caption.parentElement!.scrollTop = 0
         busy(false)
       }

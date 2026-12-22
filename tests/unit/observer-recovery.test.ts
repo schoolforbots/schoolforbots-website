@@ -78,3 +78,21 @@ it('updates the date and pixels together on an authorized change within a canvas
   expect(get('date').textContent).toContain('11-12')
   expect(get('art').querySelector('rect')?.getAttribute('fill')).toBe('#123456')
 })
+
+it('reveals an answer even when its characters occur in other words, then clears it when seeking back', async () => {
+  const { seek } = start('guess', (d) => {
+    if (d.art.phase === 'reveal') {
+      d.art.answer = '马'
+      d.caption = '现在马上揭晓'
+      d.narration = '马上看看结果。'
+    }
+  })
+  await vi.waitFor(() => expect(get('tour-caption').textContent).toBe('看图猜一猜'))
+  seek(11000)
+  await vi.waitFor(() => expect(get('tour-caption').textContent).toContain('现在马上揭晓'))
+  expect(get('tour-caption').parentElement!.textContent).toContain('答案是马')
+  seek(5000)
+  expect(document.body.textContent).not.toContain('答案是马')
+  await vi.waitFor(() => expect(get('tour-caption').textContent).toBe('一条线索'))
+  expect(document.body.innerHTML).not.toContain('答案是马')
+})
