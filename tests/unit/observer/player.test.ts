@@ -54,7 +54,12 @@ describe('midnight', () => {
     expect(seen()).toContain('猜画结束了')
     expect(page.drawn()).toBe(false)
     expect(get('tour-toggle').hidden).toBe(true)
-    expect(requests.every((r) => r.init.credentials === 'omit' && r.init.cache === 'no-store')).toBe(true)
+    expect(requests.every((r) => r.init.credentials === 'omit')).toBe(true)
+    // `no-store` would make the browser ask for permission anew before each request that carries the access header.
+    const signed = (r: (typeof requests)[number]) => new Headers(r.init.headers).has('X-Observer-Access')
+    expect(new Set(requests.filter(signed).map((r) => r.route))).toEqual(new Set(['frame']))
+    expect(requests.filter(signed).every((r) => (r.init.cache ?? 'default') === 'default')).toBe(true)
+    expect(requests.filter((r) => !signed(r)).every((r) => r.init.cache === 'no-store')).toBe(true)
     expect(requests.every((r) => /\/v1\/observer\/(environment|current|frame)$/.test(r.url.pathname))).toBe(true)
   })
 
@@ -723,7 +728,7 @@ describe('trouble', () => {
     window.dispatchEvent(new Event('online'))
     await advance(100)
     expect(drawn()).toBe(true)
-    expect(requests.slice(-2).map((r) => r.route)).toEqual(['current', 'frame'])
+    expect(requests.slice(-2).map((r) => [r.route, r.init.cache ?? 'default'])).toEqual([['current', 'default'], ['frame', 'default']])
     expect(get('tour-toggle').textContent).toBe('继续')
   })
 

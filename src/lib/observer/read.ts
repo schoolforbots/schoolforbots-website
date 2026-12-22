@@ -51,7 +51,9 @@ export async function read(
   try {
     const response = await fetch(url, {
       credentials: 'omit',
-      cache: 'no-store',
+      // With the access header the browser asks permission first, and `no-store` makes it do so every single time. The
+      // school's answers all say `no-store` themselves, so nothing is kept either way.
+      cache: episode ? 'default' : 'no-store',
       redirect: 'error',
       signal: request.signal,
       headers: episode ? { 'X-Observer-Access': episode.access } : undefined,

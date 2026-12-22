@@ -62,7 +62,8 @@ const scenarios = {
     for (const [i, ms] of [3000, 6000, 4000, 3000, 6000, 4000].entries()) {
       assert(Math.abs(parts[i] - ms) < 700, `part ${i} took ${parts[i]} ms, not ${ms}`)
     }
-    const frames = t.visitor.requests.filter((r) => r.route === 'frame')
+    const frames = t.asked('GET')
+    assert(t.asked('OPTIONS').length <= 6, `${t.asked('OPTIONS').length} preflights for six parts`)
     assert.deepEqual([...new Set(frames.map((r) => Number(r.at)))], [0, 3000, 9000, 13_000, 16_000, 22_000])
     assert(frames.find((r) => r.at === '9000').time >= begin + 8900, 'the answer is asked for only when it is due')
 
@@ -72,6 +73,21 @@ const scenarios = {
     await t.hidden('enter')
     await t.seek(3000)
     await t.until({ title: '猜猜画的是什么？', picture: 'art' })
+  },
+  /** Each renewal is one request, and each one is answered by the school itself, not from what the browser kept. */
+  async 'ten seconds paused on a drawing'(t) {
+    let received = 0
+    t.page.on('response', (r) => (received += Number(r.request().method() === 'GET' && r.url().includes('/observer/frame'))))
+    await t.until({ picture: 'art' })
+    await t.click('tour-toggle')
+    const [asked, preflights] = [t.asked('GET').length, t.asked('OPTIONS').length]
+    const from = received
+    await t.page.waitForTimeout(10_000)
+    const renewals = t.asked('GET').length - asked
+    assert(renewals >= 8 && renewals <= 12, `${renewals} renewals reached the school in ten seconds`)
+    assert(Math.abs(received - from - renewals) <= 1, `the page got ${received - from} answers, the school gave ${renewals}`)
+    assert(t.asked('OPTIONS').length - preflights <= 1, `${t.asked('OPTIONS').length - preflights} preflights while paused`)
+    assert.equal((await t.now()).picture, 'art')
   },
   async 'quiet night, one drawing'(t) {
     t.visitor.observer.state.drawings = 1
@@ -209,8 +225,11 @@ const scenarios = {
     await t.visible('enter')
     await t.hidden('retry')
     await t.shot()
-    t.visitor.before = undefined
+    // The page recovers by itself once the answers are good, so the old ones stay until it has been left.
+    await t.page.evaluate(() => (window.same = true))
     await t.click('enter')
+    await t.page.waitForFunction(() => !window.same && window.seen)
+    t.visitor.before = undefined
     await t.until({ picture: 'art' })
   },
   async 'an old format of the program'(t) {
@@ -386,13 +405,18 @@ const scenarios = {
       [13_000, look], [15_999, look], [16_000, question], [21_999, question], [22_000, { title: `答案是${sun}` }],
       [25_999, { title: `答案是${sun}` }], [26_000, { title: '猜画结束了' }], [0, look],
     ]
+    let last = 0
     for (const [ms, wanted] of places) {
-      const before = t.visitor.requests.length
+      const before = t.asked('GET').length
       await t.seek(ms)
-      await t.until(wanted)
-      const asked = t.visitor.requests.slice(before).filter((r) => r.route === 'frame')
       const start = [22_000, 16_000, 13_000, 9000, 3000, 0].find((x) => x <= ms)
-      if (ms < 26_000) assert.equal(Number(asked[0].at), start, `${ms} asks for the start of its own part`)
+      const asked = () => t.asked('GET').slice(before).map((r) => Number(r.at))
+      // Two parts can have the same words: only the new request tells the new picture from the old one.
+      if (ms < 26_000) await t.when(() => asked().includes(start), `${ms} asks for the start of its own part`)
+      await t.until(wanted)
+      // A renewal of the part before may have left just before the seek.
+      assert(asked().every((at) => at === start || at === last), `${ms} asked for ${asked()}`)
+      last = start
       if (!wanted.title.startsWith('答案') && ms < 26_000) {
         const page = await t.html()
         assert(!page.includes(candle) && !page.includes(sun), `no answer in the page at ${ms}`)
@@ -526,6 +550,11 @@ function tools(page, visitor, name) {
     visitor,
     range: part('progress').locator('input'),
     log: () => page.evaluate(() => window.seen),
+    /** The requests for drawings that reached the school, or the preflights before them. */
+    asked: (method) => visitor.requests.filter((r) => r.route === 'frame' && r.method === method),
+    async when(what, words) {
+      for (const from = Date.now(); !what(); await page.waitForTimeout(20)) assert(Date.now() - from < 5000, words)
+    },
     now: () => page.evaluate(() => window.seen.at(-1)),
     html: () => page.evaluate(() => document.body.innerHTML),
     /** The screen as wanted: `picture` and `title` exactly, the rest in part. */
