@@ -33,6 +33,7 @@ const messages: Record<string, string> = {
   scene: '这段画面暂时无法展示，可拖动进度条看其他片段或重试。',
   frame: '这段资料不完整，可拖动进度条看其他片段或重试。',
 }
+const LIVE_INTERVAL = 250
 const now = () => performance.now()
 const deadline = (sent: number, l: Pick<Lease, 'validUntil' | 'serverNow'>) => sent + (l.validUntil - l.serverNow)
 
@@ -73,6 +74,7 @@ export function mountObserver(root: HTMLElement) {
   let canReselect = false
   let expired = false
   let backoff = 0
+  let nextLiveAt = 0
   let frameExpiry = Infinity
   let canvasExpiry = Infinity
   let sequence = 0
@@ -387,39 +389,71 @@ export function mountObserver(root: HTMLElement) {
     void loadFrame()
   }
 
-  async function live() {
+  function live() {
     const request = generation.signal
-    if (!stage.childElementCount) busy(true)
-    try {
-      const { data, sent } = await read('environment', request)
-      if (request.aborted) return
-      if (!environment(data)) throw new Failure('SOURCE_DOWN')
-      const until = deadline(sent, data)
-      const view = new Image()
-      view.alt = '校园全景'
-      view.src = campusImage(new Date(data.sampledAt))
-      view.onerror = () => {
-        if (!request.aborted && stage.firstChild === view) fail(new Failure('SOURCE_DOWN'), true)
-      }
-      if (until <= now() || frameExpiry <= now()) throw new Failure('SOURCE_DOWN')
-      if (stage.querySelector('img')?.src !== view.src) stage.replaceChildren(view)
-      busy(false)
-      get('kind').textContent = '现场'
-      get('kind').hidden = false
-      time.textContent = '现场 · ' + schoolDateTime(new Date(data.sampledAt), new Date(data.serverNow))
-      caption.textContent =
-        data.state === 'partial' ? '部分现场暂时不可用' : data.state === 'quiet' ? '校园里静悄悄的' : '校园现场'
-      const counts = data.places.map((p) => locations[p.place] + ' ' + p.count + ' 人').join('、')
-      const message = episode ? '本期已结束，拖动进度条可回看。' : '暂无合适的节目，可以看看校园现场。'
-      const line = counts ? counts + '。' + message : message
-      if (narration.textContent !== line) narration.textContent = line
-      frameExpiry = until
-      clearTimeout(watchdog)
-      watchdog = window.setTimeout(() => fail(new Failure('SOURCE_DOWN'), true), Math.ceil(until - now()))
-      timer = window.setTimeout(() => void live(), Math.max(1, (until - now()) / 2))
-    } catch (error) {
-      if (!request.aborted) fail(error, true)
+    let boundary = 0
+    let until = Infinity
+
+    // Expiry revokes the visible snapshot, not the pending read or the next refresh.
+    function clearSnapshot() {
+      if (request.aborted || !stage.childElementCount) return
+      clearScene()
+      get('kind').hidden = true
+      get('kind').textContent = time.textContent = caption.textContent = narration.textContent = ''
+      busy(true)
     }
+
+    function schedule(at: number) {
+      if (request.aborted || signal.aborted || document.hidden) return
+      const delay = Math.max(at, nextLiveAt, backoff) - now()
+      if (delay > 0) timer = window.setTimeout(() => schedule(at), Math.ceil(delay))
+      else void refresh()
+    }
+
+    async function refresh() {
+      try {
+        const pending = read('environment', request)
+        nextLiveAt = now() + LIVE_INTERVAL
+        const { data, sent } = await pending
+        if (request.aborted) return
+        if (!environment(data)) throw new Failure('SOURCE_DOWN')
+        const repeated = data.validUntil === boundary
+        boundary = data.validUntil
+        until = Math.min(repeated ? until : Infinity, deadline(sent, data))
+        clearTimeout(watchdog)
+        if (until <= now()) {
+          clearSnapshot()
+          schedule(until)
+          return
+        }
+        const view = new Image()
+        view.alt = '校园全景'
+        view.src = campusImage(new Date(data.sampledAt))
+        view.onerror = () => {
+          if (!request.aborted && stage.firstChild === view) fail(new Failure('SOURCE_DOWN'), true)
+        }
+        if (stage.querySelector('img')?.src !== view.src) stage.replaceChildren(view)
+        busy(false)
+        get('kind').textContent = '现场'
+        get('kind').hidden = false
+        time.textContent = '现场 · ' + schoolDateTime(new Date(data.sampledAt), new Date(data.serverNow))
+        caption.textContent =
+          data.state === 'partial' ? '部分现场暂时不可用' : data.state === 'quiet' ? '校园里静悄悄的' : '校园现场'
+        const counts = data.places.map((p) => locations[p.place] + ' ' + p.count + ' 人').join('、')
+        const message = episode ? '本期已结束，拖动进度条可回看。' : '暂无合适的节目，可以看看校园现场。'
+        const line = counts ? counts + '。' + message : message
+        if (narration.textContent !== line) narration.textContent = line
+        const remaining = until - now()
+        watchdog = window.setTimeout(clearSnapshot, Math.ceil(remaining))
+        // A deadline that hasn't moved is a boundary to wait for, not another interval to halve.
+        schedule(repeated || remaining <= 2 * LIVE_INTERVAL ? until : until - remaining / 2)
+      } catch (error) {
+        if (!request.aborted) fail(error, true)
+      }
+    }
+
+    busy(true)
+    schedule(0)
   }
 
   function checkWindow() {
