@@ -1,0 +1,450 @@
+import { pixelArt } from '../art/art-mount'
+import { schoolDateTime } from '../school/time'
+import { markBusy } from '../ui/skeleton'
+import { setButtonLabel } from '../ui/button'
+import { bindScrubber } from '../ui/replay-scrubber'
+import { current, environment, frame, restored, validCanvas, withdrawn, type Episode, type Lease } from './protocol'
+import { Failure, read } from './read'
+import { landscape } from './scene'
+
+const messages: Record<string, string> = {
+  unsupported: '学校暂未开放节目，请前往校园实况。',
+  invalid: '节目资料不完整，请稍后重试。',
+  POLICY_UNKNOWN: '暂时无法确认公开权限，请稍后重试。',
+  PROGRAM_PENDING: '节目还在准备，请稍后再来。',
+  PROGRAM_BUILD_FAILED: '这期节目未能制作完成，请稍后再来。',
+  PROGRAM_UNAVAILABLE: '暂时读不到节目，请稍后重试。',
+  RATE_LIMITED: '请求太频繁，请稍后重试。',
+  scene: '暂时无法展示这处校园画面，请重试。',
+}
+const now = () => performance.now()
+const deadline = (sent: number, l: Pick<Lease, 'validUntil' | 'serverNow'>) => sent + (l.validUntil - l.serverNow)
+
+interface Group {
+  key: string
+  start: number
+  end: number
+}
+interface Block extends Group {
+  next?: number
+}
+
+export function mountObserver(root: HTMLElement) {
+  const get = <T extends HTMLElement = HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!
+  const stage = get('landscape')
+  const screen = stage.parentElement!
+  const art = get('art')
+  const date = get('date')
+  const time = get('time')
+  const caption = get('tour-caption')
+  const narration = get('narration')
+  const toggle = get<HTMLButtonElement>('tour-toggle')
+  const retry = get<HTMLButtonElement>('retry')
+  const range = root.querySelector('input')!
+  const life = new AbortController()
+  const { signal } = life
+  let generation = new AbortController()
+  let segment = new AbortController()
+  let episode: Episode | undefined
+  let position = 0
+  let playing = true
+  let runningSince: number | undefined
+  let end = 0
+  let active: Group | undefined
+  let pending: number | undefined
+  let mustRestore = false
+  let expired = false
+  let backoff = 0
+  let frameExpiry = Infinity
+  let canvasExpiry = Infinity
+  let sequence = 0
+  let canvasSequence = 0
+  let animation = 0
+  let skeletonTimer = 0
+  let timer = 0
+  let canvasTimer = 0
+  let watchdog = 0
+  let windowTimer = 0
+  let windowEnd = Infinity
+  const versions = new Map<string, number>()
+  const blocked: Block[] = []
+  const known = new Map<string, Group>()
+  const show = bindScrubber(
+    range,
+    () => reset(),
+    (value) => seek(value),
+    signal,
+  )
+
+  function controls() {
+    const atEnd = episode && position === episode.durationMs
+    toggle.disabled = !!atEnd || mustRestore
+    toggle.title = atEnd ? '拖动进度条回到本期' : mustRestore ? '等待重新连接' : ''
+    setButtonLabel(toggle, atEnd ? '已结束' : playing ? '暂停' : '继续')
+    get('controls').hidden = !episode || expired
+    get('tour-enroll').hidden = !atEnd
+    range.disabled = mustRestore || expired
+    show(position)
+  }
+  function busy(on: boolean) {
+    clearTimeout(skeletonTimer)
+    get('skeleton').hidden = true
+    markBusy(screen, on)
+    if (on && art.hidden)
+      skeletonTimer = window.setTimeout(() => {
+        get('skeleton').hidden = false
+      }, 250)
+  }
+  function note(message = '') {
+    get('message').textContent = message
+    get('message').hidden = !message
+  }
+  function freeze() {
+    cancelAnimationFrame(animation)
+    if (runningSince !== undefined) position = Math.min(end - 1, position + Math.floor(now() - runningSince))
+    runningSince = undefined
+  }
+  function clearWords() {
+    freeze()
+    stage.replaceChildren()
+    time.textContent = caption.textContent = narration.textContent = ''
+    frameExpiry = Infinity
+    segment.abort()
+    segment = new AbortController()
+    clearTimeout(timer)
+    sequence++
+  }
+  function reset() {
+    clearWords()
+    generation.abort()
+    generation = new AbortController()
+    canvasSequence++
+    clearTimeout(canvasTimer)
+    clearTimeout(watchdog)
+    canvasExpiry = Infinity
+    active = undefined
+    pending = undefined
+    art.replaceChildren()
+    art.hidden = true
+    date.textContent = ''
+    get('kind').hidden = true
+    retry.hidden = true
+    note()
+    busy(false)
+  }
+  function stop() {
+    expired = true
+    reset()
+    clearTimeout(windowTimer)
+    episode = undefined
+    controls()
+    note('本期已结束或更新，请重新进入。')
+    get('enter').hidden = false
+  }
+  function fail(error: unknown, live = false) {
+    if (expired || signal.aborted) return
+    const code = error instanceof Failure ? error.code : ''
+    if (code === 'REVISION_CHANGED' || code === 'EPISODE_EXPIRED') return stop()
+    reset()
+    mustRestore = !!episode && !live
+    controls()
+    if (error instanceof Failure && error.wait) backoff = now() + error.wait
+    retry.hidden = false
+    retry.disabled = now() < backoff
+    if (retry.disabled) {
+      range.disabled = toggle.disabled = true
+      timer = window.setTimeout(() => {
+        retry.disabled = false
+        controls()
+      }, backoff - now())
+    }
+    note(
+      messages[code] ??
+        (live
+          ? '暂时连不上校园现场，请重试。'
+          : code === 'offline'
+            ? '网络已断开，请联网后重试。'
+            : '暂时连不上节目，请重试。'),
+    )
+  }
+
+  // A group refusal outlives a seek. It can never navigate an unrelated, newer selection.
+  function block(group: Group, next: number | undefined, stale: boolean, broken = false): void {
+    const prior = blocked.find((b) => b.key === group.key)
+    if (!prior) blocked.push({ ...group, next })
+    else if (next !== undefined) prior.next = next
+    if (stale && active?.key !== group.key && !(position >= group.start && position < group.end)) return
+    reset()
+    if (stale || next === undefined || next < group.end) return fail(new Failure('invalid'))
+    if (playing) return seek(next)
+    pending = next
+    controls()
+    note(broken ? '这幅画暂时看不到，继续可跳过。' : '这段内容已不可用，继续可跳过。')
+  }
+  function rejected(error: unknown, e: Episode, at: number, group: Group | undefined, stale: boolean) {
+    if (episode !== e) return
+    if (error instanceof Failure && error.code === 'CONTENT_UNAVAILABLE') {
+      const s = e.segments.find((s) => s.startMs <= at && at < s.endMs)!
+      const denied = group ?? known.get(s.segmentId) ?? { key: s.segmentId, start: s.startMs, end: s.endMs }
+      block(denied, withdrawn(error.body, e, at), stale)
+    } else if (!stale) fail(error)
+  }
+
+  function guard() {
+    clearTimeout(watchdog)
+    const remaining = Math.min(frameExpiry, canvasExpiry) - now()
+    if (remaining <= 0) return fail(new Failure('POLICY_UNKNOWN'))
+    if (Number.isFinite(remaining)) watchdog = window.setTimeout(guard, Math.ceil(remaining))
+  }
+  function tick() {
+    if (runningSince === undefined) return
+    if (now() >= Math.min(frameExpiry, canvasExpiry)) return guard()
+    const t = position + Math.floor(now() - runningSince)
+    if (t >= end) {
+      const sameCanvas = active && end < active.end
+      clearWords()
+      position = end
+      if (!sameCanvas) return seek(end)
+      controls()
+      guard()
+      busy(true)
+      void loadFrame()
+      return
+    }
+    show(t)
+    animation = requestAnimationFrame(tick)
+  }
+  function play() {
+    if (!playing || runningSince !== undefined || frameExpiry === Infinity) return
+    runningSince = now()
+    tick()
+  }
+
+  async function renewCanvas(e: Episode, group: Group) {
+    const token = ++canvasSequence
+    const at = position
+    try {
+      const { data, sent } = await read('canvas-validity', generation.signal, e, { canvasGroup: group.key })
+      if (token !== canvasSequence) return
+      if (!validCanvas(data, e, group.key)) throw new Failure('invalid')
+      const previous = versions.get(group.key)!
+      if (data.policyVersion < previous) {
+        canvasTimer = window.setTimeout(() => void renewCanvas(e, group), 100)
+        return
+      }
+      if (now() >= Math.min(frameExpiry, canvasExpiry)) return guard()
+      canvasExpiry = deadline(sent, data)
+      if (canvasExpiry <= now()) return guard()
+      versions.set(group.key, data.policyVersion)
+      canvasTimer = window.setTimeout(() => void renewCanvas(e, group), Math.max(1, sent + data.renewAfterMs - now()))
+      if (data.policyVersion > previous) {
+        clearWords()
+        busy(true)
+        void loadFrame()
+      }
+      guard()
+    } catch (error) {
+      rejected(error, e, at, group, token !== canvasSequence)
+    }
+  }
+
+  async function loadFrame() {
+    const token = ++sequence
+    const e = episode!
+    const group = active
+    const at = runningSince === undefined ? position : Math.min(end - 1, position + Math.floor(now() - runningSince))
+    const request = segment.signal
+    try {
+      const { data, sent } = await read('frame', request, e, { atMs: String(at) })
+      if (token !== sequence) return
+      if (!frame(data, e, at)) throw new Failure('invalid')
+      const key = data.canvasGroup ?? data.segmentId
+      if (group && (key !== group.key || group.start !== data.canvasStartMs || group.end !== data.canvasEndMs))
+        throw new Failure('invalid')
+      const bounds = { key, start: data.canvasStartMs ?? data.startMs, end: data.canvasEndMs ?? data.endMs }
+      const denied = blocked.find((b) => b.key === key || (b.start < bounds.end && b.end > bounds.start))
+      if (denied) return block(bounds, denied.next, false)
+      known.set(data.segmentId, bounds)
+      if (data.policyVersion < (versions.get(key) ?? 0)) {
+        if (frameExpiry === Infinity) throw new Failure('POLICY_UNKNOWN')
+        timer = window.setTimeout(() => void loadFrame(), 100)
+        return
+      }
+      const until = deadline(sent, data)
+      if (now() >= Math.min(frameExpiry, canvasExpiry, until)) throw new Failure('POLICY_UNKNOWN')
+      const changed = data.policyVersion > (versions.get(key) ?? 0)
+      if (changed && frameExpiry !== Infinity) {
+        freeze()
+        caption.textContent = narration.textContent = time.textContent = ''
+        stage.replaceChildren()
+      }
+      versions.set(key, data.policyVersion)
+      const initial = frameExpiry === Infinity || changed
+      if (initial) {
+        const view = await landscape(data.scene, data.focus, request).catch(() => {
+          throw new Failure('scene')
+        })
+        if (token !== sequence) return
+        if (now() >= Math.min(frameExpiry, canvasExpiry, until)) throw new Failure('POLICY_UNKNOWN')
+        if (data.art && !group) {
+          active = { key, start: data.canvasStartMs!, end: data.canvasEndMs! }
+          try {
+            art.replaceChildren(pixelArt(data.art.rows, '美术社像素画'))
+          } catch {
+            return block(active, data.skipToMs, false, true)
+          }
+          date.textContent = '创作于 ' + data.art.createdOn
+          art.hidden = false
+          canvasExpiry = until
+          const canvas = active
+          canvasTimer = window.setTimeout(
+            () => void renewCanvas(e, canvas),
+            Math.max(1, sent + data.renewAfterMs - now()),
+          )
+        }
+        if (data.art) view.setAttribute('preserveAspectRatio', 'xMidYMid slice')
+        stage.replaceChildren(view)
+        get('kind').hidden = false
+        get('kind').textContent = e.kind === 'day' ? '白天观察' : '午夜猜画'
+        time.textContent = '记录于 ' + schoolDateTime(new Date(data.eventAt), new Date(data.serverNow))
+        caption.textContent = data.caption
+        narration.textContent = [data.narration, data.art?.answer && '答案是' + data.art.answer]
+          .filter(Boolean)
+          .join(' ')
+        caption.parentElement!.scrollTop = 0
+        busy(false)
+      }
+      end = data.endMs
+      frameExpiry = until
+      timer = window.setTimeout(() => void loadFrame(), Math.max(1, sent + data.renewAfterMs - now()))
+      guard()
+      play()
+    } catch (error) {
+      rejected(error, e, at, group, token !== sequence)
+    }
+  }
+
+  function seek(target: number): void {
+    if (!episode || expired || mustRestore || now() < backoff) return
+    reset()
+    position = Math.min(episode.durationMs, Math.max(0, Math.round(target)))
+    while (position < episode.durationMs) {
+      const denied = blocked.find((b) => position >= b.start && position < b.end)
+      if (!denied || denied.next === undefined || denied.next < denied.end) break
+      if (!playing) return block(denied, denied.next, false)
+      position = denied.next
+    }
+    controls()
+    if (position === episode.durationMs) return void live()
+    busy(true)
+    void loadFrame()
+  }
+
+  async function live() {
+    const request = generation.signal
+    if (!stage.childElementCount) busy(true)
+    try {
+      const { data, sent } = await read('environment', request)
+      if (request.aborted) return
+      if (!environment(data)) throw new Failure('SOURCE_DOWN')
+      const until = deadline(sent, data)
+      const view = await landscape(data.scene, data.focus, request)
+      if (request.aborted) return
+      if (until <= now() || frameExpiry <= now()) throw new Failure('SOURCE_DOWN')
+      stage.replaceChildren(view)
+      busy(false)
+      get('kind').textContent = '现场'
+      get('kind').hidden = false
+      time.textContent = '现场 · ' + schoolDateTime(new Date(data.sampledAt), new Date(data.serverNow))
+      caption.textContent =
+        data.state === 'partial' ? '部分现场暂时不可用' : data.state === 'quiet' ? '校园里静悄悄的' : '校园现场'
+      narration.textContent = episode ? '本期已结束，拖动进度条可回看。' : '暂无合适的节目，可以看看校园现场。'
+      frameExpiry = until
+      clearTimeout(watchdog)
+      watchdog = window.setTimeout(() => fail(new Failure('SOURCE_DOWN'), true), Math.ceil(until - now()))
+      timer = window.setTimeout(() => void live(), Math.max(1, (until - now()) / 2))
+    } catch (error) {
+      if (!request.aborted) fail(error, true)
+    }
+  }
+
+  function checkWindow() {
+    clearTimeout(windowTimer)
+    if (now() >= windowEnd) return stop()
+    windowTimer = window.setTimeout(checkWindow, Math.min(2_147_483_647, Math.ceil(windowEnd - now())))
+  }
+  async function resume() {
+    if (expired || signal.aborted || document.hidden || now() < backoff) return
+    reset()
+    const request = generation.signal
+    mustRestore = true
+    controls()
+    busy(true)
+    try {
+      const { data, sent } = await read('current', request, episode)
+      if (request.aborted) return
+      if (episode) {
+        if (!restored(data, episode)) return stop()
+        windowEnd = Math.min(windowEnd, sent + (episode.windowEndsAt - data.serverNow))
+      } else {
+        const result = current(data)
+        if (!result) throw new Failure('invalid')
+        if (result === 'empty') return void live()
+        episode = result
+        range.max = String(episode.durationMs)
+        windowEnd = sent + (episode.windowEndsAt - episode.serverNow)
+      }
+      checkWindow()
+      mustRestore = false
+      seek(position)
+    } catch (error) {
+      if (!request.aborted) fail(error)
+    }
+  }
+  function pause() {
+    playing = false
+    freeze()
+    controls()
+  }
+  toggle.addEventListener(
+    'click',
+    () => {
+      if (playing) return pause()
+      playing = true
+      if (pending !== undefined) return seek(pending)
+      controls()
+      play()
+    },
+    { signal },
+  )
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && !toggle.disabled && episode) pause()
+      if (e.key === ' ' && !e.repeat && !toggle.disabled && episode && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault()
+        toggle.click()
+      }
+    },
+    { signal },
+  )
+  retry.addEventListener('click', resume, { signal })
+  const suspend = () => fail(new Failure('offline'))
+  window.addEventListener('offline', suspend, { signal })
+  window.addEventListener('online', resume, { signal })
+  document.addEventListener('visibilitychange', () => (document.hidden ? suspend() : void resume()), { signal })
+  window.addEventListener('pagehide', suspend, { signal })
+  window.addEventListener(
+    'pageshow',
+    (e) => {
+      if (e.persisted) void resume()
+    },
+    { signal },
+  )
+  void resume()
+  return () => {
+    life.abort()
+    reset()
+    clearTimeout(windowTimer)
+  }
+}

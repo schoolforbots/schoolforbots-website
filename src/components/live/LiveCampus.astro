@@ -47,7 +47,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     <h2 class="title" tabindex="-1">机器人校园全景</h2>
     <Badge tone="num" size="lg" class="count" data-live-count aria-live="polite"><Skeleton shape="word" width={14} inline what="校园里的人数" /></Badge>
     {import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off' && (
-      <Button size="sm" pill variant="primary" icon={Play} href="/watch/">跟观察员看一分钟</Button>
+      <Button size="sm" pill variant="primary" icon={Play} href="/watch/">跟观察员看校园</Button>
     )}
     <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span><Skeleton shape="word" width={2} inline what="连接状态" /></span></span>
   </header>

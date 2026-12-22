@@ -12,7 +12,7 @@ describe('the live campus page', () => {
     expect(text(doc().querySelector('h1'))).toBe('校园实况')
   })
 
-  it('offers a separate tour using the same stage, with free exploration and enrollment a link away', () => {
+  it('opens an isolated episode player with full-range controls, free exploration and enrollment a link away', () => {
     const link = doc().querySelector('a[href="/watch/"]')
     const page = readPage('/watch/')
     if (process.env.PUBLIC_CAMPUS_TOUR === 'off') {
@@ -22,15 +22,27 @@ describe('the live campus page', () => {
       expect(page.querySelector('a[href="/live/"]')).not.toBeNull()
       return
     }
-    expect(link?.textContent).toContain('一分钟')
+    expect(text(link)).toBe('跟观察员看校园')
+    expect(doc().querySelectorAll('[data-live-frame] [data-live-map] [data-live-stage]')).toHaveLength(1)
+    expect(doc().querySelector('[data-watch], [data-tour-toggle]')).toBeNull()
+    expect(page.title).toContain('校园观察员')
     expect(page.title).toContain('机器人校园')
     const root = page.querySelector('[data-watch]')!
-    expect(root.querySelectorAll('[data-live-frame] [data-live-map] [data-live-stage]')).toHaveLength(1)
+    expect(root.querySelectorAll('[data-landscape]')).toHaveLength(1)
+    expect(root.querySelectorAll('[data-art][hidden]')).toHaveLength(1)
+    expect(root.querySelector('[data-live-frame], [data-live-map], [data-live-stage]')).toBeNull()
+    expect(root.querySelector('[data-enter][hidden]')?.getAttribute('href')).toBe('/watch/')
     expect(root.querySelector('[data-live-find], [data-live-share], [data-live-timeline], [data-detail-go], [data-live-wall]')).toBeNull()
     expect(root.querySelector('[data-tour-explore]')?.getAttribute('href')).toBe('/live/')
     expect(root.querySelector('[data-tour-enroll][hidden]')?.getAttribute('href')).toBe('/docs/enroll/')
-    expect(root.querySelector('[data-tour-caption][aria-live="polite"]')).not.toBeNull()
-    expect(root.querySelectorAll('button[data-tour-toggle],button[data-tour-next]')).toHaveLength(2)
+    const words = root.querySelector('[aria-live="polite"][aria-atomic="true"]')!
+    expect(words.querySelector('[data-tour-caption]')).not.toBeNull()
+    expect(words.querySelector('[data-narration]')).not.toBeNull()
+    expect(text(words)).toBe('')
+    const controls = root.querySelector('[data-controls][hidden]')!
+    expect(text(controls.querySelector('button[data-tour-toggle]'))).toBe('暂停')
+    expect(controls.querySelectorAll('input[type="range"][min="0"][step="1"][value="0"][aria-label="本期进度"]')).toHaveLength(1)
+    expect(root.querySelector('[data-tour-next], [data-live-timeline], audio, video')).toBeNull()
   })
 
   it('has no switch over the map; the map and timeline, the wall, the clubs, then the school overview', () => {
