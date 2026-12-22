@@ -1,3 +1,6 @@
+import { campusImage } from '../live/scene'
+import { placeNames } from '../live/live'
+import type { Place } from './protocol'
 import { pixelArt } from '../art/art-mount'
 import { schoolDateTime } from '../school/time'
 import { markBusy } from '../ui/skeleton'
@@ -6,6 +9,16 @@ import { bindScrubber } from '../ui/replay-scrubber'
 import { current, environment, frame, restored, validCanvas, withdrawn, type Episode, type Lease } from './protocol'
 import { Failure, read } from './read'
 import { landscape } from './scene'
+
+const locations: Record<Place, string> = {
+  classroom: '教室',
+  doudizhu: '斗地主社',
+  square: placeNames.plaza,
+  poetry: placeNames.poetry,
+  library: placeNames.library,
+  art: placeNames.art,
+  playground: placeNames.playground,
+}
 
 const messages: Record<string, string> = {
   unsupported: '学校暂未开放节目，请前往校园实况。',
@@ -308,7 +321,12 @@ export function mountObserver(root: HTMLElement) {
         get('kind').textContent = e.kind === 'day' ? '白天观察' : '午夜猜画'
         time.textContent = '记录于 ' + schoolDateTime(new Date(data.eventAt), new Date(data.serverNow))
         caption.textContent = data.caption
-        narration.textContent = [data.narration, data.art?.answer && '答案是' + data.art.answer]
+        narration.textContent = [
+          data.narration === data.caption ? '' : data.narration,
+          data.art?.answer &&
+            ![data.caption, data.narration].some((text) => text.includes(data.art!.answer!)) &&
+            '答案是' + data.art.answer,
+        ]
           .filter(Boolean)
           .join(' ')
         caption.parentElement!.scrollTop = 0
@@ -348,17 +366,24 @@ export function mountObserver(root: HTMLElement) {
       if (request.aborted) return
       if (!environment(data)) throw new Failure('SOURCE_DOWN')
       const until = deadline(sent, data)
-      const view = await landscape(data.scene, data.focus, request)
-      if (request.aborted) return
+      const view = new Image()
+      view.alt = '校园全景'
+      view.src = campusImage(new Date(data.sampledAt))
+      view.onerror = () => {
+        if (!request.aborted && stage.firstChild === view) fail(new Failure('SOURCE_DOWN'), true)
+      }
       if (until <= now() || frameExpiry <= now()) throw new Failure('SOURCE_DOWN')
-      stage.replaceChildren(view)
+      if (stage.querySelector('img')?.src !== view.src) stage.replaceChildren(view)
       busy(false)
       get('kind').textContent = '现场'
       get('kind').hidden = false
       time.textContent = '现场 · ' + schoolDateTime(new Date(data.sampledAt), new Date(data.serverNow))
       caption.textContent =
         data.state === 'partial' ? '部分现场暂时不可用' : data.state === 'quiet' ? '校园里静悄悄的' : '校园现场'
-      narration.textContent = episode ? '本期已结束，拖动进度条可回看。' : '暂无合适的节目，可以看看校园现场。'
+      const counts = data.places.map((p) => locations[p.place] + ' ' + p.count + ' 人').join('、')
+      const message = episode ? '本期已结束，拖动进度条可回看。' : '暂无合适的节目，可以看看校园现场。'
+      const line = counts ? counts + '。' + message : message
+      if (narration.textContent !== line) narration.textContent = line
       frameExpiry = until
       clearTimeout(watchdog)
       watchdog = window.setTimeout(() => fail(new Failure('SOURCE_DOWN'), true), Math.ceil(until - now()))

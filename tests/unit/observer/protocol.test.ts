@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { current, frame, restored, validCanvas, withdrawn, type Episode } from '../../../src/lib/observer/protocol'
+import {
+  current,
+  environment,
+  frame,
+  restored,
+  validCanvas,
+  withdrawn,
+  type Episode,
+} from '../../../src/lib/observer/protocol'
 import { shot } from '../../../src/lib/observer/scene'
 import { sample } from '../../../scripts/mock-observer.mjs'
 
@@ -74,5 +82,42 @@ describe('recorded campus', () => {
     expect(next(20000)).toBe(20000)
     for (const n of [0, 5000, 5001, e.durationMs, '20000', undefined]) expect(next(n)).toBeUndefined()
     expect(withdrawn({ error: { code } }, e, 5000)).toBeUndefined()
+  })
+})
+
+describe('live environment', () => {
+  const ok = { state: 'ok', sampledAt: 900 }
+  const out = { state: 'unavailable', sampledAt: null }
+  const quiet = {
+    schemaVersion: 1,
+    state: 'quiet',
+    sampledAt: 900,
+    serverNow: 1000,
+    validUntil: 2000,
+    sources: { class: ok, club: ok },
+    places: [],
+  }
+  const places = [{ place: 'square', count: 1 }]
+  it('keeps incomplete samples separate from quiet even without a crowd', () => {
+    expect(environment(quiet)).toBe(true)
+    expect(environment({ ...quiet, state: 'active', places })).toBe(true)
+    const partial = { ...quiet, sources: { class: out, club: ok } }
+    expect(environment(partial)).toBe(false)
+    expect(environment({ ...partial, state: 'partial' })).toBe(true)
+    expect(environment({ ...partial, state: 'partial', places })).toBe(true)
+    expect(environment({ ...partial, state: 'partial', sources: { class: out, club: out } })).toBe(false)
+  })
+  it('rejects stale, inconsistent, duplicate or identifying place data', () => {
+    for (const patch of [
+      { state: 'stale' },
+      { state: 'down' },
+      { validUntil: 1000 },
+      { sampledAt: 901 },
+      { places },
+      { state: 'active', places: places.concat(places) },
+      { state: 'active', places: [{ ...places[0], name: 'test' }] },
+    ]) {
+      expect(environment({ ...quiet, ...patch })).toBe(false)
+    }
   })
 })
