@@ -84,9 +84,12 @@ import { createServer } from 'node:http'
 import { createObserver, serveObserver } from './mock-observer.mjs'
 
 // MOCK_OBSERVER: what the campus observer (/watch/) finds, one of `scenarios` in mock-observer.mjs: guess, one, three,
-// empty, presence, partial, down, holiday, night, day, lesson, crowded, sitting, pending or old (no observer yet, the
-// default).
+// empty, presence, partial, down, holiday, night, day, lesson, single (a lesson with the other source missing), crowded,
+// sitting, pending or old (no observer yet, the default).
+// MOCK_OBSERVER_DELAY: how long its answers take, in ms. MOCK_OBSERVER_CUT: no sample outlasts a multiple of this, in ms.
 const observer = createObserver(process.env.MOCK_OBSERVER ?? 'old')
+observer.state.delay = Number(process.env.MOCK_OBSERVER_DELAY ?? 0)
+observer.state.cut = Number(process.env.MOCK_OBSERVER_CUT ?? 0)
 
 const port = Number(process.env.MOCK_PORT ?? 4330)
 const state = process.env.MOCK_STATE ?? 'next'

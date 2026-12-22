@@ -38,6 +38,8 @@ function record() {
   look()
 }
 
+const delays = [0, 100, 200, 250, 300]
+
 const scenarios = {
   /** Midnight with two drawings, from the first second to the end, and back again. */
   async 'quiet night, two drawings'(t) {
@@ -579,6 +581,44 @@ const scenarios = {
     await t.until({ title: '已退出导览' })
     assert.match(await focused(), /data-screen/, 'the focus stays in the page when its button goes away')
   },
+  /** With one source missing a sample lasts a second, so a slow network must not leave gaps. */
+  ...Object.fromEntries(
+    delays.map((ms) => [
+      `one source and answers in ${ms} ms`,
+      async (t) => {
+        await t.until({ title: '导览结束了' }, 20_000)
+        const log = await t.log()
+        const first = log.findIndex((x) => x.picture === 'campus')
+        assert(log.slice(first).every((x) => x.picture), 'the campus is never gone in between')
+        const rooms = await t.stays()
+        assert.equal(rooms.length, 1, `the close-up was on screen ${rooms.length} times`)
+        assert(rooms[0] >= 3000, `the close-up stayed for ${rooms[0]} ms`)
+        t.took(await t.ended(), rooms[0])
+      },
+    ]),
+  ),
+  async 'a campus that is cut off again and again'(t) {
+    await t.until({ title: '导览结束了' }, 62_000)
+    const ended = await t.ended()
+    assert(ended <= 60_000, `the tour ended after ${ended} ms`)
+    assert.equal((await t.now()).picture, 'campus')
+    t.took(ended)
+  },
+  async 'a campus that is cut off and then gone'(t) {
+    await t.page.waitForTimeout(50_000)
+    await t.visible('exit')
+    t.visitor.before = () => new Promise(() => {})
+    await t.page.locator('[data-exit]').waitFor({ state: 'hidden', timeout: 12_000 })
+    const ended = Math.round(await t.page.evaluate(() => performance.now()))
+    assert(ended <= 60_000, `the tour ended after ${ended} ms`)
+    assert.equal((await t.now()).picture, '')
+    assert.match((await t.now()).message, /重试/)
+    await t.shot()
+    t.visitor.before = undefined
+    await t.click('retry')
+    await t.until({ title: '导览结束了', picture: 'campus' }, 3000)
+    t.took(ended)
+  },
   async 'reduced motion'(t) {
     const still = await t.page.locator('[data-camera][data-close]').evaluate((node) => getComputedStyle(node).transitionDuration)
     assert.equal(still, '0s')
@@ -622,6 +662,9 @@ const settings = {
   'retry while a request hangs': { before: () => new Promise(() => {}), noisy: true },
   'thirty-five seconds without an answer': { school: 'lesson', noisy: true },
   'a close-up interrupted': { school: 'lesson' },
+  ...Object.fromEntries(delays.map((delay) => [`one source and answers in ${delay} ms`, { school: 'single', state: { delay } }])),
+  'a campus that is cut off again and again': { school: 'crowded', state: { cut: 2300, delay: 100 } },
+  'a campus that is cut off and then gone': { school: 'crowded', state: { cut: 2300, delay: 100 }, noisy: true },
   'reduced motion': { school: 'lesson', page: { reducedMotion: 'reduce' } },
   'a room without its picture': { school: 'lesson', noisy: true, missing: /classroom/ },
 }
@@ -661,6 +704,11 @@ function tools(page, visitor, name) {
       const took = log[last + 1].at - from
       assert(took < ms, `the ${picture} stayed for ${took} ms, not under ${ms}`)
     },
+    /** How long each close-up was on screen. */
+    stays: async () => (await t.log()).flatMap((x, i, log) => (x.picture === 'room' && log[i + 1] ? [log[i + 1].at - x.at] : [])),
+    /** When the end of the tour was on screen, counted from the opening of the page. */
+    ended: () => page.evaluate(() => Math.round(window.seen.find((x) => x.title === '导览结束了').at - performance.timeOrigin)),
+    took: (ended, room) => console.log(`${name}: ended after ${ended} ms${room ? `, close-up for ${room} ms` : ''}`),
     seek: (ms) =>
       t.range.evaluate((node, ms) => {
         node.value = String(ms)
@@ -700,9 +748,10 @@ const browser = await chromium.launch({ channel: 'chrome' })
 const began = Date.now()
 
 async function run(name, [size, viewport]) {
-  const { school: scenario = 'guess', noisy, missing, before, page: options } = settings[name] ?? {}
+  const { school: scenario = 'guess', noisy, missing, before, state, page: options } = settings[name] ?? {}
   const visitor = await school.visit(scenario)
   visitor.missing = missing
+  Object.assign(visitor.observer.state, state)
   visitor.before = before
   const context = await browser.newContext({ viewport, ...options })
   const page = await context.newPage()

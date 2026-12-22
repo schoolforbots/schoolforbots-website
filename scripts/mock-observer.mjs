@@ -1,6 +1,7 @@
 // The observer's three public answers, format 2, from made-up records. What the campus is like and which drawings are
 // withdrawn is set here or by the test that holds the object, never from a viewer's address.
 import { randomUUID } from 'node:crypto'
+import { setTimeout } from 'node:timers/promises'
 
 const HOUR = 3_600_000
 const LEASE_MS = 2000
@@ -58,6 +59,7 @@ export const scenarios = {
   night: { places: crowd, activities: [lesson, talk] },
   day: { ...day, places: crowd, activities: [lesson, talk] },
   lesson: { ...day, places: crowd.slice(0, 1), activities: [lesson] },
+  single: { ...day, places: crowd.slice(0, 1), activities: [lesson], missing: 'club' },
   crowded: {
     ...day,
     places: [{ place: 'classroom', count: 36 }, ...crowd.slice(1)],
@@ -87,12 +89,18 @@ export function createObserver(name = 'guess', now = Date.now) {
     old: false,
     /** The newest sample is this old when it is asked for. */
     age: 400,
+    /** How long an answer takes there and back, and up to how much longer, now and then. */
+    delay: 0,
+    jitter: 0,
+    /** No sample outlasts the next multiple of this, counted from the start. 0 for never. */
+    cut: 0,
     ...structuredClone(scenarios[name]),
   }
   let episode
   const revoked = new Set()
   /** When each drawing stops being public by itself, by its place in `drawings`. */
   const deadlines = new Map()
+  let trips = 0
   const time = () => Date.parse(state.clock) + now() - began
   const usable = (index) => !revoked.has(index) && !(deadlines.get(index) <= time())
 
@@ -129,13 +137,14 @@ export function createObserver(name = 'guess', now = Date.now) {
     const places = state.places.filter(known)
     const hour = new Date(serverNow + 8 * HOUR).getUTCHours()
     const down = state.missing === 'both'
+    const cut = state.cut ? serverNow + state.cut - ((now() - began) % state.cut) : Infinity
     return [
       200,
       {
         schemaVersion: 2,
         serverNow,
         sampledAt: down ? null : sampledAt,
-        validUntil: down ? serverNow : Math.min(sampledAt + SAMPLE_MS, state.missing ? serverNow + PARTIAL_MS : Infinity),
+        validUntil: down ? serverNow : Math.min(sampledAt + SAMPLE_MS, cut, state.missing ? serverNow + PARTIAL_MS : Infinity),
         state: down ? 'down' : state.missing ? 'partial' : places.length ? 'active' : 'quiet',
         sources,
         places,
@@ -205,6 +214,8 @@ export function createObserver(name = 'guess', now = Date.now) {
   return {
     state,
     answer,
+    /** One way of the next answer's trip, in ms. The jitter differs each time, but not from run to run. */
+    trip: () => (state.delay + state.jitter * ((++trips * 0.618) % 1)) / 2,
     /** Withdraws a drawing, by its place in `drawings`. This shows how a page reacts, not that a school withdraws. */
     revoke: (index) => revoked.add(index),
     /** Lets one drawing run out by itself: until then its permissions are cut short, from then on it is refused. */
@@ -215,7 +226,7 @@ export function createObserver(name = 'guess', now = Date.now) {
 }
 
 /** Answers a request to /v1/observer/… on a node server, with the school's headers. */
-export function serveObserver(observer, req, res) {
+export async function serveObserver(observer, req, res) {
   const { pathname, searchParams } = new URL(req.url, 'http://localhost')
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin ?? '*')
   res.setHeader('Access-Control-Expose-Headers', 'Retry-After')
@@ -227,10 +238,13 @@ export function serveObserver(observer, req, res) {
     res.setHeader('Access-Control-Max-Age', '600')
     return res.writeHead(204).end()
   }
+  const trip = observer.trip()
+  if (trip) await setTimeout(trip)
   const [status, body] =
     req.method === 'GET'
       ? observer.answer(pathname.split('/').at(-1), searchParams, req.headers['x-observer-access'])
       : [404, {}]
+  if (trip) await setTimeout(trip)
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
   res.end(JSON.stringify(body))
 }

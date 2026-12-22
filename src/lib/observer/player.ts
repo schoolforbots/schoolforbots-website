@@ -16,8 +16,12 @@ const PROGRAM_WAIT_MS = 1000
 const ROOM_WAIT_MS = 1500
 /** A close-up that was interrupted stays at least this long once it is back, */
 const RESUMED_MS = 3000
-/** unless interruptions keep coming: a tour has this long on screen altogether. */
-const TOUR_MS = 60_000
+/** if the tour can still end in time: this long after the page was opened, gaps included. A second is left for the end. */
+const TOUR_MS = 59_000
+/** With less than this left the tour does not go to another place. */
+const STOP_MS = 6000
+/** The tour has not begun when the school takes this long to give its first sample. */
+const LATE_MS = 5000
 
 const troubles: Record<string, string> = {
   offline: '网络已断开，联网后会自动重试。',
@@ -75,8 +79,12 @@ export function mountObserver(root: HTMLElement) {
   let roomWait = 0
   /** The close-up was taken off the screen for a moment. */
   let interrupted = false
-  /** How long the tour has been on screen. */
-  let toured = 0
+  /** Time since the page was opened, but for pauses and for being hidden or offline. Not a sum of beats: they are capped. */
+  let spent = document.hidden ? 0 : performance.now()
+  let counted = performance.now()
+  /** When the campus was first asked for. Until it has been seen the page may fail for minutes. */
+  let asked = spent
+  let met = false
   let introLeft = INTRO_MS
   let guess: Guess | undefined
   let program: Program | undefined
@@ -96,6 +104,8 @@ export function mountObserver(root: HTMLElement) {
     images.forget()
     mode = 'opening'
     introLeft = INTRO_MS
+    spent = asked = 0
+    met = false
     feed.start()
     feed.retry()
     paint()
@@ -134,7 +144,6 @@ export function mountObserver(root: HTMLElement) {
       mode = 'tour'
       tour = check(beginTour(), s)
       emptied = interrupted = false
-      toured = 0
     } else if (next !== 'guess') end(next)
     else {
       if (!program) void askProgram()
@@ -148,6 +157,10 @@ export function mountObserver(root: HTMLElement) {
   /** News of the campus. Whatever it contradicts is gone before the next picture is drawn. */
   function arrived() {
     const { sample } = feed
+    if (sample && !met) {
+      met = true
+      if (spent - asked > LATE_MS) spent = 0
+    }
     if (sample && mode === 'intro' && plan(sample) !== 'guess') open(sample)
     else if (sample && mode === 'tour') {
       const before = tour
@@ -158,6 +171,9 @@ export function mountObserver(root: HTMLElement) {
   }
 
   function beat(elapsed: number, jumped: boolean) {
+    const now = performance.now()
+    if (playing && !suspended && !jumped) spent += now - counted
+    counted = now
     if (suspended) return
     if (jumped) {
       suspend('hidden')
@@ -165,6 +181,7 @@ export function mountObserver(root: HTMLElement) {
     }
     feed.beat()
     if (mode === 'guess') guess!.beat(elapsed)
+    if ((mode === 'tour' || mode === 'intro') && spent >= TOUR_MS) return end(mode === 'tour' ? 'toured' : 'idle')
     const { sample } = feed
     if (sample && mode !== 'guess' && overviewReady(sample)) {
       if (mode === 'opening') open(sample)
@@ -183,7 +200,6 @@ export function mountObserver(root: HTMLElement) {
 
   function guide(s: Sample, elapsed: number) {
     if (!playing) return
-    toured += elapsed
     if (tour.step === 'near') {
       if (images.state(roomPicture(tour.stop!, s)) === 'loading' && roomWait < ROOM_WAIT_MS) {
         // Evening came during the interruption, and with it another picture.
@@ -191,7 +207,7 @@ export function mountObserver(root: HTMLElement) {
         interrupted = true
         return
       }
-      if (interrupted && toured + RESUMED_MS + ahead(tour, s) <= TOUR_MS) {
+      if (interrupted && spent + RESUMED_MS + ahead(tour, s) <= TOUR_MS) {
         tour = { ...tour, left: Math.max(tour.left, RESUMED_MS) + elapsed }
       }
       interrupted = false
@@ -213,7 +229,7 @@ export function mountObserver(root: HTMLElement) {
       return open(s)
     }
     tour = advance(tour, s)
-    if (tour.step === 'done') end('toured')
+    if (tour.step === 'done' || (tour.step === 'locate' && spent + STOP_MS > TOUR_MS)) end('toured')
   }
 
   /* --- What is on screen. --- */
@@ -416,6 +432,7 @@ export function mountObserver(root: HTMLElement) {
   function resume() {
     if (!suspended || document.hidden) return
     suspended = undefined
+    counted = performance.now()
     images.forget()
     if (mode === 'guess') guess!.wake()
     else feed.start()

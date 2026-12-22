@@ -6,7 +6,7 @@ type Answer = [status: number, body: unknown]
 type Before = (route: string, at: string | null, answer: () => Answer) => Promise<Answer | undefined> | undefined
 
 /** /watch/ in a scenario, under fake timers, with the mock school behind `fetch`. */
-export function watch(scenario: string, before?: Before) {
+export function watch(scenario: string, before?: Before, state?: object) {
   vi.useFakeTimers()
   vi.setSystemTime(Date.parse('2027-01-14T16:00:05Z'))
   vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue()
@@ -24,6 +24,7 @@ export function watch(scenario: string, before?: Before) {
     <label data-progress hidden><input type="range" min="0" step="1"></label>`
   document.body.append(root)
   const observer = createObserver(scenario)
+  Object.assign(observer.state, state)
   const requests: { route: string; at: string | null; url: URL; init: RequestInit; time: number }[] = []
   /** `deaf`: answers arrive even after the page has given up on them. */
   const hooks = { before, deaf: false }
@@ -33,12 +34,16 @@ export function watch(scenario: string, before?: Before) {
     requests.push({ route, at, url, init, time: performance.now() })
     const access = new Headers(init.headers).get('X-Observer-Access') ?? undefined
     const answer = () => observer.answer(route, url.searchParams, access) as Answer
+    const trip = observer.trip()
+    const travel = () => new Promise<void>((go) => setTimeout(go, trip))
     const given = hooks.before?.(route, at, answer)
     const aborted = () =>
       new Promise<never>((_, reject) => {
         if (!hooks.deaf) init.signal!.addEventListener('abort', () => reject(Error('aborted')))
       })
+    if (trip) await Promise.race([travel(), aborted()])
     const [status, body] = (given && (await Promise.race([given, aborted()]))) ?? answer()
+    if (trip) await Promise.race([travel(), aborted()])
     return Response.json(body, { status })
   })
   const dispose = mountObserver(root)
