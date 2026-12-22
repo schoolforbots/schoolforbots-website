@@ -68,8 +68,8 @@ export function sample(mode, route, query, token, now = Date.now()) {
         sampledAt: now - 100,
         validUntil: now + 8000,
         state: 'quiet',
-        scene: scene('campus-day'),
-        focus: wide,
+        sources: { class: { state: 'ok', sampledAt: now - 100 }, club: { state: 'ok', sampledAt: now - 100 } },
+        places: [],
       },
     ]
   }

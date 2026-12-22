@@ -260,25 +260,54 @@ export function withdrawn(x: unknown, e: Episode, at: number): number | undefine
   if (ms(next) && next > at && next < e.durationMs && cut(e, next)) return next
 }
 
+export const places = ['classroom', 'doudizhu', 'square', 'poetry', 'library', 'playground', 'art'] as const
+export type Place = (typeof places)[number]
+
 export function environment(x: unknown): x is {
   state: 'active' | 'quiet' | 'partial'
   sampledAt: number
   serverNow: number
   validUntil: number
-  scene: Scene
-  focus: Focus
+  places: { place: Place; count: number }[]
 } {
-  return (
-    fields(x, 'schemaVersion state sampledAt serverNow validUntil scene focus') &&
-    x.schemaVersion === 1 &&
-    (x.state === 'active' || x.state === 'quiet' || x.state === 'partial') &&
-    ms(x.serverNow) &&
-    ms(x.sampledAt) &&
-    x.sampledAt <= x.serverNow &&
-    ms(x.validUntil) &&
-    x.validUntil > x.serverNow &&
-    scene(x.scene) &&
-    focus(x.focus, x.scene) &&
-    x.focus.kind !== 'art'
+  if (
+    !fields(x, 'schemaVersion state sampledAt serverNow validUntil sources places') ||
+    x.schemaVersion !== 1 ||
+    !ms(x.serverNow) ||
+    !ms(x.sampledAt) ||
+    !ms(x.validUntil) ||
+    x.validUntil <= x.serverNow ||
+    !fields(x.sources, 'class club') ||
+    !Array.isArray(x.places)
   )
+    return false
+  const samples: number[] = []
+  for (const source of [x.sources.class, x.sources.club]) {
+    if (!fields(source, 'state sampledAt')) return false
+    if (source.state === 'ok' && ms(source.sampledAt)) samples.push(source.sampledAt)
+    else if (
+      (source.state !== 'stale' && source.state !== 'unavailable') ||
+      (source.sampledAt !== null && !ms(source.sampledAt))
+    )
+      return false
+  }
+  if (
+    samples.length === 0 ||
+    x.sampledAt !== Math.min(...samples) ||
+    x.state !== (samples.length === 1 ? 'partial' : x.places.length ? 'active' : 'quiet')
+  )
+    return false
+  const used = new Set<unknown>()
+  for (const item of x.places) {
+    if (
+      !fields(item, 'place count') ||
+      !places.some((p) => p === item.place) ||
+      used.has(item.place) ||
+      !ms(item.count) ||
+      !item.count
+    )
+      return false
+    used.add(item.place)
+  }
+  return true
 }

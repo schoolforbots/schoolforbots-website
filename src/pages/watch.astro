@@ -118,6 +118,7 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
   }
   .screen > div { position: absolute; inset: 0; }
   [data-skeleton] :global(.ui-skeleton) { height: 100%; }
+  [data-landscape] :global(img) { width: 100%; height: 100%; display: block; object-fit: contain; }
   [data-landscape] :global(svg), [data-art] :global(svg) { display: block; width: 100%; height: 100%; }
   [data-art]:not([hidden]) {
     background: color-mix(in srgb,var(--sfb-bg) 68%,transparent);
