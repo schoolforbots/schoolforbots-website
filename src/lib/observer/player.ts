@@ -1,593 +1,381 @@
-import { campusImage } from '../live/scene'
-import { placeNames } from '../live/live'
-import type { Place } from './protocol'
-import { pixelArt } from '../art/art-mount'
-import { schoolDateTime } from '../school/time'
-import { markBusy } from '../ui/skeleton'
 import { setButtonLabel } from '../ui/button'
-import { notice } from '../ui/notice'
 import { bindScrubber } from '../ui/replay-scrubber'
-import { current, environment, frame, restored, validCanvas, withdrawn, type Episode, type Lease } from './protocol'
+import { heartbeat, left, moment, type Deadline } from './clock'
+import { campusFeed } from './feed'
+import { guessProgram, type Ending, type Guess } from './guess'
+import { current, type Sample } from './protocol'
 import { Failure, read } from './read'
-import { landscape, legend } from './scene'
+import { activityName, advance, beginTour, calendarLine, check, plan, roomName, spotOf, status, type Tour } from './tour'
+import { campusPicture, mountView, pictures, roomPicture, type Scene } from './view'
 
-const locations: Record<Place, string> = {
-  classroom: '教室',
-  doudizhu: '斗地主社',
-  square: placeNames.plaza,
-  poetry: placeNames.poetry,
-  library: placeNames.library,
-  art: placeNames.art,
-  playground: placeNames.playground,
-}
+/** How long the quiet campus is explained before the first drawing. */
+const INTRO_MS = 4000
+/** The first picture waits this long at most to know whether there is anything to guess. */
+const PROGRAM_WAIT_MS = 1000
+/** A close-up that is not there by then is done without. */
+const ROOM_WAIT_MS = 1500
 
-const messages: Record<string, string> = {
-  UNSUPPORTED_LAYOUT: '当前播放器无法展示本期节目，请更新页面或前往校园实况。',
-  fit: '当前屏幕无法同时展示场景和全部参与者。请旋转屏幕或扩大窗口后重试，也可拖动进度条。',
-  unsupported: '学校暂未开放节目，请前往校园实况。',
-  invalid: '节目资料不完整，请稍后重试。',
-  POLICY_UNKNOWN: '暂时无法确认公开权限，请稍后重试。',
-  PROGRAM_PENDING: '节目还在准备，请稍后再来。',
-  PROGRAM_BUILD_FAILED: '这期节目未能制作完成，请稍后再来。',
-  PROGRAM_UNAVAILABLE: '暂时读不到节目，请稍后重试。',
+const troubles: Record<string, string> = {
+  offline: '网络已断开，联网后会自动重试。',
+  network: '暂时连不上学校，请稍后重试。',
+  timeout: '学校没有回应，请稍后重试。',
+  unsupported: '学校还没有开放校园观察员，可以先去校园实况看看。',
+  invalid: '收到的资料不完整，暂时无法展示，请稍后重试。',
+  expired: '校园现场待确认，正在自动重试。',
+  SOURCE_DOWN: '校园现场暂时读不到，正在自动重试。',
+  UNSUPPORTED_FORMAT: '这一页的版本旧了，请重新进入。',
+  POLICY_UNKNOWN: '暂时无法确认这幅画是否公开，请稍后重试。',
+  PROGRAM_PENDING: '画还在准备，请稍后重试。',
+  PROGRAM_BUILD_FAILED: '这一期的画没有准备好，请稍后重试。',
+  PROGRAM_UNAVAILABLE: '暂时读不到可以猜的画，请稍后重试。',
   RATE_LIMITED: '请求太频繁，请稍后重试。',
-  scene: '这段画面暂时无法展示，可拖动进度条或重试。',
-  frame: '这段资料不完整，可拖动进度条或重试。',
 }
-const LIVE_INTERVAL = 250
-const now = () => performance.now()
-const deadline = (sent: number, l: Pick<Lease, 'validUntil' | 'serverNow'>) => sent + (l.validUntil - l.serverNow)
+const explain = (code: string) => troubles[code] ?? troubles.network
 
-interface Group {
-  key: string
-  start: number
-  end: number
+type Mode = 'opening' | 'intro' | 'tour' | 'guess' | 'end'
+interface Program {
+  state: 'loading' | 'empty' | 'failed'
+  asked: Deadline
+  request: AbortController
+  code: string
+  /** Not to be asked again before this. */
+  again?: Deadline
 }
-interface Block extends Group {
-  next?: number
-}
+type How = Ending | 'toured' | 'idle' | 'empty' | 'partial' | 'trouble'
 
+/** Looks at the campus first, then guides, plays the drawings or explains. It only ever reads. */
 export function mountObserver(root: HTMLElement) {
-  const get = <T extends HTMLElement = HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!
-  const stage = get('landscape')
-  const screen = stage.parentElement!
-  const art = get('art')
-  const date = get('date')
-  const time = get('time')
-  const caption = get('tour-caption')
-  const narration = get('narration')
+  const images = pictures()
+  const view = mountView(root, images)
+  const { get, screen } = view
   const toggle = get<HTMLButtonElement>('tour-toggle')
+  const exit = get<HTMLButtonElement>('exit')
   const retry = get<HTMLButtonElement>('retry')
-  const range = root.querySelector('input')!
-  const controlsPanel = get('controls')
-  const availability = notice('', { tone: 'info' })
-  availability.setAttribute('role', 'status')
-  availability.tabIndex = -1
-  availability.hidden = true
-  controlsPanel.before(availability)
+  const enter = get('enter')
+  const progress = get('progress')
+  const range = progress.querySelector('input')!
   const life = new AbortController()
   const { signal } = life
-  let generation = new AbortController()
-  let segment = new AbortController()
-  let episode: Episode | undefined
-  let position = 0
+  const feed = campusFeed(paint)
+
+  let mode: Mode = 'opening'
+  let how: How = 'idle'
   let playing = true
-  let layoutObserver: ResizeObserver | undefined
-  let runningSince: number | undefined
-  let end = 0
-  let active: Group | undefined
-  let pending: number | undefined
-  let mustRestore = false
-  let canReselect = false
-  let expired = false
-  let noReplay = false
-  let skipped = false
-  let backoff = 0
-  let nextLiveAt = 0
-  let frameExpiry = Infinity
-  let canvasExpiry = Infinity
-  let sequence = 0
-  let canvasSequence = 0
-  let animation = 0
-  let skeletonTimer = 0
-  let timer = 0
-  let canvasTimer = 0
-  let watchdog = 0
-  let windowTimer = 0
-  let windowEnd = Infinity
-  const versions = new Map<string, number>()
-  const blocked: Block[] = []
-  const known = new Map<string, Group>()
-  const show = bindScrubber(
+  let suspended: 'hidden' | 'offline' | undefined
+  let tour: Tour = beginTour()
+  /** Paused where an activity ended: its picture is gone and the tour waits. */
+  let emptied = false
+  let roomWait = 0
+  let introLeft = INTRO_MS
+  let guess: Guess | undefined
+  let program: Program | undefined
+
+  /* --- Moving between the parts. --- */
+
+  function end(reason: How) {
+    mode = 'end'
+    how = reason
+    feed.start()
+    paint()
+  }
+  function restart() {
+    program?.request.abort()
+    program = guess = undefined
+    images.forget()
+    mode = 'opening'
+    introLeft = INTRO_MS
+    tour = beginTour()
+    emptied = false
+    feed.start()
+    feed.retry()
+    paint()
+  }
+
+  async function askProgram() {
+    const request = new AbortController()
+    const own: Program = { state: 'loading', code: '', asked: { from: moment(), ms: PROGRAM_WAIT_MS }, request }
+    program = own
+    try {
+      const { data, sent } = await read('current', request.signal)
+      if (program !== own) return
+      const answer = current(data)
+      if (!answer) throw new Failure('invalid')
+      if (answer === 'empty') own.state = 'empty'
+      else {
+        guess = guessProgram(answer, sent, { playing: () => playing, changed: paint, finished: end })
+        range.max = String(answer.durationMs)
+      }
+    } catch (error) {
+      if (program !== own) return
+      const { code, wait } = error as Failure
+      own.state = 'failed'
+      own.code = code
+      own.again = { from: moment(), ms: wait }
+    }
+    paint()
+  }
+
+  /** The campus picture for this sample: ready, or still to come. A failed one leaves the words. */
+  const overviewReady = (s: Sample) => images.state(campusPicture(s)) !== 'loading'
+
+  function open(s: Sample) {
+    const next = plan(s)
+    if (next === 'tour') mode = 'tour'
+    else if (next !== 'guess') end(next)
+    else {
+      if (!program) void askProgram()
+      if (guess) mode = 'intro'
+      else if (program!.state === 'empty') end('empty')
+      else if (program!.state === 'failed') end('trouble')
+      else if (left(program!.asked) <= 0) mode = 'intro'
+    }
+  }
+
+  function beat(elapsed: number, jumped: boolean) {
+    if (suspended) return
+    if (jumped) {
+      suspend('hidden')
+      return resume()
+    }
+    feed.beat()
+    if (mode === 'guess') guess!.beat(elapsed)
+    const { sample } = feed
+    if (sample && mode !== 'guess' && overviewReady(sample)) {
+      if (mode === 'opening') open(sample)
+      else if (mode === 'intro') {
+        if (playing) introLeft -= elapsed
+        if (plan(sample) !== 'guess' || (!guess && program?.state !== 'loading')) open(sample)
+        else if (introLeft <= 0 && guess && playing) {
+          mode = 'guess'
+          feed.stop()
+          guess.begin()
+        }
+      } else if (mode === 'tour') guide(sample, elapsed)
+    }
+    paint()
+  }
+
+  function guide(s: Sample, elapsed: number) {
+    const before = tour
+    tour = check(tour, s)
+    if (tour.gone && !before.gone && !playing) emptied = true
+    if (!playing) return
+    if (tour.step === 'locate') {
+      images.state(roomPicture(tour.stop!, s))
+      roomWait = 0
+    }
+    tour = { ...tour, left: tour.left - elapsed }
+    if (tour.left > 0) return
+    if (tour.step === 'push' && images.state(roomPicture(tour.stop!, s)) === 'loading' && roomWait < ROOM_WAIT_MS) {
+      roomWait += elapsed
+      return
+    }
+    tour = advance(tour, s)
+    if (tour.step === 'done') end('toured')
+  }
+
+  /* --- What is on screen. --- */
+
+  function overview(s: Sample, more: Omit<Extract<Scene['picture'], { kind: 'campus' }>, 'kind' | 'sample'> = {}) {
+    const wordsOnly = images.state(campusPicture(s)) === 'failed'
+    return {
+      picture: { kind: 'campus' as const, sample: s, wordsOnly, ...more },
+      message: wordsOnly ? '校园全景图暂时看不到，可以先看下面的文字，或重试。' : undefined,
+    }
+  }
+
+  function guided(s: Sample): Scene {
+    if (emptied) return { message: '这一处的活动画面已经撤下。点“继续”回到校园全景，或退出导览。' }
+    const { step, stop, gone, seen } = tour
+    if (step === 'open') return { ...overview(s), title: '校园里正有活动', line: status(s) }
+    if (!stop) return overview(s)
+    const { name } = spotOf(stop)
+    if (step === 'back') {
+      if (!gone) return overview(s)
+      const line = gone === 'ended' ? '这里的活动刚刚结束，先回到校园全景。' : '这里的现场暂时确认不了，先回到校园全景。'
+      return { ...overview(s), title: name, line }
+    }
+    const now = `${roomName(stop)}有 ${stop.count} 位同学${stop.kind === 'conversation' ? '在' : '正在'}${activityName(stop)}。`
+    if (step === 'near') {
+      if (images.state(roomPicture(stop, s)) === 'ready') {
+        const line = stop.kind === 'conversation' ? now + '这里不显示聊天内容。' : now
+        return { picture: { kind: 'room', sample: s, activity: stop }, title: `${name}正在${activityName(stop)}`, line }
+      }
+      return { ...overview(s, { spot: spotOf(stop), close: true }), title: name, line: now + '室内图暂时看不到。' }
+    }
+    const title = seen.length > 1 ? `接着看${name}` : `先看${name}`
+    return { ...overview(s, { spot: spotOf(stop), close: step === 'push' }), title, line: '框里就是' + name + '。' + now }
+  }
+
+  function ending(s: Sample): Scene {
+    const now = status(s)
+    const next = plan(s)
+    const titles: Partial<Record<How, string>> = {
+      toured: '导览结束了',
+      watched: '猜画结束了',
+      left: '已退出导览',
+      withdrawn: '没有可以继续看的画了',
+      expired: '这一期已经过期',
+    }
+    const again = how === 'expired' ? '点“重新进入”看新的一期。' : ''
+    if (titles[how]) return { ...overview(s), title: titles[how], line: now + again }
+    if (next === 'tour') return { ...overview(s), title: '校园里有活动了', line: now + '点“重新进入”跟着看看。' }
+    if (next === 'partial') return { ...overview(s), title: '现场资料不完整', line: now + '不用再等，也可以重试。' }
+    if (how === 'trouble') return { ...overview(s), title: '校园里现在很安静', line: calendarLine(s) + explain(program!.code) }
+    if (how === 'partial') return { ...overview(s), title: '现场恢复了', line: now + '点“重新进入”重新开始。' }
+    const none = how === 'empty' ? '现在没有可以看的画，不用再等了。' : '不用再等了。'
+    return {
+      ...overview(s),
+      title: how === 'empty' ? '校园里现在很安静' : '现在没有公开活动',
+      line: calendarLine(s) + now + none,
+    }
+  }
+
+  function scene(): Scene {
+    if (suspended) return suspended === 'offline' ? { message: explain('offline') } : {}
+    if (mode === 'guess') return guess!.fault ? { message: explain(guess!.fault) } : guess!.scene()
+    const { sample, trouble } = feed
+    if (!sample) return trouble ? { message: explain(trouble) } : { loading: true }
+    if (!overviewReady(sample) || mode === 'opening') return { loading: true }
+    if (mode === 'tour') return guided(sample)
+    if (mode === 'end') return ending(sample)
+    const line = calendarLine(sample) + status(sample) + (guess ? '先来猜猜美术社的画。' : '')
+    return { ...overview(sample), title: '校园里现在很安静', line }
+  }
+
+  /** Shows or hides a control; the keyboard's place is not lost with it. */
+  function show(node: HTMLElement, on: boolean) {
+    if (!on && !node.hidden && node.contains(document.activeElement)) screen.focus({ preventScroll: true })
+    node.hidden = !on
+  }
+
+  function paint() {
+    if (signal.aborted) return
+    const now = scene()
+    view.render(now)
+
+    const guided = mode === 'tour' || mode === 'intro' || mode === 'guess'
+    const { sample } = feed
+    const expired = !!guess?.expired()
+    const fault = mode === 'guess' ? guess!.fault : undefined
+    const wait = mode === 'guess' ? guess!.wait() : Math.max(feed.wait(), program?.again ? left(program.again) : 0)
+    setLabel(playing ? '暂停' : '继续')
+    toggle.disabled = !!suspended || !!fault || !!guess?.dragging
+    show(toggle, guided)
+    show(exit, guided && !suspended)
+    const outdated = fault === 'UNSUPPORTED_FORMAT' || (how === 'trouble' && program?.code === 'UNSUPPORTED_FORMAT')
+    const stopped = suspended === 'offline' || !!fault || (mode === 'guess' && guess!.checking)
+    const live = mode !== 'guess' && !suspended
+    const retriable = mode === 'end' && (how === 'trouble' || (how === 'partial' && !!sample && plan(sample) === 'partial'))
+    show(retry, !outdated && (stopped || (live && (sample ? retriable || (!!now.picture && !!now.message) : !!feed.trouble))))
+    retry.disabled = wait > 0
+    const moved = mode === 'end' && !!sample && ['idle', 'empty', 'partial'].includes(how) && plan(sample) === 'tour'
+    const recovered = how === 'partial' && !!sample && plan(sample) !== 'partial'
+    show(enter, outdated || (mode === 'end' && (expired || moved || recovered)))
+    show(get('tour-enroll'), mode === 'end')
+    show(progress, !!guess && !expired && guess.playable && mode !== 'tour' && mode !== 'opening')
+    range.disabled = (mode === 'guess' && wait > 0) || !!suspended
+    showPosition(mode === 'intro' ? 0 : (guess?.position ?? 0))
+  }
+  function setLabel(label: string) {
+    if (toggle.dataset.label === label) return
+    toggle.dataset.label = label
+    setButtonLabel(toggle, label)
+  }
+
+  /* --- What the viewer does. --- */
+
+  const showPosition = bindScrubber(
     range,
-    () => reset(),
-    (value) => (noReplay ? show(position) : seek(value)),
+    () => {
+      mode = 'guess'
+      feed.stop()
+      guess!.hold()
+      paint()
+    },
+    (value) => {
+      mode = 'guess'
+      feed.stop()
+      guess!.seek(value)
+      paint()
+    },
     signal,
   )
 
-  function controls() {
-    const atEnd = !!episode && position === episode.durationMs
-    const explanation = !episode ? '' : noReplay ? '本期暂无可回看内容。' : skipped ? '所选片段不可用，已跳过。' : ''
-    if (availability.textContent !== explanation) {
-      availability.hidden = !explanation
-      availability.textContent = explanation
-    }
-    if (episode && noReplay && (document.activeElement === range || (atEnd && document.activeElement === toggle))) {
-      availability.focus({ preventScroll: true })
-    }
-    toggle.disabled = atEnd || mustRestore
-    toggle.title = mustRestore ? '等待重新连接' : ''
-    setButtonLabel(toggle, atEnd ? '已结束' : playing ? '暂停' : '继续')
-    controlsPanel.hidden = !episode || expired || (noReplay && atEnd)
-    get('tour-enroll').hidden = !atEnd
-    range.disabled = noReplay || (mustRestore && !canReselect) || expired
-    show(position)
-  }
-  function busy(on: boolean) {
-    clearTimeout(skeletonTimer)
-    get('skeleton').hidden = true
-    markBusy(screen, on)
-    if (on && art.hidden)
-      skeletonTimer = window.setTimeout(() => {
-        get('skeleton').hidden = false
-      }, 250)
-  }
-  function note(message = '') {
-    get('message').textContent = message
-    get('message').hidden = !message
-  }
-  function freeze() {
-    cancelAnimationFrame(animation)
-    if (runningSince !== undefined) position = Math.min(end - 1, position + Math.floor(now() - runningSince))
-    runningSince = undefined
-  }
-  function clearScene() {
-    layoutObserver?.disconnect()
-    layoutObserver = undefined
-    stage.replaceChildren()
-  }
-  function clearWords() {
-    freeze()
-    clearScene()
-    time.textContent = caption.textContent = narration.textContent = ''
-    frameExpiry = Infinity
-    segment.abort()
-    segment = new AbortController()
-    clearTimeout(timer)
-    sequence++
-  }
-  function reset() {
-    clearWords()
-    generation.abort()
-    generation = new AbortController()
-    canvasSequence++
-    clearTimeout(canvasTimer)
-    clearTimeout(watchdog)
-    canvasExpiry = Infinity
-    active = undefined
-    pending = undefined
-    art.replaceChildren()
-    art.hidden = true
-    date.textContent = ''
-    get('kind').hidden = true
-    retry.hidden = true
-    note()
-    busy(false)
-  }
-  function stop() {
-    expired = true
-    reset()
-    clearTimeout(windowTimer)
-    episode = undefined
-    controls()
-    note('本期已结束或更新，请重新进入。')
-    get('enter').hidden = false
-  }
-  function fail(error: unknown, live = false) {
-    if (expired || signal.aborted) return
-    const code = error instanceof Failure ? error.code : ''
-    if (code === 'REVISION_CHANGED' || code === 'EPISODE_EXPIRED') return stop()
-    reset()
-    mustRestore = !!episode && !live
-    canReselect = code === 'scene' || code === 'frame' || code === 'fit'
-    controls()
-    if (error instanceof Failure && error.wait) backoff = now() + error.wait
-    retry.hidden = false
-    retry.disabled = now() < backoff
-    if (retry.disabled) {
-      range.disabled = toggle.disabled = true
-      timer = window.setTimeout(() => {
-        retry.disabled = false
-        controls()
-      }, backoff - now())
-    }
-    note(
-      messages[code] ??
-        (live
-          ? '暂时连不上校园现场，请重试。'
-          : code === 'offline'
-            ? '网络已断开，请联网后重试。'
-            : '暂时连不上节目，请重试。'),
-    )
-  }
-
-  // A group refusal outlives a seek. It can never navigate an unrelated, newer selection.
-  function block(group: Group, next: number | undefined, stale: boolean): void {
-    if (next !== undefined && next < group.end) next = undefined
-    const prior = blocked.find((b) => b.key === group.key)
-    if (!prior) blocked.push({ ...group, next })
-    else if (next !== undefined) prior.next = next
-    if (stale && (mustRestore || !(position >= group.start && position < group.end))) return
-    reset()
-    skipped = false
-    if (stale) {
-      playing = false
-      pending = position
-      controls()
-      return note('这段内容已不可用，继续时将重新确认。')
-    }
-    if (next === undefined) return fail(new Failure('invalid'))
-    if (playing) return seek(next, true)
-    pending = next
-    controls()
-    note(noReplay ? '继续查看校园现场。' : '这段内容已不可用，继续可跳过。')
-  }
-  function rejected(
-    error: unknown,
-    e: Episode,
-    at: number,
-    group: Group | undefined,
-    stale: boolean,
-    canvasOnly = false,
-  ) {
-    if (episode !== e || signal.aborted) return
-    if (now() >= windowEnd) return stop()
-    if (error instanceof Failure && error.code === 'CONTENT_UNAVAILABLE') {
-      const s = e.segments.find((s) => s.startMs <= at && at < s.endMs)!
-      // A frame can be refused before its segment has ever been shown. Only verified canvas bounds link segments.
-      const canvas = group ?? Array.from(known.values()).find((g) => at >= g.start && at < g.end)
-      const denied = canvas ?? { key: 'segment:' + s.segmentId, start: s.startMs, end: s.endMs }
-      const next = stale ? undefined : withdrawn(error.body, e, at)
-      // Only a current frame at the very start can establish that no earlier material remains.
-      if (!canvasOnly && at === 0 && next === e.durationMs) noReplay = true
-      block(denied, next, stale)
-    } else if (!stale) fail(error)
-  }
-
-  function guard() {
-    clearTimeout(watchdog)
-    const remaining = Math.min(frameExpiry, canvasExpiry) - now()
-    if (remaining <= 0) return fail(new Failure('POLICY_UNKNOWN'))
-    if (Number.isFinite(remaining)) watchdog = window.setTimeout(guard, Math.ceil(remaining))
-  }
-  function tick() {
-    if (runningSince === undefined) return
-    if (now() >= Math.min(frameExpiry, canvasExpiry)) return guard()
-    const t = position + Math.floor(now() - runningSince)
-    if (t >= end) {
-      const sameCanvas = active && end < active.end
-      clearWords()
-      position = end
-      if (!sameCanvas) return seek(end)
-      controls()
-      guard()
-      busy(true)
-      void loadFrame()
-      return
-    }
-    show(t)
-    animation = requestAnimationFrame(tick)
-  }
-  function play() {
-    if (!playing || runningSince !== undefined || frameExpiry === Infinity) return
-    runningSince = now()
-    tick()
-  }
-
-  async function renewCanvas(e: Episode, group: Group) {
-    const token = ++canvasSequence
-    const at = position
-    try {
-      const { data, sent } = await read('canvas-validity', generation.signal, e, { canvasGroup: group.key })
-      if (token !== canvasSequence) return
-      if (!validCanvas(data, e, group.key)) throw new Failure('invalid')
-      const previous = versions.get(group.key)!
-      if (data.policyVersion < previous) {
-        canvasTimer = window.setTimeout(() => void renewCanvas(e, group), 100)
-        return
-      }
-      if (now() >= Math.min(frameExpiry, canvasExpiry)) return guard()
-      canvasExpiry = deadline(sent, data)
-      if (canvasExpiry <= now()) return guard()
-      versions.set(group.key, data.policyVersion)
-      canvasTimer = window.setTimeout(() => void renewCanvas(e, group), Math.max(1, sent + data.renewAfterMs - now()))
-      if (data.policyVersion > previous) {
-        clearWords()
-        busy(true)
-        void loadFrame()
-      }
-      guard()
-    } catch (error) {
-      rejected(error, e, at, group, token !== canvasSequence, true)
-    }
-  }
-
-  async function loadFrame() {
-    const token = ++sequence
-    const e = episode!
-    const group = active
-    const at = runningSince === undefined ? position : Math.min(end - 1, position + Math.floor(now() - runningSince))
-    const request = segment.signal
-    try {
-      const { data, sent } = await read('frame', request, e, { atMs: String(at) })
-      if (token !== sequence) return
-      if (!frame(data, e, at)) throw new Failure('frame')
-      const key = data.canvasGroup ?? 'segment:' + data.segmentId
-      if (group && (key !== group.key || group.start !== data.canvasStartMs || group.end !== data.canvasEndMs))
-        throw new Failure('invalid')
-      const bounds = { key, start: data.canvasStartMs ?? data.startMs, end: data.canvasEndMs ?? data.endMs }
-      if (data.policyVersion < (versions.get(key) ?? 0)) {
-        if (frameExpiry === Infinity) throw new Failure('POLICY_UNKNOWN')
-        timer = window.setTimeout(() => void loadFrame(), 100)
-        return
-      }
-      const until = deadline(sent, data)
-      if (now() >= Math.min(frameExpiry, canvasExpiry, until)) throw new Failure('POLICY_UNKNOWN')
-      if (data.art) {
-        const previous = known.get(key)
-        if (previous && (previous.start !== bounds.start || previous.end !== bounds.end)) throw new Failure('invalid')
-        known.set(key, bounds)
-      }
-      const denied = blocked.find((b) => b.key === key || (b.start < bounds.end && b.end > bounds.start))
-      if (denied) return block(bounds, denied.next, denied.next === undefined)
-      const changed = data.policyVersion > (versions.get(key) ?? 0)
-      if (changed && frameExpiry !== Infinity) {
-        freeze()
-        caption.textContent = narration.textContent = time.textContent = ''
-        clearScene()
-      }
-      versions.set(key, data.policyVersion)
-      const initial = frameExpiry === Infinity || changed
-      if (initial) {
-        const [view, panel] = await Promise.all([
-          landscape(data.scene, data.focus, request),
-          data.scene.layout === 'legend' ? legend(data.scene, data.focus) : undefined,
-        ]).catch(() => {
-          throw new Failure('scene')
-        })
-        if (token !== sequence) return
-        if (now() >= Math.min(frameExpiry, canvasExpiry, until)) throw new Failure('POLICY_UNKNOWN')
-        if (data.art) {
-          const pixels = pixelArt(data.art.rows, '美术社像素画')
-          if (!art.firstChild?.isEqualNode(pixels)) art.replaceChildren(pixels)
-          date.textContent = '创作于 ' + data.art.createdOn
-          art.hidden = false
-          view.setAttribute('preserveAspectRatio', 'xMidYMid slice')
-        }
-        if (data.art && !group) {
-          active = bounds
-          canvasExpiry = until
-          const canvas = active
-          canvasTimer = window.setTimeout(
-            () => void renewCanvas(e, canvas),
-            Math.max(1, sent + data.renewAfterMs - now()),
-          )
-        }
-        stage.replaceChildren(view)
-        if (panel) {
-          stage.append(panel)
-          const fits = () => stage.scrollHeight <= stage.clientHeight + 1 && stage.scrollWidth <= stage.clientWidth + 1
-          if (!fits()) throw new Failure('fit')
-          layoutObserver = new ResizeObserver(() => {
-            if (panel.parentElement === stage && !fits()) fail(new Failure('fit'))
-          })
-          layoutObserver.observe(stage)
-          layoutObserver.observe(panel)
-        }
-        get('kind').hidden = false
-        get('kind').textContent = e.kind === 'day' ? '白天观察' : '午夜猜画'
-        time.textContent = '记录于 ' + schoolDateTime(new Date(data.eventAt), new Date(data.serverNow))
-        // A word in the commentary is not a reveal. Lead with the explicit answer even for long captions.
-        let title = data.caption
-        let words = data.narration === title ? '' : data.narration
-        if (data.art?.phase === 'reveal' && data.art.answer) {
-          const answer = data.art.answer
-          const reveal = '答案是' + answer
-          const explicit = (text: string) => text === reveal || text === reveal + '。'
-          if (title === answer) title = reveal
-          else if (!explicit(title)) title = reveal + '。' + title
-          if (words === answer || explicit(words)) words = ''
-        }
-        caption.textContent = title
-        narration.textContent = words
-        caption.parentElement!.scrollTop = 0
-        busy(false)
-      }
-      end = data.endMs
-      frameExpiry = until
-      timer = window.setTimeout(() => void loadFrame(), Math.max(1, sent + data.renewAfterMs - now()))
-      guard()
-      play()
-    } catch (error) {
-      rejected(error, e, at, group, token !== sequence)
-    }
-  }
-
-  function seek(target: number, afterRefusal = false): void {
-    if (!episode || expired || (mustRestore && !canReselect) || now() < backoff) return
-    reset()
-    skipped = afterRefusal
-    position = Math.min(episode.durationMs, Math.max(0, Math.round(target)))
-    // A broken frame does not invalidate the index. Revalidate the window before reading another position.
-    if (mustRestore) return void resume()
-    while (position < episode.durationMs) {
-      const denied = blocked.find((b) => position >= b.start && position < b.end)
-      if (!denied || denied.next === undefined || denied.next < denied.end) break
-      if (!playing) return block(denied, denied.next, false)
-      skipped = true
-      position = denied.next
-    }
-    controls()
-    if (position === episode.durationMs) return void live()
-    busy(true)
-    void loadFrame()
-  }
-
-  function live() {
-    const request = generation.signal
-    let boundary = 0
-    let until = Infinity
-    let visibleUntil = 0
-    let expiredArrival = false
-
-    // Expiry revokes the visible snapshot, not the pending read or the next refresh.
-    function clearSnapshot() {
-      if (request.aborted || !get('message').hidden) return
-      clearScene()
-      get('kind').hidden = true
-      get('kind').textContent = time.textContent = caption.textContent = narration.textContent = ''
-      // A normal renewal may still be in flight. Only announce a confirmed miss, once.
-      busy(!expiredArrival)
-      if (expiredArrival) note('校园现场暂时不可用，正在自动重试。')
-    }
-
-    function schedule(at: number) {
-      if (request.aborted || signal.aborted || document.hidden) return
-      const delay = Math.max(at, nextLiveAt, backoff) - now()
-      if (delay > 0) timer = window.setTimeout(() => schedule(at), Math.ceil(delay))
-      else void refresh()
-    }
-
-    async function refresh() {
-      try {
-        const pending = read('environment', request)
-        nextLiveAt = now() + LIVE_INTERVAL
-        const { data, sent } = await pending
-        if (request.aborted) return
-        if (!environment(data)) throw new Failure('SOURCE_DOWN')
-        const repeated = data.validUntil === boundary
-        boundary = data.validUntil
-        until = Math.min(repeated ? until : Infinity, deadline(sent, data))
-        expiredArrival = until <= now()
-        if (expiredArrival) {
-          // A late reply cannot replace the previous snapshot or change its own expiry timer.
-          if (visibleUntil <= now()) clearSnapshot()
-          schedule(until)
-          return
-        }
-        clearTimeout(watchdog)
-        visibleUntil = until
-        const view = new Image()
-        view.alt = '校园全景'
-        view.src = campusImage(new Date(data.sampledAt))
-        view.onerror = () => {
-          if (!request.aborted && stage.firstChild === view) fail(new Failure('SOURCE_DOWN'), true)
-        }
-        if (stage.querySelector('img')?.src !== view.src) stage.replaceChildren(view)
-        busy(false)
-        if (!get('message').hidden) note()
-        get('kind').textContent = '现场'
-        get('kind').hidden = false
-        time.textContent = '现场 · ' + schoolDateTime(new Date(data.sampledAt), new Date(data.serverNow))
-        caption.textContent =
-          data.state === 'partial' ? '部分现场暂时不可用' : data.state === 'quiet' ? '校园里静悄悄的' : '校园现场'
-        const counts = data.places.map((p) => locations[p.place] + ' ' + p.count + ' 人').join('、')
-        const message = episode ? '' : '暂无合适的节目。'
-        const line = counts ? counts + '。' + message : message
-        if (narration.textContent !== line) narration.textContent = line
-        const remaining = until - now()
-        watchdog = window.setTimeout(clearSnapshot, Math.ceil(remaining))
-        // A deadline that hasn't moved is a boundary to wait for, not another interval to halve.
-        schedule(repeated || remaining <= 2 * LIVE_INTERVAL ? until : until - remaining / 2)
-      } catch (error) {
-        if (!request.aborted) fail(error, true)
-      }
-    }
-
-    busy(true)
-    schedule(0)
-  }
-
-  function checkWindow() {
-    clearTimeout(windowTimer)
-    if (now() >= windowEnd) return stop()
-    windowTimer = window.setTimeout(checkWindow, Math.min(2_147_483_647, Math.ceil(windowEnd - now())))
-  }
-  async function resume() {
-    if (expired || signal.aborted || document.hidden || now() < backoff) return
-    if (noReplay && document.activeElement === retry) availability.focus({ preventScroll: true })
-    reset()
-    const request = generation.signal
-    mustRestore = true
-    canReselect = false
-    controls()
-    busy(true)
-    try {
-      const { data, sent } = await read('current', request, episode)
-      if (request.aborted) return
-      if (episode) {
-        if (!restored(data, episode)) return stop()
-        windowEnd = Math.min(windowEnd, sent + (episode.windowEndsAt - data.serverNow))
-      } else {
-        const result = current(data)
-        if (!result) throw new Failure('invalid')
-        if (result === 'empty') return void live()
-        episode = result
-        range.max = String(episode.durationMs)
-        windowEnd = sent + (episode.windowEndsAt - episode.serverNow)
-      }
-      checkWindow()
-      mustRestore = false
-      seek(position, skipped)
-    } catch (error) {
-      if (!request.aborted) fail(error)
-    }
-  }
   function pause() {
     playing = false
-    freeze()
-    controls()
+    paint()
   }
-  toggle.addEventListener(
+  function play() {
+    playing = true
+    emptied = false
+    if (mode === 'guess') guess!.resume()
+    paint()
+  }
+  const listen = { signal }
+  toggle.addEventListener('click', () => (playing ? pause() : play()), listen)
+  exit.addEventListener('click', () => (mode === 'guess' ? guess!.exit() : end('left')), listen)
+  retry.addEventListener(
     'click',
     () => {
-      if (playing) return pause()
-      playing = true
-      if (pending !== undefined) return seek(pending, pending !== position)
-      controls()
-      play()
+      if (suspended) resume()
+      else if (mode === 'guess') guess!.retry()
+      else if (mode === 'end' && (how === 'trouble' || how === 'partial')) restart()
+      else {
+        images.forget()
+        feed.retry()
+      }
+      paint()
     },
-    { signal },
+    listen,
   )
   document.addEventListener(
     'keydown',
     (e) => {
-      if (e.key === 'Escape' && !toggle.disabled && episode) pause()
-      if (e.key === ' ' && !e.repeat && !toggle.disabled && episode && !(e.target instanceof HTMLButtonElement)) {
+      if (toggle.hidden || toggle.disabled) return
+      if (e.key === 'Escape') pause()
+      const pressed = e.target instanceof Element && e.target.closest('a, button')
+      if (e.key === ' ' && !e.repeat && !pressed) {
         e.preventDefault()
         toggle.click()
       }
     },
-    { signal },
+    listen,
   )
-  retry.addEventListener('click', resume, { signal })
-  const suspend = () => fail(new Failure('offline'))
-  window.addEventListener('offline', suspend, { signal })
-  window.addEventListener('online', resume, { signal })
-  document.addEventListener('visibilitychange', () => (document.hidden ? suspend() : void resume()), { signal })
-  window.addEventListener('pagehide', suspend, { signal })
-  window.addEventListener(
-    'pageshow',
-    (e) => {
-      if (e.persisted) void resume()
-    },
-    { signal },
-  )
-  void resume()
+
+  /* --- Leaving, sleeping, losing the network: nothing stays on screen, and everything is asked again. --- */
+
+  function suspend(why: 'hidden' | 'offline') {
+    suspended = why
+    feed.stop()
+    if (program?.state === 'loading' && !guess) {
+      program.request.abort()
+      program = undefined
+    }
+    if (mode === 'guess') guess!.suspend()
+    paint()
+  }
+  function resume() {
+    if (!suspended || document.hidden) return
+    suspended = undefined
+    images.forget()
+    if (mode === 'guess') guess!.wake()
+    else feed.start()
+    paint()
+  }
+  window.addEventListener('offline', () => suspend('offline'), listen)
+  window.addEventListener('online', resume, listen)
+  document.addEventListener('visibilitychange', () => (document.hidden ? suspend('hidden') : resume()), listen)
+  window.addEventListener('pagehide', () => suspend('hidden'), listen)
+  window.addEventListener('pageshow', (e) => e.persisted && resume(), listen)
+
+  const stopBeat = heartbeat(beat)
+  if (document.hidden) suspended = 'hidden'
+  else feed.start()
+  paint()
   return () => {
+    stopBeat()
+    suspend('hidden')
     life.abort()
-    reset()
-    availability.remove()
-    clearTimeout(windowTimer)
   }
 }

@@ -1,6 +1,8 @@
 import { site } from '../../config/site'
+import { moment } from './clock'
 import type { Episode } from './protocol'
 
+/** Why something could not be read: a code of the school's, or offline, network, timeout, unsupported, invalid. */
 export class Failure extends Error {
   constructor(
     readonly code: string,
@@ -13,41 +15,63 @@ export class Failure extends Error {
 
 const codes: Record<number, string[]> = {
   400: ['INVALID_POSITION'],
-  406: ['UNSUPPORTED_LAYOUT'],
+  406: ['UNSUPPORTED_FORMAT'],
   409: ['REVISION_CHANGED'],
   410: ['CONTENT_UNAVAILABLE', 'EPISODE_EXPIRED'],
-  429: ['RATE_LIMITED'],
   503: ['POLICY_UNKNOWN', 'PROGRAM_PENDING', 'PROGRAM_BUILD_FAILED', 'PROGRAM_UNAVAILABLE', 'SOURCE_DOWN'],
 }
 
+/** Short enough that the page has explained itself within 5 seconds of asking. */
+export const TIMEOUT_MS = 4500
+
+/** Reads one answer. `sent` is taken before the request leaves, so a permission is never counted from too late. */
 export async function read(
-  route: 'current' | 'environment' | 'canvas-validity' | 'frame',
+  route: 'environment' | 'current' | 'frame',
   signal: AbortSignal,
-  episode?: Episode,
-  query?: Record<string, string>,
+  episode?: Pick<Episode, 'episodeId' | 'revision' | 'access'>,
+  atMs?: number,
 ) {
   const url = new URL(site.api + '/v1/observer/' + route)
+  if (route !== 'environment') url.searchParams.set('format', '2')
   if (episode) {
-    url.search = new URLSearchParams({ episodeId: episode.episodeId, revision: episode.revision, ...query }).toString()
+    url.searchParams.set('episodeId', episode.episodeId)
+    url.searchParams.set('revision', episode.revision)
   }
-  if (route === 'current' || route === 'frame') url.searchParams.set('supportsLegend', '1')
-  const sent = performance.now()
-  const response = await fetch(url, {
-    credentials: 'omit',
-    redirect: 'error',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(site.statusTimeoutMs)]),
-    headers: episode ? { 'X-Observer-Access': episode.access } : undefined,
-  })
-  if (response.status === 429) {
-    const delay = response.headers.get('Retry-After')
-    const wait = delay && (/^\d+$/.test(delay) ? Number(delay) * 1000 : Date.parse(delay) - Date.now())
-    throw new Failure('RATE_LIMITED', undefined, Math.max(1000, wait || 60000))
+  if (atMs !== undefined) url.searchParams.set('atMs', String(atMs))
+  const request = new AbortController()
+  const stop = () => request.abort()
+  if (signal.aborted) stop()
+  signal.addEventListener('abort', stop)
+  const timer = setTimeout(() => request.abort(new Failure('timeout')), TIMEOUT_MS)
+  const sent = moment()
+  try {
+    const response = await fetch(url, {
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      signal: request.signal,
+      headers: episode ? { 'X-Observer-Access': episode.access } : undefined,
+    })
+    if (response.status === 429) {
+      const delay = response.headers.get('Retry-After')
+      const wait = delay && (/^\d+$/.test(delay) ? Number(delay) * 1000 : Date.parse(delay) - Date.now())
+      throw new Failure('RATE_LIMITED', undefined, Math.max(1000, wait || 60_000))
+    }
+    if (response.status === 404) throw new Failure('unsupported')
+    const data: unknown = await response.json().catch((error) => {
+      throw request.signal.aborted ? error : new Failure('invalid')
+    })
+    if (response.status !== 200) {
+      const code = (data as { error?: { code?: string } } | null)?.error?.code ?? ''
+      throw new Failure(codes[response.status]?.includes(code) ? code : 'invalid', data)
+    }
+    return { data, sent }
+  } catch (error) {
+    if (error instanceof Failure) throw error
+    const { reason } = request.signal
+    throw reason instanceof Failure ? reason : new Failure(signal.aborted ? 'aborted' : 'network')
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', stop)
   }
-  if (response.status === 404) throw new Failure('unsupported')
-  const data = await response.json()
-  if (response.status !== 200) {
-    const code = data?.error?.code
-    throw new Failure(codes[response.status]?.includes(code) ? code : 'invalid', data)
-  }
-  return { data: data as unknown, sent }
 }

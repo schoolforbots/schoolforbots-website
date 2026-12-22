@@ -12,7 +12,7 @@ describe('the live campus page', () => {
     expect(text(doc().querySelector('h1'))).toBe('校园实况')
   })
 
-  it('opens an isolated episode player with full-range controls, free exploration and enrollment a link away', () => {
+  it('opens a page of its own to watch, with free exploration and enrollment a link away', () => {
     const link = doc().querySelector('a[href="/watch/"]')
     const page = readPage('/watch/')
     if (process.env.PUBLIC_CAMPUS_TOUR === 'off') {
@@ -28,8 +28,7 @@ describe('the live campus page', () => {
     expect(page.title).toContain('校园观察员')
     expect(page.title).toContain('机器人校园')
     const root = page.querySelector('[data-watch]')!
-    expect(root.querySelectorAll('[data-landscape]')).toHaveLength(1)
-    expect(root.querySelectorAll('[data-art][hidden]')).toHaveLength(1)
+    for (const part of ['campus', 'room', 'art']) expect(root.querySelectorAll(`[data-${part}][hidden]`)).toHaveLength(1)
     expect(root.querySelector('[data-live-frame], [data-live-map], [data-live-stage]')).toBeNull()
     expect(root.querySelector('[data-enter][hidden]')?.getAttribute('href')).toBe('/watch/')
     expect(root.querySelector('[data-live-find], [data-live-share], [data-live-timeline], [data-detail-go], [data-live-wall]')).toBeNull()
@@ -39,9 +38,11 @@ describe('the live campus page', () => {
     expect(words.querySelector('[data-tour-caption]')).not.toBeNull()
     expect(words.querySelector('[data-narration]')).not.toBeNull()
     expect(text(words)).toBe('')
-    const controls = root.querySelector('[data-controls][hidden]')!
-    expect(text(controls.querySelector('button[data-tour-toggle]'))).toBe('暂停')
-    expect(controls.querySelectorAll('input[type="range"][min="0"][step="1"][value="0"][aria-label="本期进度"]')).toHaveLength(1)
+    expect(text(root.querySelector('button[data-tour-toggle][hidden]'))).toBe('暂停')
+    expect(text(root.querySelector('button[data-exit][hidden]'))).toBe('退出导览')
+    expect(text(root.querySelector('button[data-retry][hidden]'))).toBe('重试')
+    const progress = root.querySelector('[data-progress][hidden]')!
+    expect(progress.querySelectorAll('input[type="range"][min="0"][step="1"][value="0"][aria-label="本期进度"]')).toHaveLength(1)
     expect(root.querySelector('[data-tour-next], [data-live-timeline], audio, video')).toBeNull()
   })
 

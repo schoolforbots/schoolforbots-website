@@ -81,9 +81,12 @@
 //   PUBLIC_SCHOOL_API=http://localhost:4330 npm run build && npm run preview
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
-import { sample } from './mock-observer.mjs'
+import { createObserver, serveObserver } from './mock-observer.mjs'
 
-// MOCK_OBSERVER=day|legend|guess|withdrawn|empty|long|down|limited|old (default old).
+// MOCK_OBSERVER: what the campus observer (/watch/) finds, one of `scenarios` in mock-observer.mjs: guess, one, three,
+// empty, presence, partial, down, holiday, night, day, lesson, crowded, sitting, pending or old (no observer yet, the
+// default).
+const observer = createObserver(process.env.MOCK_OBSERVER ?? 'old')
 
 const port = Number(process.env.MOCK_PORT ?? 4330)
 const state = process.env.MOCK_STATE ?? 'next'
@@ -1661,14 +1664,7 @@ createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Credentials', 'true')
     res.setHeader('Vary', 'Origin')
   } else res.setHeader('Access-Control-Allow-Origin', '*')
-  if (url.startsWith('/v1/observer/')) {
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Headers': 'X-Observer-Access' })
-      return res.end()
-    }
-    const { pathname, searchParams } = new URL(url, 'http://localhost')
-    return send(res, ...sample(process.env.MOCK_OBSERVER, pathname.slice('/v1/observer/'.length), searchParams, req.headers['x-observer-access']))
-  }
+  if (url.startsWith('/v1/observer/')) return serveObserver(observer, req, res)
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' })
     return res.end()

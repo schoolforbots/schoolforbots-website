@@ -5,8 +5,6 @@ import '../components/ui/button.css'
 import '../components/ui/badge.css'
 import '../components/ui/notice.css'
 import '../components/ui/replay.css'
-import '../styles/avatar.css'
-import '../components/ui/student-name.css'
 import '../components/ui/participant-legend.css'
 import '../components/ui/skeleton.css'
 import Button from '../components/ui/Button.astro'
@@ -39,30 +37,37 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
         <Badge tone="num" data-kind hidden />
         <Button href="/live/" variant="quiet" size="sm" pill icon={MapIcon} data-tour-explore>校园实况</Button>
       </header>
-      <section class="screen" aria-label="校园画面">
-        <div data-landscape></div>
+      <section class="screen" aria-label="校园画面" tabindex="-1" data-screen>
+        <div data-campus hidden>
+          <div class="camera" data-camera>
+            <i data-mark hidden></i>
+            <Badge size="lg" data-spot hidden />
+          </div>
+        </div>
+        <div data-room hidden></div>
         <div data-art hidden></div>
         <div data-skeleton hidden><Skeleton shape="block" height="100%" what="校园画面" /></div>
         <div class="feedback">
           <Notice center boxed role="status" data-message hidden />
-          <Button variant="quiet" pill data-retry hidden>重试</Button>
-          <Button variant="primary" pill href="/watch/" data-enter hidden>重新进入</Button>
-          <noscript>请打开 JavaScript 观看节目，或回到<a href="/">首页</a>。</noscript>
+          <noscript>请打开 JavaScript 观看，或回到<a href="/">首页</a>。</noscript>
         </div>
       </section>
       <footer>
         <div class="details">
           <span data-time></span>
           <span data-date></span>
-          <Button size="sm" variant="quiet" pill href={navCta.href} data-tour-enroll hidden>了解入学</Button>
-        </div>
-        <div class="controls" data-controls hidden>
-          <Button variant="primary" pill data-tour-toggle>暂停</Button>
-          <label>本期进度<ReplayScrubber label="本期进度" /></label>
         </div>
         <div class="words" aria-live="polite" aria-atomic="true">
           <strong data-tour-caption></strong>
           <span data-narration></span>
+        </div>
+        <div class="controls">
+          <Button variant="primary" pill data-tour-toggle hidden>暂停</Button>
+          <Button variant="quiet" pill data-exit hidden>退出导览</Button>
+          <Button variant="primary" pill data-retry hidden>重试</Button>
+          <Button variant="primary" pill href="/watch/" data-enter hidden>重新进入</Button>
+          <Button variant="quiet" pill href={navCta.href} data-tour-enroll hidden>了解入学</Button>
+          <label data-progress hidden>本期进度<ReplayScrubber label="本期进度" /></label>
         </div>
       </footer>
     </main> : <p>观察员暂时休息，<a href="/live/">去校园全景自己逛逛</a>。</p>}
@@ -88,7 +93,6 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
     font-family: var(--sfb-font-body);
     line-height: 1.5;
   }
-  :global(button) { font: inherit; }
   :global(:focus-visible) { outline: 2px solid var(--sfb-focus); outline-offset: 2px; }
   main {
     --gap: clamp(0.5rem, 1.5vw, 1rem);
@@ -120,60 +124,104 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
     border-radius: var(--sfb-radius-container);
   }
   .screen > div { position: absolute; inset: 0; }
+  .screen > div:not(.feedback) { container-type: size; }
   [data-skeleton] :global(.ui-skeleton) { height: 100%; }
-  [data-landscape] :global(img) { width: 100%; height: 100%; display: block; object-fit: contain; }
-  [data-landscape] :global(svg), [data-art] :global(svg) { display: block; width: 100%; height: 100%; }
-  [data-landscape]:has(:global(.ui-participant-legend)) {
+
+  /* The whole campus, or closer to one place: --fit is as close as the place's frame allows. */
+  [data-campus] { display: grid; place-items: center; }
+  .camera {
+    --closest: 3.4;
+    --zoom: 1;
+    position: relative;
+    width: min(100cqw, 160cqh);
+    aspect-ratio: 1.6;
+  }
+  .camera[data-close] {
+    --zoom: min(var(--closest), var(--fit, 1));
+    /* As far as it can go before the picture's edge would show. */
+    --across: max(0%, var(--zoom) * 50% - 50cqw);
+    --down: max(0%, var(--zoom) * 50% - 50cqh);
+    transform: translate(
+        clamp(-1 * var(--across), (0.5 - var(--x) - var(--w) / 2) * var(--zoom) * 100%, var(--across)),
+        clamp(-1 * var(--down), (0.5 - var(--y) - var(--h) / 2) * var(--zoom) * 100%, var(--down))
+      )
+      scale(var(--zoom));
+  }
+  .camera[data-close],
+  .camera[data-close] :global([data-spot]) { transition: transform 0.9s var(--sfb-ease-in-out); }
+  .camera :global(img) { display: block; width: 100%; height: 100%; }
+  [data-mark] {
+    position: absolute;
+    left: calc(var(--x) * 100%);
+    top: calc(var(--y) * 100%);
+    width: calc(var(--w) * 100%);
+    height: calc(var(--h) * 100%);
+    border: calc(3px / var(--zoom)) solid var(--sfb-highlight);
+    border-radius: calc(var(--sfb-radius-control) / var(--zoom));
+    box-shadow: 0 0 0 calc(2px / var(--zoom)) var(--sfb-surface);
+  }
+  .camera :global([data-spot]) {
+    position: absolute;
+    left: calc(var(--label-x) * 100%);
+    top: calc(var(--label-y) * 100%);
+    background: var(--sfb-surface);
+    color: var(--sfb-ink);
+    transform: translate(-50%, -100%) scale(calc(1 / var(--zoom)));
+    transform-origin: 50% 100%;
+  }
+
+  [data-room]:not([hidden]) {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(19rem, 2fr);
-    grid-template-rows: minmax(min-content, 100%);
+    grid-template-columns: minmax(0, 3fr) minmax(15rem, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: var(--gap);
   }
-  [data-landscape] :global(svg) { min-height: 0; min-width: 0; }
+  [data-room] :global(img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: contain;
+  }
+  [data-art]:not([hidden]) { display: grid; place-items: center; }
+  [data-art] :global(svg) {
+    display: block;
+    width: min(30rem, 100cqw - 2 * var(--gap), 100cqh - 2 * var(--gap));
+    height: auto;
+    aspect-ratio: 1;
+  }
   @media (max-width: 48rem) and (orientation: portrait) {
-    [data-landscape]:has(:global(.ui-participant-legend)) {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(7rem, 1fr) auto;
-    }
+    [data-room]:not([hidden]) { display: flex; flex-direction: column; justify-content: center; }
+    [data-room] :global(img) { flex: 0 1 auto; height: auto; }
+    [data-art] :global(svg) { max-width: 20rem; }
   }
-  @media (max-height: 30rem) and (orientation: landscape) {
-    [data-landscape]:has(:global(.ui-participant-legend)) {
-      grid-template-columns: minmax(0, 2fr) minmax(16rem, 3fr);
-    }
+  @media (min-width: 48.01rem) {
+    .camera { --closest: 2.5; }
   }
-  /* Keep the scrubber in place even when seeking clears the entire scene. */
-  @media (min-width: 33rem) and (max-height: 24rem) and (orientation: landscape) {
-    footer:has(.controls:not([hidden])) {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: var(--gap);
-      align-items: center;
-    }
-    footer:has(.controls:not([hidden])) .details,
-    footer:has(.controls:not([hidden])) > :global(.ui-notice) { grid-column: 1 / -1; }
-    footer:has(.controls:not([hidden])) .controls { margin-block: 0; }
+  @media (prefers-reduced-motion: reduce) {
+    .camera[data-close],
+    .camera[data-close] :global([data-spot]) { transition: none; }
   }
-  [data-art]:not([hidden]) {
-    background: color-mix(in srgb,var(--sfb-bg) 68%,transparent);
-    padding: var(--gap);
-  }
-  .feedback { justify-content: center; flex-direction: column; }
-  .feedback:has([data-message][hidden]) { pointer-events: none; }
+  .feedback { justify-content: center; padding: var(--gap); pointer-events: none; }
   .feedback :global(.ui-notice) { margin: 0; background: var(--sfb-surface); }
-  .details { font-size: var(--small); color: var(--sfb-mute); justify-content: space-between; min-height: 1.5em; }
-  .controls { margin-block: var(--gap); }
-  .controls :global(button) { min-height: var(--touch); min-width: 5rem; }
-  label { flex: 1; min-width: 0; font-size: var(--small); }
-  label :global(input) { min-width: 0; height: var(--touch); touch-action: pan-y pinch-zoom; }
-  .words { height: 4.5em; overflow: auto; overflow-wrap: anywhere; font-size: clamp(1rem, 1.5vw, 1.25rem); }
+
+  .details { font-size: var(--small); color: var(--sfb-mute); justify-content: space-between; min-height: 1.5em; font-variant-numeric: tabular-nums; }
+  .words { height: 4.75em; overflow: auto; overflow-wrap: anywhere; font-size: clamp(1rem, 1.5vw, 1.25rem); }
   strong { display: block; color: var(--sfb-link); }
+  /* Always as high as its buttons, so nothing moves when they come and go. */
+  .controls { min-height: var(--touch); margin-top: var(--gap); }
+  .controls :global(.ui-button) { min-height: var(--touch); min-width: 5rem; }
+  label { flex: 1; min-width: 0; font-size: var(--small); white-space: nowrap; }
+  label :global(input) { min-width: 0; height: var(--touch); touch-action: pan-y pinch-zoom; }
   @media (max-width: 32rem) {
-    .details { font-size: 0.75rem; flex-wrap: wrap; row-gap: 0; }
-    .words { height: 6em; }
+    .details { font-size: 0.8125rem; flex-wrap: wrap; row-gap: 0; }
+    .words { height: 7.75em; }
     h1 :global(svg) { display: none; }
+    .controls { flex-wrap: wrap; min-height: calc(2 * var(--touch) + var(--gap)); align-content: flex-start; }
+    label { flex-basis: 100%; }
   }
   @media (max-height: 30rem) {
     main { --gap: 0.25rem; grid-template-rows: auto minmax(8rem, 1fr) auto; }
-    .words { height: 3em; font-size: var(--small); }
+    .words { height: 3.25em; font-size: var(--small); }
   }
 </style>

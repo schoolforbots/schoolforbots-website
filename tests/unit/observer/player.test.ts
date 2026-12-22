@@ -1,415 +1,461 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest'
-import { sample } from '../../../scripts/mock-observer.mjs'
-import { mountObserver } from '../../../src/lib/observer/player'
-import { landscape } from '../../../src/lib/observer/scene'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanUp, watch } from './page'
 
-vi.mock('../../../src/lib/observer/scene', () => ({
-  landscape: vi.fn(async () => document.createElement('div')),
-}))
+type Page = ReturnType<typeof watch>
+let page: Page
+const open = (...args: Parameters<typeof watch>) => (page = watch(...args))
+afterEach(() => cleanUp(page))
 
-let dispose: (() => void) | undefined
-afterEach(() => {
-  dispose?.()
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-  document.body.replaceChildren()
+const inside = () => !page.get('room').hidden
+/** Runs until the first drawing is on screen. */
+const toDrawing = () => page.until(page.drawn)
+const ART = /蜡烛|太阳|小船|创作于|记录于|猜猜|看看这幅画/
+
+describe('midnight', () => {
+  it('explains the quiet, plays two drawings, asks for no answer early and returns to a new sample', async () => {
+    const { get, advance, requests, frames, seen } = open('three')
+    await advance(300)
+    expect(seen()).toMatch(/现场 \|.*采样于 1月15日 00:00:0\d.*很安静.*按校历/)
+    await toDrawing()
+    expect(seen()).toMatch(/回顾.*记录于 1月11日 20:00.*创作于 1月10日/)
+    await advance(2900)
+    expect(seen()).not.toContain('猜猜')
+    await advance(400)
+    expect(seen()).toContain('猜猜画的是什么')
+    await advance(5400)
+    expect(frames()).not.toContain('9000')
+    expect(seen()).not.toContain('蜡烛')
+    await advance(700)
+    expect(seen()).toContain('答案是蜡烛')
+    await advance(4000)
+    expect(seen()).toMatch(/创作于 1月8日/)
+    expect(seen()).not.toContain('蜡烛')
+    page.observer.state.places = [{ place: 'library', count: 2 }]
+    await page.until(() => seen().includes('猜画结束了'), 15_000)
+    expect(seen()).toContain('图书馆还有 2 人')
+    expect(performance.now()).toBeLessThan(60_000)
+    await advance(20_000)
+    expect(seen()).toContain('猜画结束了')
+    expect(page.drawn()).toBe(false)
+    expect(get('tour-toggle').hidden).toBe(true)
+    expect(requests.every((r) => r.init.credentials === 'omit' && r.init.cache === 'no-store')).toBe(true)
+    expect(requests.every((r) => /\/v1\/observer\/(environment|current|frame)$/.test(r.url.pathname))).toBe(true)
+  })
+
+  it('plays a single drawing once', async () => {
+    const { until, seen, frames } = open('one')
+    await until(() => seen().includes('猜画结束了'), 25_000)
+    expect(new Set(frames())).toEqual(new Set(['0', '3000', '9000']))
+  })
+
+  it.each([
+    ['empty', '没有可以看的画'],
+    ['sitting', '教室还有 2 人'],
+  ])('ends within 5 seconds with nothing to show, and says not to wait (%s)', async (scenario, words) => {
+    const { advance, seen, get, frames } = open(scenario)
+    await advance(300)
+    expect(seen()).toContain(words)
+    expect(seen()).toContain('不用再等了')
+    expect(get('tour-toggle').hidden).toBe(true)
+    expect(frames()).toEqual([])
+  })
+
+  it('does not take a program that is not ready for an empty one', async () => {
+    const { advance, seen, get, until, observer } = open('pending')
+    await advance(300)
+    expect(seen()).toContain('画还在准备')
+    expect(seen()).not.toContain('没有可以看的画')
+    observer.state.program = null
+    get('retry').click()
+    await until(page.drawn)
+  })
 })
 
-function viewer(intercept?: (path: string, query: URLSearchParams) => Promise<Response | undefined>) {
-  const root = document.createElement('main')
-  root.innerHTML = `<section><div data-landscape></div><div data-art hidden></div><div data-skeleton></div>
-    <div data-message></div><button data-retry hidden></button><a data-enter hidden></a></section>
-    <span data-kind></span><span data-date></span><span data-time></span><a data-tour-enroll></a>
-    <div data-controls><button data-tour-toggle></button><input type="range" min="0"></div>
-    <div><strong data-tour-caption></strong><span data-narration></span></div>`
-  document.body.append(root)
-  const calls: Array<{ path: string; at: string | null; marked: boolean; credentials?: RequestCredentials }> = []
-  vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
-    const path = url.pathname.split('/').at(-1)!
-    const token = new Headers(init.headers).get('X-Observer-Access')
-    const q = url.searchParams
-    calls.push({ path, at: q.get('atMs'), marked: !!token, credentials: init.credentials })
-    const response = await intercept?.(path, q)
-    if (response) return response
-    const [status, data] = sample('guess', path, q, token)
-    return Response.json(data, { status: Number(status) })
+describe('withdrawal', () => {
+  it.each([
+    ['look', 500],
+    ['question', 5000],
+    ['reveal', 10_500],
+  ])('clears a drawing withdrawn during its %s and goes to the next', async (_, into) => {
+    const { advance, observer, seen, slider, until } = open('guess')
+    await toDrawing()
+    await advance(into)
+    observer.revoke(0)
+    await until(() => !/1月10日|蜡烛/.test(seen()), 2000)
+    await until(() => seen().includes('创作于 1月8日'), 3000)
+    expect(Number(slider.value)).toBeGreaterThanOrEqual(13_000)
+    expect(seen()).not.toContain('太阳')
   })
-  dispose = mountObserver(root)
-  const slider = root.querySelector('input')!
-  const toggle = root.querySelector<HTMLButtonElement>('[data-tour-toggle]')!
-  function seek(ms: number) {
-    slider.value = String(ms)
+
+  it('leaves only a notice while paused, and moves on when told to', async () => {
+    const { advance, observer, seen, slider, get, drawn } = open('guess')
+    await toDrawing()
+    await advance(5000)
+    get('tour-toggle').click()
+    const at = slider.value
+    observer.revoke(0)
+    await advance(2000)
+    expect(drawn()).toBe(false)
+    expect(seen()).toMatch(/^这幅画现在不可用/)
+    await advance(10_000)
+    expect(slider.value).toBe(at)
+    expect(seen()).not.toMatch(ART)
+    get('tour-toggle').click()
+    await advance(300)
+    expect(seen()).toContain('创作于 1月8日')
+  })
+
+  it('returns to the campus when no drawing is left', async () => {
+    const { advance, observer, seen, until, get } = open('one')
+    await toDrawing()
+    observer.revoke(0)
+    await until(() => seen().includes('没有可以继续看的画了'), 3000)
+    expect(seen()).toContain('现场，采样于')
+    expect(get('progress').hidden).toBe(true)
+    await advance(5000)
+    expect(seen()).not.toMatch(ART)
+  })
+
+  it('skips a withdrawn drawing dropped onto while playing, and never shows it while paused', async () => {
+    const { advance, observer, seen, seek, slider, get, drawn } = open('guess')
+    await toDrawing()
+    observer.revoke(1)
+    seek(16_000)
+    await advance(300)
+    expect(seen()).toContain('没有可以继续看的画了')
+    seek(9000)
+    get('tour-toggle').click()
+    await advance(300)
+    expect(seen()).toContain('答案是蜡烛')
+    seek(22_500)
+    expect(drawn()).toBe(false)
+    await advance(5000)
+    expect(slider.value).toBe('22500')
+    expect(seen()).toMatch(/^这幅画现在不可用/)
+  })
+
+  it('lets a refusal that comes late clear its own drawing, whichever part is on screen', async () => {
+    const late = Promise.withResolvers<[number, unknown]>()
+    const { advance, seen, seek, get, hooks, drawn } = open('guess')
+    await toDrawing()
+    get('tour-toggle').click()
+    hooks.deaf = true
+    hooks.before = (_, at) => (at === '3000' ? late.promise : undefined)
+    seek(4000)
+    seek(9500)
+    await advance(100)
+    expect(seen()).toContain('答案是蜡烛')
+    late.resolve([410, { error: { code: 'CONTENT_UNAVAILABLE', startMs: 0, endMs: 13_000, nextMs: 13_000 } }])
+    await advance(50)
+    expect(drawn()).toBe(false)
+    expect(seen()).toMatch(/^这幅画现在不可用/)
+  })
+
+  it('never lets a late success bring anything back', async () => {
+    const late = Promise.withResolvers<[number, unknown] | undefined>()
+    const { advance, seen, seek, get, hooks, observer, drawn } = open('guess')
+    await toDrawing()
+    get('tour-toggle').click()
+    // The request is made while the drawing is allowed. Its answer is held back.
+    hooks.deaf = true
+    hooks.before = async (_, at, answer) => {
+      if (at !== '3000') return
+      const success = answer()
+      await late.promise
+      return success
+    }
+    seek(4000)
+    await advance(0)
+    seek(14_000)
+    await advance(300)
+    expect(seen()).toContain('创作于 1月8日')
+    late.resolve(undefined)
+    await advance(300)
+    expect(seen()).toContain('创作于 1月8日')
+    expect(seen()).not.toContain('1月10日')
+    observer.revoke(1)
+    await advance(2000)
+    expect(drawn()).toBe(false)
+  })
+})
+
+describe('permission', () => {
+  it('is renewed about once a second, always at the start of the part', async () => {
+    const { advance, frames, get, slider } = open('guess')
+    await toDrawing()
+    get('tour-toggle').click()
+    const before = frames().length
+    await advance(30_000)
+    expect(new Set(frames().slice(before))).toEqual(new Set(['0']))
+    expect(frames().length - before).toBeGreaterThan(24)
+    expect(frames().length - before).toBeLessThan(35)
+    expect(Number(slider.value)).toBeLessThan(500)
+  })
+
+  it('clears the drawing before the last permission runs out when renewals hang', async () => {
+    const { advance, hooks, seen, drawn, get } = open('guess')
+    await toDrawing()
+    hooks.before = () => new Promise(() => {})
+    await advance(1950)
+    expect(drawn()).toBe(false)
+    expect(seen()).toContain('正在重新确认')
+    expect(get('retry').hidden).toBe(false)
+    await advance(4600)
+    expect(seen()).toContain('没有回应')
+    hooks.before = undefined
+    get('retry').click()
+    await advance(100)
+    expect(drawn()).toBe(true)
+  })
+
+  it('is over after a sleep the monotonic clock did not see', async () => {
+    const { advance, drawn, hooks, get, seen } = open('guess')
+    await toDrawing()
+    get('tour-toggle').click()
+    hooks.before = () => new Promise(() => {})
+    vi.setSystemTime(Date.now() + 60_000)
+    await advance(50)
+    expect(drawn()).toBe(false)
+    expect(seen()).not.toMatch(ART)
+  })
+
+  it('is not granted by an answer that was on its way during a sleep', async () => {
+    const { advance, drawn, hooks } = open('guess')
+    await page.until(() => page.requests.some((r) => r.route === 'current'))
+    const late = Promise.withResolvers<void>()
+    hooks.before = async (route, _, answer) => {
+      if (route !== 'frame') return
+      const old = answer()
+      await late.promise
+      return old
+    }
+    await page.until(() => page.frames().length === 1)
+    hooks.before = () => new Promise(() => {})
+    vi.setSystemTime(Date.now() + 800 + 2000)
+    late.resolve()
+    await advance(0)
+    expect(drawn()).toBe(false)
+  })
+
+  it('is never assumed when the school cannot confirm it', async () => {
+    const { advance, hooks, seen, drawn, get } = open('guess')
+    await toDrawing()
+    hooks.before = async (route) => (route === 'frame' ? [503, { error: { code: 'POLICY_UNKNOWN' } }] : undefined)
+    await advance(1100)
+    expect(drawn()).toBe(false)
+    expect(seen()).toContain('无法确认')
+    hooks.before = undefined
+    get('retry').click()
+    await advance(100)
+    expect(drawn()).toBe(true)
+  })
+})
+
+describe('seeking and ending', () => {
+  it('shows what belongs to the position on either side of every boundary', async () => {
+    const { advance, seek, seen, get, slider } = open('guess')
+    await toDrawing()
+    get('tour-toggle').click()
+    for (const [at, words] of [
+      [2999, '看看这幅画'], [3000, '猜猜'], [8999, '猜猜'], [9000, '答案是蜡烛'], [12_999, '答案是蜡烛'],
+      [13_000, '看看这幅画'], [15_999, '看看这幅画'], [16_000, '猜猜'], [22_000, '答案是太阳'], [25_999, '答案是太阳'],
+    ] as const) {
+      seek(at)
+      expect(seen()).not.toMatch(ART)
+      await advance(100)
+      expect(seen()).toContain(words)
+      expect(slider.value).toBe(String(at))
+    }
+    seek(26_000)
+    await advance(300)
+    expect(seen()).toContain('猜画结束了')
+    seek(9000)
+    await advance(100)
+    expect(seen()).toContain('答案是蜡烛')
+    expect(get('tour-toggle').textContent).toBe('继续')
+  })
+
+  it('shows nothing while the scrubber is held, even when the network returns', async () => {
+    const { advance, slider, seen, drawn } = open('guess')
+    await toDrawing()
+    slider.setPointerCapture = slider.releasePointerCapture = () => {}
+    slider.hasPointerCapture = () => true
+    const pointer = (type: string) => slider.dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true, button: 0 }))
+    pointer('pointerdown')
+    expect(drawn()).toBe(false)
+    slider.value = '9500'
     slider.dispatchEvent(new Event('input'))
-  }
-  return { calls, root, slider, toggle, seek }
-}
-
-it('permits a paused seek before the first response and ignores that response when it arrives', async () => {
-  const gate = Promise.withResolvers<void>()
-  const { root, slider, toggle, seek, calls } = viewer(async (_, q) => {
-    if (q.get('atMs') === '0') await gate.promise
-    return undefined
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+    await advance(1000)
+    expect(seen()).toBe('松开后显示这一段。')
+    pointer('pointerup')
+    await advance(100)
+    expect(seen()).toContain('答案是蜡烛')
   })
-  await vi.waitFor(() => expect(slider.max).toBe('40000'))
-  toggle.click()
-  seek(10000)
-  await vi.waitFor(() => expect(root.textContent).toContain('答案是蜡烛'))
-  seek(9999)
-  expect(root.textContent).not.toContain('蜡烛')
-  gate.resolve()
-  await vi.waitFor(() => expect(root.textContent).toContain('越烧越短'))
-  expect(slider.value).toBe('9999')
-  expect(calls.filter((c) => c.path === 'frame').map((c) => c.at)).toEqual(['0', '10000', '9999'])
+
+  it('stops an expired program for good: back to the campus, and only a new visit plays again', async () => {
+    const { advance, observer, seen, get, until } = open('guess')
+    await toDrawing()
+    observer.expire()
+    await until(() => seen().includes('这一期已经过期'), 3000)
+    expect(seen()).toContain('现场，采样于')
+    expect([get('progress').hidden, get('enter').hidden]).toEqual([true, false])
+    await advance(5000)
+    expect(seen()).not.toMatch(ART)
+  })
+
+  it('stops by its own clock too, even while paused', async () => {
+    const { advance, seen, get } = open('guess')
+    await toDrawing()
+    get('tour-toggle').click()
+    await advance(181_000)
+    expect(seen()).toContain('这一期已经过期')
+  })
 })
 
-it('isolates the live view, restores the original window, and never requests the endpoint frame', async () => {
-  const { root, seek, calls, toggle } = viewer()
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  seek(40000)
-  await vi.waitFor(() => expect(root.textContent).toContain('校园里静悄悄的'))
-  expect(root.querySelector('[data-narration]')?.textContent).toBe('')
-  expect(toggle.title).toBe('')
-  expect(toggle.textContent).toContain('已结束')
-  expect(root.textContent).not.toMatch(/不可用|可回看/)
-  expect(root.querySelector('input')!.disabled).toBe(false)
-  window.dispatchEvent(new Event('offline'))
-  expect(root.textContent).not.toContain('静悄悄')
-  window.dispatchEvent(new Event('online'))
-  await vi.waitFor(() => expect(root.textContent).toContain('校园里静悄悄的'))
-  expect(calls.map((c) => [c.path, c.marked])).toEqual([
-    ['current', false],
-    ['frame', true],
-    ['environment', false],
-    ['current', true],
-    ['environment', false],
-  ])
-  expect(calls.every((c) => c.credentials === 'omit')).toBe(true)
-})
-
-const unavailable = () => Response.json({ error: { code: 'CONTENT_UNAVAILABLE', nextMs: null } }, { status: 410 })
-
-it.each([
-  ['same segment', 7000, 7200, false],
-  ['another segment', 7000, 11000, false],
-  ['backward seek', 11000, 7000, false],
-  ['pending decode', 7000, 11000, true],
-] as const)('honours a late refusal for the same drawing (%s)', async (_, from, to, decoding) => {
-  const late = Promise.withResolvers<Response>()
-  const decode = Promise.withResolvers<SVGSVGElement>()
-  const started = Promise.withResolvers<void>()
-  const { root, slider, toggle, seek, calls } = viewer(async (_, q) => {
-    if (q.get('atMs') === String(from)) return late.promise
+describe('activities', () => {
+  it('shows each place from the overview, closer, inside, and back, with one headcount and no names', async () => {
+    const { advance, seen, until, get, requests } = open('day')
+    await advance(300)
+    expect(seen()).toContain('校园里正有活动')
+    await until(() => !get('spot').hidden && seen().includes('先看小学部'))
+    await until(() => get('camera').hasAttribute('data-close'))
+    await until(inside)
+    expect(seen()).toMatch(/小学部教室 · 上课8 位同学参加.*现场，采样于/)
+    await advance(4000)
+    expect(inside()).toBe(true)
+    await until(() => !inside())
+    expect(seen()).not.toMatch(/小学部|8 位/)
+    await until(inside)
+    expect(seen()).toContain('这里不显示聊天内容')
+    await until(() => seen().includes('导览结束了'))
+    await advance(20_000)
+    expect(seen()).toContain('导览结束了')
+    expect(requests.every((r) => r.route === 'environment')).toBe(true)
   })
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  toggle.click()
-  seek(from)
-  if (decoding) {
-    vi.mocked(landscape).mockImplementationOnce(() => {
-      started.resolve()
-      return decode.promise
+
+  it('leaves an activity as soon as it has ended, and explains', async () => {
+    const { advance, seen, until, observer } = open('lesson')
+    await until(inside)
+    observer.state.activities = observer.state.places = []
+    await until(() => !inside(), 2600)
+    expect(seen()).toContain('刚刚结束')
+    expect(seen()).not.toContain('8 位')
+    await until(() => seen().includes('导览结束了'), 3000)
+    await advance(0)
+  })
+
+  it('keeps an emptied close-up empty while paused', async () => {
+    const { advance, seen, until, observer, get } = open('lesson')
+    await until(inside)
+    get('tour-toggle').click()
+    observer.state.activities = observer.state.places = []
+    await advance(2600)
+    expect(seen()).toMatch(/^这一处的活动画面已经撤下/)
+    await advance(10_000)
+    expect(seen()).toMatch(/^这一处的活动画面已经撤下/)
+    get('tour-toggle').click()
+    await advance(100)
+    expect(seen()).toContain('刚刚结束')
+  })
+
+  it('survives one failed read, but not the deadline of the sample', async () => {
+    const { advance, seen, until, hooks, get } = open('lesson')
+    await until(inside)
+    let failures = 0
+    hooks.before = async () => (failures++ ? undefined : [503, { error: { code: 'SOURCE_DOWN' } }])
+    await advance(4000)
+    expect(failures).toBeGreaterThan(1)
+    expect(inside()).toBe(true)
+    hooks.before = async () => [503, { error: { code: 'SOURCE_DOWN' } }]
+    await advance(4700)
+    expect(inside()).toBe(false)
+    expect(seen()).not.toMatch(/现场，采样于|8 位|结束/)
+    expect(get('retry').hidden).toBe(false)
+    hooks.before = undefined
+    get('retry').click()
+    await advance(100)
+    expect(seen()).toContain('现场，采样于')
+  })
+
+  it('drops a sample older than the one on screen', async () => {
+    const { advance, seen, until, observer, hooks } = open('lesson')
+    await until(inside)
+    let old: [number, unknown] | undefined
+    hooks.before = async (_, __, answer) => void (old = answer())
+    await until(() => !!old, 3000)
+    observer.state.activities = observer.state.places = []
+    hooks.before = undefined
+    await until(() => !inside(), 3000)
+    hooks.before = async () => old
+    await advance(2500)
+    expect(seen()).not.toContain('8 位')
+  })
+
+  it('stays with the framed building when the room picture is missing', async () => {
+    page = open('lesson')
+    vi.mocked(HTMLImageElement.prototype.decode).mockImplementation(function (this: HTMLImageElement) {
+      return this.src.includes('/rooms/') ? Promise.reject(Error('404')) : Promise.resolve()
     })
-  }
-  seek(to)
-  if (decoding) await started.promise
-  else await vi.waitFor(() => expect(root.textContent).toContain(to === 11000 ? '蜡烛' : '越烧越短'))
-  late.resolve(Response.json({ error: { code: 'CONTENT_UNAVAILABLE', nextMs: 20000 } }, { status: 410 }))
-  await vi.waitFor(() => expect(root.textContent).toContain('已不可用'))
-  decode.resolve(document.createElementNS('http://www.w3.org/2000/svg', 'svg'))
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(root.querySelector('[data-art] svg')).toBeNull()
-  expect(root.querySelector('[data-landscape]')?.childElementCount).toBe(0)
-  expect(root.textContent).not.toMatch(/蜡烛|越烧越短|一条线索|揭晓|创作于|记录于/)
-  expect(slider.value).toBe(String(to))
-  expect(slider.disabled).toBe(false)
-  expect(calls.map((c) => c.at)).toEqual([null, '0', String(from), String(to)])
-})
-
-it('blocks a late success whose verified bounds include an earlier ungrouped refusal', async () => {
-  const late = Promise.withResolvers<Response>()
-  const answer = Promise.withResolvers<void>()
-  const { root, slider, calls, seek } = viewer(async (_, q) => {
-    if (q.get('atMs') === '0') return late.promise
-    if (q.get('atMs') === '11000') await answer.promise
+    await page.until(() => page.seen().includes('室内图暂时看不到'))
+    expect(inside()).toBe(false)
+    expect(page.get('camera').hasAttribute('data-close')).toBe(true)
   })
-  await vi.waitFor(() => expect(slider.max).toBe('40000'))
-  seek(11000)
-  late.resolve(unavailable())
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  answer.resolve()
-  await vi.waitFor(() => expect(root.textContent).toContain('已不可用'))
-  expect(slider.value).toBe('11000')
-  expect(slider.disabled).toBe(false)
-  expect(root.textContent).not.toMatch(/蜡烛|本期暂无/)
-  expect(root.querySelector('[data-art] svg')).toBeNull()
-  expect(calls.map((c) => c.at)).toEqual([null, '0', '11000'])
 })
 
-it('applies a late canvas denial to its original drawing without navigating the new position', async () => {
-  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
-  const canvas = Promise.withResolvers<Response>()
-  const { root, seek, toggle, calls, slider } = viewer(async (path) => {
-    if (path === 'canvas-validity') return canvas.promise
+describe('trouble', () => {
+  it.each([
+    ['down', '现场暂时读不到'],
+    ['old', '还没有开放'],
+  ])('never calls a campus it cannot read quiet (%s)', async (scenario, words) => {
+    const { advance, seen, get } = open(scenario)
+    await advance(300)
+    expect(seen()).toContain(words)
+    expect(seen()).not.toMatch(/安静|没有公开活动/)
+    expect(get('retry').hidden).toBe(false)
   })
-  await vi.advanceTimersByTimeAsync(0)
-  toggle.click()
-  seek(0)
-  await vi.advanceTimersByTimeAsync(1200)
-  expect(calls.some((c) => c.path === 'canvas-validity')).toBe(true)
-  seek(11000)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(root.textContent).toContain('答案是蜡烛')
-  canvas.resolve(unavailable())
-  await vi.advanceTimersByTimeAsync(0)
-  expect(root.textContent).not.toMatch(/蜡烛|本期暂无/)
-  expect(root.querySelector('[data-art] svg')).toBeNull()
-  expect(slider.value).toBe('11000')
-  expect(slider.disabled).toBe(false)
-  expect(calls.at(-1)?.at).toBe('11000')
-})
 
-it('does not turn a current canvas-only refusal at zero into an episode-wide verdict', async () => {
-  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
-  const { root, seek, toggle, slider } = viewer(async (path) => {
-    if (path === 'canvas-validity') return unavailable()
+  it('names what is known when one source is out', async () => {
+    const { advance, seen } = open('partial')
+    await advance(300)
+    expect(seen()).toMatch(/现场资料不完整.*广场和社团的现场暂时读不到.*不用再等/)
   })
-  await vi.advanceTimersByTimeAsync(0)
-  toggle.click()
-  seek(0)
-  await vi.advanceTimersByTimeAsync(1200)
-  expect(root.textContent).toContain('已不可用')
-  expect(slider.disabled).toBe(false)
-  toggle.click()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(root.textContent).toContain('所选片段不可用')
-  expect(root.textContent).not.toContain('本期暂无')
-})
 
-it('keeps a paused refusal at zero in place through reconnect until the viewer continues', async () => {
-  const gate = Promise.withResolvers<Response>()
-  const { root, toggle, calls, slider } = viewer(async (path) => {
-    if (path === 'frame') return gate.promise
+  it('explains itself within 5 seconds when the school does not answer', async () => {
+    const { advance, seen } = open('guess', () => new Promise(() => {}))
+    await advance(4700)
+    expect(seen()).toContain('没有回应')
   })
-  await vi.waitFor(() => expect(calls.length).toBe(2))
-  toggle.click()
-  gate.resolve(unavailable())
-  await vi.waitFor(() => expect(root.textContent).toContain('本期暂无可回看内容'))
-  expect(slider.value).toBe('0')
-  expect(slider.disabled).toBe(true)
-  window.dispatchEvent(new Event('offline'))
-  window.dispatchEvent(new Event('online'))
-  await vi.waitFor(() => expect(toggle.disabled).toBe(false))
-  expect(calls.map((c) => c.path)).toEqual(['current', 'frame', 'current'])
-  toggle.click()
-  await vi.waitFor(() => expect(root.textContent).toContain('校园里静悄悄的'))
-  expect(root.textContent).toContain('本期暂无可回看内容')
-  expect(calls.at(-1)?.path).toBe('environment')
-})
 
-it('does not apply a prior viewer’s late refusal to a newly opened window', async () => {
-  const gate = Promise.withResolvers<Response>()
-  const old = viewer(async (path) => (path === 'frame' ? gate.promise : undefined))
-  await vi.waitFor(() => expect(old.calls.length).toBe(2))
-  dispose?.()
-  const fresh = viewer()
-  await vi.waitFor(() => expect(fresh.root.textContent).toContain('看图猜一猜'))
-  gate.resolve(unavailable())
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(fresh.root.textContent).toContain('看图猜一猜')
-  expect(fresh.root.querySelector('[data-art] svg')).not.toBeNull()
-  expect(old.root.textContent).not.toContain('已不可用')
-})
-
-it('keeps another drawing visible and does not follow an old refusal when seeking back', async () => {
-  const late = Promise.withResolvers<Response>()
-  const { root, seek, toggle, calls } = viewer(async (_, q) => {
-    if (q.get('atMs') === '7000') return late.promise
-    if (q.get('atMs') === '10000') return unavailable()
+  it('asks an outdated page to come in again', async () => {
+    const { advance, seen, get } = open('guess', async (route) =>
+      route === 'current' ? [406, { error: { code: 'UNSUPPORTED_FORMAT' } }] : undefined,
+    )
+    await advance(300)
+    expect(seen()).toContain('重新进入')
+    expect(get('enter').hidden).toBe(false)
   })
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  toggle.click()
-  seek(7000)
-  seek(31000)
-  await vi.waitFor(() => expect(root.textContent).toContain('答案是太阳'))
-  late.resolve(Response.json({ error: { code: 'CONTENT_UNAVAILABLE', nextMs: 20000 } }, { status: 410 }))
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(root.textContent).toContain('答案是太阳')
-  seek(10000)
-  await vi.waitFor(() => expect(root.textContent).toContain('已不可用'))
-  expect(calls.at(-1)?.at).toBe('10000')
-  toggle.click()
-  await vi.waitFor(() => expect(root.textContent).toContain('校园里静悄悄的'))
-})
 
-it('identifies an empty program only when current reports one', async () => {
-  const { root, calls } = viewer(async (path, q) => {
-    if (path === 'current') return Response.json(sample('empty', path, q, null)[1])
+  it('shows nothing offline and confirms everything again afterwards, still paused', async () => {
+    const { advance, seen, get, drawn, requests } = open('guess')
+    await toDrawing()
+    get('tour-toggle').click()
+    window.dispatchEvent(new Event('offline'))
+    expect(drawn()).toBe(false)
+    expect(seen()).toBe('网络已断开，联网后会自动重试。')
+    window.dispatchEvent(new Event('online'))
+    await advance(100)
+    expect(drawn()).toBe(true)
+    expect(requests.slice(-2).map((r) => r.route)).toEqual(['current', 'frame'])
+    expect(get('tour-toggle').textContent).toBe('继续')
   })
-  await vi.waitFor(() => expect(root.textContent).toContain('校园里静悄悄的'))
-  expect(root.querySelector('[data-narration]')?.textContent).toBe('暂无合适的节目。')
-  expect(root.querySelector<HTMLElement>('[data-controls]')!.hidden).toBe(true)
-  expect(calls.map((c) => c.path)).toEqual(['current', 'environment'])
-})
 
-it.each(['all drawings', 'single private segment'])(
-  'explains why replay is unavailable after losing %s',
-  async (loss) => {
-    const { root, slider, toggle, calls, seek } = viewer(async (path, q) => {
-      if (path === 'current' && loss === 'single private segment') {
-        const [, day] = sample('day', path, q, null)
-        return Response.json({ ...day, segments: day.segments.slice(0, 1), durationMs: 5000 })
-      }
-      if (path === 'frame') return unavailable()
-    })
-    await vi.waitFor(() => expect(root.textContent).toContain('校园里静悄悄的'))
-    expect(calls.map((c) => c.path)).toEqual(['current', 'frame', 'environment'])
-    expect(slider.disabled).toBe(true)
-    expect(root.querySelector<HTMLElement>('[data-controls]')!.hidden).toBe(true)
-    expect(root.querySelector('[role=status]')?.textContent).toBe('本期暂无可回看内容。')
-    expect(root.textContent).not.toMatch(/拖动进度条|暂无合适的节目/)
-    seek(0)
-    expect(calls.map((c) => c.path)).toEqual(['current', 'frame', 'environment'])
-    expect(slider.value).toBe(slider.max)
-    expect(root.querySelector('[data-art] svg')).toBeNull()
-    expect(root.querySelector('[data-narration]')?.textContent).toBe('')
-    expect(toggle.title).toBe('')
-  },
-)
-
-it('moves focus off the retired scrubber and keeps the explanation through a live retry', async () => {
-  let revoked = false
-  let down = false
-  const { root, slider, seek, calls } = viewer(async (path) => {
-    if (revoked && path === 'frame') return unavailable()
-    if (down && path === 'environment') return Response.json({ error: { code: 'SOURCE_DOWN' } }, { status: 503 })
+  it('leaves no timer behind', async () => {
+    const { dispose } = open('guess')
+    await toDrawing()
+    dispose()
+    expect(vi.getTimerCount()).toBe(0)
   })
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  slider.focus()
-  revoked = down = true
-  seek(0)
-  await vi.waitFor(() => expect(root.textContent).toContain('暂时连不上校园现场'))
-  expect(document.activeElement?.textContent).toBe('本期暂无可回看内容。')
-  down = false
-  root.querySelector<HTMLButtonElement>('[data-retry]')!.click()
-  await vi.waitFor(() => expect(root.textContent).toContain('校园里静悄悄的'))
-  expect(root.textContent).toContain('本期暂无可回看内容。')
-  expect(calls.slice(-2).map((c) => [c.path, c.marked])).toEqual([
-    ['current', true],
-    ['environment', false],
-  ])
-})
-
-it('distinguishes a refused nonzero frame of the first drawing from proof at zero', async () => {
-  const { root, slider, seek } = viewer(async (_, q) => (q.get('atMs') === '7000' ? unavailable() : undefined))
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  seek(7000)
-  await vi.waitFor(() => expect(root.textContent).toContain('校园里静悄悄的'))
-  expect(root.textContent).toContain('所选片段不可用')
-  expect(root.textContent).not.toContain('本期暂无')
-  expect(slider.disabled).toBe(false)
-})
-
-it('rechecks a valid next position without declaring the episode unavailable', async () => {
-  const { calls, root, slider } = viewer(async (_, q) =>
-    q.get('atMs') === '0'
-      ? Response.json({ error: { code: 'CONTENT_UNAVAILABLE', nextMs: 20000 } }, { status: 410 })
-      : undefined,
-  )
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  expect(calls.map((c) => c.at)).toEqual([null, '0', '20000'])
-  expect(root.textContent).toContain('所选片段不可用')
-  expect(root.textContent).not.toContain('本期暂无')
-  expect(slider.disabled).toBe(false)
-})
-
-it('checks earlier frames again when nothing follows a withdrawn last drawing', async () => {
-  const { root, slider, seek, calls } = viewer(async (path, q) => {
-    if (path === 'frame' && Number(q.get('atMs')) >= 20000) return unavailable()
-  })
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  seek(21000)
-  await vi.waitFor(() => expect(root.textContent).toContain('校园里静悄悄的'))
-  expect(root.textContent).not.toMatch(/回看|暂无合适的节目/)
-  expect(root.textContent).toContain('所选片段不可用')
-  expect(slider.disabled).toBe(false)
-  seek(0)
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  expect(root.textContent).not.toContain('所选片段不可用')
-  expect(calls.filter((c) => c.path === 'frame').map((c) => c.at)).toEqual(['0', '21000', '0'])
-  expect(calls.at(-1)?.marked).toBe(true)
-})
-
-it.each([
-  [410, { code: 'CONTENT_UNAVAILABLE' }, '节目资料不完整'],
-  [410, { code: 'CONTENT_UNAVAILABLE', nextMs: -1 }, '节目资料不完整'],
-  [503, { code: 'POLICY_UNKNOWN' }, '暂时无法确认公开权限'],
-] as const)('does not infer the end from %i %o', async (status, error, message) => {
-  const { root, calls } = viewer(async (path) => (path === 'frame' ? Response.json({ error }, { status }) : undefined))
-  await vi.waitFor(() => expect(root.textContent).toContain(message))
-  expect(root.textContent).not.toMatch(/本期暂无|所选片段不可用/)
-  expect(calls.map((c) => c.path)).toEqual(['current', 'frame'])
-  expect(root.querySelector<HTMLElement>('[data-retry]')!.hidden).toBe(false)
-})
-
-it('keeps a temporary gap distinct from an empty program and retries from zero', async () => {
-  let gap = true
-  const { root, calls } = viewer(async (path) => {
-    if (path === 'current' && gap) return Response.json({ error: { code: 'PROGRAM_UNAVAILABLE' } }, { status: 503 })
-  })
-  await vi.waitFor(() => expect(root.textContent).toContain('暂时读不到节目，请稍后重试。'))
-  expect(root.querySelector<HTMLElement>('[data-controls]')!.hidden).toBe(true)
-  expect(root.querySelector('[data-landscape]')?.childElementCount).toBe(0)
-  expect(root.querySelector<HTMLElement>('[data-enter]')!.hidden).toBe(true)
-  expect(calls.map((c) => c.path)).toEqual(['current'])
-  const retry = root.querySelector<HTMLButtonElement>('[data-retry]')!
-  expect(retry.hidden).toBe(false)
-  gap = false
-  retry.click()
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  expect(calls.map((c) => [c.path, c.at])).toEqual([
-    ['current', null],
-    ['current', null],
-    ['frame', '0'],
-  ])
-  expect(root.textContent).not.toContain('暂时读不到节目')
-})
-
-it.each([
-  [409, 'REVISION_CHANGED'],
-  [410, 'EPISODE_EXPIRED'],
-] as const)('clears the old window and requires re-entry on %i', async (status, code) => {
-  const { root, calls, seek, toggle } = viewer(async (path, q) => {
-    if (path === 'current' && q.has('episodeId')) return Response.json({ error: { code } }, { status })
-  })
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  toggle.click()
-  seek(11000)
-  await vi.waitFor(() => expect(root.textContent).toContain('答案是蜡烛'))
-  window.dispatchEvent(new Event('offline'))
-  window.dispatchEvent(new Event('online'))
-  await vi.waitFor(() => expect(root.textContent).toContain('请重新进入'))
-  expect(root.textContent).not.toContain('蜡烛')
-  expect(root.querySelector('[data-art] svg')).toBeNull()
-  expect(root.querySelector<HTMLElement>('[data-controls]')!.hidden).toBe(true)
-  expect(root.querySelector<HTMLElement>('[data-enter]')!.hidden).toBe(false)
-  window.dispatchEvent(new Event('online'))
-  expect(calls.filter((c) => c.path === 'current').map((c) => c.marked)).toEqual([false, true])
-  expect(calls.at(-1)?.path).toBe('current')
-})
-
-it('does not advance a paused viewer until they choose to continue after withdrawal', async () => {
-  const { root, slider, toggle, seek, calls } = viewer(async (_, q) =>
-    q.get('atMs') === '7000'
-      ? Response.json({ error: { code: 'CONTENT_UNAVAILABLE', nextMs: 20000 } }, { status: 410 })
-      : undefined,
-  )
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  toggle.click()
-  seek(7000)
-  await vi.waitFor(() => expect(root.textContent).toContain('已不可用'))
-  expect(root.querySelector('[data-art] svg')).toBeNull()
-  expect(slider.value).toBe('7000')
-  toggle.click()
-  await vi.waitFor(() => expect(root.textContent).toContain('看图猜一猜'))
-  expect(calls.at(-1)?.at).toBe('20000')
 })
