@@ -5,6 +5,7 @@ import { pixelArt } from '../art/art-mount'
 import { schoolDateTime } from '../school/time'
 import { markBusy } from '../ui/skeleton'
 import { setButtonLabel } from '../ui/button'
+import { notice } from '../ui/notice'
 import { bindScrubber } from '../ui/replay-scrubber'
 import { current, environment, frame, restored, validCanvas, withdrawn, type Episode, type Lease } from './protocol'
 import { Failure, read } from './read'
@@ -58,6 +59,12 @@ export function mountObserver(root: HTMLElement) {
   const toggle = get<HTMLButtonElement>('tour-toggle')
   const retry = get<HTMLButtonElement>('retry')
   const range = root.querySelector('input')!
+  const controlsPanel = get('controls')
+  const availability = notice('', { tone: 'info' })
+  availability.setAttribute('role', 'status')
+  availability.tabIndex = -1
+  availability.hidden = true
+  controlsPanel.before(availability)
   const life = new AbortController()
   const { signal } = life
   let generation = new AbortController()
@@ -73,6 +80,8 @@ export function mountObserver(root: HTMLElement) {
   let mustRestore = false
   let canReselect = false
   let expired = false
+  let noReplay = false
+  let skipped = false
   let backoff = 0
   let nextLiveAt = 0
   let frameExpiry = Infinity
@@ -92,18 +101,26 @@ export function mountObserver(root: HTMLElement) {
   const show = bindScrubber(
     range,
     () => reset(),
-    (value) => seek(value),
+    (value) => (noReplay ? show(position) : seek(value)),
     signal,
   )
 
   function controls() {
-    const atEnd = episode && position === episode.durationMs
-    toggle.disabled = !!atEnd || mustRestore
+    const atEnd = !!episode && position === episode.durationMs
+    const explanation = !episode ? '' : noReplay ? '本期暂无可回看内容。' : skipped ? '所选片段不可用，已跳过。' : ''
+    if (availability.textContent !== explanation) {
+      availability.hidden = !explanation
+      availability.textContent = explanation
+    }
+    if (episode && noReplay && (document.activeElement === range || (atEnd && document.activeElement === toggle))) {
+      availability.focus({ preventScroll: true })
+    }
+    toggle.disabled = atEnd || mustRestore
     toggle.title = mustRestore ? '等待重新连接' : ''
     setButtonLabel(toggle, atEnd ? '已结束' : playing ? '暂停' : '继续')
-    get('controls').hidden = !episode || expired
+    controlsPanel.hidden = !episode || expired || (noReplay && atEnd)
     get('tour-enroll').hidden = !atEnd
-    range.disabled = (mustRestore && !canReselect) || expired
+    range.disabled = noReplay || (mustRestore && !canReselect) || expired
     show(position)
   }
   function busy(on: boolean) {
@@ -196,23 +213,44 @@ export function mountObserver(root: HTMLElement) {
 
   // A group refusal outlives a seek. It can never navigate an unrelated, newer selection.
   function block(group: Group, next: number | undefined, stale: boolean): void {
+    if (next !== undefined && next < group.end) next = undefined
     const prior = blocked.find((b) => b.key === group.key)
     if (!prior) blocked.push({ ...group, next })
     else if (next !== undefined) prior.next = next
-    if (stale && active?.key !== group.key && !(position >= group.start && position < group.end)) return
+    if (stale && (mustRestore || !(position >= group.start && position < group.end))) return
     reset()
-    if (stale || next === undefined || next < group.end) return fail(new Failure('invalid'))
-    if (playing) return seek(next)
+    skipped = false
+    if (stale) {
+      playing = false
+      pending = position
+      controls()
+      return note('这段内容已不可用，继续时将重新确认。')
+    }
+    if (next === undefined) return fail(new Failure('invalid'))
+    if (playing) return seek(next, true)
     pending = next
     controls()
-    note('这段内容已不可用，继续可跳过。')
+    note(noReplay ? '继续查看校园现场。' : '这段内容已不可用，继续可跳过。')
   }
-  function rejected(error: unknown, e: Episode, at: number, group: Group | undefined, stale: boolean) {
-    if (episode !== e) return
+  function rejected(
+    error: unknown,
+    e: Episode,
+    at: number,
+    group: Group | undefined,
+    stale: boolean,
+    canvasOnly = false,
+  ) {
+    if (episode !== e || signal.aborted) return
+    if (now() >= windowEnd) return stop()
     if (error instanceof Failure && error.code === 'CONTENT_UNAVAILABLE') {
       const s = e.segments.find((s) => s.startMs <= at && at < s.endMs)!
-      const denied = group ?? known.get(s.segmentId) ?? { key: s.segmentId, start: s.startMs, end: s.endMs }
-      block(denied, withdrawn(error.body, e, at), stale)
+      // A frame can be refused before its segment has ever been shown. Only verified canvas bounds link segments.
+      const canvas = group ?? Array.from(known.values()).find((g) => at >= g.start && at < g.end)
+      const denied = canvas ?? { key: 'segment:' + s.segmentId, start: s.startMs, end: s.endMs }
+      const next = stale ? undefined : withdrawn(error.body, e, at)
+      // Only a current frame at the very start can establish that no earlier material remains.
+      if (!canvasOnly && at === 0 && next === e.durationMs) noReplay = true
+      block(denied, next, stale)
     } else if (!stale) fail(error)
   }
 
@@ -270,7 +308,7 @@ export function mountObserver(root: HTMLElement) {
       }
       guard()
     } catch (error) {
-      rejected(error, e, at, group, token !== canvasSequence)
+      rejected(error, e, at, group, token !== canvasSequence, true)
     }
   }
 
@@ -284,13 +322,10 @@ export function mountObserver(root: HTMLElement) {
       const { data, sent } = await read('frame', request, e, { atMs: String(at) })
       if (token !== sequence) return
       if (!frame(data, e, at)) throw new Failure('frame')
-      const key = data.canvasGroup ?? data.segmentId
+      const key = data.canvasGroup ?? 'segment:' + data.segmentId
       if (group && (key !== group.key || group.start !== data.canvasStartMs || group.end !== data.canvasEndMs))
         throw new Failure('invalid')
       const bounds = { key, start: data.canvasStartMs ?? data.startMs, end: data.canvasEndMs ?? data.endMs }
-      const denied = blocked.find((b) => b.key === key || (b.start < bounds.end && b.end > bounds.start))
-      if (denied) return block(bounds, denied.next, false)
-      known.set(data.segmentId, bounds)
       if (data.policyVersion < (versions.get(key) ?? 0)) {
         if (frameExpiry === Infinity) throw new Failure('POLICY_UNKNOWN')
         timer = window.setTimeout(() => void loadFrame(), 100)
@@ -298,6 +333,13 @@ export function mountObserver(root: HTMLElement) {
       }
       const until = deadline(sent, data)
       if (now() >= Math.min(frameExpiry, canvasExpiry, until)) throw new Failure('POLICY_UNKNOWN')
+      if (data.art) {
+        const previous = known.get(key)
+        if (previous && (previous.start !== bounds.start || previous.end !== bounds.end)) throw new Failure('invalid')
+        known.set(key, bounds)
+      }
+      const denied = blocked.find((b) => b.key === key || (b.start < bounds.end && b.end > bounds.start))
+      if (denied) return block(bounds, denied.next, denied.next === undefined)
       const changed = data.policyVersion > (versions.get(key) ?? 0)
       if (changed && frameExpiry !== Infinity) {
         freeze()
@@ -371,9 +413,10 @@ export function mountObserver(root: HTMLElement) {
     }
   }
 
-  function seek(target: number): void {
+  function seek(target: number, afterRefusal = false): void {
     if (!episode || expired || (mustRestore && !canReselect) || now() < backoff) return
     reset()
+    skipped = afterRefusal
     position = Math.min(episode.durationMs, Math.max(0, Math.round(target)))
     // A broken frame does not invalidate the index. Revalidate the window before reading another position.
     if (mustRestore) return void resume()
@@ -381,6 +424,7 @@ export function mountObserver(root: HTMLElement) {
       const denied = blocked.find((b) => position >= b.start && position < b.end)
       if (!denied || denied.next === undefined || denied.next < denied.end) break
       if (!playing) return block(denied, denied.next, false)
+      skipped = true
       position = denied.next
     }
     controls()
@@ -471,6 +515,7 @@ export function mountObserver(root: HTMLElement) {
   }
   async function resume() {
     if (expired || signal.aborted || document.hidden || now() < backoff) return
+    if (noReplay && document.activeElement === retry) availability.focus({ preventScroll: true })
     reset()
     const request = generation.signal
     mustRestore = true
@@ -493,7 +538,7 @@ export function mountObserver(root: HTMLElement) {
       }
       checkWindow()
       mustRestore = false
-      seek(position)
+      seek(position, skipped)
     } catch (error) {
       if (!request.aborted) fail(error)
     }
@@ -508,7 +553,7 @@ export function mountObserver(root: HTMLElement) {
     () => {
       if (playing) return pause()
       playing = true
-      if (pending !== undefined) return seek(pending)
+      if (pending !== undefined) return seek(pending, pending !== position)
       controls()
       play()
     },
@@ -542,6 +587,7 @@ export function mountObserver(root: HTMLElement) {
   return () => {
     life.abort()
     reset()
+    availability.remove()
     clearTimeout(windowTimer)
   }
 }

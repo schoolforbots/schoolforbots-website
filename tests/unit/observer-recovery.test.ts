@@ -59,6 +59,8 @@ it.each(['day', 'guess'])('keeps seeking after a broken first %s frame and reche
   expect(get('landscape').childElementCount).toBe(0)
   expect(get('art').hidden).toBe(true)
   expect(get('tour-caption').textContent).toBe('')
+  expect(get('message').textContent).toContain('可拖动进度条或重试')
+  expect(get('message').textContent).not.toMatch(/看其他片段|可回看/)
   expect(range.disabled).toBe(false)
   seek(6000)
   await vi.waitFor(() => expect(get('tour-caption').textContent).toBe(mode === 'day' ? '图书馆' : '一条线索'))

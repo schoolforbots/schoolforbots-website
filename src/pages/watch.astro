@@ -149,7 +149,8 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
       column-gap: var(--gap);
       align-items: center;
     }
-    footer:has(.controls:not([hidden])) .details { grid-column: 1 / -1; }
+    footer:has(.controls:not([hidden])) .details,
+    footer:has(.controls:not([hidden])) > :global(.ui-notice) { grid-column: 1 / -1; }
     footer:has(.controls:not([hidden])) .controls { margin-block: 0; }
   }
   [data-art]:not([hidden]) {
