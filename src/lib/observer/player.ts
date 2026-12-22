@@ -393,14 +393,18 @@ export function mountObserver(root: HTMLElement) {
     const request = generation.signal
     let boundary = 0
     let until = Infinity
+    let visibleUntil = 0
+    let expiredArrival = false
 
     // Expiry revokes the visible snapshot, not the pending read or the next refresh.
     function clearSnapshot() {
-      if (request.aborted || !stage.childElementCount) return
+      if (request.aborted || !get('message').hidden) return
       clearScene()
       get('kind').hidden = true
       get('kind').textContent = time.textContent = caption.textContent = narration.textContent = ''
-      busy(true)
+      // A normal renewal may still be in flight. Only announce a confirmed miss, once.
+      busy(!expiredArrival)
+      if (expiredArrival) note('校园现场暂时不可用，正在自动重试。')
     }
 
     function schedule(at: number) {
@@ -420,12 +424,15 @@ export function mountObserver(root: HTMLElement) {
         const repeated = data.validUntil === boundary
         boundary = data.validUntil
         until = Math.min(repeated ? until : Infinity, deadline(sent, data))
-        clearTimeout(watchdog)
-        if (until <= now()) {
-          clearSnapshot()
+        expiredArrival = until <= now()
+        if (expiredArrival) {
+          // A late reply cannot replace the previous snapshot or change its own expiry timer.
+          if (visibleUntil <= now()) clearSnapshot()
           schedule(until)
           return
         }
+        clearTimeout(watchdog)
+        visibleUntil = until
         const view = new Image()
         view.alt = '校园全景'
         view.src = campusImage(new Date(data.sampledAt))
@@ -434,6 +441,7 @@ export function mountObserver(root: HTMLElement) {
         }
         if (stage.querySelector('img')?.src !== view.src) stage.replaceChildren(view)
         busy(false)
+        if (!get('message').hidden) note()
         get('kind').textContent = '现场'
         get('kind').hidden = false
         time.textContent = '现场 · ' + schoolDateTime(new Date(data.sampledAt), new Date(data.serverNow))

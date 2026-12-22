@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mountObserver } from '../../src/lib/observer/player'
+import * as scene from '../../src/lib/observer/scene'
 import { sample } from '../../scripts/mock-observer.mjs'
 
 let dispose: (() => void) | undefined
@@ -79,6 +80,85 @@ function empty() {
   expect(get('kind').hidden).toBe(true)
   expect(get('landscape').childElementCount).toBe(0)
 }
+function unavailable() {
+  empty()
+  expect(get('skeleton').hidden).toBe(true)
+  expect(get('landscape').parentElement!.hasAttribute('aria-busy')).toBe(false)
+  expect(get('message').hidden).toBe(false)
+  expect(get('message').textContent).toContain('现场暂时不可用')
+  expect(button().hidden).toBe(true)
+}
+it.each([false, true])('announces expired arrivals once until a fresh snapshot, end=%s', async (end) => {
+  const { calls, peak } = await start((_, i) => {
+    if (i === 3) return { ttl: 150, delay: 100, count: 4 }
+    return { ttl: 350, delay: i === 0 ? 350 : 400, count: 99 }
+  }, end)
+  await advance(349)
+  expect(get('skeleton').hidden).toBe(false)
+  expect(get('message').hidden).toBe(true)
+  await advance(1)
+  unavailable()
+  const notice = get('message').firstChild
+  await advance(899)
+  unavailable()
+  expect(get('message').firstChild).toBe(notice)
+  expect(calls).toEqual([0, 350, 750, 1150])
+  expect(peak()).toBe(1)
+  await advance(1)
+  expect(get('message').hidden).toBe(true)
+  expect(get('message').textContent).toBe('')
+  expect(get('narration').textContent).toContain('广场 4 人')
+  await advance(49)
+  expect(get('landscape').childElementCount).toBe(1)
+  await advance(1)
+  empty()
+})
+it.each([false, true])('keeps a valid scene until its deadline, then reports repeated expiry, end=%s', async (end) => {
+  await start((_, i) => (i ? { ttl: 500, delay: 500, count: 99 } : { ttl: 1000 }), end)
+  await advance(999)
+  expect(get('narration').textContent).toContain('广场 1 人')
+  expect(get('message').hidden).toBe(true)
+  await advance(1)
+  unavailable()
+  const notice = get('message').firstChild
+  await advance(1100)
+  unavailable()
+  expect(get('message').firstChild).toBe(notice)
+  if (end) {
+    // happy-dom does not decode the episode background. Exercise the real request and generation change.
+    vi.spyOn(scene, 'landscape').mockResolvedValue(document.createElementNS('http://www.w3.org/2000/svg', 'svg'))
+    seek(0)
+    await advance(500)
+    expect(get('kind').textContent).toBe('白天观察')
+    expect(get('message').hidden).toBe(true)
+  }
+})
+it('does not replace a still-valid scene with an expired refresh or extend its deadline', async () => {
+  await start((_, i) => (i ? { ttl: 80, delay: 150, count: 99 } : { ttl: 1000 }))
+  await advance(999)
+  expect(get('narration').textContent).toContain('广场 1 人')
+  expect(get('message').hidden).toBe(true)
+  await advance(1)
+  unavailable()
+})
+it('replaces the automatic retry notice with manual backoff on a 429', async () => {
+  const { calls, routes } = await start((_, i) =>
+    i === 0 ? { ttl: 50, delay: 100 } : i === 1 ? { limit: 2 } : { count: 3 },
+  )
+  await advance(100)
+  unavailable()
+  await advance(150)
+  expect(get('message').textContent).toContain('请求太频繁')
+  expect(button().hidden).toBe(false)
+  expect(button().disabled).toBe(true)
+  await advance(2000)
+  expect(calls).toEqual([0, 250])
+  expect(button().disabled).toBe(false)
+  button().click()
+  await advance(0)
+  expect(routes.slice(-2)).toEqual(['current', 'environment'])
+  expect(get('narration').textContent).toContain('广场 3 人')
+})
 it.each([false, true])('bounds successive half-second expiries without a refresh spiral, end=%s', async (end) => {
   const { calls } = await start((t) => ({ ttl: 500 - (t % 500) }), end)
   await advance(5100)
