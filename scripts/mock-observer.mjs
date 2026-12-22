@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto'
 const HOUR = 3_600_000
 const LEASE_MS = 2000
 const SAMPLE_MS = 5000
+/** With only one source left a sample is good for this long. */
+const PARTIAL_MS = 1000
 const WINDOW_MS = 180_000
 const RENEW_WINDOW_MS = 90_000
 const DRAWING_MS = 13_000
@@ -89,11 +91,14 @@ export function createObserver(name = 'guess', now = Date.now) {
   }
   let episode
   const revoked = new Set()
+  /** When each drawing stops being public by itself, by its place in `drawings`. */
+  const deadlines = new Map()
   const time = () => Date.parse(state.clock) + now() - began
+  const usable = (index) => !revoked.has(index) && !(deadlines.get(index) <= time())
 
   const span = (i) => ({ startMs: i * DRAWING_MS, endMs: (i + 1) * DRAWING_MS })
   function publish(serverNow) {
-    const chosen = drawings.slice(0, state.drawings).filter((_, i) => !revoked.has(i)).slice(0, 2)
+    const chosen = drawings.slice(0, state.drawings).filter((_, i) => usable(i)).slice(0, 2)
     episode = {
       episodeId: randomUUID(),
       revision: randomUUID(),
@@ -103,7 +108,7 @@ export function createObserver(name = 'guess', now = Date.now) {
       drawings: chosen.map((d, i) => ({ ...d, index: drawings.indexOf(d), groupId: randomUUID(), ...span(i) })),
     }
   }
-  const allowed = () => episode.drawings.filter((d) => !revoked.has(d.index))
+  const allowed = () => episode.drawings.filter((d) => usable(d.index))
   const describe = () =>
     allowed().map(({ groupId, startMs, endMs }) => ({
       groupId,
@@ -130,7 +135,7 @@ export function createObserver(name = 'guess', now = Date.now) {
         schemaVersion: 2,
         serverNow,
         sampledAt: down ? null : sampledAt,
-        validUntil: down ? serverNow : sampledAt + SAMPLE_MS,
+        validUntil: down ? serverNow : Math.min(sampledAt + SAMPLE_MS, state.missing ? serverNow + PARTIAL_MS : Infinity),
         state: down ? 'down' : state.missing ? 'partial' : places.length ? 'active' : 'quiet',
         sources,
         places,
@@ -149,8 +154,8 @@ export function createObserver(name = 'guess', now = Date.now) {
     if (query.get('format') !== '2') return error(406, 'UNSUPPORTED_FORMAT')
     if (route === 'current' && keys === 'format' && !access) {
       if (state.program) return error(503, state.program)
-      const usable = episode && allowed().length && episode.windowEndsAt - serverNow >= RENEW_WINDOW_MS
-      if (!usable) publish(serverNow)
+      const current = episode && allowed().length && episode.windowEndsAt - serverNow >= RENEW_WINDOW_MS
+      if (!current) publish(serverNow)
       if (!allowed().length) {
         return [200, { schemaVersion: 2, status: 'no_program', reason: 'no_eligible_material', serverNow }]
       }
@@ -170,13 +175,13 @@ export function createObserver(name = 'guess', now = Date.now) {
     const atMs = Number(query.get('atMs'))
     const drawing = episode.drawings.find((d) => atMs >= d.startMs && atMs < d.endMs)
     if (!/^\d+$/.test(query.get('atMs')) || !drawing) return error(400, 'INVALID_POSITION')
-    if (revoked.has(drawing.index)) {
+    if (!usable(drawing.index)) {
       const next = allowed().find((d) => d.startMs >= drawing.endMs)
       const { startMs, endMs } = drawing
       return error(410, 'CONTENT_UNAVAILABLE', { startMs, endMs, nextMs: next?.startMs ?? null })
     }
     const [phase, from, to, caption] = parts.find(([, , to]) => atMs - drawing.startMs < to)
-    const validUntil = Math.min(serverNow + LEASE_MS, windowEndsAt)
+    const validUntil = Math.min(serverNow + LEASE_MS, windowEndsAt, deadlines.get(drawing.index) ?? Infinity)
     return [
       200,
       {
@@ -202,6 +207,8 @@ export function createObserver(name = 'guess', now = Date.now) {
     answer,
     /** Withdraws a drawing, by its place in `drawings`. This shows how a page reacts, not that a school withdraws. */
     revoke: (index) => revoked.add(index),
+    /** Lets one drawing run out by itself: until then its permissions are cut short, from then on it is refused. */
+    lapse: (index, ms) => deadlines.set(index, time() + ms),
     /** Ends the program that is running; the next visitor gets a new one. */
     expire: () => episode && (episode.windowEndsAt = time()),
   }

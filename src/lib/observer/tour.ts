@@ -103,6 +103,13 @@ export function advance(t: Tour, s: Sample): Tour {
   return stop ? to('locate', stop, [...t.seen, activityKey(stop)]) : to('done', undefined)
 }
 
+/** How long the tour goes on after the close-up it is in. */
+export function ahead(t: Tour, s: Sample): number {
+  const unseen = s.activities.filter((a) => !t.seen.includes(activityKey(a))).length
+  const { locate, push, near, back } = durations
+  return back + Math.min(unseen, MOST_STOPS - t.seen.length) * (locate + push + near + back)
+}
+
 /**
  * Holds the tour against a new sample: the counts follow it, and what is gone is left at once. Something that is back
  * before the tour has moved on is taken up again.

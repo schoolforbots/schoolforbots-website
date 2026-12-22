@@ -560,6 +560,275 @@ describe('activities', () => {
   })
 })
 
+describe('a drawing that runs out by itself', () => {
+  it.each([
+    ['look', 500, 900],
+    ['question', 5000, 900],
+    ['reveal', 10_500, 900],
+    ['change from look to question', 2000, 1100],
+    ['change from question to reveal', 8000, 1100],
+  ])('gives way to the next within 3 seconds of its end (%s)', async (_, into, ms) => {
+    const { advance, observer, seen, slider, until, drawn } = open('guess')
+    await toDrawing()
+    await advance(into)
+    observer.lapse(0, ms)
+    await advance(ms)
+    expect(drawn()).toBe(false)
+    await until(() => seen().includes('创作于 1月8日'), 3000)
+    expect(Number(slider.value)).toBeGreaterThanOrEqual(13_000)
+    expect(seen()).toContain('刚才那幅已不可用')
+  })
+
+  it('leads back to the campus when it was the last', async () => {
+    const { advance, observer, seen, seek, until } = open('guess')
+    await toDrawing()
+    seek(17_000)
+    await advance(300)
+    observer.lapse(1, 1500)
+    await advance(1500)
+    await until(() => seen().includes('没有可以继续看的画了'), 3000)
+    expect(seen()).toContain('现场，采样于')
+  })
+
+  it('leaves a neutral notice while paused, and a button to go on with', async () => {
+    const { advance, observer, seen, get, frames } = open('guess')
+    await toDrawing()
+    get('tour-toggle').click()
+    observer.lapse(0, 3000)
+    await advance(3500)
+    expect(seen()).toMatch(/^这幅画现在不可用/)
+    offered()
+    const asked = frames().length
+    await advance(5000)
+    expect(frames().length).toBe(asked)
+    get('tour-toggle').click()
+    await advance(300)
+    expect(seen()).toContain('创作于 1月8日')
+  })
+
+  it('waits out a short permission before asking again, and gives up after the third', async () => {
+    const { advance, seek, seen, get, hooks, requests, drawn } = open('guess')
+    await toDrawing()
+    get('tour-toggle').click()
+    hooks.before = async (_, at, answer) => {
+      const [status, body] = answer() as [number, { serverNow: number }]
+      return [status, at === '3000' ? { ...body, validUntil: body.serverNow + 200, renewAfterMs: 100 } : body]
+    }
+    seek(4000)
+    for (let t = 0; t < 700; t += 50) {
+      await advance(50)
+      expect(drawn()).toBe(false)
+    }
+    await advance(5000)
+    expect(seen()).toContain('无法确认')
+    const times = requests.filter((r) => r.at === '3000').map((r) => r.time)
+    expect(times).toHaveLength(3)
+    for (const i of [1, 2]) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(250)
+  })
+})
+
+describe('the campus after an outage', () => {
+  const never = () => new Promise<never>(() => {})
+  const down = async (): Promise<[number, unknown]> => [503, { error: { code: 'SOURCE_DOWN' } }]
+  const live = () => page.seen().includes('现场，采样于')
+  /** By itself the page asks three times in any five seconds at most. */
+  const unhurried = () => {
+    const times = page.requests.filter((r) => r.route === 'environment').map((r) => r.time)
+    for (let i = 3; i < times.length; i++) expect(times[i] - times[i - 3]).toBeGreaterThanOrEqual(5000)
+  }
+
+  it.each([
+    ['refuses', down],
+    ['hangs', never],
+  ])('is back within 3 seconds, whenever a school that %s recovers', async (_, broken) => {
+    for (let at = 0; at < 2000; at += 250) {
+      const { advance, until, hooks } = open('lesson')
+      await until(live)
+      hooks.before = broken
+      await advance(35_000 + at)
+      expect(live()).toBe(false)
+      hooks.before = undefined
+      await until(live, 3000)
+      await advance(6000)
+      unhurried()
+      cleanUp(page)
+    }
+  })
+
+  it('reads a school that takes 3 seconds to answer', async () => {
+    const { until, advance } = open('lesson', async (_, __, answer) => {
+      await new Promise((go) => setTimeout(go, 3000))
+      return answer()
+    })
+    await until(live, 3500)
+    await advance(10_000)
+    unhurried()
+  })
+
+  it('asks anew at once when told to, although a request hangs', async () => {
+    const { advance, get, hooks, requests, until } = open('lesson', never)
+    await until(() => !get('retry').hidden && requests.length > 1 && !requests.at(-1)!.init.signal!.aborted)
+    await advance(300)
+    hooks.before = undefined
+    const asked = requests.length
+    get('retry').click()
+    expect(requests.length).toBe(asked + 1)
+    await advance(100)
+    expect(live()).toBe(true)
+  })
+
+  it('keeps only the last request of ten presses, and nothing late replaces its answer', async () => {
+    const late = Promise.withResolvers<void>()
+    const hold = async (_: string, __: unknown, answer: () => [number, unknown]) => {
+      const old = answer()
+      await late.promise
+      return old
+    }
+    const { advance, get, hooks, requests, until, observer, seen } = open('lesson', hold)
+    hooks.deaf = true
+    await until(() => !get('retry').hidden && requests.length > 1)
+    await advance(300)
+    const asked = requests.length
+    for (let i = 0; i < 10; i++) {
+      if (i === 9) {
+        observer.state.activities = observer.state.places = []
+        hooks.before = undefined
+      }
+      get('retry').click()
+      expect(get('retry').hidden).toBe(false)
+    }
+    expect(requests.length).toBe(asked + 10)
+    expect(requests.slice(0, -1).every((r) => r.init.signal!.aborted)).toBe(true)
+    await advance(100)
+    expect(seen()).toContain('现在没有公开活动')
+    late.resolve()
+    await advance(300)
+    expect(seen()).toContain('现在没有公开活动')
+    expect(seen()).not.toContain('8 人')
+  })
+
+  it('leaves the school alone for as long as it was told to', async () => {
+    const { advance, get, hooks, requests, until } = open('lesson', async () => [429, {}])
+    await advance(300)
+    hooks.before = undefined
+    for (let i = 0; i < 59; i++) {
+      expect(get<HTMLButtonElement>('retry').disabled).toBe(true)
+      get('retry').click()
+      await advance(1000)
+    }
+    expect(requests).toHaveLength(1)
+    await until(live, 3000)
+  })
+
+  it('does not go on asking a school without the observer', async () => {
+    const { advance, get, observer, requests } = open('old')
+    await advance(30_000)
+    expect(requests).toHaveLength(1)
+    observer.state.old = false
+    get('retry').click()
+    await advance(100)
+    expect(live()).toBe(true)
+  })
+
+  it('reads again as soon as a sample is over that came just before its end', async () => {
+    let asked = 0
+    const { advance, requests } = open('lesson', async (_, __, answer) => {
+      const [status, body] = answer() as [number, { serverNow: number }]
+      return [status, asked++ ? body : { ...body, validUntil: body.serverNow + 80 }]
+    })
+    await advance(250)
+    expect(requests).toHaveLength(2)
+    expect(live()).toBe(true)
+  })
+
+  it('follows a campus with one source missing without a gap', async () => {
+    const { advance, until } = open('partial')
+    await until(live)
+    for (let t = 0; t < 10_000; t += 50) {
+      await advance(50)
+      expect(live()).toBe(true)
+    }
+  })
+})
+
+describe('an interrupted close-up', () => {
+  type Body = { serverNow: number; validUntil: number }
+  /** The timetable changes in `ms`: no sample outlasts that, and the first one after it takes a moment to come. */
+  const cut = (ms: number, slow = 200) => {
+    const now = () => (page.observer.answer('environment', new URLSearchParams())[1] as Body).serverNow
+    const end = now() + ms
+    page.hooks.before = async (_, __, answer) => {
+      if (now() >= end) await new Promise((go) => setTimeout(go, slow))
+      const [status, body] = answer() as [number, Body]
+      return [status, body.serverNow < end ? { ...body, validUntil: Math.min(body.validUntil, end) } : body]
+    }
+  }
+  /** How long it stays as it is now. */
+  const lasts = async (what: () => boolean) => {
+    let ms = 0
+    for (; what() && ms < 20_000; ms += 50) await page.advance(50)
+    return ms
+  }
+  const outside = () => !inside()
+  /** The camera moves in; the close-up is a second away. */
+  const toRoom = () => page.until(() => page.get('camera').hasAttribute('data-close'))
+
+  it('starts over with at least 3 seconds', async () => {
+    const { until, seen } = open('lesson')
+    await toRoom()
+    cut(3000)
+    await until(inside)
+    expect(await lasts(inside)).toBeLessThan(2100)
+    expect(await lasts(outside)).toBeLessThan(600)
+    expect(await lasts(inside)).toBeGreaterThanOrEqual(3000)
+    await until(() => seen().includes('导览结束了'), 3000)
+  })
+
+  it('is over when the activity is', async () => {
+    const { until, seen, observer } = open('lesson')
+    await toRoom()
+    cut(3000)
+    await until(inside)
+    await until(outside)
+    observer.state.activities = observer.state.places = []
+    await until(() => seen().includes('这里的活动刚刚结束'), 1000)
+    for (let t = 0; t < 5000; t += 50) {
+      await page.advance(50)
+      expect(inside()).toBe(false)
+    }
+    expect(seen()).toContain('导览结束了')
+  })
+
+  it('leaves four places, each interrupted once, well within a minute', async () => {
+    const { until, seen } = open('crowded')
+    for (let stop = 0; stop < 4; stop++) {
+      await toRoom()
+      cut(3000)
+      await until(inside)
+      await until(outside)
+      await until(inside, 1000)
+      expect(await lasts(inside)).toBeGreaterThanOrEqual(3000)
+    }
+    await until(() => seen().includes('导览结束了'), 3000)
+    expect(performance.now()).toBeLessThan(60_000)
+  })
+
+  it('does not go on forever when the campus comes and goes', async () => {
+    const { until, seen } = open('crowded', async (_, __, answer) => {
+      const [status, body] = answer() as [number, Body]
+      return [status, { ...body, validUntil: body.serverNow + 1200 }]
+    })
+    await until(() => seen().includes('导览结束了'), 150_000)
+  })
+
+  it('stays whole while the other source is missing', async () => {
+    const { until, observer } = open('lesson')
+    observer.state.missing = 'club'
+    await until(inside)
+    expect(await lasts(inside)).toBeGreaterThanOrEqual(4400)
+  })
+})
+
 describe('trouble', () => {
   it.each([
     ['down', '现场暂时读不到'],

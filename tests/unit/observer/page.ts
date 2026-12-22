@@ -24,13 +24,13 @@ export function watch(scenario: string, before?: Before) {
     <label data-progress hidden><input type="range" min="0" step="1"></label>`
   document.body.append(root)
   const observer = createObserver(scenario)
-  const requests: { route: string; at: string | null; url: URL; init: RequestInit }[] = []
+  const requests: { route: string; at: string | null; url: URL; init: RequestInit; time: number }[] = []
   /** `deaf`: answers arrive even after the page has given up on them. */
   const hooks = { before, deaf: false }
   vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
     const route = url.pathname.split('/').at(-1)!
     const at = url.searchParams.get('atMs')
-    requests.push({ route, at, url, init })
+    requests.push({ route, at, url, init, time: performance.now() })
     const access = new Headers(init.headers).get('X-Observer-Access') ?? undefined
     const answer = () => observer.answer(route, url.searchParams, access) as Answer
     const given = hooks.before?.(route, at, answer)

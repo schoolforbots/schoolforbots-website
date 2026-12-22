@@ -5,7 +5,7 @@ import { campusFeed } from './feed'
 import { guessProgram, type Ending, type Guess } from './guess'
 import { current, type Sample } from './protocol'
 import { Failure, read } from './read'
-import { activityName, advance, beginTour, calendarLine, check, missing, plan, roomName, spotOf, status, type Tour } from './tour'
+import { activityName, advance, ahead, beginTour, calendarLine, check, missing, plan, roomName, spotOf, status, type Tour } from './tour'
 import { campusPicture, mountView, pictures, roomPicture, type Scene } from './view'
 
 /** How long the quiet campus is explained before the first drawing. */
@@ -14,6 +14,10 @@ const INTRO_MS = 4000
 const PROGRAM_WAIT_MS = 1000
 /** A close-up that is not there by then is done without. */
 const ROOM_WAIT_MS = 1500
+/** A close-up that was interrupted stays at least this long once it is back, */
+const RESUMED_MS = 3000
+/** unless interruptions keep coming: a tour has this long on screen altogether. */
+const TOUR_MS = 60_000
 
 const troubles: Record<string, string> = {
   offline: '网络已断开，联网后会自动重试。',
@@ -22,6 +26,7 @@ const troubles: Record<string, string> = {
   unsupported: '学校还没有开放校园观察员，可以先去校园实况看看。',
   invalid: '收到的资料不完整，暂时无法展示，请稍后重试。',
   expired: '校园现场待确认，正在自动重试。',
+  retrying: '正在重试，请稍候。',
   SOURCE_DOWN: '校园现场暂时读不到，正在自动重试。',
   UNSUPPORTED_FORMAT: '这一页的版本旧了，请重新进入。',
   POLICY_UNKNOWN: '暂时无法确认这幅画是否公开，请稍后重试。',
@@ -68,6 +73,10 @@ export function mountObserver(root: HTMLElement) {
   /** Paused where an activity went away: its picture is gone and the tour waits. */
   let emptied = false
   let roomWait = 0
+  /** The close-up was taken off the screen for a moment. */
+  let interrupted = false
+  /** How long the tour has been on screen. */
+  let toured = 0
   let introLeft = INTRO_MS
   let guess: Guess | undefined
   let program: Program | undefined
@@ -124,7 +133,8 @@ export function mountObserver(root: HTMLElement) {
     if (next === 'tour') {
       mode = 'tour'
       tour = check(beginTour(), s)
-      emptied = false
+      emptied = interrupted = false
+      toured = 0
     } else if (next !== 'guess') end(next)
     else {
       if (!program) void askProgram()
@@ -173,6 +183,19 @@ export function mountObserver(root: HTMLElement) {
 
   function guide(s: Sample, elapsed: number) {
     if (!playing) return
+    toured += elapsed
+    if (tour.step === 'near') {
+      if (images.state(roomPicture(tour.stop!, s)) === 'loading' && roomWait < ROOM_WAIT_MS) {
+        // Evening came during the interruption, and with it another picture.
+        roomWait += elapsed
+        interrupted = true
+        return
+      }
+      if (interrupted && toured + RESUMED_MS + ahead(tour, s) <= TOUR_MS) {
+        tour = { ...tour, left: Math.max(tour.left, RESUMED_MS) + elapsed }
+      }
+      interrupted = false
+    }
     if (tour.step === 'locate') {
       images.state(roomPicture(tour.stop!, s))
       roomWait = 0
@@ -287,6 +310,7 @@ export function mountObserver(root: HTMLElement) {
     if (signal.aborted) return
     const now = scene()
     view.render(now)
+    if (mode === 'tour' && tour.step === 'near' && !now.picture) interrupted = true
 
     const guided = mode === 'tour' || mode === 'intro' || mode === 'guess'
     const { sample } = feed

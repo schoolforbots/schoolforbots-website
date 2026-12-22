@@ -1,65 +1,114 @@
-import { left, MARGIN_MS, moment, since, type Deadline } from './clock'
+import { left, MARGIN_MS, moment, since, type Deadline, type Moment } from './clock'
 import { environment, type Sample } from './protocol'
 import { Failure, read } from './read'
 
+/** Without a good sample. Counted from when the last request was sent, not from its end: one that hangs holds up nothing. */
+const EVERY_MS = 2000
+/** With one. A little slower, which leaves room for reading again at once when a sample ends early. */
+const STEADY_MS = 2450
+/** Sooner than that, but never sooner than this, for a sample that will not last. */
 const SOONEST_MS = 500
-const LATEST_MS = 2000
-/** After this many misses in a row the school is likely down for a while: ask less often. */
-const PATIENCE = 10
+/** The first miss while a sample is still good is made up for early. */
+const AGAIN_MS = 1000
+/** How long after a sample's end the school is asked for the one that follows. */
+const PAST_MS = 50
+/** What the school gives a sample, unless something changes sooner. */
+const SAMPLE_MS = 5000
+/** A sample cut short is not read once more just before its end if it lasts no longer than this. */
+const NEAR_END_MS = 2500
+/** By itself the page asks three times in this long at most. */
+const WINDOW_MS = 5000
+const MOST = 3
+
+interface Job {
+  sent: Moment
+  request: AbortController
+}
 
 /**
  * The campus now, read again before each sample runs out. A failed read changes nothing while the last sample is
  * good: only its own deadline takes it away. Older samples than the one already seen are dropped, so an activity that
- * has ended cannot come back.
+ * has ended cannot come back. Requests may overlap; the newest sample wins, whichever request brought it.
  */
 export function campusFeed(changed: () => void) {
-  let request: AbortController | undefined
+  /** On their way, in the order they were sent. */
+  let jobs: Job[] = []
   let sample: Sample | undefined
   let deadline: Deadline | undefined
   let trouble: string | undefined
   let next: Deadline | undefined
   let limit: Deadline | undefined
+  /** When the page last asked by itself, three times at most. */
+  let recent: Moment[] = []
   let newest = 0
   let misses = 0
   let running = false
   /** The school answers in another format, as far as is known. Asking again will hardly help. */
   let outdated = false
+  /** The school has no observer. Only the viewer asks again. */
+  let closed = false
 
   /** How long the school asked to be left alone, if it did. */
   const wait = () => (limit ? left(limit) : 0)
+  /** With one source missing a sample lasts a single second and has to be followed that fast. */
+  const brief = () => !!sample && !(sample.sources.class && sample.sources.club)
+  const crowded = () => !brief() && recent.length === MOST && since(recent[0]) < WINDOW_MS
 
-  async function poll() {
-    const own = (request = new AbortController())
-    next = undefined
-    let delay: number
+  /** Reads again after `ms`, if that is sooner than planned. */
+  function sooner(ms: number) {
+    if (!next || left(next) > ms) next = { from: moment(), ms }
+  }
+  function drop(some: Job[]) {
+    jobs = jobs.filter((job) => !some.includes(job))
+    for (const { request } of some) request.abort()
+  }
+
+  async function send() {
+    const own: Job = { sent: moment(), request: new AbortController() }
+    jobs.push(own)
+    next = { from: own.sent, ms: EVERY_MS }
     try {
-      const { data, sent } = await read('environment', own.signal)
-      if (request !== own) return
-      outdated = false
+      const { data, sent } = await read('environment', own.request.signal)
+      if (!jobs.includes(own)) return
+      outdated = closed = false
       const answer = environment(data)
       if (!answer) throw new Failure('invalid')
       if (answer === 'down') throw new Failure('SOURCE_DOWN')
+      if (answer.sampledAt < newest) throw new Failure('expired')
       const until = { from: sent, ms: answer.validUntil - answer.serverNow }
-      if (answer.sampledAt < newest || left(until) <= MARGIN_MS) throw new Failure('late')
+      const rest = left(until)
+      if (rest <= MARGIN_MS) {
+        // Over before it could be shown: whatever follows it is there right after.
+        sooner(Math.max(0, rest + PAST_MS))
+        throw new Failure('expired')
+      }
       sample = answer
       deadline = until
       newest = answer.sampledAt
       misses = 0
       trouble = undefined
-      delay = Math.min(LATEST_MS, Math.max(SOONEST_MS, left(until) / 2))
+      // What was asked for earlier is no longer wanted. What was asked for since may bring a newer one.
+      drop(jobs.slice(0, jobs.indexOf(own)))
+      const cut = !brief() && answer.validUntil - answer.sampledAt < SAMPLE_MS
+      if (jobs.at(-1) === own) next = { from: sent, ms: STEADY_MS }
+      if (cut && rest <= NEAR_END_MS) next = { from: moment(), ms: rest + PAST_MS }
+      else sooner(brief() ? SOONEST_MS : Math.max(SOONEST_MS, rest * 0.6))
     } catch (error) {
-      if (request !== own) return
+      if (!jobs.includes(own)) return
       const { code, wait } = error as Failure
-      misses++
       if (wait) limit = { from: moment(), ms: wait }
       outdated ||= code === 'UNSUPPORTED_FORMAT'
+      closed = code === 'unsupported'
       if (!sample) trouble = outdated ? 'UNSUPPORTED_FORMAT' : code
-      delay = Math.max(wait, code === 'late' ? SOONEST_MS : misses > PATIENCE ? 10_000 : misses === 1 ? 1000 : LATEST_MS)
-      if (code === 'unsupported') delay = Infinity
+      else if (!misses++) sooner(AGAIN_MS)
     }
-    request = undefined
-    next = { from: moment(), ms: delay }
+    drop([own])
     changed()
+  }
+  /** Asks without being told to. */
+  function poll() {
+    if (!brief()) recent = [...recent, moment()].slice(-MOST)
+    void send()
   }
 
   return {
@@ -74,26 +123,31 @@ export function campusFeed(changed: () => void) {
     start() {
       if (running) return
       running = true
-      void poll()
+      if (wait() <= 0) return poll()
+      trouble = 'RATE_LIMITED'
+      next = limit
     },
     /** Forgets what is on screen but not how new it was. */
     stop() {
-      running = outdated = false
-      request?.abort()
-      request = next = sample = deadline = trouble = undefined
+      running = outdated = closed = false
+      drop(jobs)
+      next = sample = deadline = trouble = undefined
       misses = 0
     },
+    /** The viewer does not wait for a request that hangs: it is given up for a new one. */
     retry() {
-      if (!running || request || wait() > 0) return
-      if (!sample) trouble = undefined
-      void poll()
+      if (!running || wait() > 0) return
+      drop(jobs)
+      closed = false
+      if (!sample) trouble = 'retrying'
+      void send()
     },
     beat() {
       if (deadline && left(deadline) <= MARGIN_MS) {
         sample = deadline = undefined
-        trouble = outdated ? 'UNSUPPORTED_FORMAT' : 'expired'
+        trouble = outdated ? 'UNSUPPORTED_FORMAT' : closed ? 'unsupported' : 'expired'
       }
-      if (next && since(next.from) >= next.ms) void poll()
+      if (next && left(next) <= 0 && !closed && wait() <= 0 && !crowded()) poll()
     },
   }
 }
