@@ -5,7 +5,7 @@ import { campusFeed } from './feed'
 import { guessProgram, type Ending, type Guess } from './guess'
 import { current, type Sample } from './protocol'
 import { Failure, read } from './read'
-import { activityName, advance, beginTour, calendarLine, check, plan, roomName, spotOf, status, type Tour } from './tour'
+import { activityName, advance, beginTour, calendarLine, check, missing, plan, roomName, spotOf, status, type Tour } from './tour'
 import { campusPicture, mountView, pictures, roomPicture, type Scene } from './view'
 
 /** How long the quiet campus is explained before the first drawing. */
@@ -30,6 +30,8 @@ const troubles: Record<string, string> = {
   PROGRAM_UNAVAILABLE: '暂时读不到可以猜的画，请稍后重试。',
   RATE_LIMITED: '请求太频繁，请稍后重试。',
 }
+/** The page is older than the school's answers, or newer. Only loading it again can help. */
+const OUTDATED = 'UNSUPPORTED_FORMAT'
 const explain = (code: string) => troubles[code] ?? troubles.network
 
 type Mode = 'opening' | 'intro' | 'tour' | 'guess' | 'end'
@@ -56,14 +58,14 @@ export function mountObserver(root: HTMLElement) {
   const range = progress.querySelector('input')!
   const life = new AbortController()
   const { signal } = life
-  const feed = campusFeed(paint)
+  const feed = campusFeed(arrived)
 
   let mode: Mode = 'opening'
   let how: How = 'idle'
   let playing = true
   let suspended: 'hidden' | 'offline' | undefined
   let tour: Tour = beginTour()
-  /** Paused where an activity ended: its picture is gone and the tour waits. */
+  /** Paused where an activity went away: its picture is gone and the tour waits. */
   let emptied = false
   let roomWait = 0
   let introLeft = INTRO_MS
@@ -73,6 +75,7 @@ export function mountObserver(root: HTMLElement) {
   /* --- Moving between the parts. --- */
 
   function end(reason: How) {
+    scrubber.release()
     mode = 'end'
     how = reason
     feed.start()
@@ -84,8 +87,6 @@ export function mountObserver(root: HTMLElement) {
     images.forget()
     mode = 'opening'
     introLeft = INTRO_MS
-    tour = beginTour()
-    emptied = false
     feed.start()
     feed.retry()
     paint()
@@ -120,8 +121,11 @@ export function mountObserver(root: HTMLElement) {
 
   function open(s: Sample) {
     const next = plan(s)
-    if (next === 'tour') mode = 'tour'
-    else if (next !== 'guess') end(next)
+    if (next === 'tour') {
+      mode = 'tour'
+      tour = check(beginTour(), s)
+      emptied = false
+    } else if (next !== 'guess') end(next)
     else {
       if (!program) void askProgram()
       if (guess) mode = 'intro'
@@ -129,6 +133,18 @@ export function mountObserver(root: HTMLElement) {
       else if (program!.state === 'failed') end('trouble')
       else if (left(program!.asked) <= 0) mode = 'intro'
     }
+  }
+
+  /** News of the campus. Whatever it contradicts is gone before the next picture is drawn. */
+  function arrived() {
+    const { sample } = feed
+    if (sample && mode === 'intro' && plan(sample) !== 'guess') open(sample)
+    else if (sample && mode === 'tour') {
+      const before = tour
+      tour = check(tour, sample)
+      if (tour.gone && !before.gone && !playing) emptied = true
+    }
+    paint()
   }
 
   function beat(elapsed: number, jumped: boolean) {
@@ -144,7 +160,7 @@ export function mountObserver(root: HTMLElement) {
       if (mode === 'opening') open(sample)
       else if (mode === 'intro') {
         if (playing) introLeft -= elapsed
-        if (plan(sample) !== 'guess' || (!guess && program?.state !== 'loading')) open(sample)
+        if (!guess && program?.state !== 'loading') open(sample)
         else if (introLeft <= 0 && guess && playing) {
           mode = 'guess'
           feed.stop()
@@ -156,9 +172,6 @@ export function mountObserver(root: HTMLElement) {
   }
 
   function guide(s: Sample, elapsed: number) {
-    const before = tour
-    tour = check(tour, s)
-    if (tour.gone && !before.gone && !playing) emptied = true
     if (!playing) return
     if (tour.step === 'locate') {
       images.state(roomPicture(tour.stop!, s))
@@ -169,6 +182,12 @@ export function mountObserver(root: HTMLElement) {
     if (tour.step === 'push' && images.state(roomPicture(tour.stop!, s)) === 'loading' && roomWait < ROOM_WAIT_MS) {
       roomWait += elapsed
       return
+    }
+    if (tour.gone && !tour.stop) {
+      // It was over before the first stop: look at the campus afresh, with something to read meanwhile.
+      mode = 'intro'
+      introLeft = INTRO_MS
+      return open(s)
     }
     tour = advance(tour, s)
     if (tour.step === 'done') end('toured')
@@ -185,14 +204,21 @@ export function mountObserver(root: HTMLElement) {
   }
 
   function guided(s: Sample): Scene {
-    if (emptied) return { message: '这一处的活动画面已经撤下。点“继续”回到校园全景，或退出导览。' }
     const { step, stop, gone, seen } = tour
+    if (emptied) {
+      const what = stop ? '这一处的活动' : '刚才的活动'
+      const why = gone === 'unknown' ? '现在待确认，画面已经撤下。' : '画面已经撤下。'
+      return { message: what + why + '点“继续”回到校园全景，或退出导览。' }
+    }
     if (step === 'open') return { ...overview(s), title: '校园里正有活动', line: status(s) }
-    if (!stop) return overview(s)
+    if (!stop) {
+      if (!gone) return overview(s)
+      return { ...overview(s), title: gone === 'ended' ? '活动刚刚结束' : '刚才的活动待确认', line: status(s) }
+    }
     const { name } = spotOf(stop)
     if (step === 'back') {
       if (!gone) return overview(s)
-      const line = gone === 'ended' ? '这里的活动刚刚结束，先回到校园全景。' : '这里的现场暂时确认不了，先回到校园全景。'
+      const line = gone === 'ended' ? '这里的活动刚刚结束，先回到校园全景。' : '这里的现场待确认，先回到校园全景。'
       return { ...overview(s), title: name, line }
     }
     const now = `${roomName(stop)}有 ${stop.count} 位同学${stop.kind === 'conversation' ? '在' : '正在'}${activityName(stop)}。`
@@ -207,7 +233,8 @@ export function mountObserver(root: HTMLElement) {
     return { ...overview(s, { spot: spotOf(stop), close: step === 'push' }), title, line: '框里就是' + name + '。' + now }
   }
 
-  function ending(s: Sample): Scene {
+  /** The words and the button they speak of, always together. */
+  function ending(s: Sample): Scene & { offer?: 'enter' | 'retry' } {
     const now = status(s)
     const next = plan(s)
     const titles: Partial<Record<How, string>> = {
@@ -217,15 +244,22 @@ export function mountObserver(root: HTMLElement) {
       withdrawn: '没有可以继续看的画了',
       expired: '这一期已经过期',
     }
-    const again = how === 'expired' ? '点“重新进入”看新的一期。' : ''
-    if (titles[how]) return { ...overview(s), title: titles[how], line: now + again }
-    if (next === 'tour') return { ...overview(s), title: '校园里有活动了', line: now + '点“重新进入”跟着看看。' }
-    if (next === 'partial') return { ...overview(s), title: '现场资料不完整', line: now + '不用再等，也可以重试。' }
-    if (how === 'trouble') return { ...overview(s), title: '校园里现在很安静', line: calendarLine(s) + explain(program!.code) }
-    if (how === 'partial') return { ...overview(s), title: '现场恢复了', line: now + '点“重新进入”重新开始。' }
+    const at = overview(s)
+    if (how === 'expired') return { ...at, title: titles[how], line: now + '点“重新进入”看新的一期。', offer: 'enter' }
+    if (titles[how]) {
+      if (missing(s)) return { ...at, title: titles[how], line: now + '可以重试。', offer: 'retry' }
+      return { ...at, title: titles[how], line: now }
+    }
+    if (next === 'tour') return { ...at, title: '校园里有活动了', line: now + '点“重新进入”跟着看看。', offer: 'enter' }
+    if (next === 'partial') return { ...at, title: '现场资料不完整', line: now + '不用再等，也可以重试。', offer: 'retry' }
+    if (how === 'trouble') {
+      const offer = program!.code === OUTDATED ? 'enter' : 'retry'
+      return { ...at, title: '校园里现在很安静', line: calendarLine(s) + explain(program!.code), offer }
+    }
+    if (how === 'partial') return { ...at, title: '现场恢复了', line: now + '点“重新进入”重新开始。', offer: 'enter' }
     const none = how === 'empty' ? '现在没有可以看的画，不用再等了。' : '不用再等了。'
     return {
-      ...overview(s),
+      ...at,
       title: how === 'empty' ? '校园里现在很安静' : '现在没有公开活动',
       line: calendarLine(s) + now + none,
     }
@@ -263,19 +297,19 @@ export function mountObserver(root: HTMLElement) {
     toggle.disabled = !!suspended || !!fault || !!guess?.dragging
     show(toggle, guided)
     show(exit, guided && !suspended)
-    const outdated = fault === 'UNSUPPORTED_FORMAT' || (how === 'trouble' && program?.code === 'UNSUPPORTED_FORMAT')
-    const stopped = suspended === 'offline' || !!fault || (mode === 'guess' && guess!.checking)
     const live = mode !== 'guess' && !suspended
-    const retriable = mode === 'end' && (how === 'trouble' || (how === 'partial' && !!sample && plan(sample) === 'partial'))
-    show(retry, !outdated && (stopped || (live && (sample ? retriable || (!!now.picture && !!now.message) : !!feed.trouble))))
+    const offer = live && mode === 'end' && sample && overviewReady(sample) ? ending(sample).offer : undefined
+    const trouble = live && !sample ? feed.trouble : fault
+    const outdated = trouble === OUTDATED
+    const stopped = suspended === 'offline' || !!trouble || (mode === 'guess' && guess!.checking)
+    const pictureless = live && !!now.picture && !!now.message
+    show(retry, (stopped && !outdated) || pictureless || offer === 'retry')
     retry.disabled = wait > 0
-    const moved = mode === 'end' && !!sample && ['idle', 'empty', 'partial'].includes(how) && plan(sample) === 'tour'
-    const recovered = how === 'partial' && !!sample && plan(sample) !== 'partial'
-    show(enter, outdated || (mode === 'end' && (expired || moved || recovered)))
+    show(enter, outdated || offer === 'enter' || (mode === 'end' && expired))
     show(get('tour-enroll'), mode === 'end')
     show(progress, !!guess && !expired && guess.playable && mode !== 'tour' && mode !== 'opening')
     range.disabled = (mode === 'guess' && wait > 0) || !!suspended
-    showPosition(mode === 'intro' ? 0 : (guess?.position ?? 0))
+    scrubber.show(mode === 'intro' ? 0 : (guess?.position ?? 0))
   }
   function setLabel(label: string) {
     if (toggle.dataset.label === label) return
@@ -285,7 +319,7 @@ export function mountObserver(root: HTMLElement) {
 
   /* --- What the viewer does. --- */
 
-  const showPosition = bindScrubber(
+  const scrubber = bindScrubber(
     range,
     () => {
       mode = 'guess'

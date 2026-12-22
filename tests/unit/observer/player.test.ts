@@ -10,6 +10,21 @@ afterEach(() => cleanUp(page))
 const inside = () => !page.get('room').hidden
 /** Runs until the first drawing is on screen. */
 const toDrawing = () => page.until(page.drawn)
+/** The next answer about the campus arrives, and the clock stands still from then on. */
+const news = async () => {
+  const before = page.requests.length
+  while (page.requests.length === before) await page.advance(10)
+  await page.advance(0)
+}
+const lesson = { place: 'classroom', division: 'primary', kind: 'lesson', count: 8 }
+/** Every button whose name is in the words has to be there to press. */
+const offered = () => {
+  for (const [name, button] of [['重新进入', 'enter'], ['重试', 'retry'], ['点“继续”', 'tour-toggle']]) {
+    if (!page.seen().replaceAll('自动重试', '').includes(name)) continue
+    const { hidden, disabled } = page.get<HTMLButtonElement>(button)
+    expect([page.seen(), hidden, !!disabled]).toEqual([page.seen(), false, false])
+  }
+}
 const ART = /蜡烛|太阳|小船|创作于|记录于|猜猜|看看这幅画/
 
 describe('midnight', () => {
@@ -295,6 +310,51 @@ describe('seeking and ending', () => {
     expect(seen()).toContain('答案是蜡烛')
   })
 
+  const press = (type: string, key: string) =>
+    page.slider.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }))
+
+  it.each([true, false])('asks once for a key held down, and plays on only if it played before (%s)', async (played) => {
+    const { advance, seen, get, drawn, frames, slider } = open('guess')
+    await toDrawing()
+    if (!played) get('tour-toggle').click()
+    const before = frames().length
+    for (let t = 0; t < 3500; t += 35) {
+      press('keydown', 'ArrowRight')
+      await advance(35)
+      expect(drawn()).toBe(false)
+    }
+    expect(frames().length).toBe(before)
+    expect(seen()).toBe('松开后显示这一段。')
+    press('keydown', 'ArrowLeft')
+    press('keyup', 'ArrowLeft')
+    await advance(300)
+    expect(frames().length).toBe(before + 1)
+    expect(seen()).toContain('答案是太阳')
+    expect(drawn()).toBe(true)
+    const at = Number(slider.value)
+    await advance(500)
+    expect(Number(slider.value) > at).toBe(played)
+  })
+
+  it('forgets a held key when the viewer leaves, and asks for nothing offline', async () => {
+    const { advance, seen, get, requests } = open('guess')
+    await toDrawing()
+    press('keydown', 'ArrowRight')
+    window.dispatchEvent(new Event('offline'))
+    press('keyup', 'ArrowRight')
+    const before = requests.length
+    await advance(1000)
+    expect(requests.length).toBe(before)
+    window.dispatchEvent(new Event('online'))
+    await advance(100)
+    expect(seen()).toContain('看看这幅画')
+    press('keydown', 'ArrowRight')
+    press('keyup', 'ArrowRight')
+    get('exit').click()
+    await advance(1000)
+    expect(seen()).toContain('已退出导览')
+  })
+
   it('stops an expired program for good: back to the campus, and only a new visit plays again', async () => {
     const { advance, observer, seen, get, until } = open('guess')
     await toDrawing()
@@ -359,6 +419,96 @@ describe('activities', () => {
     get('tour-toggle').click()
     await advance(100)
     expect(seen()).toContain('刚刚结束')
+  })
+
+  it('takes back the opening at once when everything ends, then looks afresh', async () => {
+    const { advance, seen, until, observer, get } = open('lesson')
+    await until(() => seen().includes('校园里正有活动'))
+    observer.state.activities = observer.state.places = []
+    await news()
+    expect(seen()).toMatch(/活动刚刚结束.*教室和活动场所暂时没有同学/)
+    expect(seen()).not.toContain('正有')
+    await until(() => seen().includes('现在没有公开活动'), 3000)
+    expect(get('tour-toggle').hidden).toBe(true)
+    await advance(5000)
+    expect(seen()).not.toContain('正有')
+  })
+
+  it('goes on to the drawings when the opening ends on a quiet night', async () => {
+    const { seen, until, observer, drawn } = open('night')
+    await until(() => seen().includes('校园里正有活动'))
+    observer.state.activities = observer.state.places = []
+    await until(() => seen().includes('校园里现在很安静'), 5000)
+    await until(drawn, 6000)
+  })
+
+  it('leaves a neutral notice when everything ends during a paused opening', async () => {
+    const { advance, seen, until, observer, get } = open('lesson')
+    await until(() => seen().includes('校园里正有活动'))
+    get('tour-toggle').click()
+    observer.state.activities = observer.state.places = []
+    await news()
+    expect(seen()).toMatch(/^刚才的活动画面已经撤下。点“继续”/)
+    offered()
+    await advance(20_000)
+    expect(seen()).toMatch(/^刚才的活动画面已经撤下/)
+    get('tour-toggle').click()
+    await until(() => seen().includes('现在没有公开活动'), 3000)
+  })
+
+  it.each([
+    ['opening', () => page.seen().includes('校园里正有活动'), 'class'],
+    ['close-up', inside, 'class'],
+  ])('calls an activity whose source is lost unconfirmed, not over (%s)', async (_, there, source) => {
+    const { seen, until, observer } = open('lesson')
+    await until(there)
+    observer.state.missing = source
+    await news()
+    expect(seen()).toContain('待确认')
+    expect(seen()).not.toMatch(/结束|正有|8 位|正在上课/)
+    await until(() => /教室的现场暂时读不到/.test(seen()) && !/待确认/.test(seen()), 5000)
+  })
+
+  it('goes on with what is still there when only the other source is lost during the opening', async () => {
+    const { seen, until, observer } = open('day')
+    await until(() => seen().includes('校园里正有活动'))
+    observer.state.missing = 'club'
+    await news()
+    expect(seen()).toMatch(/校园里正有活动.*广场和社团的现场暂时读不到.*小学部教室有 8 人上课/)
+    await until(inside)
+  })
+
+  it('has nothing of an ended activity on screen once the news is in', async () => {
+    const { seen, until, observer } = open('lesson')
+    await until(inside)
+    observer.state.activities = observer.state.places = []
+    await news()
+    expect(inside()).toBe(false)
+    expect(seen()).not.toMatch(/8 位|正在上课/)
+  })
+
+  it('only follows the count when people come and go', async () => {
+    const { seen, until, observer } = open('lesson')
+    await until(() => seen().includes('校园里正有活动'))
+    observer.state.activities = [{ ...lesson, count: 7 }]
+    await news()
+    expect(seen()).toMatch(/校园里正有活动.*7 人上课/)
+    await until(inside)
+    observer.state.activities = [{ ...lesson, count: 5 }]
+    await news()
+    expect(inside()).toBe(true)
+    expect(seen()).toMatch(/5 位同学参加.*5 位同学正在上课/)
+    await until(() => seen().includes('导览结束了'))
+  })
+
+  it('starts a tour in the very picture that brings an activity to a quiet night', async () => {
+    const { seen, until, observer } = open('guess')
+    await until(() => seen().includes('校园里现在很安静'))
+    observer.state.activities = [lesson]
+    observer.state.places = [{ place: 'classroom', count: 8 }]
+    await news()
+    expect(seen()).toMatch(/校园里正有活动.*8 人上课/)
+    expect(seen()).not.toContain('安静')
   })
 
   it('survives one failed read, but not the deadline of the sample', async () => {
@@ -436,6 +586,131 @@ describe('trouble', () => {
     await advance(300)
     expect(seen()).toContain('重新进入')
     expect(get('enter').hidden).toBe(false)
+  })
+
+  const older = (body: unknown) => ({ ...(body as object), schemaVersion: 1 })
+  it.each([
+    ['environment', 'environment', 0],
+    ['current', 'current', 0],
+    ['frame', 'frame', 0],
+    ['current, coming back', 'current', 1],
+  ])('knows an answer in another format from a damaged one (%s)', async (_, route, drawnFirst) => {
+    for (const [change, words, button, other] of [
+      [older, '版本旧了', 'enter', 'retry'],
+      [({ ...body }: Record<string, unknown>) => (delete body.schemaVersion, body), '版本旧了', 'enter', 'retry'],
+      [(body: object) => ({ ...body, extra: 1 }), '资料不完整', 'retry', 'enter'],
+      [() => [], '资料不完整', 'retry', 'enter'],
+    ] as [(body: never) => unknown, string, string, string][]) {
+      const spoil = async (asked: string, __: unknown, answer: () => [number, unknown]) => {
+        const [status, body] = answer()
+        return [status, asked === route ? change(body as never) : body] as [number, unknown]
+      }
+      const { seen, until, hooks, get, advance, drawn } = open('guess', drawnFirst ? undefined : spoil)
+      if (drawnFirst) {
+        await toDrawing()
+        hooks.before = spoil
+        window.dispatchEvent(new Event('offline'))
+        window.dispatchEvent(new Event('online'))
+      }
+      await until(() => seen().includes(words), 5000 + (route === 'frame' ? 4000 : 0))
+      expect([get(button).hidden, get(other).hidden, drawn()]).toEqual([false, true, false])
+      offered()
+      await advance(0)
+      cleanUp(page)
+    }
+    open('guess')
+  })
+
+  it('keeps a good sample while the format changes, then says so directly', async () => {
+    const { seen, until, hooks, get, advance } = open('lesson')
+    await until(inside)
+    let first = 0
+    hooks.before = async (_, __, answer) => {
+      first ||= performance.now()
+      const [status, body] = answer()
+      return [status, older(body)]
+    }
+    await until(() => !!first)
+    await advance(0)
+    expect(inside()).toBe(true)
+    const words: string[] = []
+    while (get('enter').hidden) {
+      await advance(50)
+      if (!inside()) words.push(seen())
+      expect(performance.now() - first).toBeLessThan(5000)
+    }
+    expect(new Set(words)).toEqual(new Set(['这一页的版本旧了，请重新进入。']))
+    await advance(10_000)
+    expect(seen()).toBe('这一页的版本旧了，请重新进入。')
+    expect(get('retry').hidden).toBe(true)
+    hooks.before = undefined
+    page.observer.state.missing = 'both'
+    await until(() => seen().includes('现场暂时读不到'), 15_000)
+    expect([get('enter').hidden, get('retry').hidden]).toEqual([true, false])
+    page.observer.state.missing = null
+    await until(() => seen().includes('现场，采样于'), 15_000)
+  })
+
+  it('always has the button its last words speak of', async () => {
+    const campus = {
+      quiet: {},
+      active: { activities: [lesson], places: [{ place: 'classroom', count: 8 }] },
+      partial: { missing: 'club' },
+      down: { missing: 'both' },
+    }
+    const endings: [string, () => Promise<unknown>][] = [
+      ['pending', async () => {}],
+      ['partial', async () => {}],
+      ['empty', async () => {}],
+      ['sitting', async () => {}],
+      ['lesson', () => page.until(() => page.seen().includes('导览结束了'), 15_000)],
+      ['guess', async () => (await toDrawing(), page.get('exit').click())],
+      ['guess', async () => (await toDrawing(), page.observer.expire(), await page.advance(2000))],
+      ['one', async () => (await toDrawing(), page.observer.revoke(0), await page.advance(2000))],
+    ]
+    for (const [scenario, reach] of endings) {
+      open(scenario)
+      await page.advance(300)
+      await reach()
+      await page.advance(300)
+      expect(page.get('tour-toggle').hidden).toBe(true)
+      for (const [name, change] of Object.entries(campus)) {
+        Object.assign(page.observer.state, { activities: [], places: [], missing: null, ...change })
+        await page.advance(name === 'down' ? 7000 : 4000)
+        offered()
+      }
+      cleanUp(page)
+    }
+    open('guess')
+  })
+
+  it('offers what helps: in again for new activity, another try for a lost source', async () => {
+    const { seen, until, get, advance, observer } = open('pending')
+    await advance(300)
+    observer.state.activities = [lesson]
+    await until(() => seen().includes('校园里有活动了'))
+    expect([get('enter').hidden, get('retry').hidden]).toEqual([false, true])
+    cleanUp(page)
+
+    for (const [scenario, ended] of [
+      ['sitting', '现在没有公开活动'],
+      ['empty', '没有可以看的画'],
+      ['lesson', '导览结束了'],
+    ]) {
+      const later = open(scenario)
+      await later.until(() => later.seen().includes(ended), 15_000)
+      expect(later.get('retry').hidden).toBe(true)
+      later.observer.state.missing = 'club'
+      await later.until(() => later.seen().includes('可以重试'))
+      expect(later.get('retry').hidden).toBe(false)
+      later.observer.state.missing = null
+      later.get('retry').click()
+      await later.advance(50)
+      expect(later.seen()).toContain(ended)
+      expect(later.get('retry').hidden).toBe(true)
+      cleanUp(page)
+    }
+    open('guess')
   })
 
   it('shows nothing offline and confirms everything again afterwards, still paused', async () => {

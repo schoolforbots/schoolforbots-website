@@ -22,6 +22,8 @@ export function campusFeed(changed: () => void) {
   let newest = 0
   let misses = 0
   let running = false
+  /** The school answers in another format, as far as is known. Asking again will hardly help. */
+  let outdated = false
 
   /** How long the school asked to be left alone, if it did. */
   const wait = () => (limit ? left(limit) : 0)
@@ -33,6 +35,7 @@ export function campusFeed(changed: () => void) {
     try {
       const { data, sent } = await read('environment', own.signal)
       if (request !== own) return
+      outdated = false
       const answer = environment(data)
       if (!answer) throw new Failure('invalid')
       if (answer === 'down') throw new Failure('SOURCE_DOWN')
@@ -49,7 +52,8 @@ export function campusFeed(changed: () => void) {
       const { code, wait } = error as Failure
       misses++
       if (wait) limit = { from: moment(), ms: wait }
-      if (!sample) trouble = code
+      outdated ||= code === 'UNSUPPORTED_FORMAT'
+      if (!sample) trouble = outdated ? 'UNSUPPORTED_FORMAT' : code
       delay = Math.max(wait, code === 'late' ? SOONEST_MS : misses > PATIENCE ? 10_000 : misses === 1 ? 1000 : LATEST_MS)
       if (code === 'unsupported') delay = Infinity
     }
@@ -74,7 +78,7 @@ export function campusFeed(changed: () => void) {
     },
     /** Forgets what is on screen but not how new it was. */
     stop() {
-      running = false
+      running = outdated = false
       request?.abort()
       request = next = sample = deadline = trouble = undefined
       misses = 0
@@ -87,7 +91,7 @@ export function campusFeed(changed: () => void) {
     beat() {
       if (deadline && left(deadline) <= MARGIN_MS) {
         sample = deadline = undefined
-        trouble = 'expired'
+        trouble = outdated ? 'UNSUPPORTED_FORMAT' : 'expired'
       }
       if (next && since(next.from) >= next.ms) void poll()
     },

@@ -21,6 +21,10 @@ const codes: Record<number, string[]> = {
   503: ['POLICY_UNKNOWN', 'PROGRAM_PENDING', 'PROGRAM_BUILD_FAILED', 'PROGRAM_UNAVAILABLE', 'SOURCE_DOWN'],
 }
 
+/** An answer of another format than the one this page was built for. Damaged ones are not told apart here. */
+const outdated = (x: unknown) =>
+  !!x && typeof x === 'object' && !Array.isArray(x) && (x as { schemaVersion?: unknown }).schemaVersion !== 2
+
 /** Short enough that the page has explained itself within 5 seconds of asking. */
 export const TIMEOUT_MS = 4500
 
@@ -65,6 +69,7 @@ export async function read(
       const code = (data as { error?: { code?: string } } | null)?.error?.code ?? ''
       throw new Failure(codes[response.status]?.includes(code) ? code : 'invalid', data)
     }
+    if (outdated(data)) throw new Failure('UNSUPPORTED_FORMAT')
     return { data, sent }
   } catch (error) {
     if (error instanceof Failure) throw error

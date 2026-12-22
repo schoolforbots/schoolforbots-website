@@ -161,6 +161,95 @@ const scenarios = {
     await t.until({ title: '导览结束了' })
     assert(!(await t.log()).some((x) => x.at > from + 2500 && x.picture === 'room'), 'the room does not come back')
   },
+  async 'dispersal during the opening'(t) {
+    await t.until({ title: '校园里正有活动' })
+    const from = Date.now()
+    t.visitor.observer.state.activities = t.visitor.observer.state.places = []
+    await t.until({ title: '活动刚刚结束' })
+    await t.shot()
+    await t.until({ title: '现在没有公开活动', line: '不用再等了。' }, 3000)
+    const log = await t.log()
+    assert(!log.some((x) => x.title === '校园里正有活动' && !x.line.includes('8 人上课')), 'the title never contradicts the line')
+    assert(!log.some((x) => x.at > from + 2500 && x.title === '校园里正有活动'), 'the opening does not come back')
+  },
+  async 'dispersal during a paused opening'(t) {
+    await t.until({ title: '校园里正有活动' })
+    await t.click('tour-toggle')
+    t.visitor.observer.state.activities = t.visitor.observer.state.places = []
+    await t.until({ picture: '', title: '', message: '刚才的活动画面已经撤下' })
+    await t.shot()
+    await t.page.waitForTimeout(3000)
+    assert.match((await t.now()).message, /刚才的活动画面已经撤下/, 'it stays paused')
+    await t.click('tour-toggle')
+    await t.until({ title: '现在没有公开活动' }, 3000)
+  },
+  async 'a source lost during the opening'(t) {
+    await t.until({ title: '校园里正有活动' })
+    t.visitor.observer.state.missing = 'class'
+    await t.until({ title: '刚才的活动待确认', line: '教室的现场暂时读不到。' })
+    await t.until({ title: '现场资料不完整' }, 3000)
+    await t.visible('retry')
+    assert(!(await t.log()).some((x) => /结束/.test(x.title + x.line)), 'nobody said that it was over')
+  },
+  async 'an activity on a quiet night'(t) {
+    await t.until({ title: '校园里现在很安静' })
+    Object.assign(t.visitor.observer.state, {
+      activities: [{ place: 'classroom', division: 'primary', kind: 'lesson', count: 8 }],
+      places: [{ place: 'classroom', count: 8 }],
+    })
+    await t.until({ title: '校园里正有活动' })
+    assert(!(await t.log()).some((x) => x.title === '校园里现在很安静' && x.line.includes('上课')), 'quiet is never said over a lesson')
+    await t.until({ picture: 'room' })
+  },
+
+  async 'an old format of the campus'(t) {
+    const from = Date.now()
+    await t.until({ picture: '', message: '这一页的版本旧了，请重新进入。' })
+    assert(Date.now() - from < 5000)
+    await t.visible('enter')
+    await t.hidden('retry')
+    await t.shot()
+    t.visitor.before = undefined
+    await t.click('enter')
+    await t.until({ picture: 'art' })
+  },
+  async 'an old format of the program'(t) {
+    await t.until({ title: '校园里现在很安静', line: '这一页的版本旧了，请重新进入。' })
+    await t.visible('enter')
+    await t.hidden('retry')
+  },
+  async 'an old format while a drawing is on'(t) {
+    await t.until({ picture: 'art' })
+    const from = Date.now()
+    t.visitor.before = older('frame')
+    await t.until({ picture: '', message: '这一页的版本旧了，请重新进入。' })
+    await t.gone('art', from, 2000)
+    await t.visible('enter')
+  },
+  async 'an old format when coming back'(t) {
+    await t.until({ picture: 'art' })
+    t.visitor.before = older('current')
+    await t.page.context().setOffline(true)
+    await t.until({ message: '网络已断开' })
+    await t.page.context().setOffline(false)
+    await t.until({ picture: '', message: '这一页的版本旧了，请重新进入。' })
+    await t.visible('enter')
+  },
+  /** The good sample stays until its own deadline; then the page says what is wrong, without a detour. */
+  async 'an old format during the tour'(t) {
+    await t.until({ picture: 'room' })
+    t.visitor.before = older('environment')
+    const from = Date.now()
+    await t.until({ picture: '', message: '这一页的版本旧了，请重新进入。' })
+    assert(Date.now() - from < 7100, 'within 5 seconds of the first such answer, which comes within 2')
+    assert(!(await t.log()).some((x) => x.message.includes('自动重试')))
+    await t.visible('enter')
+  },
+  async 'a damaged answer'(t) {
+    await t.until({ picture: '', message: '收到的资料不完整' })
+    await t.visible('retry')
+    await t.hidden('enter')
+  },
   async 'dispersal while paused'(t) {
     await t.until({ picture: 'room' })
     await t.click('tour-toggle')
@@ -341,6 +430,28 @@ const scenarios = {
     assert.equal((await t.now()).title, '猜猜画的是什么？')
   },
 
+  /** A held key repeats some thirty times a second. */
+  async 'a key held down'(t) {
+    await t.until({ picture: 'art' })
+    await t.range.focus()
+    const from = Date.now()
+    const asked = () => t.visitor.requests.filter((r) => r.method === 'GET' && r.route === 'frame' && r.time > from + 100).length
+    while (Date.now() - from < 3500) {
+      await t.page.keyboard.down('ArrowRight')
+      await t.page.waitForTimeout(30)
+    }
+    await t.until({ picture: '', message: '松开后显示这一段。' })
+    assert(asked() <= 1, `${asked()} requests while the key was down`)
+    // Back from the very end, where there is nothing to show, to a place in the second drawing.
+    await t.page.keyboard.down('ArrowLeft')
+    await t.page.keyboard.up('ArrowRight')
+    for (let i = 0; i < 9; i++) await t.page.keyboard.down('ArrowLeft')
+    await t.page.keyboard.up('ArrowLeft')
+    const value = Number(await t.range.inputValue())
+    await t.until({ picture: 'art', title: value >= 22_000 ? `答案是${sun}` : '猜猜画的是什么？' }, 2000)
+    assert(asked() <= 3, `${asked()} requests for one gesture`)
+    await t.says('tour-toggle', '暂停')
+  },
   async 'keyboard only'(t) {
     const { keyboard } = t.page
     const focused = () => t.page.evaluate(() => document.activeElement.outerHTML.slice(0, 300))
@@ -374,6 +485,13 @@ const scenarios = {
   },
 }
 
+/** Answers one route the way an older school might. */
+const older = (route, change = (body) => ({ ...body, schemaVersion: 1 })) => (request, res) => {
+  if (request.route !== route) return
+  const end = res.end.bind(res)
+  res.end = (body) => end(JSON.stringify(change(JSON.parse(body))))
+}
+
 /** Which mock scenario a test starts in, if not the quiet midnight, and what else its page is given. */
 const settings = {
   'quiet night, no drawings': { school: 'empty' },
@@ -388,6 +506,13 @@ const settings = {
   'drawings still being prepared': { school: 'pending', noisy: true },
   'dispersal during the tour': { school: 'lesson' },
   'dispersal while paused': { school: 'lesson' },
+  'dispersal during the opening': { school: 'lesson' },
+  'dispersal during a paused opening': { school: 'lesson' },
+  'a source lost during the opening': { school: 'lesson' },
+  'an old format of the campus': { before: older('environment') },
+  'an old format of the program': { before: older('current') },
+  'an old format during the tour': { school: 'lesson' },
+  'a damaged answer': { before: older('environment', (body) => ({ ...body, extra: 1 })) },
   'a sample running out': { school: 'lesson', noisy: true },
   'reduced motion': { school: 'lesson', page: { reducedMotion: 'reduce' } },
   'a room without its picture': { school: 'lesson', noisy: true, missing: /classroom/ },
@@ -462,9 +587,10 @@ const browser = await chromium.launch({ channel: 'chrome' })
 const began = Date.now()
 
 async function run(name, [size, viewport]) {
-  const { school: scenario = 'guess', noisy, missing, page: options } = settings[name] ?? {}
+  const { school: scenario = 'guess', noisy, missing, before, page: options } = settings[name] ?? {}
   const visitor = await school.visit(scenario)
   visitor.missing = missing
+  visitor.before = before
   const context = await browser.newContext({ viewport, ...options })
   const page = await context.newPage()
   const problems = []
