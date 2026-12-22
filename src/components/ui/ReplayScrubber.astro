@@ -1,0 +1,5 @@
+---
+interface Props { label?: string }
+const { label = '跳到某一步' } = Astro.props
+---
+<input type="range" class="ui-replay__scrubber" min="0" max="0" step="1" value="0" aria-label={label} />

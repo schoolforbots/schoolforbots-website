@@ -5,61 +5,70 @@ import '../components/ui/button.css'
 import '../components/ui/badge.css'
 import '../components/ui/notice.css'
 import '../components/ui/replay.css'
-import CampusStage from '../components/ui/CampusStage.astro'
-import Button from '../components/ui/Button.astro'
 import '../components/ui/skeleton.css'
+import Button from '../components/ui/Button.astro'
+import ReplayScrubber from '../components/ui/ReplayScrubber.astro'
 import Skeleton from '../components/ui/Skeleton.astro'
 import Badge from '../components/ui/Badge.astro'
+import Notice from '../components/ui/Notice.astro'
 import Radio from '@lucide/astro/icons/radio'
-import MapIcon from '@lucide/astro/icons/map'
-import SkipForward from '@lucide/astro/icons/skip-forward'
 import { navCta } from '../config/nav'
+import MapIcon from '@lucide/astro/icons/map'
 
-// Previously shared links still reach the manual map without starting a tour.
 const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
 ---
 
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    {enabled ? <meta name="description" content="跟着校园观察员看一分钟，逛逛机器人校园里正在上课的教室、广场和社团。" />
+    {enabled ? <meta name="description" content="跟着校园观察员看校园里的活动，猜猜美术社的画。" />
       : <meta http-equiv="refresh" content="0;url=/live/" />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="canonical" href={new URL(enabled ? '/watch/' : '/live/', Astro.site)} />
-    <title>{enabled ? '跟观察员看一分钟' : '校园实况'} · 机器人校园 School for Bots</title>
+    <title>{enabled ? '校园观察员' : '校园实况'} · 机器人校园 School for Bots</title>
   </head>
   <body>
-    {enabled ? <main data-watch data-mode="loading" aria-label="校园实况导览">
+    {enabled ? <main data-watch>
       <header>
-        <Badge tone="live" dot><span data-tour-status><Skeleton inline shape="word" width={4} what="实况状态" /></span></Badge>
-        <h1 data-tour-title>一分钟导览</h1>
-        <Button href="/live/" variant="quiet" pill icon={MapIcon} data-tour-explore>自己逛</Button>
+        <h1><Radio size={20} aria-hidden="true" />校园观察员</h1>
+        <Badge tone="num" data-kind hidden />
+        <Button href="/live/" variant="quiet" size="sm" pill icon={MapIcon} data-tour-explore>校园实况</Button>
       </header>
-      <div class="screen">
-        <CampusStage />
-      </div>
+      <section class="screen" aria-label="校园画面">
+        <div data-landscape></div>
+        <div data-art hidden></div>
+        <div data-skeleton hidden><Skeleton shape="block" height="100%" what="校园画面" /></div>
+        <div class="feedback">
+          <Notice center boxed role="status" data-message hidden />
+          <Button variant="quiet" pill data-retry hidden>重试</Button>
+          <Button variant="primary" pill href="/watch/" data-enter hidden>重新进入</Button>
+          <noscript>请打开 JavaScript 观看节目，或回到<a href="/">首页</a>。</noscript>
+        </div>
+      </section>
       <footer>
-        <div class="commentary">
-          <strong><Radio size={18} aria-hidden="true" />校园观察员</strong>
-          <p class="ui-replay__caption" data-tour-caption aria-live="polite" aria-atomic="true">准备出发，一起看看校园里发生了什么！</p>
+        <div class="details">
+          <span data-time></span>
+          <span data-date></span>
+          <Button size="sm" variant="quiet" pill href={navCta.href} data-tour-enroll hidden>了解入学</Button>
         </div>
-        <div class="controls" role="group" aria-label="一分钟导览">
-          <Button variant="primary" pill data-tour-toggle aria-label="留在这里，暂停导览">留在这里</Button>
-          <Button variant="quiet" iconEnd={SkipForward} pill data-tour-next>下一处</Button>
-          <Button variant="quiet" pill href="/library/" data-tour-library hidden>去图书馆</Button>
-          <Button variant="quiet" pill href={navCta.href} data-tour-enroll hidden>了解入学</Button>
+        <div class="controls" data-controls hidden>
+          <Button variant="primary" pill data-tour-toggle>暂停</Button>
+          <label>本期进度<ReplayScrubber label="本期进度" /></label>
         </div>
-        <noscript>请打开 JavaScript 观看校园实况，或回到<a href="/">首页</a>。</noscript>
+        <div class="words" aria-live="polite" aria-atomic="true">
+          <strong data-tour-caption></strong>
+          <span data-narration></span>
+        </div>
       </footer>
-    </main> : <p>导览暂时关闭，<a href="/live/">去校园全景自己逛逛</a>。</p>}
+    </main> : <p>观察员暂时休息，<a href="/live/">去校园全景自己逛逛</a>。</p>}
     <script>
       import { placeholderWhileLeaving } from '../lib/page-placeholder'
-      import { mountWatch } from '../lib/live/watch'
+      import { mountObserver } from '../lib/observer/player'
       placeholderWhileLeaving()
       if (import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off') {
-        mountWatch(document.querySelector<HTMLElement>('[data-watch]')!)
+        mountObserver(document.querySelector<HTMLElement>('[data-watch]')!)
       }
     </script>
   </body>
@@ -68,13 +77,7 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
 <style>
   :global(*), :global(*::before), :global(*::after) { box-sizing: border-box; }
   :global([hidden]) { display: none !important; }
-  :global(.sr-only) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+  :global(.sr-only) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   body {
     margin: 0;
     background: var(--sfb-bg);
@@ -85,104 +88,58 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
   :global(button) { font: inherit; }
   :global(:focus-visible) { outline: 2px solid var(--sfb-focus); outline-offset: 2px; }
   main {
+    --gap: clamp(0.5rem, 1.5vw, 1rem);
+    --small: 0.875rem;
+    --touch: 2.75rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(12rem, 1fr) auto;
+    grid-template-rows: auto minmax(10rem, 1fr) auto;
     height: 100vh;
     height: 100dvh;
+    max-width: var(--sfb-activity-width-wide);
+    margin: auto;
+    padding: env(safe-area-inset-top) max(var(--gap), env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--gap), env(safe-area-inset-left));
   }
-  header, footer, .controls, strong {
+  main :global([data-page-placeholder]) { grid-row: 1 / -1; }
+  header, h1, .controls, label, .details, .feedback {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: var(--gap);
   }
-  header, footer {
-    width: min(100%, 90rem);
-    margin: auto;
-    padding: 0.875rem clamp(1rem, 3vw, 3rem);
-    justify-content: space-between;
-  }
-  h1 {
-    margin: 0;
-    font-size: clamp(1rem, 2vw, 1.25rem);
-    text-align: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  main :global([data-page-placeholder]) { grid-row: 1 / -1; padding: 2rem; }
+  header, footer { padding-block: var(--gap); }
+  h1 { font-size: clamp(1rem, 2vw, 1.25rem); margin: 0; }
+  header :global(a) { margin-left: auto; min-height: var(--touch); }
   .screen {
-    min-width: 0;
-    min-height: 0;
-    background: radial-gradient(ellipse, var(--sfb-line), var(--sfb-bg) 78%);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: var(--sfb-bg-soft);
+    border-radius: var(--sfb-radius-container);
   }
-  footer { position: relative; padding-block: 1.125rem; }
-  footer::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    height: 3px;
-    background: var(--sfb-btn);
-    transform-origin: left;
-    transform: scaleX(var(--elapsed, 0));
+  .screen > div { position: absolute; inset: 0; }
+  [data-skeleton] :global(.ui-skeleton) { height: 100%; }
+  [data-landscape] :global(svg), [data-art] :global(svg) { display: block; width: 100%; height: 100%; }
+  [data-art]:not([hidden]) {
+    background: color-mix(in srgb,var(--sfb-bg) 68%,transparent);
+    padding: var(--gap);
   }
-  @media (prefers-reduced-motion: no-preference) {
-    main[data-mode='following'] footer::before {
-      animation: advance var(--duration) linear var(--offset, 0s) both;
-    }
-  }
-  @keyframes advance {
-    from { transform: scaleX(0); }
-    to { transform: scaleX(1); }
-  }
-  .commentary { min-width: 0; }
-  strong {
-    gap: 0.45rem;
-    font-size: 0.875rem;
-    color: var(--sfb-link);
-  }
-  [data-tour-caption] {
-    margin: 0.25rem 0 0;
-    font-size: clamp(1rem, 1.6vw, 1.25rem);
-    line-height: 1.5;
-    height: 1.5em;
-  }
-  .controls { flex: none; }
-  .controls :global(.ui-button) { min-width: 7.5rem; min-height: 2.75rem; }
-  [data-tour-toggle]::before {
-    content: '';
-    width: 0.75rem;
-    height: 0.875rem;
-    border-inline: 0.25rem solid currentColor;
-  }
-  main:is([data-mode='manual'], [data-mode='ended']) [data-tour-toggle]::before {
-    border: 0.45rem solid transparent;
-    border-left: 0.75rem solid currentColor;
-    border-right: 0;
-  }
-  @media (max-width: 62rem) {
-    [data-tour-caption] { height: 3em; }
-  }
-  @media (max-width: 43rem) and (min-height: 30rem), (max-width: 34rem) {
-    footer { flex-direction: column; align-items: stretch; padding-block: 0.875rem; }
-    .controls :global(.ui-button) { flex: 1; min-width: 0; }
-  }
-  @media (max-width: 24rem) {
-    header { gap: 0.375rem; padding-inline: 0.5rem; }
-    h1 {
-      font-size: 0.875rem;
-      line-height: 1.4;
-      white-space: normal;
-      text-wrap: balance;
-      overflow-wrap: anywhere;
-    }
+  .feedback { justify-content: center; flex-direction: column; }
+  .feedback:has([data-message][hidden]) { pointer-events: none; }
+  .feedback :global(.ui-notice) { margin: 0; background: var(--sfb-surface); }
+  .details { font-size: var(--small); color: var(--sfb-mute); justify-content: space-between; min-height: 1.5em; }
+  .controls { margin-block: var(--gap); }
+  .controls :global(button) { min-height: var(--touch); min-width: 5rem; }
+  label { flex: 1; min-width: 0; font-size: var(--small); }
+  label :global(input) { min-width: 0; height: var(--touch); touch-action: pan-y pinch-zoom; }
+  .words { height: 4.5em; overflow: auto; overflow-wrap: anywhere; font-size: clamp(1rem, 1.5vw, 1.25rem); }
+  strong { display: block; color: var(--sfb-link); }
+  @media (max-width: 32rem) {
+    .details { font-size: 0.75rem; flex-wrap: wrap; row-gap: 0; }
+    .words { height: 6em; }
+    h1 :global(svg) { display: none; }
   }
   @media (max-height: 30rem) {
-    main { grid-template-rows: auto minmax(9rem, 1fr) auto; }
-    header, footer { padding-block: 0.375rem; }
-    .controls { gap: 0.375rem; }
-    .controls :global(.ui-button) { min-width: 0; padding-inline: 0.75rem; }
-    [data-tour-caption] { font-size: 0.875rem; }
-    strong { font-size: 0.75rem; }
+    main { --gap: 0.25rem; grid-template-rows: auto minmax(8rem, 1fr) auto; }
+    .words { height: 3em; font-size: var(--small); }
   }
 </style>
