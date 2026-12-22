@@ -60,4 +60,10 @@
     }
     .ui-participant-legend li:not(:only-child) .rp-avatar { --size: 1.5rem; }
   }
+  @media (max-height: 24rem) and (orientation: landscape) {
+    .ui-participant-legend { padding: var(--gap, 0.25rem); }
+    .ui-participant-legend ul {
+      grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+    }
+  }
 }
