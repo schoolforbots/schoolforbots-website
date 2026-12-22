@@ -28,7 +28,8 @@ const messages: Record<string, string> = {
   PROGRAM_BUILD_FAILED: '这期节目未能制作完成，请稍后再来。',
   PROGRAM_UNAVAILABLE: '暂时读不到节目，请稍后重试。',
   RATE_LIMITED: '请求太频繁，请稍后重试。',
-  scene: '暂时无法展示这处校园画面，请重试。',
+  scene: '这段画面暂时无法展示，可拖动进度条看其他片段或重试。',
+  frame: '这段资料不完整，可拖动进度条看其他片段或重试。',
 }
 const now = () => performance.now()
 const deadline = (sent: number, l: Pick<Lease, 'validUntil' | 'serverNow'>) => sent + (l.validUntil - l.serverNow)
@@ -66,6 +67,7 @@ export function mountObserver(root: HTMLElement) {
   let active: Group | undefined
   let pending: number | undefined
   let mustRestore = false
+  let canReselect = false
   let expired = false
   let backoff = 0
   let frameExpiry = Infinity
@@ -96,7 +98,7 @@ export function mountObserver(root: HTMLElement) {
     setButtonLabel(toggle, atEnd ? '已结束' : playing ? '暂停' : '继续')
     get('controls').hidden = !episode || expired
     get('tour-enroll').hidden = !atEnd
-    range.disabled = mustRestore || expired
+    range.disabled = (mustRestore && !canReselect) || expired
     show(position)
   }
   function busy(on: boolean) {
@@ -160,6 +162,7 @@ export function mountObserver(root: HTMLElement) {
     if (code === 'REVISION_CHANGED' || code === 'EPISODE_EXPIRED') return stop()
     reset()
     mustRestore = !!episode && !live
+    canReselect = code === 'scene' || code === 'frame'
     controls()
     if (error instanceof Failure && error.wait) backoff = now() + error.wait
     retry.hidden = false
@@ -182,7 +185,7 @@ export function mountObserver(root: HTMLElement) {
   }
 
   // A group refusal outlives a seek. It can never navigate an unrelated, newer selection.
-  function block(group: Group, next: number | undefined, stale: boolean, broken = false): void {
+  function block(group: Group, next: number | undefined, stale: boolean): void {
     const prior = blocked.find((b) => b.key === group.key)
     if (!prior) blocked.push({ ...group, next })
     else if (next !== undefined) prior.next = next
@@ -192,7 +195,7 @@ export function mountObserver(root: HTMLElement) {
     if (playing) return seek(next)
     pending = next
     controls()
-    note(broken ? '这幅画暂时看不到，继续可跳过。' : '这段内容已不可用，继续可跳过。')
+    note('这段内容已不可用，继续可跳过。')
   }
   function rejected(error: unknown, e: Episode, at: number, group: Group | undefined, stale: boolean) {
     if (episode !== e) return
@@ -270,7 +273,7 @@ export function mountObserver(root: HTMLElement) {
     try {
       const { data, sent } = await read('frame', request, e, { atMs: String(at) })
       if (token !== sequence) return
-      if (!frame(data, e, at)) throw new Failure('invalid')
+      if (!frame(data, e, at)) throw new Failure('frame')
       const key = data.canvasGroup ?? data.segmentId
       if (group && (key !== group.key || group.start !== data.canvasStartMs || group.end !== data.canvasEndMs))
         throw new Failure('invalid')
@@ -299,15 +302,15 @@ export function mountObserver(root: HTMLElement) {
         })
         if (token !== sequence) return
         if (now() >= Math.min(frameExpiry, canvasExpiry, until)) throw new Failure('POLICY_UNKNOWN')
-        if (data.art && !group) {
-          active = { key, start: data.canvasStartMs!, end: data.canvasEndMs! }
-          try {
-            art.replaceChildren(pixelArt(data.art.rows, '美术社像素画'))
-          } catch {
-            return block(active, data.skipToMs, false, true)
-          }
+        if (data.art) {
+          const pixels = pixelArt(data.art.rows, '美术社像素画')
+          if (!art.firstChild?.isEqualNode(pixels)) art.replaceChildren(pixels)
           date.textContent = '创作于 ' + data.art.createdOn
           art.hidden = false
+          view.setAttribute('preserveAspectRatio', 'xMidYMid slice')
+        }
+        if (data.art && !group) {
+          active = bounds
           canvasExpiry = until
           const canvas = active
           canvasTimer = window.setTimeout(
@@ -315,7 +318,6 @@ export function mountObserver(root: HTMLElement) {
             Math.max(1, sent + data.renewAfterMs - now()),
           )
         }
-        if (data.art) view.setAttribute('preserveAspectRatio', 'xMidYMid slice')
         stage.replaceChildren(view)
         get('kind').hidden = false
         get('kind').textContent = e.kind === 'day' ? '白天观察' : '午夜猜画'
@@ -343,9 +345,11 @@ export function mountObserver(root: HTMLElement) {
   }
 
   function seek(target: number): void {
-    if (!episode || expired || mustRestore || now() < backoff) return
+    if (!episode || expired || (mustRestore && !canReselect) || now() < backoff) return
     reset()
     position = Math.min(episode.durationMs, Math.max(0, Math.round(target)))
+    // A broken frame does not invalidate the index. Revalidate the window before reading another position.
+    if (mustRestore) return void resume()
     while (position < episode.durationMs) {
       const denied = blocked.find((b) => position >= b.start && position < b.end)
       if (!denied || denied.next === undefined || denied.next < denied.end) break
@@ -403,6 +407,7 @@ export function mountObserver(root: HTMLElement) {
     reset()
     const request = generation.signal
     mustRestore = true
+    canReselect = false
     controls()
     busy(true)
     try {
