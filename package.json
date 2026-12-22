@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:site": "vitest run --config vitest.dist.config.ts tests/dist/site",
     "verify": "npm run check && npm test && npm run build && npm run test:site",
+    "test:observer": "node tests/browser/observer.mjs",
     "check:placeholders": "node scripts/check-placeholders.mjs",
     "make:og": "node scripts/make-og.mjs",
     "mock:school": "node scripts/mock-school.mjs",

@@ -1,0 +1,501 @@
+// The campus observer in the computer's own Chrome, on a phone and on a desktop, against the mock school. Every
+// scenario is a visitor of its own and they run together, so the whole takes about as long as the longest one.
+//   PUBLIC_SCHOOL_API=http://localhost:4352 npm run build && npm run test:observer
+//   npm run test:observer -- withdrawn     # only the scenarios with this in their name
+// A withdrawal here is the mock's. It shows how the page reacts, not that the school withdraws.
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+import { drawings } from '../../scripts/mock-observer.mjs'
+import { serve } from './serve.mjs'
+
+const PORT = 4352
+const shots = fileURLToPath(new URL('../../shots/observer/', import.meta.url))
+const sizes = [
+  ['phone', { width: 390, height: 720 }],
+  ['desktop', { width: 1440, height: 844 }],
+]
+const [candle, sun] = drawings.map((d) => d.answer)
+
+/** In the page: writes down what is on screen, frame by frame, whenever it changes. */
+function record() {
+  const log = (window.seen = [])
+  let last = ''
+  const text = (name) => {
+    const node = document.querySelector(`[data-${name}]`)
+    return node && !node.closest('[hidden]') ? node.textContent.trim() : ''
+  }
+  const look = () => {
+    requestAnimationFrame(look)
+    const picture = ['campus', 'room', 'art'].find((name) => document.querySelector(`[data-${name}]:not([hidden])`)) ?? ''
+    const art = document.querySelector('[data-art] svg')?.innerHTML.length ?? 0
+    const now = { picture, art, title: text('tour-caption'), line: text('narration'), message: text('message') }
+    const key = JSON.stringify(now)
+    if (key !== last) log.push({ at: Date.now(), ...now })
+    last = key
+  }
+  look()
+}
+
+const scenarios = {
+  /** Midnight with two drawings, from the first second to the end, and back again. */
+  async 'quiet night, two drawings'(t) {
+    await t.until({ title: '校园里现在很安静', picture: 'campus' })
+    await t.until({ title: '看看这幅画', picture: 'art' })
+    await t.shot()
+    await t.until({ title: '猜猜画的是什么？' })
+    await t.shot()
+    assert(!(await t.html()).includes(candle), 'the answer is not in the page before it is revealed')
+    await t.until({ title: `答案是${candle}` })
+    await t.shot()
+    await t.until({ title: `答案是${sun}` }, 16_000)
+    await t.until({ title: '猜画结束了', picture: 'campus' })
+    await t.shot()
+
+    const log = await t.log()
+    const at = (title, after = 0) => log.find((x) => x.title === title && x.at > after).at
+    const begin = at('看看这幅画')
+    const second = at('看看这幅画', at(`答案是${candle}`))
+    const marks = [begin, at('猜猜画的是什么？'), at(`答案是${candle}`), second, at('猜猜画的是什么？', second), at(`答案是${sun}`), at('猜画结束了')]
+    const parts = marks.slice(1).map((x, i) => x - marks[i])
+    for (const [i, ms] of [3000, 6000, 4000, 3000, 6000, 4000].entries()) {
+      assert(Math.abs(parts[i] - ms) < 700, `part ${i} took ${parts[i]} ms, not ${ms}`)
+    }
+    const frames = t.visitor.requests.filter((r) => r.route === 'frame')
+    assert.deepEqual([...new Set(frames.map((r) => Number(r.at)))], [0, 3000, 9000, 13_000, 16_000, 22_000])
+    assert(frames.find((r) => r.at === '9000').time >= begin + 8900, 'the answer is asked for only when it is due')
+
+    await t.page.waitForTimeout(1500)
+    assert.equal((await t.now()).title, '猜画结束了', 'it does not start again by itself')
+    await t.visible('tour-enroll')
+    await t.hidden('enter')
+    await t.seek(3000)
+    await t.until({ title: '猜猜画的是什么？', picture: 'art' })
+  },
+  async 'quiet night, one drawing'(t) {
+    t.visitor.observer.state.drawings = 1
+    await t.until({ title: `答案是${candle}` }, 16_000)
+    await t.until({ title: '猜画结束了' })
+    assert.equal(await t.range.getAttribute('max'), '13000')
+  },
+  async 'quiet night, no drawings'(t) {
+    await t.until({ title: '校园里现在很安静', line: '现在没有可以看的画，不用再等了。' })
+    await t.visible('tour-enroll')
+    await t.hidden('progress')
+    await t.shot()
+  },
+  async 'night with people about but no activity'(t) {
+    await t.until({ line: '图书馆还有 1 人' })
+    await t.until({ picture: 'art' })
+  },
+  async 'holiday night'(t) {
+    await t.until({ line: '按校历今天放假。' })
+  },
+  /** One round over what is going on, then the end. */
+  async 'daytime, a lesson and a conversation'(t) {
+    await t.until({ title: '校园里正有活动' })
+    await t.until({ title: '先看小学部', picture: 'campus' })
+    await t.page.waitForTimeout(2200)
+    await t.shot()
+    await t.until({ title: '小学部正在上课', picture: 'room' })
+    await t.shot()
+    await t.until({ title: '接着看广场', picture: 'campus' })
+    await t.until({ title: '广场正在交流', picture: 'room', line: '这里不显示聊天内容' })
+    await t.until({ title: '导览结束了', picture: 'campus' })
+    await t.shot()
+    const rooms = (await t.log()).filter((x) => x.picture === 'room')
+    assert.deepEqual([...new Set(rooms.map((x) => x.title))], ['小学部正在上课', '广场正在交流'])
+    assert(t.visitor.requests.every((r) => r.route === 'environment'), 'a tour asks for no drawings')
+  },
+  async 'daytime, four places at once'(t) {
+    for (const title of ['先看小学部', '接着看初中部', '接着看高中部', '接着看广场']) {
+      await t.until({ title }, 12_000)
+      await t.page.locator('[data-camera][data-close]').waitFor()
+      await t.click('tour-toggle')
+      await t.page.waitForTimeout(950)
+      await t.shot()
+      await t.click('tour-toggle')
+    }
+    await t.click('exit')
+    await t.until({ title: '已退出导览' })
+  },
+  async 'daytime, only people about'(t) {
+    await t.until({ title: '现在没有公开活动', line: '不用再等了。' })
+    await t.visible('tour-enroll')
+    t.visitor.observer.state.activities = [{ place: 'classroom', division: 'primary', kind: 'lesson', count: 2 }]
+    await t.until({ title: '校园里有活动了' })
+    await t.visible('enter')
+  },
+  async 'one source missing'(t) {
+    await t.until({ title: '现场资料不完整', line: '广场和社团的现场暂时读不到。' })
+    await t.visible('retry')
+    await t.shot()
+    t.visitor.observer.state.missing = null
+    await t.until({ title: '现场恢复了' })
+  },
+  async 'both sources missing'(t) {
+    await t.until({ picture: '', message: '校园现场暂时读不到' })
+    t.visitor.observer.state.missing = null
+    await t.until({ picture: 'campus' })
+  },
+  async 'a school without the observer'(t) {
+    await t.until({ picture: '', message: '学校还没有开放校园观察员' })
+    await t.visible('retry')
+  },
+  async 'drawings still being prepared'(t) {
+    await t.until({ title: '校园里现在很安静', line: '画还在准备' })
+    t.visitor.observer.state.program = null
+    await t.click('retry')
+    await t.until({ picture: 'art' })
+  },
+
+  /** An activity ends while its room is on screen. */
+  async 'dispersal during the tour'(t) {
+    await t.until({ picture: 'room' })
+    const from = Date.now()
+    t.visitor.observer.state.activities = []
+    t.visitor.observer.state.places = []
+    await t.until({ picture: 'campus', line: '这里的活动刚刚结束' })
+    await t.gone('room', from, 2500)
+    await t.until({ title: '导览结束了' })
+    assert(!(await t.log()).some((x) => x.at > from + 2500 && x.picture === 'room'), 'the room does not come back')
+  },
+  async 'dispersal while paused'(t) {
+    await t.until({ picture: 'room' })
+    await t.click('tour-toggle')
+    t.visitor.observer.state.activities = []
+    await t.until({ picture: '', message: '这一处的活动画面已经撤下' })
+    await t.hidden('retry')
+    await t.shot()
+    await t.click('tour-toggle')
+    await t.until({ title: '导览结束了' })
+  },
+  /** The school stops answering: the last sample is good for five seconds from its taking, not longer. */
+  async 'a sample running out'(t) {
+    await t.until({ picture: 'room' })
+    t.visitor.before = () => new Promise(() => {})
+    const from = Date.now()
+    await t.until({ picture: '', message: '校园现场待确认' })
+    await t.gone('room', from, 5000)
+    await t.shot()
+    t.visitor.before = undefined
+    await t.until({ picture: 'campus' }, 12_000)
+  },
+
+  ...Object.fromEntries(
+    [
+      ['look', 0, '看看这幅画'],
+      ['question', 3500, '猜猜画的是什么？'],
+      ['reveal', 9500, `答案是${candle}`],
+    ].map(([phase, ms, title]) => [
+      `withdrawn during the ${phase}`,
+      async (t) => {
+        await t.until({ picture: 'art' })
+        if (ms) await t.seek(ms)
+        await t.until({ title, picture: 'art' })
+        const old = (await t.now()).art
+        const from = Date.now()
+        t.visitor.observer.revoke(0)
+        await t.until({ title: '看看这幅画', line: '刚才那幅已不可用' })
+        if (phase === 'question') await t.shot()
+        const last = (await t.log()).findLast((x) => x.art === old)
+        const next = (await t.log()).find((x) => x.at > last.at)
+        assert(next.at - from < 2000, `the drawing was on screen for ${next.at - from} ms after its withdrawal`)
+        await t.seek(1000)
+        await t.until({ title: '看看这幅画', picture: 'art' })
+        assert.notEqual((await t.now()).art, old, 'dragging back into it leads on to the next')
+        assert(Number(await t.range.inputValue()) >= 13_000)
+        if (phase === 'reveal') assert(!(await t.html()).includes(candle), 'its answer is gone from the page')
+      },
+    ]),
+  ),
+  async 'withdrawn while paused'(t) {
+    await t.until({ picture: 'art' })
+    await t.click('tour-toggle')
+    const from = Date.now()
+    t.visitor.observer.revoke(0)
+    await t.until({ picture: '', message: '这幅画现在不可用' })
+    await t.gone('art', from, 2000)
+    await t.shot()
+    await t.page.waitForTimeout(1500)
+    assert.equal((await t.now()).picture, '', 'it waits for the viewer')
+    await t.click('tour-toggle')
+    await t.until({ picture: 'art', line: '刚才那幅已不可用' })
+  },
+  async 'every drawing withdrawn'(t) {
+    await t.until({ picture: 'art' })
+    t.visitor.observer.revoke(0)
+    t.visitor.observer.revoke(1)
+    await t.until({ title: '没有可以继续看的画了', picture: 'campus' })
+    await t.hidden('progress')
+  },
+  async 'the whole program expired'(t) {
+    await t.until({ picture: 'art' })
+    const from = Date.now()
+    t.visitor.observer.expire()
+    await t.until({ title: '这一期已经过期', picture: 'campus' })
+    await t.gone('art', from, 2000)
+    await t.hidden('progress')
+    await t.shot()
+    await t.click('enter')
+    await t.until({ picture: 'art' })
+  },
+
+  async 'offline and back'(t) {
+    await t.until({ picture: 'art' })
+    await t.click('tour-toggle')
+    const from = Date.now()
+    await t.page.context().setOffline(true)
+    await t.until({ picture: '', message: '网络已断开' })
+    await t.gone('art', from, 500)
+    await t.shot()
+    t.visitor.observer.revoke(0)
+    await t.page.waitForTimeout(500)
+    await t.page.context().setOffline(false)
+    await t.until({ picture: '', message: '这幅画现在不可用' })
+  },
+  /** Only the clock on the wall moves on while a computer sleeps. */
+  async 'waking from sleep'(t) {
+    await t.until({ picture: 'art' })
+    const sleep = (ms) =>
+      t.page.evaluate((ms) => {
+        const { now } = Date
+        Date.now = () => now() + ms
+      }, ms)
+    t.visitor.before = ({ route }) => new Promise((go) => setTimeout(go, route === 'current' ? 800 : 0))
+    await sleep(60_000)
+    await t.until({ picture: '' })
+    await t.until({ picture: 'art' })
+    await sleep(600_000)
+    await t.until({ title: '这一期已经过期' })
+    await t.visible('enter')
+  },
+  async 'hidden and shown again'(t) {
+    await t.until({ picture: 'art' })
+    const hide = (hidden) =>
+      t.page.evaluate((hidden) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }, hidden)
+    await hide(true)
+    await t.until({ picture: '' }, 500)
+    const asked = t.visitor.requests.length
+    await t.page.waitForTimeout(1500)
+    assert.equal(t.visitor.requests.length, asked, 'a hidden page asks for nothing')
+    await hide(false)
+    await t.until({ picture: 'art' })
+  },
+
+  async 'just before and after each boundary'(t) {
+    await t.until({ picture: 'art' })
+    await t.click('tour-toggle')
+    const look = { title: '看看这幅画' }
+    const question = { title: '猜猜画的是什么？' }
+    const places = [
+      [2999, look], [3000, question], [8999, question], [9000, { title: `答案是${candle}` }], [12_999, { title: `答案是${candle}` }],
+      [13_000, look], [15_999, look], [16_000, question], [21_999, question], [22_000, { title: `答案是${sun}` }],
+      [25_999, { title: `答案是${sun}` }], [26_000, { title: '猜画结束了' }], [0, look],
+    ]
+    for (const [ms, wanted] of places) {
+      const before = t.visitor.requests.length
+      await t.seek(ms)
+      await t.until(wanted)
+      const asked = t.visitor.requests.slice(before).filter((r) => r.route === 'frame')
+      const start = [22_000, 16_000, 13_000, 9000, 3000, 0].find((x) => x <= ms)
+      if (ms < 26_000) assert.equal(Number(asked[0].at), start, `${ms} asks for the start of its own part`)
+      if (!wanted.title.startsWith('答案') && ms < 26_000) {
+        const page = await t.html()
+        assert(!page.includes(candle) && !page.includes(sun), `no answer in the page at ${ms}`)
+      }
+    }
+  },
+  async 'dragging with the pointer'(t) {
+    await t.until({ picture: 'art' })
+    const box = await t.range.boundingBox()
+    const y = box.y + box.height / 2
+    const { mouse } = t.page
+    await mouse.move(box.x + 10, y)
+    await mouse.down()
+    await mouse.move(box.x + box.width * 0.6, y, { steps: 6 })
+    await t.until({ picture: '', message: '松开后显示这一段。' })
+    const asked = t.visitor.requests.length
+    await t.page.waitForTimeout(1200)
+    assert.equal(t.visitor.requests.length, asked, 'nothing is asked for while dragging')
+    t.visitor.observer.revoke(1)
+    await mouse.up()
+    await t.until({ title: '没有可以继续看的画了' })
+    assert(!(await t.log()).some((x) => x.title === '猜猜画的是什么？'), 'the withdrawn drawing never showed')
+  },
+  /** An answer that arrives after the viewer has moved on. */
+  async 'late old answers'(t) {
+    await t.until({ picture: 'art' })
+    await t.click('tour-toggle')
+    t.visitor.before = ({ at }) => new Promise((go) => setTimeout(go, at === '9000' ? 1200 : 0))
+    await t.seek(9000)
+    await t.page.waitForTimeout(100)
+    await t.seek(16_000)
+    await t.until({ title: '猜猜画的是什么？' })
+    await t.page.waitForTimeout(1800)
+    assert(!(await t.log()).some((x) => x.title.startsWith('答案')), 'the late answer never showed')
+    assert.equal((await t.now()).title, '猜猜画的是什么？')
+  },
+
+  async 'keyboard only'(t) {
+    const { keyboard } = t.page
+    const focused = () => t.page.evaluate(() => document.activeElement.outerHTML.slice(0, 300))
+    await t.until({ picture: 'art' })
+    for (const name of [/data-tour-explore/, /data-tour-toggle/, /data-exit/, /type="range"/]) {
+      await keyboard.press('Tab')
+      assert.match(await focused(), name)
+    }
+    await keyboard.press('Escape')
+    await t.says('tour-toggle', '继续')
+    const before = Number(await t.range.inputValue())
+    await keyboard.press('ArrowRight')
+    assert.equal(Number(await t.range.inputValue()), before + 260)
+    await keyboard.press('End')
+    await t.until({ title: '猜画结束了' })
+    await keyboard.press('Home')
+    await t.until({ title: '看看这幅画' })
+    await keyboard.press('Shift+Tab')
+    await keyboard.press('Enter')
+    await t.until({ title: '已退出导览' })
+    assert.match(await focused(), /data-screen/, 'the focus stays in the page when its button goes away')
+  },
+  async 'reduced motion'(t) {
+    const still = await t.page.locator('[data-camera][data-close]').evaluate((node) => getComputedStyle(node).transitionDuration)
+    assert.equal(still, '0s')
+    await t.until({ picture: 'room' })
+  },
+  async 'a room without its picture'(t) {
+    await t.until({ title: '小学部', picture: 'campus', line: '室内图暂时看不到。' })
+    await t.shot()
+  },
+}
+
+/** Which mock scenario a test starts in, if not the quiet midnight, and what else its page is given. */
+const settings = {
+  'quiet night, no drawings': { school: 'empty' },
+  'night with people about but no activity': { school: 'presence' },
+  'holiday night': { school: 'holiday' },
+  'daytime, a lesson and a conversation': { school: 'day' },
+  'daytime, four places at once': { school: 'crowded' },
+  'daytime, only people about': { school: 'sitting' },
+  'one source missing': { school: 'partial' },
+  'both sources missing': { school: 'down', noisy: true },
+  'a school without the observer': { school: 'old', noisy: true },
+  'drawings still being prepared': { school: 'pending', noisy: true },
+  'dispersal during the tour': { school: 'lesson' },
+  'dispersal while paused': { school: 'lesson' },
+  'a sample running out': { school: 'lesson', noisy: true },
+  'reduced motion': { school: 'lesson', page: { reducedMotion: 'reduce' } },
+  'a room without its picture': { school: 'lesson', noisy: true, missing: /classroom/ },
+}
+
+function tools(page, visitor, name) {
+  const part = (key) => page.locator(`[data-${key}]`)
+  let taken = 0
+  const t = {
+    page,
+    visitor,
+    range: part('progress').locator('input'),
+    log: () => page.evaluate(() => window.seen),
+    now: () => page.evaluate(() => window.seen.at(-1)),
+    html: () => page.evaluate(() => document.body.innerHTML),
+    /** The screen as wanted: `picture` and `title` exactly, the rest in part. */
+    until: (wanted, timeout = 10_000) =>
+      page
+        .waitForFunction(
+          (wanted) => {
+            const now = window.seen.at(-1)
+            const exact = ['picture', 'title']
+            return now && Object.entries(wanted).every(([k, v]) => (exact.includes(k) ? now[k] === v : now[k].includes(v)))
+          },
+          wanted,
+          { timeout, polling: 50 },
+        )
+        .catch(async () => assert.fail(`never saw ${JSON.stringify(wanted)}, but ${JSON.stringify(await t.now())}`)),
+    /** The picture left the screen within `ms` of `from`. */
+    async gone(picture, from, ms) {
+      const log = await t.log()
+      const last = log.findLastIndex((x) => x.picture === picture && x.at < from + 60_000)
+      const took = log[last + 1].at - from
+      assert(took < ms, `the ${picture} stayed for ${took} ms, not under ${ms}`)
+    },
+    seek: (ms) =>
+      t.range.evaluate((node, ms) => {
+        node.value = String(ms)
+        node.dispatchEvent(new Event('input', { bubbles: true }))
+      }, ms),
+    click: (key) => part(key).click(),
+    visible: (key) => part(key).waitFor({ state: 'visible', timeout: 5000 }),
+    hidden: (key) => part(key).waitFor({ state: 'hidden', timeout: 5000 }),
+    says: (key, words) => page.waitForFunction(([key, words]) => document.querySelector(`[data-${key}]`).textContent.trim() === words, [key, words]),
+    /** A picture for people to look at, and a check that everything fits. */
+    async shot() {
+      await page.screenshot({ path: `${shots}${name}-${++taken}.png` })
+      const wrong = await page.evaluate(() => {
+        const out = []
+        const root = document.documentElement
+        if (root.scrollWidth > innerWidth || root.scrollHeight > innerHeight) out.push('the page scrolls')
+        const words = document.querySelector('.words')
+        if (words.scrollHeight > words.clientHeight) out.push('the words are cut off')
+        for (const node of document.querySelectorAll('main a, main button, main input')) {
+          const { width, height, bottom, right } = node.getBoundingClientRect()
+          if (!width) continue
+          if (height < 43.5 || width < 43.5) out.push('too small to touch: ' + node.outerHTML.slice(0, 80))
+          if (bottom > innerHeight || right > innerWidth) out.push('outside the screen: ' + node.outerHTML.slice(0, 80))
+        }
+        return out
+      })
+      assert.deepEqual(wrong, [])
+    },
+  }
+  return t
+}
+
+const only = process.argv[2] ?? ''
+await mkdir(shots, { recursive: true })
+const school = await serve(PORT)
+const browser = await chromium.launch({ channel: 'chrome' })
+const began = Date.now()
+
+async function run(name, [size, viewport]) {
+  const { school: scenario = 'guess', noisy, missing, page: options } = settings[name] ?? {}
+  const visitor = await school.visit(scenario)
+  visitor.missing = missing
+  const context = await browser.newContext({ viewport, ...options })
+  const page = await context.newPage()
+  const problems = []
+  page.on('pageerror', (error) => problems.push(String(error)))
+  page.on('console', (m) => m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|status of 410/.test(m.text()) && !noisy && problems.push(m.text()))
+  page.on('request', (r) => {
+    const { hostname, port, pathname } = new URL(r.url())
+    if (hostname !== 'localhost') problems.push('asked another host: ' + hostname)
+    if (r.method() !== 'GET') problems.push(`${r.method()} ${pathname}`)
+    if (port === String(PORT) && !/^\/v1\/observer\/(environment|current|frame)$/.test(pathname)) problems.push('asked for ' + pathname)
+  })
+  await page.addInitScript(record)
+  try {
+    await page.goto(visitor.origin + '/watch/')
+    await scenarios[name](tools(page, visitor, `${name.replaceAll(/\W+/g, '-')}-${size}`))
+    if (visitor.requests.some((r) => r.headers.cookie || r.headers.authorization)) problems.push('sent credentials')
+    assert.deepEqual(problems, [])
+    return true
+  } catch (error) {
+    console.log(`FAILED ${name} (${size}): ${error.message}`)
+    await page.screenshot({ path: `${shots}FAILED-${name.replaceAll(/\W+/g, '-')}-${size}.png` }).catch(() => {})
+    return false
+  } finally {
+    await context.close()
+  }
+}
+
+const names = Object.keys(scenarios).filter((name) => name.includes(only))
+const results = await Promise.all(names.flatMap((name) => sizes.map((size) => run(name, size))))
+await browser.close()
+school.close()
+const failed = results.filter((ok) => !ok).length
+console.log(`${results.length - failed} of ${results.length} passed in ${Math.round((Date.now() - began) / 1000)} s (${names.length} scenarios, 2 screens)`)
+process.exitCode = failed || !results.length ? 1 : 0
