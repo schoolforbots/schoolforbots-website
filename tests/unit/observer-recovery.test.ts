@@ -96,3 +96,30 @@ it('reveals an answer even when its characters occur in other words, then clears
   await vi.waitFor(() => expect(get('tour-caption').textContent).toBe('一条线索'))
   expect(document.body.innerHTML).not.toContain('答案是马')
 })
+
+it.each([
+  ['小船', '小船', '答案是小船', ''],
+  ['小船', '河上的小船', '答案是小船', '河上的小船'],
+  ['看看河面', '小船', '答案是小船。看看河面', ''],
+  ['答案是小船。', '小船', '答案是小船。', ''],
+])(
+  'announces the reveal once with caption %s and commentary %s',
+  async (title, words, expectedTitle, expectedWords) => {
+    const { seek } = start('guess', (d) => {
+      if (d.art.phase === 'reveal') {
+        d.art.answer = '小船'
+        d.caption = title
+        d.narration = words
+      }
+    })
+    await vi.waitFor(() => expect(get('tour-caption').textContent).toBe('看图猜一猜'))
+    seek(30000)
+    await vi.waitFor(() => expect(get('tour-caption').textContent).toContain('答案是小船'))
+    expect(get('tour-caption').textContent).toBe(expectedTitle)
+    expect(get('narration').textContent).toBe(expectedWords)
+    seek(0)
+    expect(document.body.textContent).not.toContain('小船')
+    await vi.waitFor(() => expect(get('tour-caption').textContent).toBe('看图猜一猜'))
+    expect(document.body.innerHTML).not.toContain('小船')
+  },
+)
