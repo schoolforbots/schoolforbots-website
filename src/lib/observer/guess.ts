@@ -5,6 +5,9 @@ import type { Scene } from './view'
 
 /** A frame with less than this left is not put on screen: a slow paint could show it too late. */
 const FIRST_PAINT_MS = 300
+/** Such a permission is waited out, and this much more, before asking again: by then the school knows whether it is over. */
+const PAST_MS = 50
+const MOST_BRIEF = 3
 /** Moving on to the next part of a drawing needs this much, or the permission is renewed first. */
 const CROSS_MS = 1000
 const AGAIN_MS = 250
@@ -36,6 +39,8 @@ export function guessProgram(
   let renewed = false
   /** No new attempt before this, after a lost connection. */
   let again: Deadline | undefined
+  /** The last permission was too short to show anything. What to ask for again, and when. */
+  let later: { place: Place; brief: number; at: Deadline } | undefined
   let job: AbortController | undefined
   let held = false
   let dragging = false
@@ -60,7 +65,7 @@ export function guessProgram(
 
   function clear() {
     job?.abort()
-    job = shown = target = again = undefined
+    job = shown = target = again = later = undefined
     held = renewed = false
     fault = undefined
   }
@@ -134,7 +139,7 @@ export function guessProgram(
     fail(failure)
   }
 
-  async function ask(place: Place, why: 'show' | 'renew', tries = 0): Promise<void> {
+  async function ask(place: Place, why: 'show' | 'renew', brief = 0): Promise<void> {
     const own = (job = new AbortController())
     const { group, segment } = place
     let data: Frame
@@ -162,7 +167,9 @@ export function guessProgram(
       return
     }
     if (left(lease) < FIRST_PAINT_MS) {
-      return tries < 2 ? ask(place, why, tries + 1) : fail(new Failure('POLICY_UNKNOWN'))
+      if (brief + 1 === MOST_BRIEF) return fail(new Failure('POLICY_UNKNOWN'))
+      later = { place, brief: brief + 1, at: { from: lease.from, ms: lease.ms + PAST_MS } }
+      return
     }
     shown = { group, segment, frame: data, lease, renew }
     target = undefined
@@ -194,13 +201,19 @@ export function guessProgram(
   function beat(elapsed: number) {
     if (dragging || suspended || over) return
     if (left(whole) <= MARGIN_MS) return finish('expired')
-    if (!shown) return
-    if (left(shown.lease) <= MARGIN_MS) {
+    if (shown && left(shown.lease) <= MARGIN_MS) {
       // Off the screen first. Then ask once more, and say so meanwhile.
       go(position)
       checking = !!job
       return hooks.changed()
     }
+    if (later) {
+      if (left(later.at) > 0) return
+      const { place, brief } = later
+      later = undefined
+      return void ask(place, 'show', brief)
+    }
+    if (!shown) return
     if (target) {
       if (job || (again && left(again) > 0)) return
       if (renewed || left(shown.lease) >= CROSS_MS) return void ask(target, 'show')

@@ -173,9 +173,9 @@ const scenarios = {
     t.visitor.observer.state.activities = []
     t.visitor.observer.state.places = []
     await t.until({ picture: 'campus', line: '这里的活动刚刚结束' })
-    await t.gone('room', from, 2500)
+    await t.gone('room', from, 3000)
     await t.until({ title: '导览结束了' })
-    assert(!(await t.log()).some((x) => x.at > from + 2500 && x.picture === 'room'), 'the room does not come back')
+    assert(!(await t.log()).some((x) => x.at > from + 3000 && x.picture === 'room'), 'the room does not come back')
   },
   async 'dispersal during the opening'(t) {
     await t.until({ title: '校园里正有活动' })
@@ -186,7 +186,7 @@ const scenarios = {
     await t.until({ title: '现在没有公开活动', line: '不用再等了。' }, 3000)
     const log = await t.log()
     assert(!log.some((x) => x.title === '校园里正有活动' && !x.line.includes('8 人上课')), 'the title never contradicts the line')
-    assert(!log.some((x) => x.at > from + 2500 && x.title === '校园里正有活动'), 'the opening does not come back')
+    assert(!log.some((x) => x.at > from + 3000 && x.title === '校园里正有活动'), 'the opening does not come back')
   },
   async 'dispersal during a paused opening'(t) {
     await t.until({ title: '校园里正有活动' })
@@ -288,7 +288,52 @@ const scenarios = {
     await t.gone('room', from, 5000)
     await t.shot()
     t.visitor.before = undefined
-    await t.until({ picture: 'campus' }, 12_000)
+    await t.until({ picture: 'room' }, 3000)
+  },
+  /** Every request hangs until the school is back. */
+  async 'retry while a request hangs'(t) {
+    await t.until({ picture: '', message: '学校没有回应' })
+    const asked = t.visitor.requests.length
+    await t.when(() => t.visitor.requests.length > asked, 'it goes on asking')
+    const button = t.page.locator('[data-retry]')
+    for (let i = 0; i < 9; i++) await button.click()
+    await t.shot()
+    t.visitor.before = undefined
+    const from = Date.now()
+    await button.click()
+    await t.until({ picture: 'campus' }, 3000)
+    assert(Date.now() - from < 1000, 'the press was answered, not the next request by itself')
+  },
+  async 'thirty-five seconds without an answer'(t) {
+    await t.until({ picture: 'campus' })
+    const began = Date.now()
+    t.visitor.before = () => new Promise(() => {})
+    await t.page.waitForTimeout(35_000)
+    assert.equal((await t.now()).picture, '')
+    t.visitor.before = undefined
+    await t.until({ picture: 'campus' }, 3000)
+    const times = t.visitor.requests.filter((r) => r.time > began).map((r) => r.time)
+    for (let i = 3; i < times.length; i++) assert(times[i] - times[i - 3] > 4900, 'four requests within five seconds')
+  },
+  /** A lesson that goes on over a change in the timetable: no sample outlasts it, and the next takes a moment. */
+  async 'a close-up interrupted'(t) {
+    await t.until({ title: '先看小学部' })
+    await t.page.locator('[data-camera][data-close]').waitFor()
+    const end = Date.now() + 3000
+    t.visitor.before = async (_, res) => {
+      if (Date.now() >= end) return new Promise((go) => setTimeout(go, 200))
+      const write = res.end.bind(res)
+      res.end = (text) => {
+        const body = JSON.parse(text)
+        const validUntil = Math.min(body.validUntil, body.serverNow + end - Date.now())
+        write(JSON.stringify({ ...body, validUntil }))
+      }
+    }
+    await t.until({ title: '导览结束了' }, 15_000)
+    const log = await t.log()
+    const rooms = log.flatMap((x, i) => (x.picture === 'room' ? [log[i + 1].at - x.at] : []))
+    assert.equal(rooms.length, 2, `the close-up was on screen ${rooms.length} times`)
+    assert(rooms[1] >= 3000, `it was back for ${rooms[1]} ms only`)
   },
 
   ...Object.fromEntries(
@@ -330,6 +375,42 @@ const scenarios = {
     assert.equal((await t.now()).picture, '', 'it waits for the viewer')
     await t.click('tour-toggle')
     await t.until({ picture: 'art', line: '刚才那幅已不可用' })
+  },
+  ...Object.fromEntries(
+    [
+      ['look', 0, '看看这幅画'],
+      ['question', 3500, '猜猜画的是什么？'],
+      ['reveal', 9500, `答案是${candle}`],
+    ].map(([phase, ms, title]) => [
+      `run out during the ${phase}`,
+      async (t) => {
+        await t.until({ picture: 'art' })
+        if (ms) await t.seek(ms)
+        await t.until({ title, picture: 'art' })
+        const old = (await t.now()).art
+        t.visitor.observer.lapse(0, 1500)
+        const end = Date.now() + 1500
+        await t.until({ title: '看看这幅画', line: '刚才那幅已不可用' }, 4500)
+        const log = await t.log()
+        const last = log.findLastIndex((x) => x.art === old)
+        assert(log[last + 1].at <= end, `the drawing was on screen ${log[last + 1].at - end} ms after its end`)
+        const next = log.find((x, i) => i > last && x.picture === 'art')
+        assert(next.at - end < 3000, `the next drawing came ${next.at - end} ms after the end`)
+        assert(!log.some((x) => x.message.includes('无法确认')))
+      },
+    ]),
+  ),
+  async 'run out while paused, and then the last one'(t) {
+    await t.until({ picture: 'art' })
+    await t.click('tour-toggle')
+    t.visitor.observer.lapse(0, 1500)
+    await t.until({ picture: '', message: '这幅画现在不可用' }, 4500)
+    await t.shot()
+    assert(await t.page.locator('[data-tour-toggle]').isEnabled())
+    await t.click('tour-toggle')
+    await t.until({ picture: 'art', line: '刚才那幅已不可用' })
+    t.visitor.observer.lapse(1, 1500)
+    await t.until({ title: '没有可以继续看的画了', picture: 'campus' }, 4500)
   },
   async 'every drawing withdrawn'(t) {
     await t.until({ picture: 'art' })
@@ -538,6 +619,9 @@ const settings = {
   'an old format during the tour': { school: 'lesson' },
   'a damaged answer': { before: older('environment', (body) => ({ ...body, extra: 1 })) },
   'a sample running out': { school: 'lesson', noisy: true },
+  'retry while a request hangs': { before: () => new Promise(() => {}), noisy: true },
+  'thirty-five seconds without an answer': { school: 'lesson', noisy: true },
+  'a close-up interrupted': { school: 'lesson' },
   'reduced motion': { school: 'lesson', page: { reducedMotion: 'reduce' } },
   'a room without its picture': { school: 'lesson', noisy: true, missing: /classroom/ },
 }
