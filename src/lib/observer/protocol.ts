@@ -84,14 +84,32 @@ export interface Box extends Point {
   width: number
   height: number
 }
-export interface Scene {
+export interface Participant {
+  ref: string
+  sprite: string
+  label: string
+}
+interface Background {
   manifestVersion: string
   sceneKey: string
   width: number
   height: number
   usable: Box
-  actors: { ref: string; sprite: string; anchor: Point; offset: Point; box: Box }[]
 }
+
+export interface Legend extends Background {
+  layout: 'legend'
+  actors: []
+  participants: Participant[]
+  activityLabel: string
+  placeLabel: string
+}
+export type Scene =
+  | Legend
+  | (Background & {
+      layout?: never
+      actors: { ref: string; sprite: string; anchor: Point; offset: Point; box: Box }[]
+    })
 export interface Focus {
   kind: 'single' | 'group' | 'place' | 'environment' | 'art'
   targets: string[]
@@ -113,9 +131,18 @@ function box(x: unknown, w: number, h: number): x is Box {
     x.y + x.height <= h
   )
 }
+function label(x: unknown): x is string {
+  return text(x) && !!x.trim() && !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(x)
+}
+
 function scene(x: unknown): x is Scene {
+  const legend = object(x) && x.layout === 'legend'
   if (
-    !fields(x, 'manifestVersion sceneKey width height usable actors') ||
+    !fields(
+      x,
+      'manifestVersion sceneKey width height usable actors' +
+        (legend ? ' layout participants activityLabel placeLabel' : ''),
+    ) ||
     !key(x.manifestVersion) ||
     !key(x.sceneKey) ||
     !ms(x.width) ||
@@ -125,6 +152,22 @@ function scene(x: unknown): x is Scene {
   )
     return false
   const refs = new Set<unknown>()
+  if (legend) {
+    if (
+      x.actors.length ||
+      !label(x.activityLabel) ||
+      !label(x.placeLabel) ||
+      !Array.isArray(x.participants) ||
+      !x.participants.length
+    )
+      return false
+    for (const p of x.participants) {
+      if (!fields(p, 'ref sprite label') || !label(p.ref) || refs.has(p.ref) || !key(p.sprite) || !label(p.label))
+        return false
+      refs.add(p.ref)
+    }
+    return true
+  }
   for (const a of x.actors) {
     if (
       !fields(a, 'ref sprite anchor offset box') ||
@@ -149,9 +192,19 @@ function focus(x: unknown, s: Scene): x is Focus {
     !['single', 'group', 'place', 'environment', 'art'].includes(x.kind)
   )
     return false
+  if (
+    s.layout === 'legend' &&
+    ((x.kind !== 'single' && x.kind !== 'group') ||
+      x.box.x !== 0 ||
+      x.box.y !== 0 ||
+      x.box.width !== s.width ||
+      x.box.height !== s.height)
+  )
+    return false
+  const people = s.layout === 'legend' ? s.participants : s.actors
   return (
     new Set(x.targets).size === x.targets.length &&
-    x.targets.every((t) => s.actors.some((a) => a.ref === t)) &&
+    x.targets.every((t) => people.some((a) => a.ref === t)) &&
     (x.kind !== 'single' || x.targets.length === 1) &&
     (x.kind !== 'group' || x.targets.length >= 2)
   )

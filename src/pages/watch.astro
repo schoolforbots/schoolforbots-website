@@ -5,6 +5,9 @@ import '../components/ui/button.css'
 import '../components/ui/badge.css'
 import '../components/ui/notice.css'
 import '../components/ui/replay.css'
+import '../styles/avatar.css'
+import '../components/ui/student-name.css'
+import '../components/ui/participant-legend.css'
 import '../components/ui/skeleton.css'
 import Button from '../components/ui/Button.astro'
 import ReplayScrubber from '../components/ui/ReplayScrubber.astro'
@@ -120,6 +123,24 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
   [data-skeleton] :global(.ui-skeleton) { height: 100%; }
   [data-landscape] :global(img) { width: 100%; height: 100%; display: block; object-fit: contain; }
   [data-landscape] :global(svg), [data-art] :global(svg) { display: block; width: 100%; height: 100%; }
+  [data-landscape]:has(:global(.ui-participant-legend)) {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(19rem, 2fr);
+    grid-template-rows: minmax(min-content, 100%);
+    gap: var(--gap);
+  }
+  [data-landscape] :global(svg) { min-height: 0; min-width: 0; }
+  @media (max-width: 48rem) and (orientation: portrait) {
+    [data-landscape]:has(:global(.ui-participant-legend)) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(7rem, 1fr) auto;
+    }
+  }
+  @media (max-height: 30rem) and (orientation: landscape) {
+    [data-landscape]:has(:global(.ui-participant-legend)) {
+      grid-template-columns: minmax(0, 2fr) minmax(16rem, 3fr);
+    }
+  }
   [data-art]:not([hidden]) {
     background: color-mix(in srgb,var(--sfb-bg) 68%,transparent);
     padding: var(--gap);

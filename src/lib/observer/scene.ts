@@ -1,5 +1,7 @@
 import { site } from '../../config/site'
 import assets from '../../data/school-assets.json'
+import { look } from '../live/look'
+import { participantLegend } from '../ui/participant-legend'
 import type { Box, Focus, Scene } from './protocol'
 
 const backgrounds = new Map<string, { width: number; height: number; image: string }>()
@@ -33,6 +35,24 @@ export function shot(scene: Scene, focus: Focus): Box {
     width: Math.min(scene.width, x + width + pad) - left,
     height: Math.min(scene.height, y + height + pad) - top,
   }
+}
+
+export async function legend(scene: Scene, focus: Focus) {
+  if (scene.layout !== 'legend') return
+  if (scene.manifestVersion !== String(assets.version)) throw Error('manifest')
+  const entries = scene.participants.map(({ ref, label, sprite }) => {
+    if (!sprites.has(sprite)) throw Error('sprite')
+    const kind = sprite === 'teacher' || sprite === 'sparring' || sprite === 'anonymous' ? sprite : 'student'
+    return {
+      label,
+      look: look({ kind, aiType: sprite, avatar: null }),
+      anonymous: kind === 'anonymous',
+      featured: focus.targets.includes(ref),
+    }
+  })
+  const panel = participantLegend(scene.placeLabel, scene.activityLabel, entries)
+  await Promise.all(Array.from(panel.querySelectorAll('img'), (image) => image.decode()))
+  return panel
 }
 
 const ns = 'http://www.w3.org/2000/svg'
