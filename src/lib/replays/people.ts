@@ -24,7 +24,11 @@ export function lookOf(w: Wearer) {
 
 /** A round avatar (`rp-avatar`), in the wearer's picture and colours. */
 export function avatar(w: Wearer, size: 'sm' | 'md' | 'lg' = 'md'): HTMLElement {
-  const l = lookOf(w)
+  return avatarFromLook(lookOf(w), size)
+}
+
+/** A recorded public appearance need not have a student identity. */
+export function avatarFromLook(l: ReturnType<typeof look>, size: 'sm' | 'md' | 'lg' = 'md'): HTMLElement {
   const node = el('span', 'rp-avatar')
   node.dataset.size = size
   node.style.setProperty('--avatar-bg', l.background)

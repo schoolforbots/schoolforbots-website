@@ -8,7 +8,7 @@ import { setButtonLabel } from '../ui/button'
 import { bindScrubber } from '../ui/replay-scrubber'
 import { current, environment, frame, restored, validCanvas, withdrawn, type Episode, type Lease } from './protocol'
 import { Failure, read } from './read'
-import { landscape } from './scene'
+import { landscape, legend } from './scene'
 
 const locations: Record<Place, string> = {
   classroom: '教室',
@@ -21,6 +21,8 @@ const locations: Record<Place, string> = {
 }
 
 const messages: Record<string, string> = {
+  UNSUPPORTED_LAYOUT: '当前播放器无法展示本期节目，请更新页面或前往校园实况。',
+  fit: '当前屏幕无法同时展示场景和全部参与者。请旋转屏幕或扩大窗口后重试，也可拖动进度条。',
   unsupported: '学校暂未开放节目，请前往校园实况。',
   invalid: '节目资料不完整，请稍后重试。',
   POLICY_UNKNOWN: '暂时无法确认公开权限，请稍后重试。',
@@ -62,6 +64,7 @@ export function mountObserver(root: HTMLElement) {
   let episode: Episode | undefined
   let position = 0
   let playing = true
+  let layoutObserver: ResizeObserver | undefined
   let runningSince: number | undefined
   let end = 0
   let active: Group | undefined
@@ -119,9 +122,14 @@ export function mountObserver(root: HTMLElement) {
     if (runningSince !== undefined) position = Math.min(end - 1, position + Math.floor(now() - runningSince))
     runningSince = undefined
   }
+  function clearScene() {
+    layoutObserver?.disconnect()
+    layoutObserver = undefined
+    stage.replaceChildren()
+  }
   function clearWords() {
     freeze()
-    stage.replaceChildren()
+    clearScene()
     time.textContent = caption.textContent = narration.textContent = ''
     frameExpiry = Infinity
     segment.abort()
@@ -162,7 +170,7 @@ export function mountObserver(root: HTMLElement) {
     if (code === 'REVISION_CHANGED' || code === 'EPISODE_EXPIRED') return stop()
     reset()
     mustRestore = !!episode && !live
-    canReselect = code === 'scene' || code === 'frame'
+    canReselect = code === 'scene' || code === 'frame' || code === 'fit'
     controls()
     if (error instanceof Failure && error.wait) backoff = now() + error.wait
     retry.hidden = false
@@ -292,12 +300,15 @@ export function mountObserver(root: HTMLElement) {
       if (changed && frameExpiry !== Infinity) {
         freeze()
         caption.textContent = narration.textContent = time.textContent = ''
-        stage.replaceChildren()
+        clearScene()
       }
       versions.set(key, data.policyVersion)
       const initial = frameExpiry === Infinity || changed
       if (initial) {
-        const view = await landscape(data.scene, data.focus, request).catch(() => {
+        const [view, panel] = await Promise.all([
+          landscape(data.scene, data.focus, request),
+          data.scene.layout === 'legend' ? legend(data.scene, data.focus) : undefined,
+        ]).catch(() => {
           throw new Failure('scene')
         })
         if (token !== sequence) return
@@ -319,6 +330,16 @@ export function mountObserver(root: HTMLElement) {
           )
         }
         stage.replaceChildren(view)
+        if (panel) {
+          stage.append(panel)
+          const fits = () => stage.scrollHeight <= stage.clientHeight + 1 && stage.scrollWidth <= stage.clientWidth + 1
+          if (!fits()) throw new Failure('fit')
+          layoutObserver = new ResizeObserver(() => {
+            if (panel.parentElement === stage && !fits()) fail(new Failure('fit'))
+          })
+          layoutObserver.observe(stage)
+          layoutObserver.observe(panel)
+        }
         get('kind').hidden = false
         get('kind').textContent = e.kind === 'day' ? '白天观察' : '午夜猜画'
         time.textContent = '记录于 ' + schoolDateTime(new Date(data.eventAt), new Date(data.serverNow))

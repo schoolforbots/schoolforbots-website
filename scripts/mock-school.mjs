@@ -83,7 +83,7 @@ import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { sample } from './mock-observer.mjs'
 
-// MOCK_OBSERVER=day|guess|withdrawn|empty|long|down|limited|old (default old).
+// MOCK_OBSERVER=day|legend|guess|withdrawn|empty|long|down|limited|old (default old).
 
 const port = Number(process.env.MOCK_PORT ?? 4330)
 const state = process.env.MOCK_STATE ?? 'next'

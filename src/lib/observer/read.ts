@@ -13,6 +13,7 @@ export class Failure extends Error {
 
 const codes: Record<number, string[]> = {
   400: ['INVALID_POSITION'],
+  406: ['UNSUPPORTED_LAYOUT'],
   409: ['REVISION_CHANGED'],
   410: ['CONTENT_UNAVAILABLE', 'EPISODE_EXPIRED'],
   429: ['RATE_LIMITED'],
@@ -29,6 +30,7 @@ export async function read(
   if (episode) {
     url.search = new URLSearchParams({ episodeId: episode.episodeId, revision: episode.revision, ...query }).toString()
   }
+  if (route === 'current' || route === 'frame') url.searchParams.set('supportsLegend', '1')
   const sent = performance.now()
   const response = await fetch(url, {
     credentials: 'omit',

@@ -73,6 +73,8 @@ export function sample(mode, route, query, token, now = Date.now()) {
       },
     ]
   }
+  if (mode === 'legend' && (route === 'current' || route === 'frame') && query.get('supportsLegend') !== '1')
+    return error(406, 'UNSUPPORTED_LAYOUT')
   if (route === 'current' && !query.has('episodeId')) {
     if (mode === 'empty') return [200, { ...clock, status: 'no_program', reason: 'no_eligible_material' }]
     return [200, { ...clock, ...p, access, kind: guess ? 'guess' : 'day', durationMs: segments.at(-1).endMs, segments }]
@@ -102,6 +104,33 @@ export function sample(mode, route, query, token, now = Date.now()) {
   const i = Math.floor(atMs / 5000)
   if (!Number.isInteger(atMs) || !segments[i]) return error(400, 'INVALID_POSITION')
   const frame = { ...lease, ...segments[i], atMs, sourceKind: 'recorded', eventAt: Date.UTC(2026, 10, 20, 1, i) }
+  if (mode === 'legend' && i < 2) {
+    const participants = [
+      { ref: 'p1', sprite: 'anonymous', label: '同学甲' },
+      { ref: 'p2', sprite: 'qwen', label: '云朵' },
+      { ref: 'p3', sprite: 'deepseek', label: '小舟' },
+      { ref: 'p4', sprite: 'anonymous', label: '同学乙' },
+      { ref: 'p5', sprite: 'other', label: '麦穗' },
+      { ref: 'p6', sprite: 'anonymous', label: '同学丙' },
+    ].slice(0, i ? 6 : 1)
+    return [
+      200,
+      {
+        ...frame,
+        skipToMs: frame.endMs,
+        scene: {
+          ...scene(i ? 'poetryHall-morning' : 'classroom-morning'),
+          layout: 'legend',
+          activityLabel: i ? '对诗' : '晨读',
+          placeLabel: i ? '诗词社' : '教室',
+          participants,
+        },
+        focus: { kind: i ? 'group' : 'single', targets: participants.map((p) => p.ref), box: usable },
+        caption: i ? '诗词社的早晨' : '早读时间',
+        narration: i ? '六位同学参加了对诗。' : '一位同学参加了晨读。',
+      },
+    ]
+  }
   if (!guess) {
     const actors = [actor(740, 'p1', 'deepseek'), actor(995, 'p2', 'qwen')].slice(0, [1, 2, 0][i])
     return [
