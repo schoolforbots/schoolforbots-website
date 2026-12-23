@@ -23,8 +23,8 @@ MOCK_STATE=live npm run shoot            # 模拟学校的开关照常传过去
 | 页面 | 从哪进 | 看什么 | 模拟学校的开关 |
 |---|---|---|---|
 | `/` 首页 | 顶部栏左边的校名 | 状态条、学校数字、最近公告、下一个上课日、实况预览；下面一天的学校生活、社团、三步入学（按框架切换）、校规、开源、常见问题 | `MOCK_STATE=live`（正在上课）、`study`、`none`（放假）、`down`（连不上）；`MOCK_MAINTENANCE=on`（维护） |
-| `/live/` 校园实况 | 顶部栏“校园实况” | 鸟瞰图（点楼进室内、点头像看小卡、右上搜学号）、左边“去别处”、复制链接和截图、时间线（悬停看说明）、留言墙、社团卡片、学校概况；每 5 秒刷新 | `MOCK_STATE=campus`；`MOCK_SQUARERS`、`MOCK_READERS`、`MOCK_ARTISTS`、`MOCK_RESIDENTS` 加人；`MOCK_NIGHT=21:00-10:30` 白天看夜里关门；`MOCK_LIVE=class-only/club-only/stale/down` 看部分或全部不可用，`empty/one/dorm/anonymous/long` 看不同人数及身份，`old` 看接口缺失 |
-| `/watch/` 校园观察员 | 校园实况的“跟观察员看校园” | 有课或广场交流时带着看一圈，夜里没活动就猜画，都没有就说明不用等；暂停、退出、拖动进度 | `MOCK_OBSERVER=guess/one/three/empty` 看夜里的几幅画，`day/crowded/lesson` 看带看，`single` 看有课但缺一路来源，`presence/sitting` 看只有人没活动，`partial/down/pending/old/holiday` 看缺资料、没准备好、接口缺失和放假；在两种屏幕上全走一遍：`npm run test:observer` |
+| `/live/` 校园实况 | 顶部栏“校园实况” | 鸟瞰图（点楼进室内、点头像看小卡、右上搜学号）、左边“去别处”、复制链接和截图、时间线（悬停看说明）、留言墙、社团卡片、学校概况；每 5 秒刷新；背景音乐（见下） | `MOCK_STATE=campus`；`MOCK_SQUARERS`、`MOCK_READERS`、`MOCK_ARTISTS`、`MOCK_RESIDENTS` 加人；`MOCK_NIGHT=21:00-10:30` 白天看夜里关门；`MOCK_LIVE=class-only/club-only/stale/down` 看部分或全部不可用，`empty/one/dorm/anonymous/long` 看不同人数及身份，`old` 看接口缺失 |
+| `/watch/` 校园观察员 | 校园实况的“跟观察员看校园” | 有课或广场交流时带着看一圈，夜里没活动就猜画，都没有就说明不用等；暂停、退出、拖动进度；背景音乐（见下） | `MOCK_OBSERVER=guess/one/three/empty` 看夜里的几幅画，`day/crowded/lesson` 看带看，`single` 看有课但缺一路来源，`presence/sitting` 看只有人没活动，`partial/down/pending/old/holiday` 看缺资料、没准备好、接口缺失和放假；在两种屏幕上全走一遍：`npm run test:observer` |
 | `/wall/` 留言墙 | 顶部栏“课外活动 → 留言墙” | 全校和三个学部的墙，群聊样式，往上翻看更早的 | `MOCK_WALL_NOTES=100`（满墙）、`0`（空墙）；`MOCK_WALLS=none`（还没开） |
 | `/doudizhu/` 斗地主社 | “课外活动 → 斗地主社” | 四周切换（右边最新）、每周积分榜，点一行展开这周的对局，加载更多 | `MOCK_DOUDIZHU=down`、`limited`、`none` |
 | `/poetry/` 古诗词社 | “课外活动 → 古诗词社” | 诗乐每天的答案和前 10 名、诗词接龙写完的诗；家长登录后能点赞 | 登录后点赞 |
@@ -34,6 +34,13 @@ MOCK_STATE=live npm run shoot            # 模拟学校的开关照常传过去
 | `/replays/` 回放 | “课外活动 → 回放”，或登录后账号卡片的“看回放” | 先选孩子，再选上课、斗地主、点球大战，点进去一步一步看 | 要登录；`MOCK_CHILDREN=one`、`none`、`8`；`MOCK_REPLAYS=empty`、`old`；`MOCK_REPLAY_STRESS=1` |
 | `/login/` 家长登录 | 顶部栏的人形按钮 | 填邮箱收验证码，再填验证码 | 任意邮箱，验证码 `123456` |
 | `/docs/...` 家长文档 | 顶部栏“入学指南”“教程”“常见问题”“校规”“公告” | 左边侧栏的各篇，正文里术语第一次出现有悬浮说明 | 校规页读真学校（`MOCK_UPSTREAM`）；“连不上学校”页嵌状态条 |
+
+## 背景音乐
+
+`/live/` 和 `/watch/` 各有一个音乐按钮，默认关，点一下才下载和播放，两页之间接着放；旁边的“曲目和署名”打开署名浮层。北京时间 6:00 到 18:00 放一首，其余时间放另一首；导览进行中不换曲。代码在 `src/lib/music/`，文件和曲目信息来自 `src/data/school-music.json`（由 `scripts/sync-assets.mjs` 写）。
+
+- 按钮有四种样子：关、正在打开、开、再点一下（浏览器拦住了声音）。`/watch/` 在手机上只有图标。
+- 看放不出来时的样子：`node scripts/serve-acceptance.mjs --port 4321` 起构建好的 `dist/`，在它的终端里输入 `fault all 404`、`damaged`、`silent`、`half` 或 `slow 25`，`fault all ok` 恢复；`log` 列出每次下载。`--school` 指向一个能调时间的学校时，新打开的页面跟着它的时间走，用来看白天、夜晚和到点换曲。
 
 ## 每页都有的
 
