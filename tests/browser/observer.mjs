@@ -678,6 +678,20 @@ const scenarios = {
     const { on, at } = await t.page.evaluate(() => JSON.parse(sessionStorage.getItem('sfb-campus-music')))
     assert(on && at >= 1, `it went on from ${at} s`)
   },
+  /** The browser breaks the download off before it says that the page is left: that is no failure of the music. */
+  async 'music still on its way when the page is opened anew'(t) {
+    const opening = t.page.locator('[data-music-button][data-state="opening"]')
+    for (let i = 0; i < 3; i++) {
+      if (!i) await t.click('music-button')
+      await opening.waitFor()
+      await t.page.waitForTimeout(700)
+      if (i === 2) t.visitor.halting = undefined
+      await t.page.reload()
+    }
+    await t.page.locator('[data-music-button]:is([data-state="on"], [data-state="refused"])').waitFor()
+    if (await t.page.locator('[data-music-button][data-state="refused"]').count()) await t.click('music-button')
+    await t.music('on')
+  },
   async 'music that is not there'(t) {
     await t.click('music-button')
     await t.music('off', '音乐暂时放不了，可以再点。')
@@ -828,6 +842,7 @@ const settings = {
   'a campus that is cut off again and again': { school: 'crowded', state: { cut: 2300, delay: 100 } },
   'a campus that is cut off and then gone': { school: 'crowded', state: { cut: 2300, delay: 100 }, noisy: true },
   ...Object.fromEntries(cases.map(([kind, , , view]) => [`${kind} over ${view}`, { school: 'lesson', noisy: true }])),
+  'music still on its way when the page is opened anew': { halting: /\.mp3$/ },
   'music that is not there': { missing: /\.mp3$/, noisy: true },
   'music the browser holds back': { init: holdBack },
   'reduced motion': { school: 'lesson', page: { reducedMotion: 'reduce' } },
@@ -925,9 +940,10 @@ const browser = await chromium.launch({ channel: 'chrome' })
 const began = Date.now()
 
 async function run(name, [size, viewport]) {
-  const { school: scenario = 'guess', noisy, missing, before, state, init, page: options } = settings[name] ?? {}
+  const { school: scenario = 'guess', noisy, missing, halting, before, state, init, page: options } = settings[name] ?? {}
   const visitor = await school.visit(scenario)
   visitor.missing = missing
+  visitor.halting = halting
   Object.assign(visitor.observer.state, state)
   visitor.before = before
   const context = await browser.newContext({ viewport, ...options })
