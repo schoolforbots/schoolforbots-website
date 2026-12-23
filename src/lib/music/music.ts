@@ -19,6 +19,8 @@ export interface MusicNow {
 export const LONGEST_MS = 30_000
 /** A page back from the browser's cache runs before the page left has written down how far it got. */
 export const SETTLE_MS = 100
+/** A browser that leaves the page breaks off its downloads first, and says that it leaves only then. */
+export const LEAVING_MS = 300
 const SAVE_MS = 1000
 const LOOK_MS = 5000
 const FADE_OUT_S = 0.3
@@ -48,6 +50,8 @@ export function campusMusic({ changed, touring = false, sound: make = pageSound 
   let turn = 0
   /** The piece a change has begun to. It is carried through, even if a tour begins again meanwhile. */
   let due: PieceKey | undefined
+  /** The piece last asked for since the hour turned to it. Out of sight it is not asked for again: it may have failed. */
+  let asked: PieceKey | undefined
   let limit: ReturnType<typeof visibleTimeout> | undefined
   let shown: (() => void)[] = []
 
@@ -70,6 +74,17 @@ export function campusMusic({ changed, touring = false, sound: make = pageSound 
     return ++turn
   }
 
+  function fetchPiece(piece: PieceKey) {
+    asked = piece
+    return files.get(piece)
+  }
+
+  /** The music could not be had, unless this turn ends meanwhile, as it does when the page is left. */
+  async function fail(own: number) {
+    await new Promise((go) => setTimeout(go, LEAVING_MS))
+    if (own === turn) close(true)
+  }
+
   function close(trouble: boolean) {
     save()
     next()
@@ -87,7 +102,7 @@ export function campusMusic({ changed, touring = false, sound: make = pageSound 
     try {
       for (;;) {
         const piece = wanted()
-        const file = await files.get(piece)
+        const file = await fetchPiece(piece)
         if (own !== turn) return
         if (document.hidden) {
           await new Promise<void>((go) => shown.push(go))
@@ -107,7 +122,7 @@ export function campusMusic({ changed, touring = false, sound: make = pageSound 
         return become('on')
       }
     } catch {
-      if (own === turn) close(true)
+      await fail(own)
     }
   }
 
@@ -117,23 +132,24 @@ export function campusMusic({ changed, touring = false, sound: make = pageSound 
     due = piece
     limit = visibleTimeout(() => close(true), LONGEST_MS)
     try {
-      await files.get(piece)
+      await fetchPiece(piece)
       if (own !== turn) return
       save()
       limit.stop()
       await sound.stop(CHANGE_OUT_S)
       if (own === turn) void open()
     } catch {
-      if (own === turn) close(true)
+      await fail(own)
     }
   }
   function look() {
+    if (asked !== pieceFor(new Date())) asked = undefined
     if (gone || !record.on || due) return
     const piece = wanted()
     if (piece === record.piece) return
     if (state === 'on') void change(piece)
-    // Out of sight only the file is fetched, so it is there on coming back. A failure is told then.
-    else if (document.hidden) void files.get(piece).catch(() => {})
+    // Out of sight only the file is fetched, once, so it is there on coming back. A failure is told then.
+    else if (document.hidden && piece !== asked) void fetchPiece(piece).catch(() => {})
   }
 
   /* --- Out of sight nothing is heard; back in sight it goes on by itself. --- */

@@ -39,15 +39,19 @@ export async function serve(port) {
   }, port)
 
   return {
-    /** A new visitor in a scenario: its address, the school it sees, and every request it makes. */
+    /**
+     * A new visitor in a scenario: its address, the school it sees, and every request it makes. Files named by `missing`
+     * are not there; of those named by `halting` comes a half, and then nothing more.
+     */
     async visit(scenario) {
-      const visitor = { observer: createObserver(scenario), requests: [], missing: undefined, before: undefined }
+      const visitor = { observer: createObserver(scenario), requests: [], missing: undefined, halting: undefined, before: undefined }
       const server = await listen(async (req, res) => {
         const path = normalize(new URL(req.url, 'http://localhost').pathname)
         const file = join(dist, /[\\/]$/.test(path) ? path + 'index.html' : path)
         const found = file.startsWith(dist) && !visitor.missing?.test(req.url)
         const body = found ? await readFile(file).catch(() => null) : null
         res.writeHead(body ? 200 : 404, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream' })
+        if (body && visitor.halting?.test(req.url)) return res.write(body.subarray(0, body.length >> 1))
         res.end(body ?? '')
       }, 0)
       visitor.origin = `http://localhost:${server.address().port}`

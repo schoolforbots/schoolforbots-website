@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PIECES } from '../../../src/lib/music/pieces'
+import { LEAVING_MS } from '../../../src/lib/music/music'
+import { PIECES, type PieceKey } from '../../../src/lib/music/pieces'
 import { comeBack, host, leave, NIGHT, NOON, page as open, record, remember, show } from './fixture'
 
 let files: ReturnType<typeof host>
@@ -151,6 +152,20 @@ describe('which piece', () => {
     expect(page.out.heard).toHaveLength(2)
   })
 
+  it.each([['day', BEFORE_DUSK, 'night'], ['night', BEFORE_DUSK + 12 * HOUR, 'day']])(
+    'opened in the last of the %s, it takes the next piece when the hour turns before the file is there',
+    async (_, at, piece) => {
+      files.state.delay = 5000
+      start({ at: at + 58_000 })
+      page.music.press()
+      await page.run(4000)
+      expect(files.asked).toHaveLength(1)
+      await page.run(10_000)
+      expect(page.out.heard).toHaveLength(1)
+      expect(page.piece()).toBe(piece)
+    },
+  )
+
   it('off at dusk, it opens with the new piece', async () => {
     start({ at: BEFORE_DUSK })
     page.music.press()
@@ -242,6 +257,19 @@ describe('from page to page', () => {
     expect(page.out.heard.at(-1)!.from).toBe(77)
   })
 
+  it('back from the cache in a tour, takes the piece of the hour, not the one it had heard', async () => {
+    start({ at: BEFORE_DUSK, touring: true })
+    page.music.press()
+    await page.run(5000)
+    leave()
+    expect(record()).toMatchObject({ on: true, piece: 'day' })
+    vi.setSystemTime(BEFORE_DUSK + 120_000)
+    comeBack()
+    await page.run(400)
+    expect(page.piece()).toBe('night')
+    expect(page.out.heard.at(-1)!.from).toBe(0)
+  })
+
   it('back from the cache, is off when it was turned off on the other page', async () => {
     start()
     page.music.press()
@@ -300,6 +328,12 @@ describe('out of sight', () => {
 
 describe('when the music cannot be had', () => {
   const failed = { state: 'off', failed: true }
+  const FAULTS: [string, (key: PieceKey) => Promise<Response>][] = [
+    ['404', async () => new Response('', { status: 404 })],
+    ['damaged', async (key) => new Response(new Uint8Array(PIECES[key].bytes).fill(1))],
+    ['silent', () => new Promise(() => {})],
+  ]
+  const asked = (key: PieceKey) => files.asked.filter((a) => a.key === key).length
   /** Data in small pieces for as long as the page listens. */
   const trickle = (every: number, most = Infinity) => async (_: unknown, init: RequestInit) => {
     let sent = 0
@@ -319,11 +353,11 @@ describe('when the music cannot be had', () => {
     ['offline', async () => Promise.reject(new TypeError('Failed to fetch'))],
     ['cut short', async () => new Response(new Uint8Array(PIECES.day.bytes - 1))],
     ['damaged in the middle', async () => new Response(new Uint8Array(PIECES.day.bytes).fill(1))],
-  ])('%s: off at once, and a press later it plays', async (_, reply) => {
+  ])('%s: off within a second, and a press later it plays', async (_, reply) => {
     files.state.reply = reply
     start()
     page.music.press()
-    await page.run(100)
+    await page.run(LEAVING_MS + 100)
     expect(page.now()).toMatchObject(failed)
     await page.run(60_000)
     expect(files.asked).toHaveLength(1)
@@ -338,7 +372,7 @@ describe('when the music cannot be had', () => {
     files.state.reply = async () => new Response(new Uint8Array(PIECES.day.bytes).fill(1))
     start()
     page.music.press()
-    await page.run(100)
+    await page.run(LEAVING_MS + 100)
     files.state.reply = undefined
     page.music.press()
     await page.run(200)
@@ -349,7 +383,7 @@ describe('when the music cannot be had', () => {
     files.state.reply = () => new Promise(() => {})
     start()
     page.music.press()
-    await page.run(10_400)
+    await page.run(10_400 + LEAVING_MS)
     expect(page.now().state).toBe('opening')
     await page.run(200)
     expect(page.now()).toMatchObject(failed)
@@ -359,7 +393,7 @@ describe('when the music cannot be had', () => {
     files.state.reply = trickle(1000, 5)
     start()
     page.music.press()
-    await page.run(15_400)
+    await page.run(15_400 + LEAVING_MS)
     expect(page.now().state).toBe('opening')
     await page.run(200)
     expect(page.now()).toMatchObject(failed)
@@ -391,7 +425,7 @@ describe('when the music cannot be had', () => {
     start()
     page.out.answer = new DOMException('', 'NotSupportedError')
     page.music.press()
-    await page.run(200)
+    await page.run(LEAVING_MS + 200)
     expect(page.now()).toMatchObject(failed)
   })
 
@@ -401,8 +435,7 @@ describe('when the music cannot be had', () => {
     await page.run(1000)
     files.state.reply = () => new Promise(() => {})
     await page.run(60_000)
-    const asked = files.asked[1].time
-    await page.run(asked + 10_400 - performance.now())
+    await page.run(files.asked[1].time + 10_400 + LEAVING_MS - performance.now())
     expect(page.piece()).toBe('day')
     await page.run(200)
     expect(page.now()).toMatchObject(failed)
@@ -412,5 +445,124 @@ describe('when the music cannot be had', () => {
     page.music.press()
     await page.run(300)
     expect(page.piece()).toBe('night')
+  })
+
+  describe.each(FAULTS)('out of sight at dusk, the new piece %s', (_, reply) => {
+    const HIDDEN: [string, () => Promise<void>][] = [
+      ['playing', async () => {}],
+      ['refused', async () => {
+        page.out.answer = 'refused'
+        page.music.press()
+        page.music.press()
+        await page.run(200)
+        expect(page.now().state).toBe('refused')
+      }],
+    ]
+    beforeEach(async () => {
+      start({ at: BEFORE_DUSK })
+      page.music.press()
+      await page.run(1000)
+    })
+
+    it.each(HIDDEN)('%s before: asks for it once, however long it stays and however often it comes and goes', async (from, prepare) => {
+      await prepare()
+      files.state.reply = reply
+      show(true)
+      await page.run(6 * 60_000)
+      expect(asked('night')).toBe(1)
+      expect(page.now().failed).toBe(false)
+      show(false)
+      await page.run(12_000)
+      const once = from === 'refused' ? 1 : 2
+      expect(asked('night')).toBe(once)
+      if (from === 'playing') expect(page.now()).toMatchObject(failed)
+      for (let i = 0; i < 5; i++) {
+        show(!document.hidden)
+        await page.run(30_000)
+      }
+      expect(asked('night')).toBe(once)
+      // The visitor asks again: it plays.
+      page.out.answer = 'playing'
+      files.state.reply = undefined
+      show(false)
+      page.music.press()
+      await page.run(300)
+      expect(page.piece()).toBe('night')
+      expect(asked('night')).toBe(once + 1)
+    })
+
+    it('asks once more when the hour turns to it the next day', async () => {
+      files.state.reply = reply
+      show(true)
+      await page.run(5 * 60_000)
+      await page.run(24 * HOUR)
+      expect(asked('night')).toBe(2)
+      expect(asked('day')).toBe(1)
+    })
+  })
+
+  describe('a browser that breaks the download off before it says that it leaves', () => {
+    /** The download breaks as it does on a reload: with a TypeError, a moment before `pagehide`. */
+    let breakOff: () => void
+    const breaking = () => new Promise<Response>((_, no) => (breakOff = () => no(new TypeError('network error'))))
+
+    it('while opening: it is still on, and goes on by itself on the next page', async () => {
+      files.state.reply = breaking
+      start()
+      page.music.press()
+      await page.run(500)
+      breakOff()
+      await page.run(1)
+      leave()
+      await page.run(1000)
+      expect(record()).toMatchObject({ on: true })
+      page.music.dispose()
+      files.state.reply = undefined
+      start()
+      await page.run(300)
+      expect(page.piece()).toBe('day')
+    })
+
+    it('while the next piece comes: it is still on, and the new page plays that piece', async () => {
+      start({ at: BEFORE_DUSK })
+      page.music.press()
+      await page.run(55_000)
+      files.state.reply = breaking
+      await page.run(10_000)
+      breakOff()
+      await page.run(1)
+      leave()
+      await page.run(1000)
+      expect(record()).toMatchObject({ on: true, piece: 'day' })
+      page.music.dispose()
+      files.state.reply = undefined
+      start({ at: BEFORE_DUSK + 70_000 })
+      await page.run(300)
+      expect(page.piece()).toBe('night')
+    })
+
+    it('without leaving it is a failure like any other', async () => {
+      files.state.reply = breaking
+      start()
+      page.music.press()
+      await page.run(500)
+      breakOff()
+      await page.run(LEAVING_MS + 1)
+      expect(page.now()).toMatchObject(failed)
+      expect(record()).toMatchObject({ on: false })
+    })
+
+    it('a press meanwhile turns it off, without a word about a failure', async () => {
+      files.state.reply = breaking
+      start()
+      page.music.press()
+      await page.run(500)
+      breakOff()
+      await page.run(10)
+      page.music.press()
+      await page.run(1000)
+      expect(page.now()).toMatchObject({ state: 'off', failed: false })
+      expect(files.asked).toHaveLength(1)
+    })
   })
 })
