@@ -1,0 +1,24 @@
+---
+// A small panel over the page that a button opens: a few lines and links that are there when asked for. See
+// lib/ui/popover.ts for how it opens and closes; a page's script calls `mountPopovers()`. A page that uses it brings
+// its styles, components/ui/popover.css (they are not among the site's, which every page loads).
+//
+//   <Popover label="曲目和署名" id="music-credits">…</Popover>
+import Button from './Button.astro'
+import type { ButtonSize, ButtonVariant } from '../../lib/ui/button'
+
+interface Props {
+  /** The words on the button, and the panel's name. */
+  label: string
+  id: string
+  variant?: ButtonVariant
+  size?: ButtonSize
+  class?: string
+}
+const { label, id, variant = 'quiet', size, class: className } = Astro.props
+---
+
+<div class:list={['ui-popover-host', className]}>
+  <Button variant={variant} size={size} aria-expanded="false" aria-controls={id}>{label}</Button>
+  <div class="ui-popover" id={id} role="group" aria-label={label}><slot /></div>
+</div>
