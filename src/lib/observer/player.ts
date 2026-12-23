@@ -5,7 +5,7 @@ import { campusFeed } from './feed'
 import { guessProgram, type Ending, type Guess } from './guess'
 import { current, type Sample } from './protocol'
 import { Failure, read } from './read'
-import { activityName, advance, ahead, beginTour, calendarLine, check, missing, plan, roomName, spotOf, status, type Tour } from './tour'
+import { activityName, advance, ahead, beginTour, calendarLine, check, missing, plan, quiet, roomName, spotOf, status, type Tour } from './tour'
 import { campusPicture, mountView, pictures, roomPicture, type Scene } from './view'
 
 /** How long the quiet campus is explained before the first drawing. */
@@ -41,7 +41,18 @@ const troubles: Record<string, string> = {
 }
 /** The page is older than the school's answers, or newer. Only loading it again can help. */
 const OUTDATED = 'UNSUPPORTED_FORMAT'
-const explain = (code: string) => troubles[code] ?? troubles.network
+/** The same code can be about the campus, the list of drawings or, if nothing is said, the drawing on screen. */
+const unsure = {
+  campus: '暂时无法确认校园现场，正在自动重试。',
+  program: '暂时无法确认哪些画可以公开，请稍后重试。',
+  drawing: troubles.POLICY_UNKNOWN,
+}
+function explain(code: string, about: keyof typeof unsure = 'drawing') {
+  if (code === 'POLICY_UNKNOWN') return unsure[about]
+  // The campus has no drawings to prepare.
+  if (about === 'campus' && code.startsWith('PROGRAM_')) return troubles.SOURCE_DOWN
+  return troubles[code] ?? troubles.invalid
+}
 
 type Mode = 'opening' | 'intro' | 'tour' | 'guess' | 'end'
 interface Program {
@@ -293,13 +304,13 @@ export function mountObserver(root: HTMLElement) {
     if (next === 'partial') return { ...at, title: '现场资料不完整', line: now + '不用再等，也可以重试。', offer: 'retry' }
     if (how === 'trouble') {
       const offer = program!.code === OUTDATED ? 'enter' : 'retry'
-      return { ...at, title: '校园里现在很安静', line: calendarLine(s) + explain(program!.code), offer }
+      return { ...at, title: quiet(s), line: calendarLine(s) + explain(program!.code, 'program'), offer }
     }
     if (how === 'partial') return { ...at, title: '现场恢复了', line: now + '点“重新进入”重新开始。', offer: 'enter' }
     const none = how === 'empty' ? '现在没有可以看的画，不用再等了。' : '不用再等了。'
     return {
       ...at,
-      title: how === 'empty' ? '校园里现在很安静' : '现在没有公开活动',
+      title: how === 'empty' ? quiet(s) : '现在没有公开活动',
       line: calendarLine(s) + now + none,
     }
   }
@@ -308,12 +319,12 @@ export function mountObserver(root: HTMLElement) {
     if (suspended) return suspended === 'offline' ? { message: explain('offline') } : {}
     if (mode === 'guess') return guess!.fault ? { message: explain(guess!.fault) } : guess!.scene()
     const { sample, trouble } = feed
-    if (!sample) return trouble ? { message: explain(trouble) } : { loading: true }
+    if (!sample) return trouble ? { message: explain(trouble, 'campus') } : { loading: true }
     if (!overviewReady(sample) || mode === 'opening') return { loading: true }
     if (mode === 'tour') return guided(sample)
     if (mode === 'end') return ending(sample)
     const line = calendarLine(sample) + status(sample) + (guess ? '先来猜猜美术社的画。' : '')
-    return { ...overview(sample), title: '校园里现在很安静', line }
+    return { ...overview(sample), title: quiet(sample), line }
   }
 
   /** Shows or hides a control; the keyboard's place is not lost with it. */

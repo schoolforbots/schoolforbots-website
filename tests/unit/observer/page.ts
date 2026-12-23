@@ -3,7 +3,7 @@ import { createObserver } from '../../../scripts/mock-observer.mjs'
 import { mountObserver } from '../../../src/lib/observer/player'
 
 type Answer = [status: number, body: unknown]
-type Before = (route: string, at: string | null, answer: () => Answer) => Promise<Answer | undefined> | undefined
+type Before = (route: string, at: string | null, answer: () => Answer) => Promise<Answer | Response | undefined> | undefined
 
 /** /watch/ in a scenario, under fake timers, with the mock school behind `fetch`. */
 export function watch(scenario: string, before?: Before, state?: object) {
@@ -42,8 +42,10 @@ export function watch(scenario: string, before?: Before, state?: object) {
         if (!hooks.deaf) init.signal!.addEventListener('abort', () => reject(Error('aborted')))
       })
     if (trip) await Promise.race([travel(), aborted()])
-    const [status, body] = (given && (await Promise.race([given, aborted()]))) ?? answer()
+    const reply = (given && (await Promise.race([given, aborted()]))) ?? answer()
     if (trip) await Promise.race([travel(), aborted()])
+    if (reply instanceof Response) return reply
+    const [status, body] = reply
     return Response.json(body, { status })
   })
   const dispose = mountObserver(root)

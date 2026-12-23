@@ -66,6 +66,9 @@ export function status(s: Sample): string {
   return missing(s) + s.activities.map((a) => `${roomName(a)}有 ${a.count} 人${activityName(a)}`).join('、') + '。'
 }
 
+/** The title when nothing is going on. With people still about the campus is not called quiet. */
+export const quiet = (s: Sample) => (s.places.length ? '现在没有公开活动' : '校园里现在很安静')
+
 /** Why it is quiet, by the calendar. */
 export function calendarLine({ calendar: c, serverNow }: Sample): string {
   const next = c.nextSchoolDay && schoolDayName(new Date(c.nextSchoolDay + 'T12:00:00+08:00'), new Date(serverNow))
