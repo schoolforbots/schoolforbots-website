@@ -5,7 +5,8 @@
  *
  * It closes with its button, with Escape (the focus goes back to the button), with a press elsewhere, and when the
  * keyboard's focus leaves it. That Escape is the panel's alone: the page's own keys do not hear it. It opens to the
- * side of its button, above or below, with more room, and never past the edge of the window.
+ * side of its button, above or below, with more room, and never past the edge of the window or under the page's top
+ * bar, also when the page is scrolled with it open. What does not fit is scrolled inside it.
  */
 const HOST = 'ui-popover-host'
 const PANEL = 'ui-popover'
@@ -25,9 +26,12 @@ export function mountPopover(host: HTMLElement, signal?: AbortSignal): void {
     if (open) place()
   }
   function place() {
+    const { scrollTop } = panel
     panel.style.maxHeight = panel.style.translate = ''
     const at = host.getBoundingClientRect()
-    const above = at.top - 2 * EDGE
+    // A page with a bar over its top says so where it says how far to scroll to a heading.
+    const top = Math.max(EDGE, parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0)
+    const above = at.top - top - EDGE
     const below = win.innerHeight - at.bottom - 2 * EDGE
     const up = panel.offsetHeight > below && above > below
     host.dataset.side = up ? 'above' : 'below'
@@ -35,9 +39,11 @@ export function mountPopover(host: HTMLElement, signal?: AbortSignal): void {
     // Its right edge is the host's; it moves over where the left one would be outside.
     const out = EDGE - (at.right - panel.offsetWidth)
     if (out > 0) panel.style.translate = `${out}px 0`
+    panel.scrollTop = scrollTop
   }
 
   const listen = { signal }
+  for (const moved of ['scroll', 'resize']) win.addEventListener(moved, () => isOpen() && place(), { signal, passive: true })
   opener.addEventListener('click', () => set(!isOpen()), listen)
   doc.addEventListener('click', (e) => isOpen() && !host.contains(e.target as Node) && set(false), listen)
   host.addEventListener('focusout', (e) => {

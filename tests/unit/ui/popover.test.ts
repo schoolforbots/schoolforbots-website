@@ -61,6 +61,27 @@ describe('popover', () => {
     expect(document.activeElement).toBe(get('#after'))
   })
 
+  it('stays clear of the top bar the page declares, also when the page is scrolled', () => {
+    const host = get('.ui-popover-host')
+    let top = 500
+    host.getBoundingClientRect = () => ({ top, bottom: top + 44, right: 380 }) as DOMRect
+    Object.defineProperty(get('#p'), 'offsetHeight', { value: 400 })
+    vi.stubGlobal('innerHeight', 720)
+    opener().click()
+    expect(host.dataset.side).toBe('above')
+    expect(get('#p').style.maxHeight).toBe('484px')
+    document.documentElement.style.scrollPaddingTop = '88px'
+    top = 450
+    window.dispatchEvent(new Event('scroll'))
+    expect(get('#p').style.maxHeight).toBe('354px')
+    top = 200
+    window.dispatchEvent(new Event('scroll'))
+    expect(host.dataset.side).toBe('below')
+    expect(get('#p').style.maxHeight).toBe('460px')
+    document.documentElement.style.scrollPaddingTop = ''
+    vi.unstubAllGlobals()
+  })
+
   it('closes when the keyboard walks out of it, not within it', () => {
     opener().focus()
     opener().click()
