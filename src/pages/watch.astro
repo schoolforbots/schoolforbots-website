@@ -7,11 +7,14 @@ import '../components/ui/notice.css'
 import '../components/ui/replay.css'
 import '../components/ui/participant-legend.css'
 import '../components/ui/skeleton.css'
+import '../components/ui/popover.css'
 import Button from '../components/ui/Button.astro'
 import ReplayScrubber from '../components/ui/ReplayScrubber.astro'
 import Skeleton from '../components/ui/Skeleton.astro'
 import Badge from '../components/ui/Badge.astro'
 import Notice from '../components/ui/Notice.astro'
+import MusicButton from '../components/music/MusicButton.astro'
+import MusicLine from '../components/music/MusicLine.astro'
 import Radio from '@lucide/astro/icons/radio'
 import { navCta } from '../config/nav'
 import MapIcon from '@lucide/astro/icons/map'
@@ -35,6 +38,7 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
       <header>
         <h1><Radio size={20} aria-hidden="true" />校园观察员</h1>
         <Badge tone="num" data-kind hidden />
+        <MusicButton compact />
         <Button href="/live/" variant="quiet" size="sm" pill icon={MapIcon} data-tour-explore>校园实况</Button>
       </header>
       <section class="screen" aria-label="校园画面" tabindex="-1" data-screen>
@@ -52,6 +56,7 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
           <noscript>请打开 JavaScript 观看，或回到<a href="/">首页</a>。</noscript>
         </div>
       </section>
+      <MusicLine class="music" />
       <footer>
         <div class="details">
           <span data-time></span>
@@ -73,10 +78,12 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
     </main> : <p>观察员暂时休息，<a href="/live/">去校园全景自己逛逛</a>。</p>}
     <script>
       import { placeholderWhileLeaving } from '../lib/page-placeholder'
+      import { mountMusic } from '../lib/music/music-mount'
       import { mountObserver } from '../lib/observer/player'
       placeholderWhileLeaving()
       if (import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off') {
-        mountObserver(document.querySelector<HTMLElement>('[data-watch]')!)
+        const music = mountMusic(document, true)
+        mountObserver(document.querySelector<HTMLElement>('[data-watch]')!, music.tour)
       }
     </script>
   </body>
@@ -100,7 +107,7 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
     --touch: 2.75rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(10rem, 1fr) auto;
+    grid-template-rows: auto minmax(10rem, 1fr) auto auto;
     height: 100vh;
     height: 100dvh;
     max-width: var(--sfb-activity-width-wide);
@@ -115,7 +122,17 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
   }
   header, footer { padding-block: var(--gap); }
   h1 { font-size: clamp(1rem, 2vw, 1.25rem); margin: 0; }
-  header :global(a) { margin-left: auto; min-height: var(--touch); }
+  header :global([data-music-button]) { margin-left: auto; }
+  header :global(a) { min-height: var(--touch); }
+  main > :global(.music) { margin-top: calc(var(--gap) / 2); }
+  main > :global(.music) + footer { padding-top: 0; }
+  /* With room for it, the music's line ends the header's row. */
+  @media (min-width: 64rem) {
+    main { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--gap); grid-template-rows: auto minmax(10rem, 1fr) auto; }
+    main > :global(.music) { grid-area: 1 / 2; width: 22rem; margin-top: 0; }
+    main > :global(.music) :global([data-music-line]) { text-align: end; }
+    .screen, footer, main > :global(.music) + footer { grid-column: 1 / -1; padding-top: var(--gap); }
+  }
   .screen {
     position: relative;
     isolation: isolate;
@@ -221,7 +238,7 @@ const enabled = import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off'
     label { flex-basis: 100%; }
   }
   @media (max-height: 30rem) {
-    main { --gap: 0.25rem; grid-template-rows: auto minmax(8rem, 1fr) auto; }
+    main { --gap: 0.25rem; grid-template-rows: auto minmax(8rem, 1fr) auto auto; }
     .words { height: 3.25em; font-size: var(--small); }
   }
 </style>

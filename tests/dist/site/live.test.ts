@@ -46,6 +46,27 @@ describe('the live campus page', () => {
     expect(root.querySelector('[data-tour-next], [data-live-timeline], audio, video')).toBeNull()
   })
 
+  it('has its music off, with one button for it, and the credits a press away, there and on the page to watch', () => {
+    for (const path of ['/live/', ...(process.env.PUBLIC_CAMPUS_TOUR === 'off' ? [] : ['/watch/'])]) {
+      const page = readPage(path)
+      const buttons = page.querySelectorAll('button[data-music-button]')
+      expect(buttons, path).toHaveLength(1)
+      expect(buttons[0].getAttribute('data-state')).toBe('off')
+      expect(buttons[0].getAttribute('aria-pressed')).toBe('false')
+      expect(buttons[0].getAttribute('aria-label')).toBe('背景音乐：关')
+      expect(text(page.querySelector('[data-music-line]'))).toBe('背景音乐关着')
+      const credits = page.getElementById('music-credits')!
+      expect(page.querySelector('button[aria-controls="music-credits"][aria-expanded="false"]')).not.toBeNull()
+      for (const words of ['Easy Lemon', 'Gymnopedie No. 1', 'Kevin MacLeod', 'Erik Satie', 'incompetech.com', 'CC BY 4.0']) expect(text(credits)).toContain(words)
+      expect(credits.querySelectorAll('a[href^="https://creativecommons.org/licenses/by/4.0/"]')).toHaveLength(2)
+      expect(page.querySelector('audio, link[href$=".mp3"]')).toBeNull()
+    }
+  })
+
+  it('serves the music and its licence itself', () => {
+    for (const file of ['easy-lemon.mp3', 'gymnopedie-no-1.mp3', 'LICENSE.md']) expect(distExists('school-assets/music/' + file), file).toBe(true)
+  })
+
   it('has no switch over the map; the map and timeline, the wall, the clubs, then the school overview', () => {
     const page = doc().querySelector('[data-live-page]')!
     expect(page.querySelector('[role="tablist"], [role="tab"], [role="tabpanel"]')).toBeNull()

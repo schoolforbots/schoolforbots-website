@@ -1,0 +1,64 @@
+---
+// The button that turns the campus music on and off (lib/music/music-mount.ts). Each of its four states has an icon of
+// its own shape and words of the same length, so nothing moves when it changes. `compact`: only the icon on a narrow
+// screen; its name says the state there as everywhere. A press before the page's script has come is written down on the
+// button, and the script answers it.
+import VolumeX from '@lucide/astro/icons/volume-x'
+import LoaderCircle from '@lucide/astro/icons/loader-circle'
+import Volume2 from '@lucide/astro/icons/volume-2'
+import Pointer from '@lucide/astro/icons/pointer'
+import Button from '../ui/Button.astro'
+import { MUSIC_WORDS, musicName } from '../../lib/music/words'
+
+interface Props {
+  compact?: boolean
+}
+const { compact = false } = Astro.props
+const icons = { off: VolumeX, opening: LoaderCircle, on: Volume2, refused: Pointer }
+---
+
+<Button class="music-button" variant="quiet" pill aria-pressed="false" label={musicName('off')} data-music-button data-state="off" data-compact={compact || undefined} onclick="this.toggleAttribute('data-pressed')">
+  {Object.entries(icons).map(([state, Icon]) => <Icon size={18} aria-hidden="true" data-when={state} />)}
+  <span class="words" data-music-words>{MUSIC_WORDS.off}</span>
+</Button>
+
+<style>
+  .music-button {
+    --ui-button-height: 2.75rem;
+    --ui-button-inline: 0.875rem;
+  }
+  .music-button :global([data-when]) {
+    display: none;
+  }
+  .music-button[data-state='off'] :global([data-when='off']),
+  .music-button[data-state='opening'] :global([data-when='opening']),
+  .music-button[data-state='on'] :global([data-when='on']),
+  .music-button[data-state='refused'] :global([data-when='refused']) {
+    display: block;
+  }
+  .music-button :global([data-when='opening']) {
+    animation: turn 0.8s linear infinite;
+  }
+  .music-button[data-state='refused'] {
+    border-color: var(--sfb-highlight);
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @media (max-width: 63.99rem) {
+    .music-button[data-compact] {
+      width: var(--ui-button-height);
+      --ui-button-inline: 0;
+    }
+    .music-button[data-compact] .words {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .music-button :global([data-when='opening']) {
+      animation: none;
+    }
+  }
+</style>

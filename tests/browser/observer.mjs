@@ -622,7 +622,7 @@ const scenarios = {
     const { keyboard } = t.page
     const focused = () => t.page.evaluate(() => document.activeElement.outerHTML.slice(0, 300))
     await t.until({ picture: 'art' })
-    for (const name of [/data-tour-explore/, /data-tour-toggle/, /data-exit/, /type="range"/]) {
+    for (const name of [/data-music-button/, /data-tour-explore/, /aria-controls="music-credits"/, /data-tour-toggle/, /data-exit/, /type="range"/]) {
       await keyboard.press('Tab')
       assert.match(await focused(), name)
     }
@@ -639,6 +639,61 @@ const scenarios = {
     await keyboard.press('Enter')
     await t.until({ title: '已退出导览' })
     assert.match(await focused(), /data-screen/, 'the focus stays in the page when its button goes away')
+  },
+  /** The music is switched beside the tour, never with it. Here nobody listens: what it says is looked at. */
+  async 'music beside a paused tour'(t) {
+    const { keyboard } = t.page
+    const credits = t.page.locator('#music-credits')
+    await t.until({ picture: 'art' })
+    await t.click('tour-toggle')
+    await t.music('off')
+    assert.equal((await t.songs()).length, 0, 'nothing is downloaded before the press')
+    await t.part('music-button').focus()
+    await keyboard.press('Space')
+    await t.music('on')
+    await t.shot()
+    await keyboard.press('Enter')
+    await t.music('off')
+    await t.says('tour-toggle', '继续')
+    await t.page.getByRole('button', { name: '曲目和署名' }).click()
+    await credits.waitFor()
+    assert.match(await credits.innerText(), /Easy Lemon[^]*Kevin MacLeod[^]*Gymnopedie No\. 1[^]*Erik Satie/)
+    await t.click('tour-toggle')
+    await credits.waitFor({ state: 'hidden' })
+    await t.page.getByRole('button', { name: '曲目和署名' }).click()
+    await keyboard.press('Escape')
+    await credits.waitFor({ state: 'hidden' })
+    await t.says('tour-toggle', '暂停')
+    assert.equal((await t.songs()).length, 1, 'one download for all of it')
+  },
+  async 'music that goes on when the page is opened anew'(t) {
+    await t.click('music-button')
+    await t.music('on')
+    await t.page.waitForTimeout(1500)
+    await t.page.reload()
+    // By itself or with one more press: that is for the browser to say. It never claims to be on without sound.
+    await t.page.locator('[data-music-button]:is([data-state="on"], [data-state="refused"])').waitFor()
+    if (await t.page.locator('[data-music-button][data-state="refused"]').count()) await t.click('music-button')
+    await t.music('on')
+    const { on, at } = await t.page.evaluate(() => JSON.parse(sessionStorage.getItem('sfb-campus-music')))
+    assert(on && at >= 1, `it went on from ${at} s`)
+  },
+  async 'music that is not there'(t) {
+    await t.click('music-button')
+    await t.music('off', '音乐暂时放不了，可以再点。')
+    await t.shot()
+    await t.until({ picture: 'art' })
+    t.visitor.missing = undefined
+    await t.click('music-button')
+    await t.music('on')
+  },
+  async 'music the browser holds back'(t) {
+    await t.click('music-button')
+    await t.music('refused', '声音被拦住了，请再点一下。')
+    await t.shot()
+    await t.page.evaluate(() => window.allow())
+    await t.click('music-button')
+    await t.music('on')
   },
   /** With one source missing a sample lasts a second, so a slow network must not leave gaps. */
   ...Object.fromEntries(
@@ -738,6 +793,13 @@ const scenarios = {
 }
 
 /** Which mock scenario a test starts in, if not the quiet midnight, and what else its page is given. */
+/** In the page: no sound without another press, until `allow()`. */
+function holdBack() {
+  const { play } = HTMLMediaElement.prototype
+  HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException('', 'NotAllowedError'))
+  window.allow = () => (HTMLMediaElement.prototype.play = play)
+}
+
 const settings = {
   'quiet night, no drawings': { school: 'empty' },
   'night with people about but no activity': { school: 'presence' },
@@ -766,6 +828,8 @@ const settings = {
   'a campus that is cut off again and again': { school: 'crowded', state: { cut: 2300, delay: 100 } },
   'a campus that is cut off and then gone': { school: 'crowded', state: { cut: 2300, delay: 100 }, noisy: true },
   ...Object.fromEntries(cases.map(([kind, , , view]) => [`${kind} over ${view}`, { school: 'lesson', noisy: true }])),
+  'music that is not there': { missing: /\.mp3$/, noisy: true },
+  'music the browser holds back': { init: holdBack },
   'reduced motion': { school: 'lesson', page: { reducedMotion: 'reduce' } },
   'a room without its picture': { school: 'lesson', noisy: true, missing: /classroom/ },
 }
@@ -777,6 +841,7 @@ function tools(page, visitor, name) {
     name,
     page,
     visitor,
+    part,
     range: part('progress').locator('input'),
     log: () => page.evaluate(() => window.seen),
     /** The requests for drawings that reached the school, or the preflights before them. */
@@ -817,6 +882,16 @@ function tools(page, visitor, name) {
         node.dispatchEvent(new Event('input', { bubbles: true }))
       }, ms),
     click: (key) => part(key).click(),
+    /** The music's button and its name in this state, and the line beside it if given. */
+    async music(state, line) {
+      const names = { off: '关', on: '开', refused: '需要再点一下' }
+      await page.locator(`[data-music-button][data-state="${state}"]`).waitFor()
+      assert.equal(await part('music-button').getAttribute('aria-label'), '背景音乐：' + names[state])
+      assert.equal(await part('music-button').getAttribute('aria-pressed'), String(state === 'on'))
+      if (line) assert.equal(await part('music-line').innerText(), line)
+    },
+    /** The downloads of the music since the page was opened. */
+    songs: () => page.evaluate(() => performance.getEntriesByType('resource').filter((x) => x.name.endsWith('.mp3')).map((x) => x.name)),
     visible: (key) => part(key).waitFor({ state: 'visible', timeout: 5000 }),
     hidden: (key) => part(key).waitFor({ state: 'hidden', timeout: 5000 }),
     says: (key, words) => page.waitForFunction(([key, words]) => document.querySelector(`[data-${key}]`).textContent.trim() === words, [key, words]),
@@ -850,7 +925,7 @@ const browser = await chromium.launch({ channel: 'chrome' })
 const began = Date.now()
 
 async function run(name, [size, viewport]) {
-  const { school: scenario = 'guess', noisy, missing, before, state, page: options } = settings[name] ?? {}
+  const { school: scenario = 'guess', noisy, missing, before, state, init, page: options } = settings[name] ?? {}
   const visitor = await school.visit(scenario)
   visitor.missing = missing
   Object.assign(visitor.observer.state, state)
@@ -863,12 +938,15 @@ async function run(name, [size, viewport]) {
   page.on('request', (r) => {
     // Named here even when the browser does not follow it. What reached the school is looked at in the end.
     if (r.redirectedFrom()) return
-    const { hostname, port, pathname } = new URL(r.url())
+    const { protocol, hostname, port, pathname } = new URL(r.url())
+    // The music is played from what has been downloaded.
+    if (protocol === 'blob:') return
     if (hostname !== 'localhost') problems.push('asked another host: ' + hostname)
     if (r.method() !== 'GET') problems.push(`${r.method()} ${pathname}`)
     if (port === String(PORT) && !/^\/v1\/observer\/(environment|current|frame)$/.test(pathname)) problems.push('asked for ' + pathname)
   })
   await page.addInitScript(record)
+  if (init) await page.addInitScript(init)
   try {
     await page.goto(visitor.origin + '/watch/')
     await scenarios[name](tools(page, visitor, `${name.replaceAll(/\W+/g, '-')}-${size}`))
