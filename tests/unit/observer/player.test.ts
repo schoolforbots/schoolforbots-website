@@ -27,6 +27,33 @@ const offered = () => {
 }
 const ART = /蜡烛|太阳|小船|创作于|记录于|猜猜|看看这幅画/
 
+describe('what the page is told of the tour', () => {
+  it('that it is over, that dragging back takes it up again, and that leaving ends it', async () => {
+    const told: boolean[] = []
+    const { seek, get, advance } = open('guess', undefined, undefined, (on) => told.push(on))
+    await toDrawing()
+    get('tour-toggle').click()
+    await advance(500)
+    expect(told).toEqual([])
+    get('exit').click()
+    expect(told).toEqual([false])
+    seek(3000)
+    expect(told).toEqual([false, true])
+    get('exit').click()
+    expect(told).toEqual([false, true, false])
+  })
+
+  it('that a retry which starts it anew does, too', async () => {
+    const told: boolean[] = []
+    const { until, get, observer } = open('partial', undefined, undefined, (on) => told.push(on))
+    await until(() => !get('retry').hidden)
+    expect(told).toEqual([false])
+    observer.state.missing = null
+    get('retry').click()
+    expect(told).toEqual([false, true])
+  })
+})
+
 describe('midnight', () => {
   it('explains the quiet, plays two drawings, asks for no answer early and returns to a new sample', async () => {
     const { get, advance, requests, frames, seen } = open('three')

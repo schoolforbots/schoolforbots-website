@@ -1,6 +1,9 @@
 ---
 import Play from '@lucide/astro/icons/play'
 import CampusStage from '../ui/CampusStage.astro'
+import '../ui/popover.css'
+import MusicButton from '../music/MusicButton.astro'
+import MusicLine from '../music/MusicLine.astro'
 // The live campus page: a bird's-eye picture of the school with everyone in class
 // or in the club drawn where they are, and every other student in the dorm,
 // connected or not (lib/live/live-mount.ts), and under it today's timeline; then the
@@ -49,6 +52,7 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     {import.meta.env.PUBLIC_CAMPUS_TOUR !== 'off' && (
       <Button size="sm" pill variant="primary" icon={Play} href="/watch/">跟观察员看校园</Button>
     )}
+    <div class="music" data-campus-music data-pagefind-ignore><MusicButton /><MusicLine class="music-words" /></div>
     <span class="status" data-live-status data-state="loading"><i aria-hidden="true"></i><span><Skeleton shape="word" width={2} inline what="连接状态" /></span></span>
   </header>
 
@@ -117,8 +121,10 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
 </div>
 
 <script>
+  import { mountMusic } from '../../lib/music/music-mount'
   import { mountLivePage } from '../../lib/live/live-mount'
   import { mountWallFeed } from '../../lib/wall/wall-feed'
+  mountMusic()
   mountLivePage()
   mountWallFeed()
 </script>
@@ -152,6 +158,23 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
     margin-inline-start: auto;
     color: var(--sfb-mute);
     font-size: 0.875rem;
+  }
+  /* The music: a row of its own under the title, the same height whatever it says; in the title's where there is room. */
+  .music {
+    display: flex;
+    flex: 1 0 100%;
+    order: 1;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .music :global(.music-words) {
+    flex: 1;
+  }
+  @media (min-width: 72rem) {
+    .music {
+      flex: 0 1 27rem;
+      order: 0;
+    }
   }
   .status i {
     width: 0.5rem;

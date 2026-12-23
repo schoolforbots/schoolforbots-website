@@ -1,0 +1,76 @@
+---
+// Beside the music's button: what it is doing, or why it is not heard, and who made the music. Always as high as the
+// button that opens the credits, whatever the words.
+import Popover from '../ui/Popover.astro'
+import { PIECES } from '../../lib/music/pieces'
+import { musicLine } from '../../lib/music/words'
+
+interface Props {
+  class?: string
+}
+const { class: className } = Astro.props
+const when = { day: '白天放的', night: '夜晚放的' }
+const pieces = Object.entries(PIECES).map(([key, { credit }]) => ({ when: when[key as keyof typeof PIECES], ...credit }))
+const site = (url: string) => new URL(url).hostname
+---
+
+<div class:list={['music-line', className]}>
+  <p role="status" data-music-line>{musicLine({ state: 'off', piece: null, failed: false }, undefined)}</p>
+  <Popover label="曲目和署名" id="music-credits" class="credits">
+    <ul>
+      {pieces.map((p) => (
+        <li>
+          <strong lang="en">{p.title}</strong><span>（{p.when}）</span>
+          <span class="row">作者：<span lang="en">{p.artist}</span>{p.composer && <>，原作曲：<span lang="en">{p.composer}</span></>}</span>
+          <span class="row">来源：<a href={p.source} target="_blank" rel="noopener">{site(p.source)}</a></span>
+          <span class="row">授权：<a href={p.licenseUrl} target="_blank" rel="noopener license">{p.license}</a></span>
+          <span class="row">改动：{p.changes}</span>
+        </li>
+      ))}
+    </ul>
+  </Popover>
+</div>
+
+<style>
+  .music-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  p {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+  .music-line :global(.credits > .ui-button) {
+    --ui-button-height: 2.75rem;
+    --ui-button-inline: 0.75rem;
+  }
+  ul {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    margin: 0;
+  }
+  li + li {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--sfb-line);
+  }
+  .row {
+    display: block;
+    color: var(--sfb-mute);
+  }
+  a {
+    color: var(--sfb-link);
+    text-underline-offset: 0.2em;
+  }
+</style>

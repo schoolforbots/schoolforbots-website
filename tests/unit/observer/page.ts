@@ -6,7 +6,7 @@ type Answer = [status: number, body: unknown]
 type Before = (route: string, at: string | null, answer: () => Answer) => Promise<Answer | Response | undefined> | undefined
 
 /** /watch/ in a scenario, under fake timers, with the mock school behind `fetch`. */
-export function watch(scenario: string, before?: Before, state?: object) {
+export function watch(scenario: string, before?: Before, state?: object, touring?: (on: boolean) => void) {
   vi.useFakeTimers()
   vi.setSystemTime(Date.parse('2027-01-14T16:00:05Z'))
   vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue()
@@ -48,7 +48,7 @@ export function watch(scenario: string, before?: Before, state?: object) {
     const [status, body] = reply
     return Response.json(body, { status })
   })
-  const dispose = mountObserver(root)
+  const dispose = mountObserver(root, touring)
   const get = <T extends HTMLElement = HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!
   const slider = root.querySelector('input')!
   const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms)

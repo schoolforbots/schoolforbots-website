@@ -65,8 +65,11 @@ interface Program {
 }
 type How = Ending | 'toured' | 'idle' | 'empty' | 'partial' | 'trouble'
 
-/** Looks at the campus first, then guides, plays the drawings or explains. It only ever reads. */
-export function mountObserver(root: HTMLElement) {
+/**
+ * Looks at the campus first, then guides, plays the drawings or explains. It only ever reads. `touring` hears when the
+ * tour is over or left, and when it is begun again; from the opening of the page until then it runs.
+ */
+export function mountObserver(root: HTMLElement, touring?: (on: boolean) => void) {
   const images = pictures()
   const view = mountView(root, images)
   const { get, screen } = view
@@ -81,6 +84,7 @@ export function mountObserver(root: HTMLElement) {
   const feed = campusFeed(arrived)
 
   let mode: Mode = 'opening'
+  let told = true
   let how: How = 'idle'
   let playing = true
   let suspended: 'hidden' | 'offline' | undefined
@@ -335,6 +339,7 @@ export function mountObserver(root: HTMLElement) {
 
   function paint() {
     if (signal.aborted) return
+    if (told !== (mode !== 'end')) touring?.((told = !told))
     const now = scene()
     view.render(now)
     if (mode === 'tour' && tour.step === 'near' && !now.picture) interrupted = true
