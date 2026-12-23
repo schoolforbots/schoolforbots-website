@@ -29,6 +29,7 @@ Node 24 or newer is required. Every command works on macOS, Linux and Windows.
 - `npm run check`: type-check the project with `astro check`.
 - `npm test`: run the unit tests.
 - `npm run make:og`: regenerate `public/og.png`; it needs CJK system fonts.
+- `node scripts/serve-acceptance.mjs`: serve a built `dist/` on this computer to check the background music: it can break or slow down the audio on request, and records every download. Its usage is at the top of the file.
 - `npm run verify`: run the type check, the unit tests, the build and the tests on `dist/`. Run it before opening a pull request.
 - `npm run check:placeholders`: check that every placeholder marker is registered in `PLACEHOLDERS.md` and every registered row still has a marker (either mistake fails the check). Unfilled blocking placeholders are only warnings here; they fail `npm run build:release`.
 
@@ -85,3 +86,5 @@ The text on the site and in these documents is for everyone who reads it: parent
 The heading font is Source Han Sans, licensed under SIL OFL 1.1; the font file and its license are in `fonts-src/`. The subset the site serves is renamed SFB Heading, because the OFL reserves the name "Source" for unmodified copies.
 
 The logos in `src/assets/frameworks/` are those of DSH (DeepSeek Harness), AstrBot and LangBot, taken from each project's official repository (DSH under MIT, AstrBot under AGPL-3.0, LangBot under Apache-2.0; the LangBot image is scaled down). They belong to their projects, and the site uses them only to show which framework is meant.
+
+The background music in `public/school-assets/music/` is by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); this repository's license does not cover it. Titles, sources and changes are in [LICENSE.md](public/school-assets/music/LICENSE.md), and on the pages under "曲目和署名".
