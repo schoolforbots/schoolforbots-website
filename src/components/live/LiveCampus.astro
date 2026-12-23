@@ -170,6 +170,23 @@ const timelineShapes = [linesNode(1, { widths: [45] }), stackNode(lane(), lane()
   .music :global(.music-words) {
     flex: 1;
   }
+  /* A row of its own for the words: beside two buttons they would break, and move the map when they change. */
+  @media (max-width: 30rem) {
+    .music {
+      flex-wrap: wrap;
+      row-gap: 0.25rem;
+    }
+    .music :global(.music-words) {
+      display: contents;
+    }
+    .music :global([data-music-line]) {
+      order: 1;
+      flex: 0 0 100%;
+    }
+    .music :global(.credits) {
+      margin-left: auto;
+    }
+  }
   @media (min-width: 72rem) {
     .music {
       flex: 0 1 27rem;
