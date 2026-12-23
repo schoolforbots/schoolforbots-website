@@ -1,0 +1,52 @@
+/*
+ * A small panel over the page that a button opens (lib/ui/popover.ts, components/ui/Popover.astro). Closed, it takes
+ * no room anywhere. `data-side`, set when it opens, says whether it is above or below its button.
+ */
+@layer ui {
+  .ui-popover-host {
+    position: relative;
+  }
+  .ui-popover {
+    position: absolute;
+    right: 0;
+    z-index: 10;
+    display: none;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(22rem, 100vw - 1rem);
+    padding: 0.75rem 1rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-container);
+    background: var(--sfb-surface);
+    box-shadow: var(--sfb-tooltip-shadow);
+    color: var(--sfb-ink);
+    font-size: 0.875rem;
+    line-height: 1.6;
+    text-align: start;
+    white-space: normal;
+    opacity: 0;
+    transition:
+      opacity var(--sfb-duration-fast) ease,
+      display var(--sfb-duration-fast) allow-discrete;
+  }
+  .ui-popover-host[data-side='above'] > .ui-popover {
+    bottom: calc(100% + 0.375rem);
+  }
+  .ui-popover-host:not([data-side='above']) > .ui-popover {
+    top: calc(100% + 0.375rem);
+  }
+  .ui-popover-host[data-open] > .ui-popover {
+    display: block;
+    opacity: 1;
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-popover {
+      transition: none;
+    }
+  }
+}

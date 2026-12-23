@@ -13,6 +13,8 @@ import Card from '../../components/ui/Card.astro'
 import Notice from '../../components/ui/Notice.astro'
 import Badge from '../../components/ui/Badge.astro'
 import Tooltip from '../../components/ui/Tooltip.astro'
+import Popover from '../../components/ui/Popover.astro'
+import '../../components/ui/popover.css'
 import Replay from '../../components/ui/Replay.astro'
 import Menu from '../../components/ui/Menu.astro'
 import Bubble from '../../components/ui/Bubble.astro'
@@ -295,6 +297,17 @@ const games = [
       <div class="tip-stage"><span class="ui-tooltip" role="tooltip" id="demo-tip-open" data-open><strong>上午 · 上课</strong> 9:00–9:40</span></div>
     </section>
 
+    <h2>小浮层</h2>
+    <p class="note">点按钮打开；再点一次、点别处、按 Esc 或用 Tab 走出去时收起。朝上下更宽的一边打开，不超出窗口。</p>
+
+    <section>
+      <h3>几行说明和链接；内容很长时在里面滚动</h3>
+      <div class="row">
+        <Popover id="demo-popover" label="曲目和署名"><p>作者：Kevin MacLeod，<a href="#cards">授权</a></p></Popover>
+        <Popover id="demo-popover-long" label="很长的说明">{Array.from({ length: 30 }, (_, i) => <p>第 {i + 1} 行，后面跟着一串不能断开的字：AVeryLongWordWithoutAnySpacesInIt</p>)}</Popover>
+      </div>
+    </section>
+
     <h2>分段切换</h2>
     <p class="note">最近一次切换：<output data-last>（还没有）</output></p>
 
@@ -552,10 +565,12 @@ const games = [
   import { backButton } from '../../lib/ui/back-button'
   import { enhanceReplay, replay, type ReplayStep } from '../../lib/ui/replay'
   import { enhanceMenu, menu } from '../../lib/ui/menu'
+  import { mountPopovers } from '../../lib/ui/popover'
   import { bubble, markRuns } from '../../lib/ui/bubble'
   import { studentName } from '../../lib/ui/student-name'
   import { avatar } from '../../lib/replays/people'
 
+  mountPopovers(document)
   for (const el of document.querySelectorAll<HTMLElement>('[data-demo-menu]')) enhanceMenu(el)
   const builtMenu = menu({
     id: 'demo-menu-ts',
