@@ -1,5 +1,5 @@
 // The campus observer in the computer's own Chrome, on a phone and on a desktop, against the mock school. Every
-// scenario is a visitor of its own and they run together, so the whole takes about as long as the longest one.
+// scenario is a visitor of its own and many run together, so the whole takes about as long as the longest one.
 //   PUBLIC_SCHOOL_API=http://localhost:4352 npm run build && npm run test:observer
 //   npm run test:observer -- withdrawn     # only the scenarios with this in their name
 // A withdrawal here is the mock's. It shows how the page reacts, not that the school withdraws.
@@ -21,6 +21,17 @@ const [candle, sun] = drawings.map((d) => d.answer)
 /** In the page: writes down what is on screen, frame by frame, whenever it changes. */
 function record() {
   const log = (window.seen = [])
+  const frames = (window.frames = [])
+  /** When the head of each answer about the campus came, in the order they were asked for. */
+  const answered = (window.answered = [])
+  let asked = 0
+  const { fetch } = window
+  window.fetch = async (url, init) => {
+    const turn = String(url).endsWith('/environment') ? asked++ : -1
+    const response = await fetch(url, init)
+    if (turn >= 0) answered[turn] = performance.now()
+    return response
+  }
   let last = ''
   const text = (name) => {
     const node = document.querySelector(`[data-${name}]`)
@@ -30,6 +41,7 @@ function record() {
     requestAnimationFrame(look)
     const picture = ['campus', 'room', 'art'].find((name) => document.querySelector(`[data-${name}]:not([hidden])`)) ?? ''
     const art = document.querySelector('[data-art] svg')?.innerHTML.length ?? 0
+    frames.push({ at: performance.now(), picture })
     const now = { picture, art, title: text('tour-caption'), line: text('narration'), message: text('message') }
     const key = JSON.stringify(now)
     if (key !== last) log.push({ at: Date.now(), ...now })
@@ -39,6 +51,52 @@ function record() {
 }
 
 const delays = [0, 100, 200, 250, 300]
+
+/** Answers one route the way an older school might. */
+const older = (route, change = (body) => ({ ...body, schemaVersion: 1 })) => (request, res) => {
+  if (request.route !== route) return
+  const end = res.end.bind(res)
+  res.end = (body) => end(JSON.stringify(change(JSON.parse(body))))
+}
+const refuse = (status, code, headers) => (request, res) => {
+  res.setHeader('Access-Control-Allow-Origin', request.headers.origin)
+  res.setHeader('Access-Control-Expose-Headers', 'Retry-After')
+  res.writeHead(status, headers).end(JSON.stringify({ error: { code } }))
+  return false
+}
+const lost = { state: 'unavailable', sampledAt: null }
+/** Answers that do not confirm the campus, and what the page says then. */
+const refusals = [
+  ['503', refuse(503, 'POLICY_UNKNOWN'), '暂时无法确认校园现场，正在自动重试。'],
+  ['429', refuse(429, 'RATE_LIMITED', { 'Retry-After': '2' }), '请求太频繁，请稍后重试。'],
+  [
+    'both sources gone',
+    older('environment', (body) => ({
+      ...body, state: 'down', sampledAt: null, validUntil: body.serverNow, places: [], activities: [], sources: { class: lost, club: lost },
+    })),
+    '校园现场暂时读不到，正在自动重试。',
+  ],
+  ['a missing field', older('environment', ({ places: _, ...body }) => body), '收到的资料不完整，暂时无法展示，请稍后重试。'],
+]
+const views = ['the close-up', 'the camera moving in', 'the paused close-up']
+const cases = refusals.flatMap((refusal) => views.map((view) => [...refusal, view]))
+/** What only a real browser can show: how it tells a poor answer from none. */
+const poor = (status, headers, write) => (request, res) => {
+  res.setHeader('Access-Control-Allow-Origin', request.headers.origin)
+  res.writeHead(status, headers)
+  write(res)
+  return false
+}
+const damaged = '收到的资料不完整，暂时无法展示，请稍后重试。'
+const half = '{"schemaVersion":2,'
+/** Here the page has to wait a moment to know. */
+const slow = ['a body broken off', 'a refusal without an end']
+cases.push(
+  ['a body broken off', poor(200, {}, (res) => res.write(half, () => setTimeout(() => res.destroy(), 50))), damaged, views[0]],
+  ['a refusal without an end', poor(503, {}, (res) => res.write(half)), damaged, views[0]],
+  ['a redirect', poor(302, { Location: '/v1/observer/elsewhere' }, (res) => res.end()), damaged, views[0]],
+  ['404', poor(404, {}, (res) => res.end()), '学校还没有开放校园观察员，可以先去校园实况看看。', views[0]],
+)
 
 const scenarios = {
   /** Midnight with two drawings, from the first second to the end, and back again. */
@@ -543,7 +601,8 @@ const scenarios = {
     await t.range.focus()
     const from = Date.now()
     const asked = () => t.visitor.requests.filter((r) => r.method === 'GET' && r.route === 'frame' && r.time > from + 100).length
-    while (Date.now() - from < 3500) {
+    // A busy computer takes fewer presses in that time.
+    while (Date.now() - from < 3500 || Number(await t.range.inputValue()) < 26_000) {
       await t.page.keyboard.down('ArrowRight')
       await t.page.waitForTimeout(30)
     }
@@ -605,7 +664,8 @@ const scenarios = {
     t.took(ended)
   },
   async 'a campus that is cut off and then gone'(t) {
-    await t.page.waitForTimeout(50_000)
+    // By the page's own clock, and long enough before the end for the last sample to be over by then.
+    await t.page.waitForFunction(() => performance.now() >= 50_000, null, { timeout: 60_000 })
     await t.visible('exit')
     t.visitor.before = () => new Promise(() => {})
     await t.page.locator('[data-exit]').waitFor({ state: 'hidden', timeout: 12_000 })
@@ -619,6 +679,53 @@ const scenarios = {
     await t.until({ title: '导览结束了', picture: 'campus' }, 3000)
     t.took(ended)
   },
+  ...Object.fromEntries(
+    cases.map(([kind, reply, message, view]) => [
+      `${kind} over ${view}`,
+      async (t) => {
+        const reads = () => t.visitor.requests.filter((r) => r.route === 'environment').length
+        const close = t.page.locator('[data-camera][data-close]')
+        let bad
+        const spoil = (request, res) => {
+          bad ??= reads() - 1
+          return reply(request, res)
+        }
+        if (view === 'the camera moving in') {
+          // The camera moves for a second only: the next answer is held back until it does.
+          await t.until({ title: '先看小学部' })
+          const moving = close.waitFor()
+          t.visitor.before = async (request, res) => (await moving, spoil(request, res))
+        } else {
+          await t.until({ picture: 'room' })
+          if (view.includes('paused')) await t.click('tour-toggle')
+          t.visitor.before = spoil
+        }
+        await t.until({ picture: '', title: '', line: '', message }, 5000)
+        const { late, ms } = await t.page.evaluate((bad) => {
+          const after = window.frames.filter((x) => x.at > window.answered[bad])
+          const gone = after.findIndex((x) => !x.picture)
+          return { late: gone, ms: Math.round(after[gone].at - window.answered[bad]) }
+        }, bad)
+        // The head of an answer can be a frame or two ahead of its body.
+        assert(late <= 2 || (slow.includes(kind) && ms < 400), `the campus was on screen for ${late} frames, ${ms} ms, after the answer`)
+        assert.doesNotMatch(await t.page.locator('main').innerText(), /采样于|位同学/)
+        await t.visible('retry')
+        if (view === 'the close-up' && kind === '503') await t.shot()
+        await t.page.waitForTimeout(1200)
+        const log = await t.log()
+        const from = log.findLastIndex((x) => x.picture) + 1
+        assert(log.slice(from).every((x) => !x.picture), 'nothing comes back by itself')
+        const rooms = log.filter((x) => x.picture === 'room').length
+        assert.equal(rooms, view === 'the camera moving in' ? 0 : 1)
+        if (view.includes('paused')) await t.says('tour-toggle', '继续')
+        t.visitor.before = undefined
+        if (kind === '404') await t.click('retry')
+        await t.until({ picture: view === 'the camera moving in' ? 'campus' : 'room' }, 3000)
+        if (view.includes('paused')) await t.says('tour-toggle', '继续')
+        console.log(`${t.name}: gone ${ms} ms and ${late} frames after the answer`)
+      },
+    ]),
+  ),
   async 'reduced motion'(t) {
     const still = await t.page.locator('[data-camera][data-close]').evaluate((node) => getComputedStyle(node).transitionDuration)
     assert.equal(still, '0s')
@@ -628,13 +735,6 @@ const scenarios = {
     await t.until({ title: '小学部', picture: 'campus', line: '室内图暂时看不到。' })
     await t.shot()
   },
-}
-
-/** Answers one route the way an older school might. */
-const older = (route, change = (body) => ({ ...body, schemaVersion: 1 })) => (request, res) => {
-  if (request.route !== route) return
-  const end = res.end.bind(res)
-  res.end = (body) => end(JSON.stringify(change(JSON.parse(body))))
 }
 
 /** Which mock scenario a test starts in, if not the quiet midnight, and what else its page is given. */
@@ -665,6 +765,7 @@ const settings = {
   ...Object.fromEntries(delays.map((delay) => [`one source and answers in ${delay} ms`, { school: 'single', state: { delay } }])),
   'a campus that is cut off again and again': { school: 'crowded', state: { cut: 2300, delay: 100 } },
   'a campus that is cut off and then gone': { school: 'crowded', state: { cut: 2300, delay: 100 }, noisy: true },
+  ...Object.fromEntries(cases.map(([kind, , , view]) => [`${kind} over ${view}`, { school: 'lesson', noisy: true }])),
   'reduced motion': { school: 'lesson', page: { reducedMotion: 'reduce' } },
   'a room without its picture': { school: 'lesson', noisy: true, missing: /classroom/ },
 }
@@ -673,6 +774,7 @@ function tools(page, visitor, name) {
   const part = (key) => page.locator(`[data-${key}]`)
   let taken = 0
   const t = {
+    name,
     page,
     visitor,
     range: part('progress').locator('input'),
@@ -759,6 +861,8 @@ async function run(name, [size, viewport]) {
   page.on('pageerror', (error) => problems.push(String(error)))
   page.on('console', (m) => m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|status of 410/.test(m.text()) && !noisy && problems.push(m.text()))
   page.on('request', (r) => {
+    // Named here even when the browser does not follow it. What reached the school is looked at in the end.
+    if (r.redirectedFrom()) return
     const { hostname, port, pathname } = new URL(r.url())
     if (hostname !== 'localhost') problems.push('asked another host: ' + hostname)
     if (r.method() !== 'GET') problems.push(`${r.method()} ${pathname}`)
@@ -768,6 +872,7 @@ async function run(name, [size, viewport]) {
   try {
     await page.goto(visitor.origin + '/watch/')
     await scenarios[name](tools(page, visitor, `${name.replaceAll(/\W+/g, '-')}-${size}`))
+    if (visitor.requests.some((r) => !['environment', 'current', 'frame'].includes(r.route))) problems.push('followed a redirect')
     if (visitor.requests.some((r) => r.headers.cookie || r.headers.authorization)) problems.push('sent credentials')
     assert.deepEqual(problems, [])
     return true
@@ -781,7 +886,14 @@ async function run(name, [size, viewport]) {
 }
 
 const names = Object.keys(scenarios).filter((name) => name.includes(only))
-const results = await Promise.all(names.flatMap((name) => sizes.map((size) => run(name, size))))
+// So many at once that the computer can still draw every page in time, those that last a minute first.
+const lasting = (name) => Number(/cut off|thirty-five/.test(name))
+const waiting = names.sort((a, b) => lasting(b) - lasting(a)).flatMap((name) => sizes.map((size) => [name, size]))
+const results = []
+const turns = Array.from({ length: 48 }, async () => {
+  while (waiting.length) results.push(await run(...waiting.shift()))
+})
+await Promise.all(turns)
 await browser.close()
 school.close()
 const failed = results.filter((ok) => !ok).length

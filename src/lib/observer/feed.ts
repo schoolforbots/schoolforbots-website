@@ -12,7 +12,7 @@ const BRIEF_MS = 500
 const EARLY_MS = 10
 /** Sooner than that, but never sooner than this, for a sample that will not last. */
 const SOONEST_MS = 500
-/** The first miss while a sample is still good is made up for early. */
+/** The first time the school is not heard while a sample is still good is made up for early. */
 const AGAIN_MS = 1000
 /** How long after a sample's end the school is asked for the one that follows. */
 const PAST_MS = 50
@@ -29,10 +29,16 @@ interface Job {
   request: AbortController
 }
 
+/** The school was not heard. Anything else is an answer, and one that does not confirm the campus takes it away. */
+const unheard = ['network', 'timeout']
+/** An answer with nothing newer than what was seen already. It says nothing against that. */
+const STALE = 'stale'
+
 /**
- * The campus now, read again before each sample runs out. A failed read changes nothing while the last sample is
- * good: only its own deadline takes it away. Older samples than the one already seen are dropped, so an activity that
- * has ended cannot come back. Requests may overlap; the newest sample wins, whichever request brought it.
+ * The campus now, read again before each sample runs out. While the school is not heard, the last sample stays until its
+ * own deadline. Once an answer comes that does not confirm the campus, the sample goes at once, and nothing that was
+ * asked for earlier can bring it back. Older samples than the one already seen are dropped, so an activity that has ended
+ * cannot come back. Requests may overlap; the newest sample wins, whichever request brought it.
  */
 export function campusFeed(changed: () => void) {
   /** On their way, in the order they were sent. */
@@ -73,6 +79,8 @@ export function campusFeed(changed: () => void) {
     for (const { request } of some) request.abort()
   }
 
+  const before = (own: Job) => jobs.slice(0, jobs.indexOf(own))
+
   async function send() {
     const own: Job = { sent: moment(), request: new AbortController() }
     jobs.push(own)
@@ -85,13 +93,15 @@ export function campusFeed(changed: () => void) {
       const answer = environment(data)
       if (!answer) throw new Failure('invalid')
       if (answer === 'down') throw new Failure('SOURCE_DOWN')
-      if (answer.sampledAt < newest) throw new Failure('expired')
+      if (answer.sampledAt < newest) throw new Failure(STALE)
       const until = { from: sent, ms: answer.validUntil - answer.serverNow }
       const rest = left(until)
       if (rest <= MARGIN_MS) {
         // Over before it could be shown: whatever follows it is there right after.
         sooner(Math.max(0, rest + PAST_MS))
-        throw new Failure('expired')
+        const { sources } = answer
+        const same = answer.sampledAt === newest && sample?.sources.class === sources.class && sample.sources.club === sources.club
+        throw new Failure(same ? STALE : 'expired')
       }
       sample = answer
       deadline = until
@@ -99,7 +109,7 @@ export function campusFeed(changed: () => void) {
       misses = 0
       trouble = undefined
       // What was asked for earlier is no longer wanted. What was asked for since may bring a newer one.
-      drop(jobs.slice(0, jobs.indexOf(own)))
+      drop(before(own))
       const cut = !brief() && answer.validUntil - answer.sampledAt < SAMPLE_MS
       if (jobs.at(-1) === own) next = { from: sent, ms: STEADY_MS }
       if (cut && rest <= NEAR_END_MS) next = { from: moment(), ms: rest + PAST_MS }
@@ -109,8 +119,12 @@ export function campusFeed(changed: () => void) {
       const { code, wait } = error as Failure
       if (wait) limit = { from: moment(), ms: wait }
       outdated ||= code === 'UNSUPPORTED_FORMAT'
-      closed = code === 'unsupported'
-      if (!sample) trouble = outdated ? 'UNSUPPORTED_FORMAT' : code
+      if (code !== STALE && !unheard.includes(code)) {
+        closed = code === 'unsupported'
+        sample = deadline = undefined
+        drop(before(own))
+      }
+      if (!sample) trouble = outdated ? 'UNSUPPORTED_FORMAT' : closed ? 'unsupported' : code === STALE ? 'expired' : code
       else if (!misses++) sooner(AGAIN_MS)
     }
     drop([own])

@@ -25,6 +25,9 @@ const codes: Record<number, string[]> = {
 const outdated = (x: unknown) =>
   !!x && typeof x === 'object' && !Array.isArray(x) && (x as { schemaVersion?: unknown }).schemaVersion !== 2
 
+/** A refused read of the campus takes what is on screen away. It does not wait longer than this to learn the reason. */
+const REASON_MS = 200
+
 /** Short enough that the page has explained itself within 5 seconds of asking. */
 export const TIMEOUT_MS = 4500
 
@@ -54,7 +57,8 @@ export async function read(
       // With the access header the browser asks permission first, and `no-store` makes it do so every single time. The
       // school's answers all say `no-store` themselves, so nothing is kept either way.
       cache: episode ? 'default' : 'no-store',
-      redirect: 'error',
+      // Never followed. For the campus it counts as an answer, which `error` would hide.
+      redirect: route === 'environment' ? 'manual' : 'error',
       signal: request.signal,
       headers: episode ? { 'X-Observer-Access': episode.access } : undefined,
     })
@@ -64,9 +68,12 @@ export async function read(
       throw new Failure('RATE_LIMITED', undefined, Math.max(1000, wait || 60_000))
     }
     if (response.status === 404) throw new Failure('unsupported')
-    const data: unknown = await response.json().catch((error) => {
+    const body: Promise<unknown> = response.json().catch((error) => {
       throw request.signal.aborted ? error : new Failure('invalid')
     })
+    const refused = route === 'environment' && response.status !== 200
+    const data = await (refused ? Promise.race([body, new Promise((go) => setTimeout(go, REASON_MS))]) : body)
+    if (refused) stop()
     if (response.status !== 200) {
       const code = (data as { error?: { code?: string } } | null)?.error?.code ?? ''
       throw new Failure(codes[response.status]?.includes(code) ? code : 'invalid', data)

@@ -516,16 +516,25 @@ describe('activities', () => {
     expect(seen()).not.toContain('安静')
   })
 
-  it('survives one failed read, but not the deadline of the sample', async () => {
+  it.each([
+    ['cannot be reached', async () => Promise.reject(Error('refused'))],
+    ['does not answer', () => new Promise<never>(() => {})],
+  ])('stays until its sample is over when the school %s, and no longer', async (_, silence) => {
     const { advance, seen, until, hooks, get } = open('lesson')
     await until(inside)
-    let failures = 0
-    hooks.before = async () => (failures++ ? undefined : [503, { error: { code: 'SOURCE_DOWN' } }])
-    await advance(4000)
-    expect(failures).toBeGreaterThan(1)
+    get('tour-toggle').click()
+    // One silent read changes nothing.
+    let asked = 0
+    hooks.before = () => (asked++ ? undefined : silence())
+    await advance(8000)
+    expect(asked).toBeGreaterThan(2)
     expect(inside()).toBe(true)
-    hooks.before = async () => [503, { error: { code: 'SOURCE_DOWN' } }]
-    await advance(4700)
+    // Taken 400 ms before its answer, good for 5 seconds, off the screen 100 ms early.
+    await news()
+    hooks.before = silence
+    await advance(4400)
+    expect(inside()).toBe(true)
+    await advance(150)
     expect(inside()).toBe(false)
     expect(seen()).not.toMatch(/现场，采样于|8 位|结束/)
     expect(get('retry').hidden).toBe(false)
@@ -924,6 +933,24 @@ describe('the minute a tour has', () => {
     expect(seen()).toContain('导览结束了')
   })
 
+  it('does not go to another place with less than 6 seconds left', async () => {
+    const { until, advance, hooks, seen } = open('crowded')
+    await until(inside)
+    hooks.before = async () => [503, { error: { code: 'SOURCE_DOWN' } }]
+    await until(() => !inside(), 3000)
+    // Back in time to leave the first place with some 4 seconds left.
+    await advance(51_500 - performance.now())
+    hooks.before = undefined
+    await until(inside, 3000)
+    while (!over()) {
+      await advance(50)
+      expect(seen()).not.toContain('接着看')
+    }
+    expect(seen()).toContain('导览结束了')
+    expect(performance.now()).toBeGreaterThan(53_000)
+    expect(performance.now()).toBeLessThan(58_000)
+  })
+
   it('begins with the first sample when there was none for more than a minute', async () => {
     const { advance, hooks, until } = open('day', never)
     await advance(70_000)
@@ -932,6 +959,256 @@ describe('the minute a tour has', () => {
     const { stays } = await toTheEnd(100_000)
     expect(stays).toHaveLength(2)
     expect(Math.min(...stays)).toBeGreaterThanOrEqual(4400)
+  })
+})
+
+describe('an answer that does not confirm the campus', () => {
+  type Body = { serverNow: number; sampledAt: number; sources: Record<string, { sampledAt: number }> }
+  type Reply = (answer: () => [number, unknown]) => [number, unknown] | Response
+  const error = (status: number, code: string): Reply => () => [status, { error: { code } }]
+  const change = (what: (body: Body) => object): Reply => (answer) => [200, what(answer()[1] as Body)]
+  /** A body that comes in part and then breaks off, or just stops. */
+  const torn = (status: number, ends: boolean): Reply => () =>
+    new Response(
+      new ReadableStream({
+        start(stream) {
+          stream.enqueue(new TextEncoder().encode('{"schemaVersion":2,'))
+          if (ends) stream.error(Error('broken off'))
+        },
+      }),
+      { status },
+    )
+  const damaged = '收到的资料不完整，暂时无法展示，请稍后重试。'
+  const gone = '校园现场暂时读不到，正在自动重试。'
+  const replies: [name: string, reply: Reply, words: string][] = [
+    ['503 POLICY_UNKNOWN', error(503, 'POLICY_UNKNOWN'), '暂时无法确认校园现场，正在自动重试。'],
+    ['503 SOURCE_DOWN', error(503, 'SOURCE_DOWN'), gone],
+    ['503 PROGRAM_PENDING', error(503, 'PROGRAM_PENDING'), gone],
+    ['503 with an unknown code', error(503, 'MAINTENANCE'), damaged],
+    ['503 without a body', () => new Response(null, { status: 503 }), damaged],
+    ['503 whose body never ends', torn(503, false), damaged],
+    ['500', () => new Response('oops', { status: 500 }), damaged],
+    ['400', error(400, 'INVALID_POSITION'), damaged],
+    ['a redirect', () => Response.error(), damaged],
+    ['both sources missing', change((b) => ({
+      ...b, sampledAt: null, validUntil: b.serverNow, state: 'down', places: [], activities: [],
+      sources: { class: { state: 'unavailable', sampledAt: null }, club: { state: 'unavailable', sampledAt: null } },
+    })), gone],
+    ['both sources stale', change((b) => ({
+      ...b, validUntil: b.serverNow, state: 'stale', places: [], activities: [],
+      sources: { class: { state: 'stale', sampledAt: b.sampledAt }, club: { state: 'stale', sampledAt: b.sampledAt } },
+    })), gone],
+    ['a missing field', change(({ sources: _, ...b }) => b), damaged],
+    ['no JSON', () => new Response('<html>'), damaged],
+    ['an empty body', () => new Response(''), damaged],
+    ['a body broken off', torn(200, true), damaged],
+    ['429', () => new Response(null, { status: 429, headers: { 'Retry-After': '4' } }), '请求太频繁，请稍后重试。'],
+    ['406', error(406, 'UNSUPPORTED_FORMAT'), '这一页的版本旧了，请重新进入。'],
+    ['an old format', change((b) => ({ ...b, schemaVersion: 1 })), '这一页的版本旧了，请重新进入。'],
+    ['404', () => new Response(null, { status: 404 }), '学校还没有开放校园观察员，可以先去校园实况看看。'],
+    ['a newer sample already over', change((b) => ({ ...b, validUntil: b.serverNow + 50 })), '校园现场待确认，正在自动重试。'],
+  ]
+  const live = () => page.seen().includes('现场，采样于')
+  const pause = () => page.get('tour-toggle').click()
+  const closer = () => live() && page.get('camera').hasAttribute('data-close') && !inside()
+  const says = (words: string) => () => page.seen().includes(words)
+  const views: [name: string, scenario: string, reach: () => Promise<unknown>, back: () => boolean][] = [
+    ['the overview', 'lesson', () => page.until(says('校园里正有活动')), live],
+    ['the camera moving in', 'lesson', () => page.until(closer), closer],
+    ['the close-up', 'lesson', () => page.until(inside), inside],
+    ['the end', 'lesson', () => page.until(says('导览结束了'), 15_000), says('导览结束了')],
+    ['the paused overview', 'lesson', async () => (await page.until(says('校园里正有活动')), pause()), says('校园里正有活动')],
+    ['the paused close-up', 'lesson', async () => (await page.until(inside), pause()), inside],
+    ['the opening at night', 'guess', () => page.until(says('校园里现在很安静')), says('校园里现在很安静')],
+    ['the paused opening at night', 'guess', async () => (await page.until(says('校园里现在很安静')), pause()), says('校园里现在很安静')],
+  ]
+  const nothing = () => {
+    for (const name of ['campus', 'room', 'art', 'kind', 'spot']) expect([name, !!page.get(name).closest('[hidden]')]).toEqual([name, true])
+  }
+  const campusReads = () => page.requests.filter((r) => r.route === 'environment').length
+
+  describe.each(views)('over %s', (name, scenario, reach, back) => {
+    it.each(replies)('takes it away at once and says why (%s)', async (kind, reply, words) => {
+      const { advance, until, hooks, get, seen, frames, drawn } = open(scenario)
+      await reach()
+      const paused = name.includes('paused')
+      hooks.before = async (route, _, answer) => (route === 'environment' ? reply(answer) : undefined)
+      // The camera moves in for a second only, less than the time between two reads.
+      if (name === 'the camera moving in') {
+        get('retry').click()
+        await advance(0)
+      } else await news()
+      if (kind === '503 whose body never ends') await advance(200)
+      expect(seen()).toBe(words)
+      nothing()
+      const [outdated, closed, limited] = [words.includes('重新进入'), kind === '404', kind === '429']
+      expect([get('enter').hidden, get('retry').hidden]).toEqual([!outdated, outdated])
+      expect(get<HTMLButtonElement>('retry').disabled).toBe(limited)
+
+      const asked = campusReads()
+      for (let t = 0; t < 3500; t += 50) {
+        await advance(50)
+        expect([seen(), live(), inside(), drawn()]).toEqual([words, false, false, false])
+      }
+      expect(frames()).toEqual([])
+      if (closed || limited) expect(campusReads()).toBe(asked)
+      else expect(campusReads()).toBeGreaterThan(asked)
+
+      hooks.before = undefined
+      if (closed) get('retry').click()
+      await until(back, 3000)
+      expect(live()).toBe(true)
+      if (paused) {
+        expect(get('tour-toggle').textContent).toBe('继续')
+        await advance(8000)
+        expect(back()).toBe(true)
+      }
+    })
+  })
+
+  it('counts another reading of the sample on screen as neither news nor a refusal', async () => {
+    const { until, hooks, advance } = open('lesson')
+    await until(inside)
+    pause()
+    const { serverNow } = page.observer.answer('environment', new URLSearchParams())[1] as Body
+    let old: Body | undefined
+    hooks.before = async (_, __, answer) => void (old = answer()[1] as Body)
+    await until(() => !!old, 3000)
+    for (const [name, age] of [['the same', 0], ['an older', 500]] as const) {
+      const sampledAt = old!.sampledAt - age
+      hooks.before = async (_, __, answer) => {
+        const body = answer()[1] as Body
+        const source = { state: 'ok', sampledAt }
+        return [200, { ...body, sampledAt, sources: { class: source, club: source }, validUntil: body.serverNow + 50 }]
+      }
+      await news()
+      expect([name, inside()]).toEqual([name, true])
+    }
+    await advance(3000)
+    expect(inside()).toBe(false)
+    expect(serverNow).toBeLessThan(old!.serverNow)
+  })
+
+  it('lets nothing asked for earlier bring the campus back, but anything asked for later', async () => {
+    const { until, hooks, advance, seen } = open('lesson')
+    hooks.deaf = true
+    await until(inside)
+    pause()
+    const waiting: { answer: () => [number, unknown]; give: (a: [number, unknown]) => void }[] = []
+    hooks.before = (_, __, answer) => new Promise((give) => waiting.push({ answer, give }))
+    await until(() => waiting.length === 3, 8000)
+    expect(seen()).toContain('待确认')
+    const [first, second, third] = waiting
+    const good = first.answer()
+    second.give([503, { error: { code: 'POLICY_UNKNOWN' } }])
+    await advance(0)
+    first.give([200, { ...(good[1] as object) }])
+    await advance(50)
+    expect(seen()).toBe('暂时无法确认校园现场，正在自动重试。')
+    third.give(third.answer())
+    await advance(50)
+    expect(inside()).toBe(true)
+  })
+
+  it('stays with a 404 when a request that was sent later is not heard', async () => {
+    const { until, hooks, advance, seen, requests } = open('lesson')
+    await until(inside)
+    pause()
+    const waiting: ((a: Response) => void)[] = []
+    hooks.before = () => new Promise((give) => waiting.push(give))
+    await until(() => waiting.length === 2, 8000)
+    waiting[0](new Response(null, { status: 404 }))
+    const asked = requests.length
+    await advance(20_000)
+    expect(requests.length).toBe(asked)
+    expect(seen()).toContain('还没有开放校园观察员')
+  })
+
+  it('does so while the sample is still good', async () => {
+    const { until, hooks, advance, seen } = open('lesson')
+    hooks.deaf = true
+    await until(inside)
+    pause()
+    await news()
+    const waiting: { good: [number, unknown]; give: (a: [number, unknown]) => void }[] = []
+    hooks.before = (_, __, answer) => new Promise((give) => waiting.push({ good: answer(), give }))
+    await until(() => waiting.length === 1)
+    await until(() => waiting.length === 2)
+    expect(inside()).toBe(true)
+    waiting[1].give([503, { error: { code: 'SOURCE_DOWN' } }])
+    await advance(0)
+    expect(seen()).toBe(gone)
+    waiting[0].give(waiting[0].good)
+    await advance(50)
+    expect(seen()).toBe(gone)
+  })
+
+  it.each([
+    ['503', () => [503, { error: { code: 'POLICY_UNKNOWN' } }] as [number, unknown]],
+    ['429', () => new Response(null, { status: 429, headers: { 'Retry-After': '1' } })],
+  ])('starts the close-up over once the campus is back, and leaves the school its peace (%s)', async (_, reply) => {
+    const { until, hooks, advance, requests, seen } = open('lesson')
+    await until(inside)
+    hooks.before = async () => reply()
+    await advance(12_000)
+    hooks.before = undefined
+    await until(inside, 3000)
+    await advance(2900)
+    expect(inside()).toBe(true)
+    await until(says('导览结束了'), 3000)
+    const times = requests.map((r) => r.time)
+    for (let i = 3; i < times.length; i++) expect(times[i] - times[i - 3]).toBeGreaterThanOrEqual(5000)
+    expect(seen()).toContain('8 人上课')
+  })
+
+  it('leads away from an activity that ended meanwhile, also when paused', async () => {
+    const { until, hooks, observer, seen, get } = open('lesson')
+    await until(inside)
+    pause()
+    hooks.before = async () => [503, { error: { code: 'SOURCE_DOWN' } }]
+    await news()
+    observer.state.activities = observer.state.places = []
+    hooks.before = undefined
+    await until(() => seen().startsWith('这一处的活动'), 3000)
+    expect(get('tour-toggle').textContent).toBe('继续')
+  })
+
+  it('says which drawings it cannot be sure of before there is one', async () => {
+    for (const [code, words] of [
+      ['POLICY_UNKNOWN', '暂时无法确认哪些画可以公开，请稍后重试。'],
+      ['INVALID_POSITION', damaged],
+    ]) {
+      const status = code === 'POLICY_UNKNOWN' ? 503 : 400
+      open('guess', async (route) => (route === 'current' ? [status, { error: { code } }] : undefined))
+      await page.advance(300)
+      expect(page.seen()).toContain(words)
+      expect(page.get('campus').hidden).toBe(false)
+      cleanUp(page)
+    }
+    open('guess')
+  })
+})
+
+describe('the title of a night without activities', () => {
+  const people = { places: [{ place: 'library', count: 2 }] }
+  it.each([
+    ['before the drawings', 'guess', /./],
+    ['without drawings', 'empty', /没有可以看的画/],
+    ['when the drawings cannot be read', 'pending', /画还在准备/],
+  ])('calls the campus quiet only when nobody is about (%s)', async (_, scenario, line) => {
+    for (const [state, title, other] of [
+      [{}, '校园里现在很安静', '现在没有公开活动'],
+      [people, '现在没有公开活动', '很安静'],
+    ] as const) {
+      const { advance, seen } = open(scenario, undefined, state)
+      await advance(300)
+      expect(seen()).toContain(title)
+      expect(seen()).not.toContain(other)
+      expect(seen()).toMatch(line)
+      if (state === people && scenario !== 'pending') expect(seen()).toContain('图书馆还有 2 人')
+      cleanUp(page)
+    }
+    open('guess')
   })
 })
 
@@ -1001,25 +1278,15 @@ describe('trouble', () => {
     open('guess')
   })
 
-  it('keeps a good sample while the format changes, then says so directly', async () => {
+  it('says at once that the format has changed, and goes on when it has changed back', async () => {
     const { seen, until, hooks, get, advance } = open('lesson')
     await until(inside)
-    let first = 0
     hooks.before = async (_, __, answer) => {
-      first ||= performance.now()
       const [status, body] = answer()
       return [status, older(body)]
     }
-    await until(() => !!first)
-    await advance(0)
-    expect(inside()).toBe(true)
-    const words: string[] = []
-    while (get('enter').hidden) {
-      await advance(50)
-      if (!inside()) words.push(seen())
-      expect(performance.now() - first).toBeLessThan(5000)
-    }
-    expect(new Set(words)).toEqual(new Set(['这一页的版本旧了，请重新进入。']))
+    await news()
+    expect(seen()).toBe('这一页的版本旧了，请重新进入。')
     await advance(10_000)
     expect(seen()).toBe('这一页的版本旧了，请重新进入。')
     expect(get('retry').hidden).toBe(true)
