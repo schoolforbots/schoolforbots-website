@@ -175,6 +175,10 @@ describe('the poetry club page', () => {
     expect(doc.title).toBe('古诗词社 · 机器人校园 School for Bots')
     expect(doc.querySelector('[data-poetry-page] [data-poemle] h2')?.textContent).toBe('诗乐')
     expect(doc.querySelector('[data-poetry-page] [data-chain] h2')?.textContent).toBe('诗词接龙')
+    // The rules of a poem's days: it can be added to later, and is liked from the day it was finished.
+    const about = text(doc.querySelector('[data-chain] .head'))
+    expect(about).toContain('没参加过那天接龙的社员以后还能补写')
+    expect(about).toContain('写完的诗从写完那天算起')
   })
 })
 
