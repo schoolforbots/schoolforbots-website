@@ -89,6 +89,8 @@ const SORTS = [
     top: calc(var(--sl-nav-height, 4rem) + 0.5rem);
     z-index: 5;
     display: grid;
+    /* No wider than the bar: the week scrolls inside it on a phone. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.625rem;
     background: color-mix(in srgb, var(--sfb-surface) 94%, transparent);
     box-shadow: 0 0.5rem 1.25rem -0.75rem rgb(0 0 0 / 0.25);
