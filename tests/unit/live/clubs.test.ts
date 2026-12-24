@@ -149,7 +149,7 @@ describe('the clubs’ cards on the live page', () => {
       lineChars: [7, 7, 7, 7],
       lineCount: 4,
       completedToday: 5,
-      poem: { id: 13, likes: 2, liked: false, likeUntil: null, lines: [{ index: 1, text: '寒灯一点照窗纱', student: someone }] },
+      poem: { id: 13, likes: 2, liked: false, likeUntil: null, lines: [{ index: 1, text: '寒灯一点照窗纱', student: someone, madeUpOn: null }] },
     }
     const poemle: PoemleDay = { date: '2026-12-04', sentence: '白日依山尽', title: '登鹳雀楼', author: '王之涣', players: 12, solvers: 9, top: [] }
 

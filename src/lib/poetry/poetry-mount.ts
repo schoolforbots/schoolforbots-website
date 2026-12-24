@@ -8,7 +8,8 @@ import { site } from '../../config/site'
 import { account, canSignIn, setLike, sources as accountSources } from '../parent/account'
 import { makeLikeButton, type LikeContext } from '../parent/like'
 import { addDays, chainTitle, dayLabel, formName, punctuate, readChainToday, readDayPoems, readPoemleDay, readPoems, schoolDay, type ChainToday, type Poem, type PoemleDay, type PoetryPerson, type Shape } from './poetry'
-import { schoolTimeZone } from '../school/time'
+import { schoolDate, schoolDateTime, schoolTimeZone } from '../school/time'
+import { badge } from '../ui/badge'
 import { enhanceSegmented, segmented, type SegmentedOption } from '../ui/segmented'
 import { markBusy } from '../ui/skeleton'
 import { button as uiButton, LOAD_MORE_LOOK, setButtonLabel } from '../ui/button'
@@ -31,10 +32,17 @@ const clock = (iso: string) => new Intl.DateTimeFormat('zh-CN', { timeZone: scho
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
-/** A line of a poem: its words, and who wrote it (the shared student name), or what goes under a line still to write. */
-export function lineItem(shape: Shape, index: number, text: string, by: PoetryPerson | string, blank = false): HTMLElement {
+/**
+ * A line of a poem: its words, and who wrote it (the shared student name), or what goes under a line still to write. One
+ * added after the poem's own day (`madeUpOn`) says when, right after the name and number, on a line of its own when
+ * there is no room beside them.
+ */
+export function lineItem(shape: Shape, index: number, text: string, by: PoetryPerson | string, { blank = false, madeUpOn = null as string | null, now = new Date() } = {}): HTMLElement {
   const li = el('li', blank ? 'blank' : undefined)
-  const who = typeof by === 'string' ? el('span', 'by', by) : studentName({ name: by.displayName, studentId: by.studentId, anonymous: by.anonymous, className: 'by' })
+  const who = el('span', 'by')
+  if (typeof by === 'string') who.append(by)
+  else who.append(studentName({ name: by.displayName, studentId: by.studentId, anonymous: by.anonymous }))
+  if (madeUpOn) who.append(' ', badge(`补写于${schoolDate(new Date(`${madeUpOn}T12:00:00+08:00`), now)}`, { tone: 'outline', size: 'sm', className: 'made-up' }))
   li.append(el('span', 'text', punctuate({ index, text }, shape)), who)
   return li
 }
@@ -47,7 +55,7 @@ export function poemleRow(t: PoemleDay['top'][number]): HTMLLIElement {
 }
 
 /** A line not written yet: a box for each of its characters. */
-const blankLine = (shape: Shape, index: number, by = '') => lineItem(shape, index, '□'.repeat(shape.lineChars[index - 1] ?? shape.chars ?? 5), by, true)
+const blankLine = (shape: Shape, index: number, by = '') => lineItem(shape, index, '□'.repeat(shape.lineChars[index - 1] ?? shape.chars ?? 5), by, { blank: true })
 
 /** The day's topic, said once over all its poems. */
 function topicLine(p: Pick<Poem, 'topic' | 'chars' | 'form' | 'cipai'>, done: string): HTMLElement {
@@ -65,9 +73,9 @@ const lineCount = (p: Pick<Shape, 'lineChars'>) => p.lineChars.length
  * A poem's like button (lib/parent/like.ts), under its lines: past the poem's days to be liked (`likeUntil`) it is
  * greyed and says so. A school without likes: none.
  */
-export function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: LikeContext): HTMLElement | null {
+export function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>, ctx: LikeContext, now = new Date()): HTMLElement | null {
   if (p.likes === null) return null
-  const open = p.likeUntil !== null && Date.parse(p.likeUntil) > Date.now()
+  const open = p.likeUntil !== null && Date.parse(p.likeUntil) > now.getTime()
   const foot = el('div', 'poem-foot')
   foot.append(
     makeLikeButton(
@@ -75,7 +83,7 @@ export function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>
       {
         ctx,
         set: (on) => setLike(accountSources(), p.id, on),
-        closed: open ? null : '从这首开写那天算起，3 天以后就不能再点赞了',
+        closed: open ? null : '点赞的 3 天已经过了：写完的诗从写完那天算起，没写完的从开写那天算起',
         refused: (a) => (a.code === 'like_closed' ? { note: '这首诗已经过了点赞的 3 天。', closed: true } : null),
       },
     ),
@@ -83,27 +91,31 @@ export function likeButton(p: Pick<Poem, 'id' | 'likes' | 'liked' | 'likeUntil'>
   return foot
 }
 
-/**
- * A poem of the day; `n` is its place among the day's finished ones, when known. One the day ended on before it was
- * finished has no place: it says so, and shows its lines still to write as blanks.
- */
 /** A poem's title in 《》 on top, and a small line under it: its place in the day, when it was finished… */
 function poemTitle(p: Parameters<typeof chainTitle>[0], about: (string | null)[]): HTMLElement[] {
   return [el('strong', 'poem-title', chainTitle(p)), el('span', 'poem-meta', about.filter(Boolean).join(' · '))]
 }
 
-function poemCard(p: Poem, n: number | null, ctx: LikeContext = { signedIn: false, canSignIn: false }): HTMLElement {
+/** When a poem was finished: the time alone on its own day, the day too when that was a later one. */
+const finishedWhen = (p: Pick<Poem, 'date'>, completedAt: string, now: Date) =>
+  schoolDay(new Date(completedAt)) === p.date ? clock(completedAt) : schoolDateTime(new Date(completedAt), now)
+
+/**
+ * A poem of the day; `n` is its place among the day's finished ones, when known. One not finished has no place: it says
+ * so, and shows its lines still to write as blanks.
+ */
+export function poemCard(p: Poem, n: number | null, ctx: LikeContext = { signedIn: false, canSignIn: false }, now = new Date()): HTMLElement {
   const abandoned = p.status === 'abandoned'
   const card = el('li', abandoned ? 'poem abandoned' : 'poem')
   const head = el('p', 'poem-head')
   const place = abandoned ? '没写完' : n ? `第 ${n} 首` : null
-  const when = abandoned ? `停在第 ${p.lines.length} 句，共 ${lineCount(p)} 句` : p.completedAt ? `${clock(p.completedAt)} 写完` : null
+  const when = abandoned ? `停在第 ${p.lines.length} 句，共 ${lineCount(p)} 句` : p.completedAt ? `${finishedWhen(p, p.completedAt, now)} 写完` : null
   head.append(...poemTitle(p, [place, when]))
   const lines = el('ol', 'lines')
-  for (const line of p.lines) lines.append(lineItem(p, line.index, line.text, line.student))
+  for (const line of p.lines) lines.append(lineItem(p, line.index, line.text, line.student, { madeUpOn: line.madeUpOn, now }))
   if (abandoned) for (let index = p.lines.length + 1; index <= lineCount(p); index++) lines.append(blankLine(p, index))
   card.append(head, lines)
-  const like = likeButton(p, ctx)
+  const like = likeButton(p, ctx, now)
   if (like) card.append(like)
   return card
 }
