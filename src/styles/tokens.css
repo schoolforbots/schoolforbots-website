@@ -131,3 +131,9 @@
   --sfb-ledge: #5F2603;
   color-scheme: light;
 }
+
+/* A sheet of day and one of night, the same in either theme: how something looks on both, side by side. */
+:root {
+  --sfb-ground-day: #FFFFFF;
+  --sfb-ground-night: #121A17;
+}

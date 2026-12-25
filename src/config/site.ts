@@ -70,3 +70,6 @@ export const parentsGroup: QQGroup = site.qqGroups.find((g) => g.id === 'parents
 
 /** The parents' questionnaire: its page, and where the ways in lead. */
 export const questionnairePath = '/questionnaire/'
+
+/** Where a parent hands in a picture of a student for the homepage's group photo. */
+export const portraitPath = '/portrait/'

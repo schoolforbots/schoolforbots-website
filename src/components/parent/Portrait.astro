@@ -1,0 +1,184 @@
+---
+// Handing in a picture of a student for the homepage's group photo (/portrait/): the parent's students and how each
+// stands come from the school (lib/parent/portrait-mount.ts). What a picture has to be is here, shown before one can be
+// chosen. The page reads nothing but the school: `data-calendar-only` keeps the maintenance banner from the status file.
+import Card from '../ui/Card.astro'
+import Notice from '../ui/Notice.astro'
+import Skeleton from '../ui/Skeleton.astro'
+import { PORTRAIT_WHAT, portraitShapes } from '../../lib/parent/portrait-mount'
+import '../ui/choices.css'
+import '../ui/confirm-button.css'
+import '../ui/progress.css'
+---
+
+<div class="portrait not-content" data-portrait data-calendar-only>
+  <div class="gate" data-gate role="status" tabindex="-1">
+    <Skeleton shapes={portraitShapes()} what={PORTRAIT_WHAT} />
+  </div>
+  <Card as="section" pad="lg" flat class="rules" aria-labelledby="portrait-rules" data-rules hidden>
+    <h2 id="portrait-rules">选图以前先看</h2>
+    <Notice tone="info" boxed>通过审核后，图会公开在学校首页，谁都能看，旁边写着学生的名字和学号。不收真人照片。</Notice>
+    <ul>
+      <li>一张静态的 PNG 或 WebP 图片，不超过 5 MB。</li>
+      <li>宽和高都不超过 4096 像素。</li>
+      <li>形象的高度不少于 400 像素，宽度不超过高度的 1.2 倍。</li>
+      <li>先把背景剪掉，变成透明的：四个角都完全透明，完全透明的部分不少于全图的 10%。</li>
+    </ul>
+    <p>不透明度达到一半的部分算形象，按它的边缘裁切，外面很淡的光晕和阴影可能会被裁掉。提交前能看到裁好的样子。</p>
+  </Card>
+  <div data-closed hidden></div>
+  <div class="students" data-students hidden></div>
+  <noscript><Notice tone="info">交形象图要用到浏览器的脚本，请打开脚本后再来。</Notice></noscript>
+</div>
+
+<script>
+  import { mountPortrait } from '../../lib/parent/portrait-mount'
+  mountPortrait()
+</script>
+
+<style>
+  .portrait {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 1.5rem 0 4rem;
+  }
+  /* Over the grids below. */
+  .portrait :global([hidden][hidden]) {
+    display: none;
+  }
+  .gate,
+  .students,
+  .students :global(.student),
+  .students :global(.preview),
+  .students :global(.handing),
+  .students :global(.outcome) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .students :global(:is(.preview, .outcome):empty) {
+    display: none;
+  }
+  .gate:focus,
+  .students :global(.outcome:focus) {
+    outline: none;
+  }
+  .students :global(.outcome) {
+    /* Room round the message when it is brought into view. */
+    scroll-margin-block: 5rem 1.5rem;
+  }
+  .portrait :global(.actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 0;
+  }
+  .portrait :global(h2) {
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1.25rem;
+    line-height: 1.5;
+  }
+  .rules :global(ul) {
+    margin: 0.75rem 0;
+    padding-inline-start: 1.25rem;
+  }
+  .rules :global(h2) {
+    margin-bottom: 0.75rem;
+  }
+  .rules :global(li),
+  .rules > :global(p:last-child) {
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 1rem;
+    line-height: 1.75;
+  }
+  .students :global(.standings) {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .students :global(.standing) {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    margin: 0;
+  }
+  .students :global(.standing + .standing) {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--sfb-line);
+  }
+  .students :global(.words) {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 0.375rem;
+    min-width: 0;
+  }
+  .students :global(:is(.words p, .today, .named, .note)) {
+    margin: 0;
+    color: var(--sfb-ink);
+    font-size: 0.9375rem;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+  .students :global(.today) {
+    color: var(--sfb-mute);
+  }
+  .students :global(.thumb) {
+    flex: none;
+    width: 5rem;
+    height: 6rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-bg-soft);
+    object-fit: contain;
+  }
+  /* One long sentence to agree to: as wide as the card. */
+  .students :global(.preview .ui-choices__list) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .students :global(.grounds) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .students :global(.ground) {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 1rem 0.75rem 0.5rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+  }
+  /* The same two grounds by day and at night: what the picture looks like on either. */
+  .students :global(.ground.day) {
+    background: var(--sfb-ground-day);
+    color: var(--sfb-ground-night);
+  }
+  .students :global(.ground.night) {
+    background: var(--sfb-ground-night);
+    color: var(--sfb-ground-day);
+  }
+  .students :global(.ground canvas) {
+    max-width: 100%;
+    height: 15rem;
+    object-fit: contain;
+  }
+  .students :global(.ground figcaption) {
+    margin: 0;
+    font-size: 0.8125rem;
+  }
+  @media (max-width: 30rem) {
+    .portrait :global(.ui-card) {
+      padding: 1.25rem 1rem;
+    }
+  }
+</style>

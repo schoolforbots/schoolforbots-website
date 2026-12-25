@@ -9,7 +9,8 @@
 //                                                                  400 code_invalid, 410 code_expired, 429 code_attempts_exceeded
 //   GET    /v1/parent/me                                         → 200 { email, expiresAt, children } | 401 not_logged_in
 //                                                                  (both, and the sign-in, with questionnaire: { open }, in the 401 inside
-//                                                                  `error`; a school before the questionnaire leaves it out)
+//                                                                  `error`; a school before the questionnaire leaves it out;
+//                                                                  /me also with portraits: { open, kept }, in the 401 { open })
 //   POST   /v1/parent/logout                                     → 204, clears it
 //   (a failure's body is { error: { code, message } }; the code: 429 resend_too_soon or rate_limited; a page from another site: 403 forbidden_origin)
 //   PUT    /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }; 409 like_closed, 401, 404
@@ -19,6 +20,11 @@
 //   GET    /v1/parent/questionnaire                              → 200 { open: false } | { open: true, account, form, latest }; 401
 //   POST   /v1/parent/questionnaire/submissions                  { account, version, key, answers } → 201 { submittedAt }, or 200 for one it has;
 //                                                                  the refusals are in questionnaire-mount.ts
+//   GET    /v1/parent/portraits                                  → 200 { open, students } (portrait.ts); 401
+//   GET    /v1/parent/portraits/{id}/image                       → the picture, for this parent only
+//   POST   /v1/parent/students/{id}/portraits?key=&agreed=true   the file itself → 201 { id }, or 200 for one it has (upload.ts);
+//                                                                  the refusals are in portrait-mount.ts
+//   DELETE /v1/parent/portraits/{id}                             → 204; 409 portrait_changed
 import { site } from '../../config/site'
 import type { Division } from '../school/next-school-day'
 import { errorCode } from '../school/error-code'
@@ -69,7 +75,7 @@ export async function ask<T>(src: Sources, method: 'GET' | 'POST' | 'PUT' | 'DEL
 }
 
 /** What a refusal's `error` carries besides its code and message; null when nothing. */
-function errorDetails(json: unknown): Record<string, unknown> | null {
+export function errorDetails(json: unknown): Record<string, unknown> | null {
   const error = (json as { error?: unknown } | null)?.error
   if (typeof error !== 'object' || error === null) return null
   const { code: _code, message: _message, ...rest } = error as Record<string, unknown>
@@ -140,24 +146,39 @@ export function parseChildren(v: unknown): ParentChild[] {
 /**
  * Signed out also when the school could not be asked (`unreachable`): pages that only show a link may treat both alike.
  * `questionnaire`: whether the parents' questionnaire is open; not there when it is closed, or the school predates it.
+ * `portraits`: whether the school takes the students' pictures now, and whether it keeps any of this parent's (waiting or
+ * passed), who may then still take it back; not there when the school predates them.
  */
 export type Account =
-  | { signedIn: true; email: string; children: ParentChild[]; questionnaire?: true }
-  | { signedIn: false; unreachable?: boolean; /** Refused for asking too often. */ limited?: true; questionnaire?: true }
+  | { signedIn: true; email: string; children: ParentChild[]; questionnaire?: true; portraits?: PortraitsSaid }
+  | { signedIn: false; unreachable?: boolean; /** Refused for asking too often. */ limited?: true; questionnaire?: true; portraits?: PortraitsSaid }
 
-type MeBody = { email?: unknown; children?: unknown; questionnaire?: unknown }
+export interface PortraitsSaid {
+  open: boolean
+  kept: boolean
+}
+
+type MeBody = { email?: unknown; children?: unknown; questionnaire?: unknown; portraits?: unknown }
 
 const openIn = (v: unknown): { questionnaire?: true } =>
   typeof v === 'object' && v !== null && (v as { open?: unknown }).open === true ? { questionnaire: true } : {}
 
+const portraitsIn = (v: unknown): { portraits?: PortraitsSaid } => {
+  const said = v as { open?: unknown; kept?: unknown } | null | undefined
+  return typeof said?.open === 'boolean' ? { portraits: { open: said.open, kept: said.kept === true } } : {}
+}
+
+/** Whether a parent has a way in to their students' pictures: while they are taken, or there is one to take back. */
+export const seesPortraits = (a: Account): boolean => a.signedIn && !!a.portraits && (a.portraits.open || a.portraits.kept)
+
 const accountOf = (a: Answer<MeBody>, email?: string): Account => {
   if (a.kind === 'unreachable') return { signedIn: false, unreachable: true }
   if (a.kind === 'refused') {
-    if (a.status === 401) return { signedIn: false, ...openIn(a.details?.questionnaire) }
+    if (a.status === 401) return { signedIn: false, ...openIn(a.details?.questionnaire), ...portraitsIn(a.details?.portraits) }
     return { signedIn: false, unreachable: true, ...(a.status === 429 ? { limited: true } : {}) }
   }
   const found = typeof a.body?.email === 'string' ? a.body.email : email
-  return found ? { signedIn: true, email: found, children: parseChildren(a.body?.children), ...openIn(a.body?.questionnaire) } : { signedIn: false, unreachable: true }
+  return found ? { signedIn: true, email: found, children: parseChildren(a.body?.children), ...openIn(a.body?.questionnaire), ...portraitsIn(a.body?.portraits) } : { signedIn: false, unreachable: true }
 }
 
 let current: Promise<Account> | null = null
@@ -222,7 +243,14 @@ export function requestCode(src: Sources, email: string) {
 export async function signIn(src: Sources, email: string, code: string) {
   const before = left
   const a = await ask<MeBody>(src, 'POST', '/v1/parent/login', { email, code })
-  if (a.kind === 'ok' && before === left) setAccount(Promise.resolve(accountOf(a, email)))
+  if (a.kind !== 'ok' || before !== left) return a
+  const now = setAccount(Promise.resolve(accountOf(a, email)))
+  // Only /me says how it is with the pictures: asked too, and kept unless it did not say who is signed in after all.
+  if (a.body?.portraits === undefined) {
+    void askWho(src).then((more) => {
+      if (current === now && more.signedIn) setAccount(Promise.resolve(more))
+    })
+  }
   return a
 }
 

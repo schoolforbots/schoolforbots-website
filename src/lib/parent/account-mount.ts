@@ -1,8 +1,9 @@
 // The parent's sign-in in the top bar (ParentAccount.astro): asks the school once who is signed in, and shows the link
-// in or the address and the way out, and the way to the questionnaire while it is open. It follows whatever the page
+// in or the address and the way out, and the ways to the questionnaire and to the students' pictures while there are
+// any. It follows whatever the page
 // learns afterwards (signing in on /login/, a sign-in that ran out). Signing out reloads the page, so whatever showed
 // the parent's own state (a poem they liked) is read again.
-import { account, canSignIn, signInHref, signOut, signOutProblem, sources, watchAccount } from './account'
+import { account, canSignIn, signInHref, seesPortraits, signOut, signOutProblem, sources, watchAccount } from './account'
 import { setButtonBusy } from '../ui/button'
 
 export function mountParentAccounts(): void {
@@ -23,6 +24,8 @@ export function mountParentAccounts(): void {
       if (a.signedIn) for (const e of b.querySelectorAll('[data-account-email]')) e.textContent = a.email
       const questionnaire = b.querySelector<HTMLElement>('[data-account-questionnaire]')
       if (questionnaire) questionnaire.hidden = !(a.signedIn && a.questionnaire)
+      const portrait = b.querySelector<HTMLElement>('[data-account-portrait]')
+      if (portrait) portrait.hidden = !seesPortraits(a)
     }
   })
   void account(sources())
