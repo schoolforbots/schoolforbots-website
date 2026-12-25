@@ -159,6 +159,31 @@ async function reader(place, { context: shared, ...options } = {}) {
       }
       await other.page.close()
     },
+    /**
+     * The next two readings of how the pictures stand: the first waits, before the school has said anything, until let on
+     * (`go`); the second finds the sign-in run out. `asked`: the first has begun.
+     */
+    async twoReadings() {
+      const [asked, on] = [Promise.withResolvers(), Promise.withResolvers()]
+      let first = true
+      await page.route('**/v1/parent/portraits', async (route) => {
+        if (first) {
+          first = false
+          asked.resolve()
+          await on.promise
+        } else await set('fault=list:expired&times=1')
+        await route.continue()
+      })
+      return { asked: asked.promise, go: on.resolve }
+    },
+    /** `act` done, and its request answered, or broken off, as far as the page is concerned. */
+    async answered(method, act) {
+      const mine = (r) => r.method() === method && r.url().includes('/v1/parent/')
+      const over = Promise.race([page.waitForEvent('requestfinished', mine), page.waitForEvent('requestfailed', mine)])
+      await act()
+      await over
+      await page.waitForTimeout(100)
+    },
     pictures: async (is) => (await set()).pictures.filter((x) => !is || x.is === is),
     held: () => until(async () => (await set()).held, 'nothing was held'),
     /** One handed in from elsewhere by the parent signed in here; the school's status, and its answer. */
@@ -1489,6 +1514,124 @@ const scenarios = {
     }
   },
 
+  // Two things at once: what one of them reads shows how the other's picture stands, and then, at that one's own reading,
+  // the sign-in has run out.
+  async 'C5 received, seen by the reading after taking back another student\'s, and the sign-in run out'(t) {
+    await t.start()
+    await t.card(YU).handIn(await good(2))
+    await receivedMeanwhile(t, t.card(YU), '撤回')
+    await t.shot('received-seen-then-expired')
+  },
+
+  async 'C5 received, seen by the reading after taking down the same student\'s, and the sign-in run out'(t) {
+    await t.start()
+    await t.card().handIn(await good(2))
+    await t.set('approve=1')
+    await t.open()
+    await t.ready()
+    await receivedMeanwhile(t, t.card(), '撤下')
+  },
+
+  async 'C5 taken back, seen by another\'s reading, and the sign-in run out'(t) {
+    await t.start()
+    await t.card().handIn(await good(1))
+    await takenBackMeanwhile(t)
+    await t.expired(['有图已经撤掉', '请重新登录'], /还没交上|再选一次|收到|可能/)
+  },
+
+  async 'C5 taken back without an answer, seen by another\'s reading, and the sign-in run out'(t) {
+    await t.start()
+    await t.card().handIn(await good(1))
+    await takenBackMeanwhile(t, 'cut-after')
+    await t.expired(['可能还没有撤掉', STATE], /还没交上|再选一次|已经收到|已经交上/)
+  },
+
+  async 'C5 handed in and taken back, both without an answer, seen by another\'s reading, and the sign-in run out'(t) {
+    await t.start()
+    await t.card().lose(await good(1))
+    await takenBackMeanwhile(t, 'cut-after')
+    await t.expired(['可能还没有撤掉', STATE], /还没交上|再选一次|已经收到|已经交上/)
+  },
+
+  async 'C5 received, and taken back before its own reading, and the sign-in run out'(t) {
+    await t.start()
+    await t.card(YU).handIn(await good(2))
+    await t.set('fault=submit:held&times=1')
+    await t.card().send(await good(1))
+    await t.held()
+    // Three readings: after taking back the other's; the one of the picture received, held; the one after taking it back.
+    const [first, second] = [Promise.withResolvers(), Promise.withResolvers()]
+    let asked = 0
+    await t.page.route('**/v1/parent/portraits', async (route) => {
+      await [first, second][asked++]?.promise
+      await route.continue()
+    })
+    await t.card(YU).takeBack('撤回')
+    await until(() => asked === 1, 'not read')
+    await t.answered('POST', () => t.set('release=1'))
+    first.resolve()
+    await t.card().standing('等审核').waitFor()
+    await until(() => asked === 2, 'not read again')
+    await t.answered('DELETE', () => t.card().takeBack('撤回'))
+    await t.set('fault=list:expired&times=1')
+    second.resolve()
+    await t.expired(['有图已经撤掉', '请重新登录'], /还没交上|再选一次|收到|可能/)
+  },
+
+  async 'C5 taken back, asked again by the browser itself, and the sign-in run out before the state was read'(t) {
+    await t.start()
+    await t.card().handIn(await good())
+    // Broken off once: the browser sends it again, and the school says that the picture is not there any more.
+    await t.set('fault=delete:cut-after,list:expired&times=1')
+    await t.card().takeBack('撤回')
+    await t.expired(['可能还没有撤掉', STATE], /还没交上|再选一次|已经收到|已经交上/)
+    assert.equal((await t.pictures('withdrawn')).length, 1)
+  },
+
+  async 'C5 taking back tried again after no answer, and the sign-in run out before the state was read'(t) {
+    await t.start()
+    await t.card().handIn(await good())
+    await t.set('fault=delete:cut-after,list:internal_error')
+    await t.card().takeBack('撤回')
+    await t.card().says('可能还没有撤掉')
+    // It was taken back: the school says that it is not there any more.
+    await t.set('fault=list:expired&times=1')
+    await t.card().takeBack('撤回')
+    await t.expired(['可能还没有撤掉', STATE], /还没交上|再选一次|已经收到|已经交上/)
+  },
+
+  async 'C5 handed in and taken back, both without an answer, seen gone later, and the sign-in run out'(t) {
+    await t.start()
+    await t.card().lose(await good(1))
+    await t.card(YU).handIn(await good(2))
+    await t.card().standing('等审核').waitFor()
+    await t.set('fault=delete:cut-after,list:internal_error')
+    await t.card().takeBack('撤回')
+    await t.card().says('可能还没有撤掉')
+    await t.set('fault=none')
+    await t.card(YU).takeBack('撤回')
+    await t.card().standing('已撤下').waitFor()
+    await t.card(YU).handIn(await good(3))
+    await t.set('fault=delete:expired&times=1')
+    await t.card(YU).takeBack('撤回')
+    await t.expired(['可能还没有撤掉', STATE], /还没交上|再选一次|已经收到|已经交上/)
+  },
+
+  async 'C5 received and taken back at once, both told, and the sign-in run out later: nothing of them said'(t) {
+    await t.start()
+    await t.card(YU).handIn(await good(2))
+    await t.set('fault=submit:held&times=1')
+    await t.card().send(await good(1))
+    await t.held()
+    await t.card(YU).takeBack('撤回')
+    await t.set('release=1')
+    await t.card().says(RECEIVED)
+    await t.card(YU).says('已经撤回')
+    await t.set('fault=delete:expired&times=1')
+    await t.card().takeBack('撤回')
+    await t.expired(['请重新登录'], /还没交上|再选一次|收到|可能|撤|状态/)
+  },
+
   async 'N3 the picture gone from the page: chosen again, not pressed again'(t) {
     await t.start()
     const [c, yu] = [t.card(DOU), t.card(YU)]
@@ -1970,6 +2113,33 @@ const scenarios = {
 }
 
 /** Something is said there, and not this. */
+/** One on its way while `other` takes one back: received, then seen by that one's reading, then the sign-in run out. */
+async function receivedMeanwhile(t, other, label) {
+  await t.set('fault=submit:held&times=1')
+  await t.card().send(await good(1))
+  await t.held()
+  const reading = await t.twoReadings()
+  await other.takeBack(label)
+  await reading.asked
+  await t.answered('POST', () => t.set('release=1'))
+  reading.go()
+  await t.expired(['有图学校已经收到', STATE], /还没交上|再选一次|可能|撤/)
+  assert.equal((await t.pictures('waiting')).length, 1)
+}
+
+/** The first student's taken back while another's reading waits, which then sees it gone; then the sign-in run out. */
+async function takenBackMeanwhile(t, how) {
+  await t.card(YU).handIn(await good(2))
+  await t.card().standing('等审核').waitFor()
+  const reading = await t.twoReadings()
+  await t.card(YU).takeBack('撤回')
+  await reading.asked
+  if (how) await t.set(`fault=delete:${how}`)
+  await t.answered('DELETE', () => t.card().takeBack('撤回'))
+  assert.equal((await t.pictures('withdrawn')).length, 2)
+  reading.go()
+}
+
 async function notSaid(where, words) {
   await where.locator('.ui-notice').waitFor({ timeout: 15_000 })
   const said = await where.innerText()
