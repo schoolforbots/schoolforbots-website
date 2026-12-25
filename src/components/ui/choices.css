@@ -1,0 +1,165 @@
+/*
+ * The questions of a form: options to choose from (lib/ui/choices.ts) and an answer in words (lib/ui/text-field.ts).
+ * The controls are the browser's own in the school's colour; an option's whole row can be pressed, 2.75rem high at
+ * least. Imported by the pages that have a form, not by the whole site.
+ */
+@layer ui {
+  .ui-choices,
+  .ui-text-field {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  /* The question, its number before it and a note after. */
+  .ui-asked {
+    display: block;
+    box-sizing: border-box;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    color: var(--sfb-ink);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .ui-asked__number {
+    margin-inline-end: 0.125rem;
+    color: var(--sfb-link);
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-asked__note {
+    color: var(--sfb-mute);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  .ui-asked__hint {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+  .ui-asked__error {
+    margin: 0;
+    color: var(--sfb-danger);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+  .ui-asked__error:not(:empty) {
+    margin-top: 0.5rem;
+  }
+
+  /* --- Options. --- */
+
+  .ui-choices__clear {
+    margin-top: 0.5rem;
+  }
+  .ui-choices__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: 0.5rem;
+    margin-top: 0.625rem;
+  }
+  .ui-choices__option {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-surface);
+    color: var(--sfb-ink);
+    font-size: 1rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .ui-choices__option input {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0;
+    accent-color: var(--sfb-btn);
+    cursor: inherit;
+  }
+  .ui-choices__option:has(:checked) {
+    border-color: var(--sfb-highlight);
+    background: color-mix(in srgb, var(--sfb-highlight) 7%, var(--sfb-surface));
+  }
+  .ui-choices__option:has(:focus-visible) {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+  .ui-choices__option input:focus-visible {
+    outline: none;
+  }
+  .ui-choices__option:has(:disabled) {
+    cursor: default;
+  }
+  @media (hover: hover) {
+    .ui-choices__option:not(:has(:disabled)):hover {
+      border-color: var(--sfb-mute);
+    }
+  }
+
+  /* --- An answer in words. --- */
+
+  .ui-text-field__box {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 8rem;
+    max-height: 60vh;
+    margin: 0.625rem 0 0;
+    padding: 0.625rem 0.875rem;
+    /* The box is only its edge, so the edge is dark enough to see (3:1 on the page). */
+    border: 1px solid color-mix(in srgb, var(--sfb-mute) 75%, var(--sfb-line));
+    border-radius: var(--sfb-radius-control);
+    background: var(--sfb-bg);
+    color: var(--sfb-ink);
+    font: inherit;
+    font-size: 1rem;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+    resize: vertical;
+    field-sizing: content;
+  }
+  .ui-text-field__box:focus-visible {
+    outline: 2px solid var(--sfb-focus);
+    outline-offset: 2px;
+  }
+  .ui-text-field[data-invalid] .ui-text-field__box {
+    border-color: var(--sfb-danger);
+  }
+  .ui-text-field__under {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.125rem 1rem;
+    margin-top: 0.375rem;
+  }
+  .ui-text-field__count {
+    margin: 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.6;
+  }
+  .ui-text-field__count[data-over] {
+    color: var(--sfb-danger);
+    font-weight: 600;
+  }
+
+  @media (forced-colors: active) {
+    .ui-choices__option:has(:checked) {
+      border-color: Highlight;
+    }
+  }
+}
