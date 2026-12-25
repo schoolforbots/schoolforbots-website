@@ -2064,6 +2064,9 @@ const scenarios = {
     }
     const picker = c.el.getByRole('button', { name: '给 豆豆 #0012 选图片' })
     await to(picker)
+    // The browser is to hand its file chooser over before the key is pressed, or it may open its own.
+    t.page.on('filechooser', () => {})
+    await t.page.evaluate(() => {})
     const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), press('Enter')])
     await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: await good() })
     await c.submit.waitFor()
