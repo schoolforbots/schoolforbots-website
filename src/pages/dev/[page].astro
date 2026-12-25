@@ -15,6 +15,7 @@ import Badge from '../../components/ui/Badge.astro'
 import Tooltip from '../../components/ui/Tooltip.astro'
 import Popover from '../../components/ui/Popover.astro'
 import '../../components/ui/popover.css'
+import '../../components/ui/choices.css'
 import Replay from '../../components/ui/Replay.astro'
 import Menu from '../../components/ui/Menu.astro'
 import Bubble from '../../components/ui/Bubble.astro'
@@ -308,6 +309,14 @@ const games = [
       </div>
     </section>
 
+    <h2>选择题和文字题</h2>
+    <p class="note">表单里的一道题。选中后可以清除；“都没有”和别的互斥；字数超了不截断。</p>
+
+    <section>
+      <h3>单选（选填，能清除）、多选、出错、锁住、文字题</h3>
+      <div class="asked-demo" data-demo-asked></div>
+    </section>
+
     <h2>分段切换</h2>
     <p class="note">最近一次切换：<output data-last>（还没有）</output></p>
 
@@ -566,11 +575,28 @@ const games = [
   import { enhanceReplay, replay, type ReplayStep } from '../../lib/ui/replay'
   import { enhanceMenu, menu } from '../../lib/ui/menu'
   import { mountPopovers } from '../../lib/ui/popover'
+  import { choices } from '../../lib/ui/choices'
+  import { textField } from '../../lib/ui/text-field'
   import { bubble, markRuns } from '../../lib/ui/bubble'
   import { studentName } from '../../lib/ui/student-name'
   import { avatar } from '../../lib/replays/people'
 
   mountPopovers(document)
+  const askedChoices = [
+    { value: 'a', label: '上课' },
+    { value: 'b', label: '一个很长很长的选项，窄的时候换行，不会撑破这一行' },
+    { value: 'none', label: '都没有', exclusive: true },
+  ]
+  const askedOne = choices({ name: 'demo-one', number: 1, title: '选一个', note: '选填', choices: askedChoices, clearLabel: '清除' })
+  const askedMany = choices({ name: 'demo-many', number: 2, title: '选几个', note: '选填，可多选', multiple: true, choices: askedChoices })
+  const askedWrong = choices({ name: 'demo-wrong', number: 3, title: '没有选', note: '必填', choices: askedChoices })
+  const askedLocked = choices({ name: 'demo-locked', number: 4, title: '锁住了', choices: askedChoices })
+  const askedText = textField({ name: 'demo-text', number: 5, title: '写几句', note: '选填', hint: '最多 10 字', count: (t) => ({ words: `已填 ${[...t].length} / 10 字`, over: [...t].length > 10 }) })
+  askedOne.select(['b'])
+  askedWrong.setError('这一题要先选一个，才能提交。')
+  askedLocked.select(['a'])
+  askedLocked.lock()
+  document.querySelector('[data-demo-asked]')!.append(...[askedOne, askedMany, askedWrong, askedLocked, askedText].map((q) => q.el))
   for (const el of document.querySelectorAll<HTMLElement>('[data-demo-menu]')) enhanceMenu(el)
   const builtMenu = menu({
     id: 'demo-menu-ts',
@@ -918,5 +944,10 @@ const games = [
     padding: 1rem;
     border: 1px solid var(--sfb-line);
     border-radius: var(--sfb-radius-container);
+  }
+  .asked-demo {
+    display: grid;
+    gap: 2rem;
+    max-width: 40rem;
   }
 </style>
