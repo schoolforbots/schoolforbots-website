@@ -82,7 +82,7 @@ async function opened(browser, options) {
     },
     /** The stage as it looks: `at(x, y)` is the colour there. */
     async pixels(name) {
-      const { data, info } = await sharp(await stage.screenshot(name ? { path: `${shots}${name}.png` } : {})).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+      const { data, info } = await sharp(await stage.screenshot({ scale: 'css', ...(name && { path: `${shots}${name}.png` }) })).removeAlpha().raw().toBuffer({ resolveWithObject: true })
       return { ...info, at: (x, y) => data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3) }
     },
     /**
@@ -129,19 +129,23 @@ async function leastSeen(all, looks) {
   return least
 }
 
-/** Points at places of all kinds on a stage of flat figures: how many of each, and where it was not the one to be seen there. */
-async function pointed(v, seed) {
-  const all = await v.all()
-  const looks = await v.pixels()
+/** Whom a stage of flat figures with nobody lit shows at a point: a place in `all`, -1 for nobody, or null within 2 pixels of an outline. */
+function shownOn(all, looks) {
   const colours = all.map((p) => flatColour(p.id - 101))
-  /** Whom the stage with nobody lit shows at a point: a place in `all`, -1 for nobody, or null within 2 pixels of an outline. */
-  const shown = (x, y) => {
-    const who = (c) => (near(c, [255, 255, 255], 6) ? -1 : (colours.findIndex((k) => near(c, k, 14)) + 1 || null) && colours.findIndex((k) => near(c, k, 14)))
+  const who = (c) => (near(c, [255, 255, 255], 6) ? -1 : (colours.findIndex((k) => near(c, k, 14)) + 1 || null) && colours.findIndex((k) => near(c, k, 14)))
+  return (x, y) => {
     const it = who(looks.at(x, y))
     if (it === null) return null
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (who(looks.at(x + dx, y + dy)) !== it) return null
     return it
   }
+}
+
+/** Points at places of all kinds on a stage of flat figures: how many of each, and where it was not the one to be seen there. */
+async function pointed(v, seed) {
+  const all = await v.all()
+  const looks = await v.pixels()
+  const shown = shownOn(all, looks)
   const inside = (p, x, y) => x > p.x + 3 && x < p.x + p.w - 3 && y > p.y + 3 && y < p.y + p.h - 3
   /** Whether the outline of a flat figure is at a point of its picture: its body, below the arms' top and above the legs. */
   const body = (p, x, y) => inside(p, x, y) && Math.abs(x - p.x - p.w / 2) < p.w * 0.25 && y > p.y + p.h * 0.36 && y < p.y + p.h * 0.7
@@ -920,8 +924,142 @@ Object.assign(scenarios, {
     assert.equal(await v.lit(), one.label)
     await v.page.locator('#crowd-title').tap()
     assert.equal(await v.lit(), '')
+    // Just beside the photo, at eight heights: each finger's place is for its own click only.
+    const { height } = await v.stage.boundingBox()
+    for (let i = 0; i < 8; i++) {
+      await v.tap(...headOf(one))
+      assert.equal(await v.lit(), one.label)
+      await v.tap(-3, (height * (i + 0.5)) / 8)
+      assert.equal(await v.lit(), '')
+    }
+  },
+  'F07 a finger counts where it came down, and once': async (t) => {
+    await t.set('pictures=flat&count=120')
+    const v = await t.another(PHONE)
+    await v.see()
+    const all = await v.all()
+    const [one, two] = [all[40], all[44]]
+    const cdp = await v.context.newCDPSession(v.page)
+    const finger = (type, ...at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at.map(([x, y]) => ({ x, y })) })
+    /** Down at one place of the stage, held, and up at another; whether there was a click of it. */
+    const press = async (from, to, held = 0) => {
+      const [a, b] = [await v.reach(...from), await v.reach(...to)]
+      await v.page.evaluate(() => {
+        window.clicks = 0
+        addEventListener('click', () => window.clicks++, { once: true, capture: true })
+      })
+      await finger('touchStart', a)
+      await finger('touchMove', b)
+      await v.page.waitForTimeout(held)
+      await finger('touchEnd')
+      await v.page.waitForTimeout(50)
+      return v.page.evaluate(() => window.clicks)
+    }
+    /** A click with no finger before it, as a screen reader makes one. */
+    const click = async (x, y) => {
+      const [clientX, clientY] = await v.reach(x, y)
+      await v.stage.evaluate((s, at) => s.dispatchEvent(new MouseEvent('click', { ...at, bubbles: true })), { clientX, clientY })
+    }
+    // The finger rolls a little, over the photo's edge.
+    const shown = shownOn(all, await v.pixels())
+    const y = Array.from({ length: 800 }, (_, i) => 60 + i).find((y) => shown(5, y) >= 0)
+    assert.equal(await press([5, y], [-3, y]), 1)
+    assert.equal(await v.lit(), all[shown(5, y)].label)
+    assert.equal(await press([-3, y], [5, y]), 1)
+    assert.equal(await v.lit(), '')
+    assert.equal(await press(headOf(one), headOf(one), 900), 1)
+    assert.equal(await v.lit(), one.label, 'held')
+    // The next click is not where the finger was, neither after a tap nor after one that made no click.
+    await v.tap(...headOf(one))
+    await click(...headOf(two))
+    assert.equal(await v.lit(), two.label)
+    await v.page.locator('#crowd-title').tap()
+    await click(...headOf(two))
+    assert.equal(await v.lit(), two.label)
+    const [x, height] = headOf(one)
+    assert.equal(await press([x, height], [x > 170 ? x - 120 : x + 120, height]), 0, 'a swipe across is no click')
+    await v.page.waitForTimeout(600)
+    await click(...headOf(two))
+    assert.equal(await v.lit(), two.label)
+    // With a mouse it is where the button was let go.
+    await t.see()
+    const there = await t.all()
+    await t.point(...headOf(there[70]))
+    await t.page.mouse.down()
+    await t.point(...headOf(there[74]))
+    await t.page.mouse.up()
+    assert.equal(await t.lit(), there[74].label)
   },
 })
+
+for (const count of [6, 30, 120, 300])
+  for (const deviceScaleFactor of [1, 3]) {
+    const sharpness = `${count}, ${deviceScaleFactor} to a pixel`
+    scenarios[`F07 a tap just beside the photo is on nobody, ${sharpness}`] = async (t) => {
+      await t.set(`pictures=flat&count=${count}`)
+      const v = await t.another({ ...PHONE, deviceScaleFactor })
+      await v.see()
+      const [all, { width, height }] = [await v.all(), await v.stage.boundingBox()]
+      const one = all[Math.floor(count / 2)]
+      const along = Array.from({ length: 8 }, (_, i) => (i + 0.5) / 8)
+      const sides = {
+        left: (by, k) => [-by, height * k],
+        right: (by, k) => [width + by, height * k],
+        above: (by, k) => [width * k, -by],
+        below: (by, k) => [width * k, height + by],
+      }
+      const wrong = {}
+      let taps = 0
+      for (const [side, place] of Object.entries(sides))
+        for (const by of [2, 4, 6, 7.5])
+          for (const k of along) {
+            const at = place(by, k)
+            await v.tap(...at)
+            const first = await v.lit()
+            await v.tap(...headOf(one))
+            assert.equal(await v.lit(), one.label)
+            await v.tap(...at)
+            const then = await v.lit()
+            taps += 2
+            wrong[side] = (wrong[side] ?? 0) + Number(first !== '') + Number(then !== '')
+          }
+      console.log(`        ${sharpness}: of ${taps} taps lit somebody ${JSON.stringify(wrong)}`)
+      assert.deepEqual(wrong, { left: 0, right: 0, above: 0, below: 0 })
+    }
+    scenarios[`F05 F07 a tap at the photo's edge is on the one to be seen there, ${sharpness}`] = async (t) => {
+      await t.set(`pictures=flat&count=${count}`)
+      const v = await t.another({ ...PHONE, deviceScaleFactor })
+      await v.see()
+      const all = await v.all()
+      const looks = await v.pixels()
+      const { width, height } = looks
+      const shown = shownOn(all, looks)
+      /** Whether it is all one colour around a point, and not the ground's: before the closer look, which takes long. */
+      const plain = (x, y) => !near(looks.at(x, y), [255, 255, 255], 6) && [-3, 3].every((d) => near(looks.at(x + d, y), looks.at(x, y), 6) && near(looks.at(x, y + d), looks.at(x, y), 6))
+      // From each side inwards, to the first place of each of the three outermost.
+      const sides = {
+        left: [width, height, (i, k) => [i, k]],
+        right: [width, height, (i, k) => [width - 1 - i, k]],
+        top: [height, width, (i, k) => [k, i]],
+        bottom: [height, width, (i, k) => [k, height - 1 - i]],
+      }
+      const wrong = []
+      for (const [side, [deep, long, place]] of Object.entries(sides)) {
+        const met = new Map()
+        for (let i = 3; i < deep - 3 && met.size < 3; i++)
+          for (let k = 3; k < long - 3 && met.size < 3; k++) {
+            const it = plain(...place(i, k)) ? shown(...place(i, k)) : null
+            if (it !== null && it >= 0 && !met.has(it)) met.set(it, place(i, k))
+          }
+        assert.equal(met.size, 3, side)
+        for (const [it, [x, y]] of met) {
+          await v.tap(x, y)
+          if ((await v.lit()) !== all[it].label) wrong.push(`${side}, ${x}, ${y}: ${(await v.lit()) || 'nobody'}, not ${all[it].label}`)
+        }
+      }
+      assert.deepEqual(wrong, [])
+    }
+  }
 
 // Drawn before any browser waits for them: on a computer that has none yet that takes longer than a page may.
 await drawn({ colour: 301, flat: 300, wide: 30 })
