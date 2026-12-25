@@ -1,0 +1,76 @@
+---
+// The whole school in one picture (lib/crowd/): the students whose parents gave the school a picture of them. Hidden
+// until the school says that there is one; without script it stays so. It does not fade in as the other sections do:
+// its pictures come one by one as it is.
+import HomeSection from './HomeSection.astro'
+import Badge from '../ui/Badge.astro'
+import Card from '../ui/Card.astro'
+---
+
+<HomeSection data-crowd hidden still titleId="crowd-title" title="同学大合照">
+  <Card class="panel" pad="none">
+    <div class="stage" data-stage>
+      <div role="listbox" aria-labelledby="crowd-title" data-list></div>
+      <div class="veil" data-veil hidden></div>
+      <Badge class="plate" size="lg" aria-hidden="true" data-plate hidden />
+    </div>
+  </Card>
+  <p class="rest" data-more hidden></p>
+</HomeSection>
+
+<script>
+  import { mountCrowd } from '../../lib/crowd/crowd-mount'
+  const root = document.querySelector<HTMLElement>('[data-crowd]')
+  if (root) void mountCrowd(root)
+</script>
+
+<style>
+  /* Its own ground, so that nothing moving behind the page shows between the students. */
+  .panel {
+    max-width: var(--sfb-home-width);
+    margin: var(--home-title-gap) auto 0;
+    padding: 0.5rem;
+  }
+  .stage {
+    position: relative;
+  }
+  .stage :global(img) {
+    position: absolute;
+    max-width: none;
+    pointer-events: none;
+  }
+  /* Everybody but the one who is lit goes faint. */
+  .veil {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: var(--sfb-surface);
+    opacity: 0.6;
+  }
+  .stage :global(img[data-lit]) {
+    z-index: 2;
+    outline: 0;
+    filter: drop-shadow(2px 0 var(--sfb-focus)) drop-shadow(-2px 0 var(--sfb-focus)) drop-shadow(0 2px var(--sfb-focus))
+      drop-shadow(0 -2px var(--sfb-focus));
+  }
+  .plate {
+    position: absolute;
+    z-index: 3;
+    width: max-content;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+  }
+  .plate[hidden] {
+    display: none;
+  }
+  .rest {
+    min-height: 1.5em;
+    margin: 0.25rem 0 0;
+    color: var(--sfb-mute);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    text-align: center;
+  }
+</style>

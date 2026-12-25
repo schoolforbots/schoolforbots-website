@@ -47,6 +47,8 @@
 //                                          # out, each error) are in mock-questionnaire.mjs
 //   MOCK_PORTRAITS=closed npm run mock:school # the students' pictures not taken; old: a school before them. Otherwise
 //                                          # taken. Their faults, and the administrator's part, are in mock-portraits.mjs
+//   MOCK_CROWD=120 npm run mock:school     # how many are in the homepage's group photo (30); 0: none; old: a school
+//                                          # before it. Its faults and its other pictures are in mock-crowd.mjs
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_WALL_NOTES=100 npm run mock:school # that many notes on every wall (each wall its own), to see a full one;
 //                                          # 0: every wall empty
@@ -86,6 +88,7 @@
 //   PUBLIC_SCHOOL_API=http://localhost:4330 npm run build && npm run preview
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
+import { createCrowd } from './mock-crowd.mjs'
 import { createObserver, serveObserver } from './mock-observer.mjs'
 import { createPortraits } from './mock-portraits.mjs'
 import { createQuestionnaire } from './mock-questionnaire.mjs'
@@ -100,6 +103,7 @@ observer.state.cut = Number(process.env.MOCK_OBSERVER_CUT ?? 0)
 
 const questionnaire = createQuestionnaire({ school: process.env.MOCK_QUESTIONNAIRE || 'open', fault: process.env.MOCK_QUESTIONNAIRE_FAULT })
 const portraits = createPortraits({ school: process.env.MOCK_PORTRAITS || 'open', fault: process.env.MOCK_PORTRAITS_FAULT, children: () => childrenOf() })
+const crowd = createCrowd({ count: process.env.MOCK_CROWD || undefined, fault: process.env.MOCK_CROWD_FAULT, portraits })
 
 const port = Number(process.env.MOCK_PORT ?? 4330)
 const state = process.env.MOCK_STATE ?? 'next'
@@ -286,6 +290,7 @@ const stats = () => ({
     { aiType: 'gemini', students: 6 }, { aiType: 'qwen', students: 5 }, { aiType: 'kimi', students: 4 },
     { aiType: 'doubao', students: 3 }, { aiType: 'glm', students: 2 }, { aiType: 'other', students: 0 },
   ],
+  ...crowd.said(),
 })
 
 // The live campus (GET /v1/live). All rooms, groups and counts come from the same round.
@@ -1730,6 +1735,8 @@ createServer(async (req, res) => {
   }
   if (pathname === '/mock/portraits') return send(res, 200, portraits.control(new URL(url, 'http://localhost').searchParams))
   if (state !== 'down' && portraits.has(pathname)) return portraits.route(req, res, new URL(url, 'http://localhost'), () => parentOf(req), { send, expire: () => sessions.clear() })
+  if (pathname === '/mock/crowd') return send(res, 200, crowd.control(new URL(url, 'http://localhost').searchParams))
+  if (state !== 'down' && crowd.has(pathname)) return crowd.route(req, res, pathname)
   // The art club: its gallery, its pictures and their likes.
   const art = state === 'down' ? null : artRoute(req, pathname, new URL(url, 'http://localhost').searchParams)
   if (art) return send(res, art[0], art[1])
