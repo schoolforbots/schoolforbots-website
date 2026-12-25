@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { faultText, hasAny, onShow, outcome, parsePortraits, standings, type PortraitStudent } from '../../../src/lib/parent/portrait'
+import { fate, faultText, hasAny, onShow, outcome, parsePortraits, standings, type PortraitStudent } from '../../../src/lib/parent/portrait'
 
 const at = '2026-12-25T04:00:00.000Z'
 const now = new Date('2026-12-25T06:00:00.000Z')
@@ -67,6 +67,21 @@ describe('what became of the picture handed in', () => {
       expect(o.again).toBe(true)
       expect(o.text).toContain('现在没有在等审核')
     }
+  })
+
+  it.each<[string, object | null, string, string]>([
+    ['still waiting', { waiting: pic(3) }, 'there', '还在'],
+    ['passed meanwhile', { shown: pic(3) }, 'there', '还在'],
+    ['taken back', { ended: [ended(3, 'withdrawn')] }, 'withdrawn', '撤掉'],
+    ['refused', { waiting: pic(4), ended: [ended(3, 'rejected', 'real_person')] }, 'rejected', '没有通过。原因：真人照片'],
+    ['taken down by the school', { ended: [ended(3, 'removed', 'other')] }, 'removed', '已经被学校取下。原因：其他'],
+    ['another in its place', { waiting: pic(4) }, 'nowhere', '不在了'],
+    ['the student not listed', null, 'nowhere', '不在了'],
+  ])('taking it back had no answer: %s', (_, more, is, words) => {
+    const f = fate(3, more && student(more))
+    expect(f.is).toBe(is)
+    expect(f.text).toContain(words)
+    if (is !== 'withdrawn') expect(f.text).not.toContain('已经撤')
   })
 
   it('has words for a reason it does not know', () => {

@@ -162,6 +162,19 @@ export function outcome(id: number, s: PortraitStudent, open: boolean): { text: 
   return { text: '学校收到过这张图，后来撤掉了，或者换成了别的图，所以现在没有在等审核。还想交这一张，请再点一次“提交”。', again: true }
 }
 
+/**
+ * What became of the picture a parent wanted taken back, with no answer to that, from what the school says of the
+ * student now (null when it does not list them any more).
+ */
+export function fate(id: number, s: PortraitStudent | null): { is: 'there' | 'withdrawn' | 'rejected' | 'removed' | 'nowhere'; text: string; note?: string } {
+  if (s?.waiting?.id === id || s?.shown?.id === id) return { is: 'there', text: '没有收到学校的答复。这张图还在，可能还没有撤掉，过一会儿再点一次。' }
+  const e = s?.ended.find((x) => x.id === id)
+  if (!e) return { is: 'nowhere', text: '没有收到学校的答复。这张图已经不在了，看不出是撤掉的，还是别的原因。' }
+  const note = e.note ? { note: e.note } : {}
+  if (e.result === 'withdrawn') return { is: 'withdrawn', text: '这张图已经撤掉了。' }
+  return { is: e.result, text: `这张图不用再撤：${e.result === 'rejected' ? '学校已经审核，没有通过' : '已经被学校取下'}。${why(e)}`, ...note }
+}
+
 /** Why a picture will not do, the page's finding or the school's. */
 export const FAULTS: Record<Fault, string> = {
   size: '这个文件超过 5 MB。请缩小一点再选。',
