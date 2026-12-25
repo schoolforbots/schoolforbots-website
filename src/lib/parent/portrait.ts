@@ -96,6 +96,9 @@ const REASONS: Record<string, string> = {
   other: '其他',
 }
 
+/** On show, and yet there may be no group photo to find it in. */
+const FEW = '不足 6 位同学时，首页暂时没有合照。'
+
 /** One line on a student's card: what stands, and more about it. */
 export interface Standing {
   badge: string
@@ -118,7 +121,7 @@ export function standings(s: PortraitStudent, open: boolean, now = new Date()): 
   const when = (d: Date) => schoolDateTime(d, now)
   if (s.shown) {
     out.push({
-      ...(onShow(s, open) ? { badge: '展示中', tone: 'live', text: `${when(s.shown.receivedAt)}交的，正在学校首页的大合照里展示。` } : { badge: '已通过', tone: 'num', text: `${when(s.shown.receivedAt)}交的，学校审核通过了，现在没有展示。` }),
+      ...(onShow(s, open) ? { badge: '展示中', tone: 'live', text: `${when(s.shown.receivedAt)}交的，正在学校首页的大合照里展示。${FEW}` } : { badge: '已通过', tone: 'num', text: `${when(s.shown.receivedAt)}交的，学校审核通过了，现在没有展示。` }),
       picture: { id: s.shown.id, kind: 'shown' },
     })
   }
@@ -154,8 +157,8 @@ export function standings(s: PortraitStudent, open: boolean, now = new Date()): 
 export function outcome(id: number, s: PortraitStudent, open: boolean): { text: string; note?: string; again?: true } {
   if (s.waiting?.id === id) return { text: '学校已经收到这张图，等审核。审核结果会写在这一页，不会另外发邮件。' }
   if (s.shown?.id === id) {
-    const now = onShow(s, open) ? '现在正在展示' : s.anonymous ? '学生设了匿名，所以现在没有展示' : s.assigned ? '大合照现在没有开放，所以没有展示' : '学生正在等分班，所以暂时没有展示'
-    return { text: `学校已经收到这张图，而且已经通过审核，不用再交。${now}。` }
+    const now = onShow(s, open) ? `现在正在展示。${FEW}` : s.anonymous ? '学生设了匿名，所以现在没有展示。' : s.assigned ? '大合照现在没有开放，所以没有展示。' : '学生正在等分班，所以暂时没有展示。'
+    return { text: `学校已经收到这张图，而且已经通过审核，不用再交。${now}` }
   }
   const e = s.ended.find((x) => x.id === id)
   if (e && e.result !== 'withdrawn') return { text: `学校已经收到这张图，${e.result === 'rejected' ? '审核没有通过' : '后来取下了'}。${why(e)}`, ...(e.note ? { note: e.note } : {}) }

@@ -45,6 +45,20 @@ describe('what the school says of the pictures', () => {
   })
 })
 
+it('on show, it says that with few there is no group photo; not on show, it does not', () => {
+  const few = '不足 6 位同学时，首页暂时没有合照。'
+  const said = (more: object, open = true) => [standings(student(more), open, now).map((x) => x.text).join(), outcome(3, student(more), open).text]
+  const [card, again] = said({ shown: pic(3) })
+  expect(card).toMatch(new RegExp(`交的，正在学校首页的大合照里展示。${few}$`))
+  expect(again).toBe(`学校已经收到这张图，而且已经通过审核，不用再交。现在正在展示。${few}`)
+  for (const words of [said({ shown: pic(3), anonymous: true }), said({ shown: pic(3) }, false), said({ shown: pic(3), assigned: false }), said({ waiting: pic(3) })]) {
+    for (const w of words) {
+      expect(w).not.toContain('不足 6 位')
+      expect(w).toMatch(/[^。]。$/)
+    }
+  }
+})
+
 describe('what became of the picture handed in', () => {
   it.each<[string, object, boolean, string]>([
     ['waiting', { waiting: pic(3) }, true, '等审核'],
