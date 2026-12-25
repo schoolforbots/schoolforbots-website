@@ -104,6 +104,15 @@ describe('homepage', () => {
     expect(shared.some(({ selector }) => selector.includes('.hero'))).toBe(true)
   })
 
+  it('the rename notice is settled by an inline script right after it, before the page under it', () => {
+    const script = part('[data-rename]').nextElementSibling
+    expect(script?.tagName).toBe('SCRIPT')
+    expect(script?.hasAttribute('src')).toBe(false)
+    expect(script?.getAttribute('type')).toBeNull()
+    expect(script?.textContent).toContain('sfb:rename:2026-12-21')
+    expect(script?.textContent).toContain(String(Date.parse('2027-01-21T00:00:00+08:00')))
+  })
+
   it('the hero keeps the rotating title, status, enrollment and campus links', () => {
     const doc = readPage('/')
     const h1s = doc.querySelectorAll('h1')
