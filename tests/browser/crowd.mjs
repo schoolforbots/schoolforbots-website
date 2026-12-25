@@ -664,7 +664,8 @@ Object.assign(scenarios, {
     await swipe('touchStart', 600)
     for (let y = 580; y >= 300; y -= 20) await swipe('touchMove', y)
     await swipe('touchEnd')
-    assert((await v.page.evaluate(() => scrollY)) > from + 200, 'the page moves')
+    // The page moves, some frames after the finger.
+    await v.page.waitForFunction((y) => scrollY > y + 200, from)
     assert.equal(await v.lit(), '')
   },
   'F08 one stop for the Tab key, everybody by the arrow keys': async (t) => {
