@@ -120,9 +120,19 @@ export function renderStats(root: HTMLElement, r: StatsReading): void {
   if (day.value !== null) for (const el of root.querySelectorAll<HTMLElement>('[data-stat="day"]')) el.textContent = day.value
 }
 
+let sayFirst!: (stats: SchoolStats | null) => void
+/** The numbers as first read on this page, for what else on it goes by them, so that they are asked for once. */
+export const firstStats = new Promise<SchoolStats | null>((said) => (sayFirst = said))
+
 export async function readStats(deps: { api: string; timeoutMs: number; fetch: typeof fetch }): Promise<StatsReading> {
   const [view, calendar] = await Promise.all([
-    resolveStats({ url: `${deps.api}/v1/school/stats`, timeoutMs: deps.timeoutMs, fetch: deps.fetch }).catch(() => ({ kind: 'unreachable' as const })),
+    resolveStats({ url: `${deps.api}/v1/school/stats`, timeoutMs: deps.timeoutMs, fetch: deps.fetch })
+      .catch(() => ({ kind: 'unreachable' as const }))
+      .then((v) => {
+        // Before the calendar, which may take longer.
+        sayFirst(v.kind === 'stats' ? v.stats : null)
+        return v
+      }),
     fetchJson(`${deps.api}/v1/school-calendar`, { fetch: deps.fetch, timeoutMs: deps.timeoutMs }).catch(() => ({ kind: 'unreachable' as const })),
   ])
   const cal = calendar.kind === 'ok' ? parseCalendar(calendar.body) : null

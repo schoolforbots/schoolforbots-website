@@ -139,7 +139,7 @@ const parseFaults = (text) =>
 
 /** @param {{ school?: string, fault?: string, children?: () => { studentId: number, displayName: string }[] }} [o] */
 export function createPortraits({ school = 'open', fault = '', children = () => [] } = {}) {
-  /** @typedef {{ id: number, email: string, studentId: number, key: string, hash: string, received: number, reviewed?: number, ended?: number, is: string, image: Buffer | null, reason?: string | null, note?: string | null }} Kept */
+  /** @typedef {{ id: number, email: string, studentId: number, key: string, hash: string, received: number, reviewed?: number, ended?: number, is: string, image: Buffer | null, ratio: number, reason?: string | null, note?: string | null }} Kept */
   const fresh = () => ({ school, faults: parseFaults(fault), pictures: /** @type {Kept[]} */ ([]), ids: 0, anonymous: /** @type {number[]} */ ([]), unassigned: /** @type {number[]} */ ([]), gone: /** @type {number[]} */ ([]), later: 0, limit: 120_000, sending: new Set() })
   const state = { ...fresh(), held: /** @type {(() => void)[]} */ ([]), now: () => Date.now() + state.later * HOUR }
 
@@ -204,7 +204,7 @@ export function createPortraits({ school = 'open', fault = '', children = () => 
     if (then) return then
     const waiting = live(email, studentId, 'waiting')
     if (waiting) end(waiting, 'replaced')
-    const p = { id: ++state.ids, email, studentId, key, hash, received, is: 'waiting', image: seen.image }
+    const p = { id: ++state.ids, email, studentId, key, hash, received, is: 'waiting', image: seen.image, ratio: seen.ratio }
     state.pictures.push(p)
     return [201, { id: p.id }]
   }
@@ -254,6 +254,8 @@ export function createPortraits({ school = 'open', fault = '', children = () => 
 
   return {
     state,
+    /** A student's own name. */
+    nameOf: (studentId) => [...studentsOf(''), ...studentsOf('yi@')].find((s) => s.studentId === studentId)?.aiName ?? '',
     submit,
     takeBack,
     list,

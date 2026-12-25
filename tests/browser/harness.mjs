@@ -20,7 +20,7 @@ export const BUILT_FOR = 4352
 
 /** A mock school on a port the computer picks, so that it is never somebody else's. It passes nothing on to a real one. */
 async function startSchool() {
-  const plain = Object.fromEntries(['QUESTIONNAIRE', 'QUESTIONNAIRE_FAULT', 'PORTRAITS', 'PORTRAITS_FAULT', 'MAINTENANCE', 'CHILDREN'].map((name) => [`MOCK_${name}`, '']))
+  const plain = Object.fromEntries(['QUESTIONNAIRE', 'QUESTIONNAIRE_FAULT', 'PORTRAITS', 'PORTRAITS_FAULT', 'CROWD', 'CROWD_FAULT', 'MAINTENANCE', 'CHILDREN'].map((name) => [`MOCK_${name}`, '']))
   const child = spawn(process.execPath, [join(root, 'scripts/mock-school.mjs')], {
     env: { ...process.env, ...plain, MOCK_PORT: '0', MOCK_HOST: '127.0.0.1', MOCK_UPSTREAM: 'http://127.0.0.1:9' },
     stdio: ['ignore', 'pipe', 'inherit'],
