@@ -159,7 +159,7 @@ export function outcome(id: number, s: PortraitStudent, open: boolean): { text: 
   }
   const e = s.ended.find((x) => x.id === id)
   if (e && e.result !== 'withdrawn') return { text: `学校已经收到这张图，${e.result === 'rejected' ? '审核没有通过' : '后来取下了'}。${why(e)}`, ...(e.note ? { note: e.note } : {}) }
-  return { text: '学校收到过这张图，后来撤掉了，或者换成了别的图，所以现在没有在等审核。还想交这一张，请再点一次“提交”。', again: true }
+  return { text: '学校收到过这张图，后来撤掉了，或者换成了别的图，所以现在没有在等审核。', again: true }
 }
 
 /**
