@@ -2,7 +2,7 @@ import { defineConfig } from 'astro/config'
 import sitemap from '@astrojs/sitemap'
 import starlight from '@astrojs/starlight'
 import { satteri } from '@astrojs/markdown-satteri'
-import { questionnairePath, site } from './src/config/site.ts'
+import { portraitPath, questionnairePath, site } from './src/config/site.ts'
 import glossaryTerms from './src/lib/glossary/hast-terms.mjs'
 import qqNumbers from './src/lib/content/hast-qq-numbers.mjs'
 
@@ -18,9 +18,9 @@ export default defineConfig({
   // its own copy of a number.
   markdown: { processor: satteri({ hastPlugins: [glossaryTerms, qqNumbers(site.qqGroups)] }) },
   integrations: [
-    // Starlight adds this itself when it is not here; written out to leave out the parents' questionnaire, which is not
-    // for search engines (its page is noindex, and that alone does not take it off the sitemap).
-    sitemap({ filter: (page) => new URL(page).pathname !== questionnairePath }),
+    // Starlight adds this itself when it is not here; written out to leave out the parents' questionnaire and handing in
+    // a picture, which are not for search engines (their pages are noindex, and that alone does not take them off it).
+    sitemap({ filter: (page) => ![questionnairePath, portraitPath].includes(new URL(page).pathname) }),
     starlight({
       title: site.name,
       defaultLocale: 'root',

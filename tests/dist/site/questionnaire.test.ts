@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { listDist, readDist, readPage } from '../helpers'
 import { FORM } from '../../../scripts/mock-questionnaire.mjs'
-import { questionnairePath } from '../../../src/config/site'
+import { portraitPath, questionnairePath } from '../../../src/config/site'
 
 const file = `${questionnairePath.slice(1)}index.html`
 
@@ -27,9 +27,9 @@ describe('the parents’ questionnaire, as built', () => {
     expect(readPage(questionnairePath).querySelector('[data-questionnaire] noscript')!.textContent).toContain('请打开脚本后再来填')
   })
 
-  it('goes by the calendar alone for the maintenance banner, on this page only', () => {
+  it('goes by the calendar alone for the maintenance banner, here and where pictures are handed in only', () => {
     const marked = listDist('.html').filter((f) => readDist(f).includes('data-calendar-only'))
-    expect(marked.map((f) => f.replaceAll('\\', '/'))).toEqual([file])
+    expect(marked.map((f) => f.replaceAll('\\', '/'))).toEqual([`${portraitPath.slice(1)}index.html`, file].sort())
   })
 
   it('has every way in hidden until the school says it is open', () => {

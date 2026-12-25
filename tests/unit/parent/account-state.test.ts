@@ -50,6 +50,44 @@ describe('whether the questionnaire is open, with who is signed in', () => {
   })
 })
 
+describe('whether there are pictures to hand in or take back', () => {
+  const said = (portraits?: unknown): Reply => [200, { email: 'a@example.com', children: [], ...(portraits === undefined ? {} : { portraits }) }]
+  it.each<[string, Reply, boolean]>([
+    ['open', said({ open: true, kept: false }), true],
+    ['closed, one kept', said({ open: false, kept: true }), true],
+    ['closed, none kept', said({ open: false, kept: false }), false],
+    ['a school before them', said(), false],
+    ['said some other way', said('open'), false],
+    ['signed out, open', [401, { error: { code: 'not_logged_in', portraits: { open: true } } }], false],
+  ])('%s', async (_, reply, sees) => {
+    replies[me] = reply
+    const { account, seesPortraits } = await load()
+    expect(seesPortraits(await account(src))).toBe(sees)
+  })
+
+  it('asks again after signing in, when the sign-in says nothing of them', async () => {
+    replies['/v1/parent/login'] = said()
+    replies[me] = said({ open: true, kept: false })
+    const { signIn, watchAccount, seesPortraits } = await load()
+    const told: boolean[] = []
+    watchAccount((a) => told.push(seesPortraits(a)))
+    await signIn(src, 'a@example.com', '123456')
+    await vi.waitFor(() => expect(told).toEqual([false, true]))
+    expect(asked).toEqual(['/v1/parent/login', me])
+  })
+
+  it('no answer to that leaves the parent signed in', async () => {
+    replies['/v1/parent/login'] = said()
+    replies[me] = 'lost'
+    const { signIn, watchAccount } = await load()
+    const told: boolean[] = []
+    watchAccount((a) => told.push(a.signedIn))
+    await signIn(src, 'a@example.com', '123456')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(told).toEqual([true])
+  })
+})
+
 describe('what the page knows of who is signed in', () => {
   it('asks once for parts of the page asking together, afresh too, and tells every one watching', async () => {
     replies[me] = inn({ open: true })

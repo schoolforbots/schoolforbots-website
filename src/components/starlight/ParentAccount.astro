@@ -1,7 +1,7 @@
 ---
 // The parent's sign-in in the top bar. Signed out (and without script): a link to /login/, back to this page after.
-// Signed in: a button that opens a small card with the address, the way to the questionnaire while it is open, the way to
-// the children's replays, the parents' QQ group
+// Signed in: a button that opens a small card with the address, the way to the questionnaire while it is open, the way
+// to the students' pictures while they are taken (or there is one to take back), the way to the children's replays, the parents' QQ group
 // (a click copies the number) and the way out. The narrow menu lists the QQ groups just above its line, so the line
 // does not repeat the group.
 // `popup` for the wide bar; otherwise a line for the narrow screens' menu. The state comes from the school (lib/parent/account.ts); nothing is kept here.
@@ -10,8 +10,9 @@ import UserRoundCheck from '@lucide/astro/icons/user-round-check'
 import LogOut from '@lucide/astro/icons/log-out'
 import Clapperboard from '@lucide/astro/icons/clapperboard'
 import ClipboardList from '@lucide/astro/icons/clipboard-list'
+import ImageUp from '@lucide/astro/icons/image-up'
 import Copy from '@lucide/astro/icons/copy'
-import { parentsGroup, questionnairePath } from '../../config/site'
+import { parentsGroup, portraitPath, questionnairePath } from '../../config/site'
 import Button from '../ui/Button.astro'
 import Card from '../ui/Card.astro'
 
@@ -44,6 +45,7 @@ const { popup = false } = Astro.props
           <p class="who">已用这个邮箱登录</p>
           <p class="email" data-account-email translate="no" />
           <Button class="to" variant="quiet" size="sm" href={questionnairePath} icon={ClipboardList} data-account-questionnaire hidden>填问卷</Button>
+          <Button class="to" variant="quiet" size="sm" href={portraitPath} icon={ImageUp} data-account-portrait hidden>交形象图</Button>
           <Button class="to" variant="quiet" size="sm" href="/replays/" icon={Clapperboard} data-account-replays>看回放</Button>
           <p class="group" data-account-group>
             <span>
@@ -65,6 +67,7 @@ const { popup = false } = Astro.props
         </p>
         <p class="ways">
           <Button variant="quiet" size="sm" href={questionnairePath} data-account-questionnaire hidden>填问卷</Button>
+          <Button variant="quiet" size="sm" href={portraitPath} data-account-portrait hidden>交形象图</Button>
           <Button variant="quiet" size="sm" href="/replays/" data-account-replays>看回放</Button>
           <Button variant="quiet" size="sm" data-sign-out>退出</Button>
         </p>
