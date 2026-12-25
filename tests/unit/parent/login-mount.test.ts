@@ -15,7 +15,7 @@ function page() {
         <form data-code-form><input type="text" /><button type="submit">登录</button></form>
         <button data-resend>重新发送</button><button data-change>换一个邮箱</button>
       </section>
-      <section data-step="done" hidden><p data-signed-in></p><a data-replays-link href="/replays/">看回放</a><a data-back href="/">回去</a><button data-sign-out>退出登录</button></section>
+      <section data-step="done" hidden><p data-signed-in></p><a data-replays-link href="/replays/">看回放</a><a data-questionnaire-link href="/questionnaire/" hidden>填问卷</a><a data-back href="/">回去</a><button data-sign-out>退出登录</button></section>
       <p data-message hidden></p>
     </div>`
 }
@@ -95,5 +95,27 @@ describe('the sign-in page, signed in', () => {
     expect(document.querySelector<HTMLElement>('[data-step="done"]')!.hidden).toBe(false)
     expect(document.activeElement).toBe(document.querySelector('[data-replays-link]'))
     expect(document.querySelector('[data-back]')!.getAttribute('href')).toBe('/')
+  })
+
+  it.each([
+    ['open', { questionnaire: { open: true } }, false],
+    ['closed', { questionnaire: { open: false } }, true],
+    ['a school before the questionnaire', {}, true],
+  ])('has the way to the questionnaire only while it is open: %s', async (_, more, hidden) => {
+    school({ '/v1/parent/login/code': [200, { sent: true }], '/v1/parent/login': [200, { email: 'name@example.com', ...more }] })
+    mountParentLogin()
+    await toCode()
+    await submit('code', '654321')
+    expect(document.querySelector<HTMLElement>('[data-questionnaire-link]')!.hidden).toBe(hidden)
+  })
+
+  it('says why signing out did not work, and stays signed in on the page', async () => {
+    school({ '/v1/parent/login/code': [200, { sent: true }], '/v1/parent/login': [200, { email: 'name@example.com' }], '/v1/parent/logout': [500, null] })
+    mountParentLogin()
+    await toCode()
+    await submit('code', '654321')
+    document.querySelector<HTMLElement>('[data-sign-out]')!.click()
+    await vi.waitFor(() => expect(message().textContent).toBe('没有收到学校的答复，可能还没退出，请再点一次。'))
+    expect(document.querySelector<HTMLElement>('[data-step="done"]')!.hidden).toBe(false)
   })
 })

@@ -35,6 +35,7 @@ export const PAGES = [
   '/art/',
   '/replays/',
   '/login/',
+  '/questionnaire/',
   '/docs/enroll/',
   '/docs/school-life/clubs/',
 ]
@@ -139,7 +140,7 @@ async function shoot(browser, routes, dir) {
       // Reduced motion: what fades in is there at once, so a shot does not catch it halfway.
       const context = await browser.newContext({ viewport, colorScheme: theme, reducedMotion: 'reduce', isMobile: size === 'phone', hasTouch: size === 'phone' })
       const page = await context.newPage()
-      if (routes.some((r) => r.startsWith('/replays'))) await signIn(page)
+      if (routes.some((r) => r.startsWith('/replays') || r.startsWith('/questionnaire'))) await signIn(page)
       for (const route of routes) {
         await page.goto(`${origin}${route}`, { waitUntil: 'load' })
         // The pages read the school in the browser; give them a moment to fill in.

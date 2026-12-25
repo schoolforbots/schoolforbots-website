@@ -1,5 +1,5 @@
 // The parents' sign-in page (/login/): email, then code, then back where they came from.
-import { account, canSignIn, parseCode, parseEmail, requestCode, safeNext, signIn, signOut, sources } from './account'
+import { account, canSignIn, parseCode, parseEmail, requestCode, safeNext, signIn, signOut, signOutProblem, sources, watchAccount } from './account'
 import { setButtonLabel } from '../ui/button'
 
 /** How long before the code may be asked for again (the school may hold it longer). */
@@ -68,9 +68,19 @@ export function mountParentLogin(): void {
     return
   }
 
+  watchAccount((a) => {
+    root.querySelector<HTMLElement>('[data-questionnaire-link]')?.toggleAttribute('hidden', !(a.signedIn && a.questionnaire))
+  })
   // Already signed in: say so, with the way back and out.
   void account(src).then((a) => {
     if (a.signedIn) done(a.email)
+  })
+  // Back to this page as the browser kept it, after signing out or in elsewhere.
+  window.addEventListener('pageshow', async (e) => {
+    if (!e.persisted) return
+    const a = await account(src, true)
+    if (a.signedIn) done(a.email)
+    else if (!steps.done.hidden) show('email')
   })
 
   const send = async () => {
@@ -123,8 +133,9 @@ export function mountParentLogin(): void {
   })
 
   root.querySelector('[data-sign-out]')?.addEventListener('click', async () => {
+    say('正在退出…')
     const a = await signOut(src)
-    if (a.kind !== 'ok') return say('退出没有成功，过一会儿再试。')
+    if (a.kind !== 'ok') return say(signOutProblem(a))
     say('已经退出。')
     show('email')
   })
