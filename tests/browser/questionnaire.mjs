@@ -7,81 +7,27 @@
 // a school is for everybody there. A browser can reach this computer and nothing else, and a mock school passes nothing
 // on to a real one. Pictures go to shots/questionnaire/ (not in git).
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { mkdir, readFile } from 'node:fs/promises'
-import { createServer } from 'node:http'
-import { extname, join, normalize } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { chromium } from 'playwright'
+import { join } from 'node:path'
 import { FORM } from '../../scripts/mock-questionnaire.mjs'
+import { BUILT_FOR, ORIGIN, channel, lowContrast, root, runAll, timed, until, visitor, wrongLayout } from './harness.mjs'
 
-const root = fileURLToPath(new URL('../../', import.meta.url))
-const args = process.argv.slice(2)
-const channel = args.includes('--edge') ? 'msedge' : 'chrome'
-const only = args.find((a) => !a.startsWith('--')) ?? ''
 const shots = join(root, 'shots', 'questionnaire', channel, '/')
 const JIA = 'jia@example.com'
 const YI = 'yi@example.com'
 const TEXT = '甲写的话，别人不能看到'
 
-/* --- The site, and each lot's school and browser. --- */
-
-/** Where the build looks for the school; each browser finds its own school there. */
-const BUILT_FOR = 4352
-const LOTS = 5
-
-/** A mock school on a port the computer picks, so that it is never somebody else's. */
-async function startSchool() {
-  const child = spawn(process.execPath, [join(root, 'scripts/mock-school.mjs')], {
-    env: { ...process.env, MOCK_PORT: '0', MOCK_HOST: '127.0.0.1', MOCK_UPSTREAM: 'http://127.0.0.1:9', MOCK_QUESTIONNAIRE: '', MOCK_QUESTIONNAIRE_FAULT: '', MOCK_MAINTENANCE: '' },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
-  process.once('exit', () => child.kill())
-  const said = await new Promise((up, down) => {
-    child.stdout.once('data', (words) => up(String(words)))
-    child.once('exit', () => down(new Error('the mock school did not start')))
-  })
-  const host = `127.0.0.1:${said.match(/localhost:(\d+)/)[1]}`
-  const get = async (path) => (await fetch(`http://${host}${path}`)).json()
-  return { host, get, set: (query = '') => get(`/mock/questionnaire?${query}`), stop: () => child.kill() }
-}
-
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' }
-const site = createServer(async (req, res) => {
-  const path = normalize(new URL(req.url, 'http://localhost').pathname)
-  const body = await readFile(join(root, 'dist', /[\\/]$/.test(path) ? `${path}index.html` : path)).catch(() => null)
-  res.writeHead(body ? 200 : 404, { 'Content-Type': types[extname(path)] ?? (/[\\/]$/.test(path) ? types['.html'] : 'application/octet-stream') })
-  res.end(body ?? '')
-})
-await new Promise((up) => site.listen(0, 'localhost', up))
-const ORIGIN = `http://localhost:${site.address().port}`
-
-const launch = (host) =>
-  chromium.launch({
-    channel,
-    // Playwright turns off the cache behind Back and Forward; here it is the point.
-    ignoreDefaultArgs: ['--disable-back-forward-cache'],
-    args: [`--host-resolver-rules=MAP localhost:${BUILT_FOR} ${host}, MAP ${new URL(ORIGIN).host} ${new URL(ORIGIN).host}, MAP * ~NOTFOUND`],
-  })
-
 /** One reader's tab, and what they do in it. */
 async function reader(place, { context: shared, ...options } = {}) {
-  const { browser, set, get } = place
-  const context = shared ?? (await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', ...options }))
-  const page = await context.newPage()
-  const hosts = new Set()
+  const { set, get } = place
+  const v = await visitor(place.browser, { context: shared, options })
+  const { page, context } = v
   const posts = []
-  const problems = []
   context.on('request', (r) => {
-    const { protocol, host, pathname } = new URL(r.url())
-    if (protocol.startsWith('http')) hosts.add(host)
-    if (pathname.endsWith('/submissions') && r.method() === 'POST') posts.push(r.postDataJSON())
+    if (new URL(r.url()).pathname.endsWith('/submissions') && r.method() === 'POST') posts.push(r.postDataJSON())
   })
-  page.on('pageerror', (e) => problems.push(String(e)))
-  await page.addInitScript(() => addEventListener('pageshow', (e) => (window.kept = e.persisted)))
   const q = page.locator('[data-questionnaire]')
   const t = {
-    page, context, q, hosts, posts, problems, set, get,
+    ...v, q, posts, set, get,
     count: async () => (await set()).submissions.length,
     another: () => reader(place),
     submit: q.locator('[data-submit]'),
@@ -89,20 +35,9 @@ async function reader(place, { context: shared, ...options } = {}) {
     gate: q.locator('[data-gate]'),
     text: q.locator('textarea'),
     option: (label) => q.getByLabel(label, { exact: true }),
-    open: async (path = '/questionnaire/') => void (await page.goto(ORIGIN + path)),
+    open: (path = '/questionnaire/') => v.open(path),
     ready: () => q.locator('form').waitFor(),
-    /** The email, the code, and back to where the sign-in page was asked for. */
-    async signIn(email, from = '/questionnaire/') {
-      if (!page.url().includes('/login/')) await t.open(`/login/?next=${encodeURIComponent(from)}`)
-      await page.locator('#login-email').fill(email)
-      await page.locator('[data-email-form] button').click()
-      await page.locator('#login-code').fill('123456')
-      await page.locator('[data-code-form] button').click()
-      // With nowhere to go back to, the sign-in page stays and says so.
-      if (from === '' || from === '/') await page.locator('[data-step="done"]').waitFor()
-      if (from === '/') await t.open('/')
-      else if (from) await page.waitForURL(ORIGIN + from)
-    },
+    signIn: (email, from = '/questionnaire/') => v.signIn(email, from),
     /** So many handed in before, from elsewhere, by the parent signed in here. */
     earlier: (n) =>
       page.evaluate(
@@ -118,24 +53,7 @@ async function reader(place, { context: shared, ...options } = {}) {
         [`http://localhost:${BUILT_FOR}`, n],
       ),
     /** Until the school holds an answer back (the fault `held`). */
-    async held() {
-      for (let i = 0; i < 200; i++) {
-        if ((await set()).held) return
-        await new Promise((r) => setTimeout(r, 25))
-      }
-      assert.fail('nothing was held')
-    },
-    /** Stops the requests to `url` on their way: `asked` once there is one, `go` to let them on. */
-    async stop(url) {
-      const asked = Promise.withResolvers()
-      const on = Promise.withResolvers()
-      await page.route(url, async (route) => {
-        asked.resolve()
-        await on.promise
-        await route.continue()
-      })
-      return { asked: asked.promise, go: on.resolve }
-    },
+    held: () => until(async () => (await set()).held, 'nothing was held'),
     /** Signed out: neither parent finds the answers; and a sign-in that runs out later still keeps them. */
     async leftNothing() {
       assert.equal(await t.stored(), null)
@@ -164,20 +82,9 @@ async function reader(place, { context: shared, ...options } = {}) {
       await u.ready()
       return u
     },
-    /** Back or forward; a page the browser kept does not load again, so only its coming is waited for. */
-    back: () => page.goBack({ waitUntil: 'commit' }),
-    forward: () => page.goForward({ waitUntil: 'commit' }),
     async start(email = JIA) {
       await t.signIn(email)
       await t.ready()
-    },
-    /** Out by the card in the top bar. */
-    async signOut() {
-      await page.locator('.wide-account summary').click()
-      await page.locator('.wide-account [data-sign-out]').click()
-    },
-    async signedOut() {
-      await page.locator('.wide-account [data-account-out]').waitFor()
     },
     async fill(overall = '满意', text = TEXT) {
       await t.option(overall).check()
@@ -189,22 +96,12 @@ async function reader(place, { context: shared, ...options } = {}) {
       const found = await page.evaluate((w) => document.documentElement.outerHTML.includes(w) || [...document.querySelectorAll('textarea')].some((b) => b.value.includes(w)), words)
       assert(!found, `the page still has: ${words}`)
     },
-    async kept(expected = true) {
-      assert.equal(await page.evaluate(() => window.kept), expected, 'whether the browser had kept the page as it was')
-    },
     stored: () => page.evaluate(() => sessionStorage.getItem('sfb-questionnaire')),
     async shot(name) {
       await page.screenshot({ path: `${shots}${name}.png`, fullPage: true })
     },
   }
   return t
-}
-
-/** Milliseconds `work` takes. */
-const timed = async (work) => {
-  const from = Date.now()
-  await work()
-  return Date.now() - from
 }
 
 /* --- What is checked. --- */
@@ -881,22 +778,7 @@ const scenarios = {
       await t.page.emulateMedia({ colorScheme })
       for (const width of [320, 390, 768, 1440]) {
         await t.page.setViewportSize({ width, height: 900 })
-        const wrong = await t.page.evaluate(() => {
-          const out = []
-          if (document.documentElement.scrollWidth > innerWidth) out.push('the page scrolls sideways')
-          const parts = [...document.querySelectorAll('[data-questionnaire] :is(label, legend, p, button, textarea, input)')].filter((e) => e.getClientRects().length)
-          for (const e of parts) {
-            const r = e.getBoundingClientRect()
-            if (r.left < 0 || r.right > innerWidth + 0.5) out.push(`outside: ${e.outerHTML.slice(0, 80)}`)
-            if (e.tagName !== 'TEXTAREA' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`cut: ${e.outerHTML.slice(0, 80)}`)
-          }
-          const rows = [...document.querySelectorAll('.ui-choices__option')].map((e) => e.getBoundingClientRect())
-          rows.forEach((a, i) => {
-            if (a.height < 43.5) out.push('an option too low to touch')
-            for (const b of rows.slice(i + 1)) if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push('options overlap')
-          })
-          return out
-        })
+        const wrong = await wrongLayout(t.page, '[data-questionnaire]')
         assert.deepEqual(wrong, [], `${width} ${colorScheme}`)
         for (const label of ['很满意', '没遇到过问题', '没有特别想改的', '满意']) await t.q.locator('label', { hasText: new RegExp(`^${label}$`) }).click()
         await t.shot(`form-${width}-${colorScheme}`)
@@ -975,42 +857,7 @@ const scenarios = {
     await t.submit.click()
     for (const colorScheme of ['light', 'dark']) {
       await t.page.emulateMedia({ colorScheme })
-      const low = await t.page.evaluate(() => {
-        const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
-        const rgb = (...layers) => {
-          canvas.clearRect(0, 0, 1, 1)
-          for (const c of layers) {
-            canvas.fillStyle = c
-            canvas.fillRect(0, 0, 1, 1)
-          }
-          return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3)
-        }
-        const light = (c) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0)
-        const ratio = (a, b) => {
-          const [x, y] = [light(a), light(b)].sort((m, n) => n - m)
-          return (x + 0.05) / (y + 0.05)
-        }
-        const grounds = (e) => {
-          const out = []
-          for (let n = e; n; n = n.parentElement) out.unshift(getComputedStyle(n).backgroundColor)
-          return out
-        }
-        const out = []
-        const walker = document.createTreeWalker(document.querySelector('[data-questionnaire]'), NodeFilter.SHOW_TEXT)
-        while (walker.nextNode()) {
-          const e = walker.currentNode.parentElement
-          if (!walker.currentNode.data.trim() || !e.getClientRects().length) continue
-          const under = grounds(e)
-          const r = ratio(rgb(...under, getComputedStyle(e).color), rgb(...under))
-          if (r < 4.5) out.push(`${r.toFixed(2)} ${walker.currentNode.data.trim().slice(0, 20)}`)
-        }
-        const box = document.querySelector('textarea')
-        for (const under of [grounds(box), grounds(box.parentElement)]) {
-          const r = ratio(rgb(getComputedStyle(box).borderTopColor), rgb(...under))
-          if (r < 3) out.push(`${r.toFixed(2)} the box's edge`)
-        }
-        return out
-      })
+      const low = await lowContrast(t.page, '[data-questionnaire]')
       assert.deepEqual(low, [], colorScheme)
     }
   },
@@ -1103,41 +950,10 @@ for (const [fault, then] of [['lost', '登录已经过期'], ['hang', '学校已
   }
 }
 
-await mkdir(shots, { recursive: true })
-let failed = 0
-const names = Object.keys(scenarios).filter((n) => n.includes(only))
 // Those that wait out the site's five seconds first, so that none of them is left for the end.
-const waits = (name) => Number(/^(E01|D05|J2|J3|J4 .* then|E03 (changed|not)|E04 answers)/.test(name))
-const waiting = names.toSorted((a, b) => waits(b) - waits(a))
-const began = Date.now()
-
-async function lot(number) {
-  const { host, get, set, stop } = await startSchool()
-  const browser = await launch(host)
-  if (number === 0) console.log(`${channel} ${browser.version()}`)
-  while (waiting.length) {
-    const name = waiting.shift()
-    await set('reset=1')
-    const t = await reader({ browser, set, get }, settings[name])
-    t.page.setDefaultTimeout(8000)
-    const from = Date.now()
-    try {
-      await scenarios[name](t)
-      assert.deepEqual(t.problems, [])
-      console.log(`ok      ${name} (${Date.now() - from} ms)`)
-    } catch (error) {
-      failed++
-      const where = error.stack?.split('\n').filter((l) => l.includes('questionnaire.mjs')).slice(0, 3).join('\n')
-      console.log(`FAILED  ${name}: ${error.message}\n${where}`)
-      await t.page.screenshot({ path: `${shots}FAILED-${name.replaceAll(/\W+/g, '-')}.png`, fullPage: true }).catch(() => {})
-    }
-    await t.context.close()
-  }
-  await browser.close()
-  stop()
-}
-await Promise.all(Array.from({ length: Math.min(LOTS, names.length) }, (_, i) => lot(i)))
-site.closeAllConnections()
-site.close()
-console.log(`${names.length - failed} of ${names.length} passed in ${Math.round((Date.now() - began) / 1000)} s`)
-process.exitCode = failed || !names.length ? 1 : 0
+const waits = (name) => /^(E01|D05|J2|J3|J4 .* then|E03 (changed|not)|E04 answers)/.test(name)
+await runAll({ scenarios, waits, shots, file: 'questionnaire.mjs', lots: 5 }, async ({ browser, get }, name) => {
+  const set = (query = '') => get(`/mock/questionnaire?${query}`)
+  await set('reset=1')
+  return reader({ browser, set, get }, settings[name])
+})
