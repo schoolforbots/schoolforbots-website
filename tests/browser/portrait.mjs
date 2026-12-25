@@ -693,6 +693,57 @@ const scenarios = {
     await c.el.getByText('今天还能交 2 次').waitFor()
   },
 
+  async 'J4 J13 on show, it says that with few there is no group photo, on the card and of the same one again'(t) {
+    await t.start()
+    const c = t.card()
+    const few = '不足 6 位同学时，首页暂时没有合照。'
+    const again = async () => {
+      await t.open()
+      await t.ready()
+    }
+    const [a, words] = [await good(1), () => c.el.innerText()]
+    await c.handIn(a)
+    assert(!(await words()).includes(few), 'waiting')
+    await t.set('approve=1')
+    await again()
+    assert.deepEqual(await c.badges(), ['展示中'])
+    assert((await c.standing('展示中').innerText()).includes(`正在学校首页的大合照里展示。${few}`))
+    await c.send(a)
+    await c.says(`不用再交。现在正在展示。${few}`)
+    for (const width of [320, 390]) {
+      await t.page.setViewportSize({ width, height: 900 })
+      assert.deepEqual(await wrongLayout(t.page, '[data-portrait]'), [], String(width))
+      for (const part of [c.outcome, c.standing('展示中')]) {
+        await part.getByText(few).scrollIntoViewIfNeeded()
+        // Every line of it inside the window, and none under the edge of what holds it.
+        const cut = await part.getByText(few).evaluate((e) => {
+          const range = document.createRange()
+          range.selectNodeContents(e)
+          const [card, lines] = [e.closest('.outcome, .standing').getBoundingClientRect(), [...range.getClientRects()]]
+          return !lines.length || lines.some((r) => r.left < 0 || r.right > innerWidth || r.right > card.right + 0.5 || r.bottom > card.bottom + 0.5)
+        })
+        assert(!cut, `cut at ${width}`)
+      }
+      await t.shot(`few-${width}`)
+    }
+    // Not on show: as before, in both places.
+    for (const [query, badge, said] of [
+      [`anonymous=${DOU}`, '匿名，所以不展示', '学生设了匿名，所以现在没有展示。'],
+      ['anonymous=&school=closed', '已通过', null],
+      [`school=open&unassigned=${DOU}`, '正在等分班，暂时不展示', null],
+    ]) {
+      await t.set(query)
+      await again()
+      assert((await c.badges()).includes(badge), badge)
+      assert(!(await words()).includes('不足 6 位'), badge)
+      // Only the anonymous one can still hand in here; the other two are in the unit tests and in B11.
+      if (!said) continue
+      await c.send(a)
+      await c.says(said)
+      assert(!(await words()).includes('不足 6 位'), badge)
+    }
+  },
+
   async 'J4 taken back, and the same one handed in again: one waiting'(t) {
     await t.start()
     const c = t.card()
