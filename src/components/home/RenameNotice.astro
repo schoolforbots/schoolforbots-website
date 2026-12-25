@@ -1,25 +1,26 @@
 ---
 import Button from '../ui/Button.astro'
 import X from '@lucide/astro/icons/x'
+import { renameDay, renameSpan } from '../../lib/rename'
+
+const [from, until] = renameSpan(renameDay, import.meta.env.MODE !== 'release')
+const key = 'sfb:rename:' + (renameDay ?? 'preview')
 ---
 <aside class="rename not-content" data-rename hidden aria-label="校名变更">
   <p>机器人网校更名为<strong>机器人校园</strong>，学生的学籍和插件设置都保留，无需重新报名。</p>
   <Button variant="ghost" size="lg" iconOnly icon={X} label="关闭改名通知" />
 </aside>
 
-<script>
-  import { renameDay, showRename } from '../../lib/rename'
-  const notice = document.querySelector<HTMLElement>('[data-rename]')
-  if (notice && showRename(renameDay, Date.now(), import.meta.env.MODE !== 'release')) {
-    const key = 'sfb:rename:' + (renameDay ?? 'preview')
-    let dismissed = false
-    try { dismissed = localStorage.getItem(key) === '1' } catch { /* Storage may be unavailable. */ }
-    notice.hidden = dismissed
-    notice.querySelector('button')?.addEventListener('click', () => {
-      notice.hidden = true
-      try { localStorage.setItem(key, '1') } catch { /* Closed for this visit. */ }
-    })
-  }
+<script is:inline define:vars={{ from, until, key }}>
+  // Whether it shows is settled here, before the page under it is painted, so that nothing is pushed down.
+  const notice = document.querySelector('[data-rename]')
+  let closed = false
+  try { closed = localStorage.getItem(key) === '1' } catch { /* Storage may be unavailable. */ }
+  notice.hidden = closed || Date.now() < from || Date.now() >= until
+  notice.querySelector('button').addEventListener('click', () => {
+    notice.hidden = true
+    try { localStorage.setItem(key, '1') } catch { /* Closed for this visit. */ }
+  })
 </script>
 
 <style>
