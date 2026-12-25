@@ -89,11 +89,20 @@ interface Page {
   left: AbortSignal
 }
 
+/** One picture being handed in or taken back, from the click, or from its answer, until its own reading is over. */
+interface Work {
+  id: number
+  /** Being taken back, and the school has not said yet what became of it. */
+  asking: boolean
+}
+
 /* --- One student. --- */
 
 interface Draft {
   picture: Picture
   agree: ChoicesController
+  /** The school has said that it has it: no longer one only chosen. */
+  received?: boolean
 }
 
 /** What a picture is handed in with, from its first try on. */
@@ -127,11 +136,12 @@ class StudentCard {
   private away = false
   /** The pictures the school has said it has, by their hash, until the parent has seen how they stand. */
   private readonly landed = new Map<number, string>()
-  /** The pictures being taken back; those whose taking back got no answer; and those taken back, until the parent has
-   *  seen that they are gone. */
-  private readonly taking = new Set<number>()
+  /** The pictures whose taking back got no answer, and those taken back, until the parent has seen that they are gone. */
   private readonly asked = new Set<number>()
   private readonly taken = new Set<number>()
+  /** What is under way. Until it is over, what another reading shows of its picture does not count as seen: the parent
+   *  has not been told, and the sign-in may run out in between. */
+  private readonly works = new Set<Work>()
   /** Counts what is said: words that come late do not take the place of newer ones. */
   private said = 0
   /** What there was to say then of a picture chosen, or handed in without an answer. */
@@ -163,12 +173,28 @@ class StudentCard {
     const returned = this.away
     if (returned) this.back()
     this.draw(student)
-    const { waiting, shown, ended } = student
-    for (const seen of [waiting, shown, ...ended]) if (seen) this.landed.delete(seen.id)
-    for (const ids of [this.asked, this.taken]) for (const id of ids) if (waiting?.id !== id && shown?.id !== id) ids.delete(id)
+    this.settle()
     if (!returned || this.sending) return
     const doubt = this.doubt(this.unsure(), false, 'read')
     if (doubt) this.say(doubt, 'info', { still: true })
+  }
+
+  /** The parent has seen how the pictures stand now: of those that are settled there is nothing more to tell. */
+  private settle(): void {
+    const { waiting, shown, ended } = this.student
+    const over = (id: number) => ![...this.works].some((w) => w.id === id)
+    for (const seen of [waiting, shown, ...ended]) if (seen && over(seen.id)) this.landed.delete(seen.id)
+    const gone = (id: number) => over(id) && waiting?.id !== id && shown?.id !== id
+    for (const id of this.taken) if (gone(id)) this.taken.delete(id)
+    // Withdrawn, and handed in without an answer: told of as taken back for as long as that try may be it.
+    const mayBeTry = (id: number) => ended.some((e) => e.id === id && e.result === 'withdrawn') && this.unsure().some((its) => !its.not.has(id))
+    for (const id of this.asked) if (gone(id) && !mayBeTry(id)) this.asked.delete(id)
+  }
+
+  private begin(id: number, asking: boolean): Work {
+    const work = { id, asking }
+    this.works.add(work)
+    return work
   }
 
   private draw(student: PortraitStudent): void {
@@ -219,15 +245,16 @@ class StudentCard {
   get begun(): Begun {
     const hash = this.draft?.picture.hash
     const has = (h?: string) => h !== undefined && [...this.landed.values()].includes(h)
-    const back = [...this.taking, ...this.asked]
+    const back = [...[...this.works].filter((w) => w.asking).map((w) => w.id), ...this.asked]
     // One that got no answer and may be the one being taken back is told of with that.
     const unsure = [...this.tries].some(([h, its]) => its.unsure && !has(h) && back.every((id) => its.not.has(id)))
     return {
-      received: this.landed.size > 0,
+      // One that is being taken back since is told of with that.
+      received: [...this.landed.keys()].some((id) => !back.includes(id)),
       maybeReceived: (this.uploading && !has(hash)) || unsure,
       takenBack: this.taken.size > 0,
       maybeTakenBack: back.length > 0,
-      chosen: this.looking || (hash !== undefined && !this.uploading && !has(hash) && !this.tries.get(hash)?.unsure),
+      chosen: this.looking || (hash !== undefined && !this.uploading && !this.draft?.received && !has(hash) && !this.tries.get(hash)?.unsure),
     }
   }
 
@@ -471,8 +498,11 @@ class StudentCard {
   private async received(draft: Draft, id: number): Promise<void> {
     this.tries.delete(draft.picture.hash)
     this.landed.set(id, draft.picture.hash)
+    draft.received = true
     for (const other of this.tries.values()) other.not.add(id)
+    const work = this.begin(id, false)
     const read = await this.page.refresh()
+    this.works.delete(work)
     if (read === 'gone' || this.gone) return
     // What was done on another card may have the focus: only a card that is there takes it.
     const focus = !this.away
@@ -482,9 +512,12 @@ class StudentCard {
     }
     if (this.away) return this.say('学校已经收到这张图。这名学生现在不在这一页，所以看不到审核状态。', 'info')
     this.landed.delete(id)
+    this.settle()
     // It waits in the place of whichever came before it: handed in again, that one is new.
     if (this.student.waiting?.id === id) this.tries.clear()
     const now = outcome(id, this.student, this.page.open)
+    // Taken back since: what is on the page is only chosen again.
+    draft.received = false
     if (!now.again) this.drop()
     this.handing.hidden = !(this.page.open && this.student.assigned) && !this.draft
     this.say(now.text, 'info', { next: now.again ? this.again('还想交这一张，请再点一次“提交”。') : '', note: now.note, focus: !now.again })
@@ -554,30 +587,43 @@ class StudentCard {
 
   private async takeBack(id: number, kind: 'waiting' | 'shown'): Promise<void> {
     this.hush()
-    this.taking.add(id)
+    const work = this.begin(id, true)
     const a = await ask<null>(sources(), 'DELETE', `/v1/parent/portraits/${id}`)
-    this.taking.delete(id)
     if (this.gone) return
-    if (a.kind === 'refused' && a.status === 401) return this.page.expired()
+    if (a.kind === 'refused' && a.status === 401) {
+      this.works.delete(work)
+      return this.page.expired()
+    }
     const before = this.asked.has(id)
-    if (a.kind === 'refused' && a.status === 429) return this.say(before ? '请求太频繁了，学校没有处理这一次。上一次没有收到学校的答复，这张图可能已经撤掉，也可能还在。' : '请求太频繁了，这张图还没有撤掉。', 'error', { next: '过一会儿再点一次。', focus: true })
+    if (a.kind === 'refused' && a.status === 429) {
+      this.works.delete(work)
+      return this.say(before ? '请求太频繁了，学校没有处理这一次。上一次没有收到学校的答复，这张图可能已经撤掉，也可能还在。' : '请求太频繁了，这张图还没有撤掉。', 'error', { next: '过一会儿再点一次。', focus: true })
+    }
+    // Not there any more: it may be this very request, sent again by the browser, that took it back. That is not known
+    // until the school is read again.
     const changed = a.kind === 'refused' && a.code === 'portrait_changed'
-    if (a.kind === 'ok' || changed) this.asked.delete(id)
+    work.asking = changed
     if (a.kind === 'ok') {
       this.forget(id)
+      this.asked.delete(id)
       this.taken.add(id)
     } else if (a.kind === 'unreachable' || a.status >= 500) this.asked.add(id)
     const read = await this.page.refresh()
+    this.works.delete(work)
     if (read === 'gone' || this.gone) return
-    if (read === 'read') this.taken.delete(id)
+    if (changed) this.asked.delete(id)
     // One chosen beside it went with the card.
     const also = !this.away ? '' : this.uploading ? '选好的图正在上传，学校答复以后，结果写在这里。' : this.unsent
     const done = kind === 'waiting' ? '已经撤回，学校会删掉这张图。' : '已经撤下，不再展示，学校会删掉这张图。'
     const unread = read === 'failed' ? UNREAD : ''
     const tell = (text: string, tone: 'info' | 'error', note?: string) => this.say(text + also, tone, { note, focus: true })
-    if (a.kind === 'ok') return tell(done + unread, 'info')
     const now = fate(id, this.away ? null : this.student)
     if (now.is === 'withdrawn') this.forget(id)
+    if (read === 'read') {
+      this.taken.delete(id)
+      if (!this.away) this.settle()
+    }
+    if (a.kind === 'ok') return tell(done + unread, 'info')
     // Taken back by the time before, whose answer was lost.
     if (changed && before && now.is === 'withdrawn') return tell(done, 'info')
     if (changed) return tell(`图片已经变化，刚才那张已经不在了。没有撤掉别的图。${unread || (this.away ? '' : '现在的状态写在上面。')}`, 'error')
@@ -589,6 +635,7 @@ class StudentCard {
 
   /** A picture was taken back. Whichever it may have been is a new one when handed in again. */
   private forget(id: number): void {
+    this.landed.delete(id)
     for (const [hash, its] of this.tries) if (!its.not.has(id)) this.tries.delete(hash)
   }
 }
