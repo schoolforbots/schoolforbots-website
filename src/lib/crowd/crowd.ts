@@ -167,11 +167,23 @@ export async function gather(root: HTMLElement): Promise<void> {
     across = document.documentElement.clientWidth
     move(undefined)
   })
+  // A finger counts where it came down: the browser moves its click onto what can be clicked nearby, from beside the
+  // photo onto a student at the edge. For the one click that follows at once; any other has a place of its own.
+  let finger: PointerEvent | undefined
+  let lifted = 0
+  document.addEventListener('pointerdown', (e) => (finger = e.pointerType === 'touch' ? e : undefined))
+  document.addEventListener('pointerup', (e) => {
+    lifted = e.timeStamp
+    if (!stage.contains(e.target as Node)) light(focused())
+  })
+  document.addEventListener('click', () => (finger = undefined))
   // On the stage itself: Safari on a phone tells the document of no click on what is not made to be clicked. Nor is the
   // whole stage to flash under the finger for it.
-  stage.onclick = (e) => light(under(e))
+  stage.onclick = (e) => {
+    light(under(finger && e.timeStamp - lifted < 500 ? finger : e))
+    finger = undefined
+  }
   stage.style.setProperty('-webkit-tap-highlight-color', 'transparent')
-  document.addEventListener('pointerup', (e) => stage.contains(e.target as Node) || light(focused()))
 
   list.onkeydown = (e) => {
     // Those are the browser's: a page back, the end of the page.
