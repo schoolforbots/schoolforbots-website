@@ -5,7 +5,7 @@
 import { site } from '../../config/site'
 import { fetchJson } from '../status/fetch-json'
 import { studentNameText } from '../ui/student-name'
-import { stand } from './fit'
+import { stand, type Place } from './fit'
 
 /** With fewer there is no group photo. */
 export const FEWEST = 6
@@ -59,8 +59,12 @@ export async function gather(root: HTMLElement): Promise<void> {
   const names = students.map((s) => studentNameText({ name: s.aiName, studentId: s.studentId }))
   const ratios = students.map((s) => s.ratio)
   const gone = new Set<number>()
-  let { at, order } = stand(ratios, stage.clientWidth, stage.clientHeight)
+  let at: Place[] = []
+  let order: number[] = []
+  let [width, height] = [0, 0]
   let lit = -1
+  /** Where the mouse is over the photo, as long as it is the mouse that lights. */
+  let mouse: MouseEvent | undefined
 
   const light = (i: number) => {
     images[lit]?.removeAttribute('data-lit')
@@ -88,7 +92,10 @@ export async function gather(root: HTMLElement): Promise<void> {
     img.tabIndex = -1
     img.setAttribute('role', 'option')
     img.setAttribute('aria-label', names[i])
-    img.onfocus = () => light(i)
+    img.onfocus = () => {
+      mouse = undefined
+      light(i)
+    }
     img.onblur = () => light(-1)
     // One that does not come leaves its place empty, and the way of the arrow keys.
     img.onerror = () => {
@@ -105,11 +112,26 @@ export async function gather(root: HTMLElement): Promise<void> {
     return img
   })
 
+  /** Everybody in their place for the stage's size; at another size the rows are others, and so is who is in front. */
   const arrange = () => {
-    ;({ at, order } = stand(ratios, stage.clientWidth, stage.clientHeight))
+    if (stage.clientWidth === width && stage.clientHeight === height) return
+    ;[width, height] = [stage.clientWidth, stage.clientHeight]
+    ;({ at, order } = stand(ratios, width, height))
     order = order.filter((i) => !gone.has(i))
     at.forEach(({ x, y, w, h }, i) => (images[i].style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`))
-    light(lit)
+    // In the page they go from the back to the front: so they are drawn, and read out. The one the keyboard is on is
+    // not moved itself, which would take the focus away; the others go before and after.
+    const stay = focused()
+    const line = order.map((i) => images[i])
+    if (stay < 0) list.append(...line)
+    else {
+      images[stay].before(...line.slice(0, order.indexOf(stay)))
+      images[stay].after(...line.slice(order.indexOf(stay) + 1))
+    }
+    images.forEach((img, i) => (img.tabIndex = i === (stay < 0 ? order[0] : stay) ? 0 : -1))
+    // Where the pointer or a finger lit one, somebody else may stand now.
+    mouse = undefined
+    light(stay)
   }
 
   const dot = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
@@ -128,15 +150,32 @@ export async function gather(root: HTMLElement): Promise<void> {
       }) ?? -1
     )
   }
-  const move = (e: PointerEvent, i: number) => {
-    // A finger lights by its tap, not on its way over the page.
-    if (e.pointerType === 'mouse' && i !== lit) light(i)
+  const move = (at: MouseEvent | undefined) => {
+    mouse = at
+    const i = at ? under(at) : focused()
+    if (i !== lit) light(i)
   }
-  stage.onpointermove = (e) => move(e, under(e))
-  stage.onpointerleave = (e) => move(e, focused())
-  document.addEventListener('click', (e) => light(stage.contains(e.target as Node) ? under(e) : focused()))
+  // A finger lights by its tap, not on its way over the page.
+  stage.onpointermove = (e) => e.pointerType === 'mouse' && move(e)
+  stage.onpointerleave = (e) => e.pointerType === 'mouse' && move(undefined)
+  // The page can move under a mouse that is still.
+  addEventListener('scroll', () => mouse && move(mouse), { passive: true })
+  let across = document.documentElement.clientWidth
+  addEventListener('resize', () => {
+    // On a phone only the height changes when the browser's own bars come and go.
+    if (across === document.documentElement.clientWidth) return
+    across = document.documentElement.clientWidth
+    move(undefined)
+  })
+  // On the stage itself: Safari on a phone tells the document of no click on what is not made to be clicked. Nor is the
+  // whole stage to flash under the finger for it.
+  stage.onclick = (e) => light(under(e))
+  stage.style.setProperty('-webkit-tap-highlight-color', 'transparent')
+  document.addEventListener('pointerup', (e) => stage.contains(e.target as Node) || light(focused()))
 
   list.onkeydown = (e) => {
+    // Those are the browser's: a page back, the end of the page.
+    if (e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'Escape') images[focused()]?.blur()
     const from = order.indexOf(focused())
     const to = { ArrowRight: from + 1, ArrowDown: from + 1, ArrowLeft: from - 1, ArrowUp: from - 1, Home: 0, End: order.length - 1 }[e.key]
@@ -150,8 +189,6 @@ export async function gather(root: HTMLElement): Promise<void> {
   }
 
   arrange()
-  images[order[0]].tabIndex = 0
-  list.append(...order.map((i) => images[i]))
   for (const i of order) images[i].src = `${url}/${students[i].image}/${size}.webp`
   new ResizeObserver(arrange).observe(stage)
 }

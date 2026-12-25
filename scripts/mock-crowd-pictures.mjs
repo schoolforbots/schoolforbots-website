@@ -135,3 +135,13 @@ export async function picture(kind, n, size) {
   }
   return all.find(([s]) => s === size)[1]
 }
+
+/** Draws the first so many of each set, `{ colour: 300 }`, that are not in the cache yet. */
+export async function drawn(sets) {
+  const waiting = Object.entries(sets).flatMap(([kind, count]) => Array.from({ length: count }, (_, n) => [kind, n]))
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (waiting.length) await picture(...waiting.pop(), SIZES[0])
+    }),
+  )
+}

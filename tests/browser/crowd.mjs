@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { flatColour, original } from '../../scripts/mock-crowd-pictures.mjs'
+import { drawn, flatColour, original } from '../../scripts/mock-crowd-pictures.mjs'
 import { BUILT_FOR, ORIGIN, channel, lowContrast, root, runAll, timed, until, visitor, wrongLayout } from './harness.mjs'
 import { turned } from './portrait-images.mjs'
 
@@ -66,17 +66,35 @@ async function opened(browser, options) {
     async reach(x, y) {
       await stage.evaluate((s, y) => {
         const top = s.getBoundingClientRect().top + y
-        if (top < 100 || top > innerHeight - 100) scrollBy({ top: top - innerHeight / 2, behavior: 'instant' })
+        if (top < 100 || top > innerHeight - 250) scrollBy({ top: top - innerHeight / 2, behavior: 'instant' })
       }, y)
       const box = await stage.boundingBox()
       return [box.x + x, box.y + y]
     },
     point: async (x, y) => page.mouse.move(...(await t.reach(x, y))),
     tap: async (x, y) => page.touchscreen.tap(...(await t.reach(x, y))),
+    /** Another size of window, and the photo as it is then. */
+    async resize(width, height) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate(async () => {
+        for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+      })
+    },
     /** The stage as it looks: `at(x, y)` is the colour there. */
     async pixels(name) {
       const { data, info } = await sharp(await stage.screenshot(name ? { path: `${shots}${name}.png` } : {})).removeAlpha().raw().toBuffer({ resolveWithObject: true })
       return { ...info, at: (x, y) => data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3) }
+    },
+    /**
+     * The same of the window as it is, NaN outside it. For a stage higher than the window Playwright makes the window
+     * another size for a moment, and whoever was lit by the pointer goes out.
+     */
+    async windowPixels() {
+      const { data, info } = await sharp(await page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+      const box = await stage.boundingBox()
+      const [left, top] = [Math.round(box.x), Math.round(box.y)]
+      const there = (x, y) => x + left >= 0 && x + left < info.width && y + top >= 70 && y + top < info.height
+      return { there, at: (x, y) => data.subarray(((y + top) * info.width + x + left) * 3, ((y + top) * info.width + x + left) * 3 + 3) }
     },
     shot: (name) => photo.screenshot({ path: `${shots}${name}.png` }),
     height: () => page.evaluate(() => document.documentElement.scrollHeight),
@@ -91,6 +109,98 @@ async function opened(browser, options) {
 
 const near = (a, b, by) => a.every((v, i) => Math.abs(v - b[i]) <= by)
 const headOf = (p) => [p.x + p.w / 2, p.y + p.h * 0.15]
+
+/** How much of the top 30% of a flat figure is to be seen, of the one of whom that is least. */
+async function leastSeen(all, looks) {
+  let least = 1
+  for (const p of all) {
+    const colour = flatColour(p.id - 101)
+    const [w, h] = [Math.round(p.w), Math.round(p.h)]
+    const alone = await sharp(await original('flat', p.id - 101)).resize(w, h, { fit: 'fill' }).flatten({ background: '#fff' }).raw().toBuffer()
+    let [whole, seen] = [0, 0]
+    for (let y = 0; y < Math.floor(h * 0.3); y++)
+      for (let x = 0; x < w; x++) {
+        if (near(alone.subarray((y * w + x) * 3, (y * w + x) * 3 + 3), colour, 12)) whole++
+        const [sx, sy] = [Math.round(p.x) + x, Math.round(p.y) + y]
+        if (sx < looks.width && near(looks.at(sx, sy), colour, 12)) seen++
+      }
+    least = Math.min(least, seen / whole)
+  }
+  return least
+}
+
+/** Points at places of all kinds on a stage of flat figures: how many of each, and where it was not the one to be seen there. */
+async function pointed(v, seed) {
+  const all = await v.all()
+  const looks = await v.pixels()
+  const colours = all.map((p) => flatColour(p.id - 101))
+  /** Whom the stage with nobody lit shows at a point: a place in `all`, -1 for nobody, or null within 2 pixels of an outline. */
+  const shown = (x, y) => {
+    const who = (c) => (near(c, [255, 255, 255], 6) ? -1 : (colours.findIndex((k) => near(c, k, 14)) + 1 || null) && colours.findIndex((k) => near(c, k, 14)))
+    const it = who(looks.at(x, y))
+    if (it === null) return null
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (who(looks.at(x + dx, y + dy)) !== it) return null
+    return it
+  }
+  const inside = (p, x, y) => x > p.x + 3 && x < p.x + p.w - 3 && y > p.y + 3 && y < p.y + p.h - 3
+  /** Whether the outline of a flat figure is at a point of its picture: its body, below the arms' top and above the legs. */
+  const body = (p, x, y) => inside(p, x, y) && Math.abs(x - p.x - p.w / 2) < p.w * 0.25 && y > p.y + p.h * 0.36 && y < p.y + p.h * 0.7
+  const roll = (n) => (seed = (seed * 48271) % 2147483647) % n
+  const tally = { overlap: 0, hole: 0, nobody: 0, covered: 0 }
+  const want = { overlap: 30, hole: 20, nobody: 10, covered: 30 }
+  const wrong = []
+  const check = async (kind, x, y, it) => {
+    await v.point(x, y)
+    const [lit, expected] = [await v.lit(), it < 0 ? '' : all[it].label]
+    if (lit !== expected) wrong.push(`${kind} at ${x}, ${y}: ${lit || 'nobody'}, not ${expected || 'nobody'}`)
+    tally[kind]++
+  }
+  for (let tries = 0; tries < 60_000 && Object.keys(want).some((k) => tally[k] < want[k]); tries++) {
+    const [x, y] = [4 + roll(looks.width - 8), 4 + roll(looks.height - 8)]
+    const it = shown(x, y)
+    if (it === null) continue
+    const behind = all.findIndex((p, i) => i !== it && i < it && body(p, x, y))
+    const front = all.findIndex((p, i) => i > it && inside(p, x, y))
+    if (it >= 0 && behind >= 0 && tally.covered < want.covered) {
+      // The one behind is lit first, and then covers this point.
+      await v.point(...headOf(all[behind]))
+      if ((await v.lit()) !== all[behind].label) wrong.push(`${await v.lit()} for the head of ${all[behind].label}`)
+      await check('covered', x, y, it)
+    } else if (it >= 0 && behind >= 0 && tally.overlap < want.overlap) await check('overlap', x, y, it)
+    else if (it >= 0 && front >= 0 && tally.hole < want.hole) await check('hole', x, y, it)
+    else if (it < 0 && all.some((p) => inside(p, x, y)) && tally.nobody < want.nobody) await check('nobody', x, y, it)
+  }
+  return { tally, wrong }
+}
+
+/** The stage at a quarter of its size, and how many places of two of them are of another colour. */
+async function quarter(v) {
+  const png = await v.stage.screenshot()
+  const { width } = await sharp(png).metadata()
+  const { data, info } = await sharp(png).removeAlpha().resize({ width: Math.round(width / 4), kernel: 'cubic' }).raw().toBuffer({ resolveWithObject: true })
+  return { data, ...info }
+}
+const differ = (a, b) => (a.data.length === b.data.length ? a.data.reduce((n, c, i) => n + (Math.abs(c - b.data[i]) > 32 ? 1 : 0), 0) : Infinity)
+
+/** All that a reader has of the photo: who stands where, from the back to the front, and the way of the Tab and arrow keys and of a screen reader. */
+async function standing(v) {
+  const places = (await v.all()).map((p) => [p.label, ...[p.x, p.y, p.w, p.h].map((n) => Math.round(n * 10) / 10)])
+  const stop = await v.stage.locator('[tabindex="0"]').getAttribute('aria-label')
+  const cdp = await v.context.newCDPSession(v.page)
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree')
+  const read = nodes.filter((n) => n.role?.value === 'option' && /#\d+$/.test(n.name?.value)).map((n) => n.name.value)
+  const keys = await v.stage.evaluate((s) => {
+    const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    s.querySelector('[tabindex="0"]').focus({ preventScroll: true })
+    press('Home')
+    const way = []
+    for (let at; at !== document.activeElement; press('ArrowRight')) way.push((at = document.activeElement).getAttribute('aria-label'))
+    press('Home')
+    document.activeElement.blur()
+    return way
+  })
+  return { places, stop, read, keys }
+}
 
 const scenarios = {
   'E07 five are none, six are a photo': async (t) => {
@@ -434,20 +544,7 @@ for (const [where, options] of Object.entries(WINDOWS)) {
       await v.see()
       const all = await v.all()
       const looks = await v.pixels(`F03-${where}-${count}`)
-      let least = 1
-      for (const p of all) {
-        const colour = flatColour(p.id - 101)
-        const [w, h] = [Math.round(p.w), Math.round(p.h)]
-        const alone = await sharp(await original('flat', p.id - 101)).resize(w, h, { fit: 'fill' }).flatten({ background: '#fff' }).raw().toBuffer()
-        let [whole, seen] = [0, 0]
-        for (let y = 0; y < Math.floor(h * 0.3); y++)
-          for (let x = 0; x < w; x++) {
-            if (near(alone.subarray((y * w + x) * 3, (y * w + x) * 3 + 3), colour, 12)) whole++
-            const [sx, sy] = [Math.round(p.x) + x, Math.round(p.y) + y]
-            if (sx < looks.width && near(looks.at(sx, sy), colour, 12)) seen++
-          }
-        least = Math.min(least, seen / whole)
-      }
+      const least = await leastSeen(all, looks)
       const each = Math.min(...all.map((p) => p.h))
       const whole = (await v.photo.boundingBox()).height
       console.log(`        ${where}, ${count}: each ${each.toFixed(1)} high, the top 30% shows at least ${(least * 100).toFixed(1)}%, the whole section ${whole.toFixed(1)} high`)
@@ -475,7 +572,7 @@ for (const [where, options] of Object.entries(WINDOWS)) {
         assert(plate.y - stage.y + plate.height <= p.y + p.h + 1, `${count} ${p.label}: ends below the student`)
         assert(await v.plate.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight), 'cut off')
         // All of the one who is lit is there, in front of everybody, but for the name.
-        const looks = await v.pixels()
+        const looks = await v.windowPixels()
         const colour = flatColour(p.id - 101)
         const [w, h] = [Math.round(p.w), Math.round(p.h)]
         const alone = await sharp(await original('flat', p.id - 101)).resize(w, h, { fit: 'fill' }).flatten({ background: '#fff' }).raw().toBuffer()
@@ -484,14 +581,14 @@ for (const [where, options] of Object.entries(WINDOWS)) {
           for (let x = 0; x < w; x++) {
             const [sx, sy] = [Math.round(p.x) + x, Math.round(p.y) + y]
             if (sy >= plate.y - stage.y - 1 && sy <= plate.y - stage.y + plate.height + 1) continue
-            if (sx >= looks.width || sy >= looks.height) continue
+            if (!looks.there(sx, sy)) continue
             // Not the smoothed outline: two pixels in from it.
             const own = (x, y) => x >= 0 && x < w && y >= 0 && y < h && near(alone.subarray((y * w + x) * 3, (y * w + x) * 3 + 3), colour, 12)
             if (![[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].every(([a, b]) => own(x + a, y + b))) continue
             whole++
             if (near(looks.at(sx, sy), colour, 12)) seen++
           }
-        if (seen / whole <= 0.99) await v.stage.screenshot({ path: `${shots}F06-FAILED-${where}-${count}-${p.id}.png` })
+        if (seen / whole <= 0.99) await v.page.screenshot({ path: `${shots}F06-FAILED-${where}-${count}-${p.id}.png` })
         assert(whole > 200 && seen / whole > 0.99, `${count} ${p.label}: only ${seen} of ${whole} pixels in front`)
       }
       if (count === 300) await v.shot(`F06-${where}-${count}`)
@@ -504,46 +601,7 @@ for (const [where, options] of Object.entries(WINDOWS)) {
       await t.set(`pictures=flat&count=${count}`)
       const v = await t.another(where === 'phone' ? { viewport: PHONE.viewport } : options)
       await v.see()
-      const all = await v.all()
-      const looks = await v.pixels()
-      const colours = all.map((p) => flatColour(p.id - 101))
-      /** Whom the stage with nobody lit shows at a point: a place in `all`, -1 for nobody, or null within 2 pixels of an outline. */
-      const shown = (x, y) => {
-        const who = (c) => (near(c, [255, 255, 255], 6) ? -1 : (colours.findIndex((k) => near(c, k, 14)) + 1 || null) && colours.findIndex((k) => near(c, k, 14)))
-        const it = who(looks.at(x, y))
-        if (it === null) return null
-        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (who(looks.at(x + dx, y + dy)) !== it) return null
-        return it
-      }
-      const inside = (p, x, y) => x > p.x + 3 && x < p.x + p.w - 3 && y > p.y + 3 && y < p.y + p.h - 3
-      /** Whether the outline of a flat figure is at a point of its picture: its body, below the arms' top and above the legs. */
-      const body = (p, x, y) => inside(p, x, y) && Math.abs(x - p.x - p.w / 2) < p.w * 0.25 && y > p.y + p.h * 0.36 && y < p.y + p.h * 0.7
-      let seed = count + options.viewport.width
-      const roll = (n) => (seed = (seed * 48271) % 2147483647) % n
-      const tally = { overlap: 0, hole: 0, nobody: 0, covered: 0 }
-      const want = { overlap: 30, hole: 20, nobody: 10, covered: 30 }
-      let wrong = []
-      const check = async (kind, x, y, it) => {
-        await v.point(x, y)
-        const [lit, expected] = [await v.lit(), it < 0 ? '' : all[it].label]
-        if (lit !== expected) wrong.push(`${kind} at ${x}, ${y}: ${lit || 'nobody'}, not ${expected || 'nobody'}`)
-        tally[kind]++
-      }
-      for (let tries = 0; tries < 60_000 && Object.keys(want).some((k) => tally[k] < want[k]); tries++) {
-        const [x, y] = [4 + roll(looks.width - 8), 4 + roll(looks.height - 8)]
-        const it = shown(x, y)
-        if (it === null) continue
-        const behind = all.findIndex((p, i) => i !== it && i < it && body(p, x, y))
-        const front = all.findIndex((p, i) => i > it && inside(p, x, y))
-        if (it >= 0 && behind >= 0 && tally.covered < want.covered) {
-          // The one behind is lit first, and then covers this point.
-          await v.point(...headOf(all[behind]))
-          assert.equal(await v.lit(), all[behind].label)
-          await check('covered', x, y, it)
-        } else if (it >= 0 && behind >= 0 && tally.overlap < want.overlap) await check('overlap', x, y, it)
-        else if (it >= 0 && front >= 0 && tally.hole < want.hole) await check('hole', x, y, it)
-        else if (it < 0 && all.some((p) => inside(p, x, y)) && tally.nobody < want.nobody) await check('nobody', x, y, it)
-      }
+      const { tally, wrong } = await pointed(v, count + options.viewport.width)
       console.log(`        ${where}, ${count}: ${JSON.stringify(tally)}, wrong ${wrong.length}`)
       assert.deepEqual(wrong, [])
       assert(tally.overlap && tally.nobody && tally.covered && tally.hole, 'not every kind of point was found')
@@ -670,4 +728,200 @@ Object.assign(scenarios, {
   },
 })
 
-await runAll({ scenarios, waits: (n) => /^(F0[2356]|G06)/.test(n), shots, file: 'crowd.mjs', lots: 6 }, begin)
+/** From one width of the window to others: a phone and a tablet turned, a window made narrower, wider, and a phone there and back. */
+const CHANGES = [[844, 390], [1024, 768], [1440, 960], [800, 760], [390, 844], [1440, 1280], [390, 844, 390]]
+for (const count of [30, 120, 300]) {
+  for (const [from, to] of [[844, 390], [1440, 800]])
+    scenarios[`F03 F05 after another width, ${from} to ${to}, ${count}`] = async (t) => {
+      await t.set(`pictures=flat&count=${count}`)
+      const v = await t.another({ viewport: { width: from, height: from === 844 ? 390 : 900 } })
+      await v.see()
+      await v.resize(to, to === 390 ? 844 : 900)
+      const least = await leastSeen(await v.all(), await v.pixels(`F03-${from}-to-${to}-${count}`))
+      const { tally, wrong } = await pointed(v, count + to)
+      console.log(`        ${from} to ${to}, ${count}: the top 30% shows at least ${(least * 100).toFixed(1)}%, ${JSON.stringify(tally)}, wrong ${wrong.length}`)
+      assert(least >= 0.8 && !wrong.length, `at least ${(least * 100).toFixed(1)}% to be seen, ${wrong.length} wrong`)
+      assert(tally.overlap && tally.nobody && tally.covered && tally.hole, 'not every kind of point was found')
+    }
+
+  scenarios[`F03 F08 after another width all is as if opened with it, ${count}`] = async (t) => {
+    await t.set(`count=${count}`)
+    const wrong = []
+    for (const [first, ...then] of CHANGES) {
+      const [v, fresh] = [await t.another({ viewport: { width: first, height: 1300 } }), await t.another({ viewport: { width: then.at(-1), height: 1300 } })]
+      await Promise.all([v.see(), fresh.see()])
+      for (const width of then) await v.resize(width, 1300)
+      // A quarter of the size: Chrome makes the same picture small a little sharper or softer, by the size it had before.
+      const [a, b] = await Promise.all([v, fresh].map(quarter))
+      const [c, d] = [await standing(v), await standing(fresh)]
+      assert.equal(c.keys.length, count)
+      const parts = Object.keys(c).filter((k) => JSON.stringify(c[k]) !== JSON.stringify(d[k]))
+      if (a.width !== b.width || a.height !== b.height) parts.push('size')
+      else {
+        const other = differ(a, b)
+        if (other) parts.push(`${other} pixels`)
+      }
+      if (parts.length) wrong.push(`${[first, ...then].join(' to ')}: ${parts.join(', ')}`)
+      await Promise.all([v.context.close(), fresh.context.close()])
+    }
+    assert.deepEqual(wrong, [])
+  }
+}
+
+Object.assign(scenarios, {
+  'F08 the one the keyboard is on stays lit at another width': async (t) => {
+    await t.set('count=120')
+    const v = await t.another({ viewport: { width: 844, height: 900 } })
+    await v.see()
+    await v.stage.locator('[tabindex="0"]').focus()
+    for (let i = 0; i < 47; i++) await v.page.keyboard.press('ArrowRight')
+    const label = await v.lit()
+    const on = () => v.page.evaluate(() => document.activeElement.getAttribute('aria-label'))
+    await v.page.evaluate(() => (window.lost = []) && document.querySelector('[data-stage]').addEventListener('focusout', () => window.lost.push(1)))
+    for (const width of [390, 844, 768, 390]) {
+      await v.resize(width, 900)
+      assert.equal(await v.lit(), label)
+      assert.equal(await on(), label)
+      assert.equal(await v.plate.innerText(), label)
+      assert.deepEqual(await v.page.evaluate(() => window.lost), [], 'the focus was lost')
+      assert.equal(await v.stage.locator('[tabindex="0"]').count(), 1)
+      const fresh = await t.another({ viewport: { width, height: 900 } })
+      await fresh.see()
+      const order = (await fresh.all()).map((p) => p.label)
+      await fresh.context.close()
+      assert.deepEqual((await v.all()).map((p) => p.label), order)
+      const i = order.indexOf(label)
+      await v.page.keyboard.press('ArrowRight')
+      assert.equal(await on(), order[i + 1])
+      await v.page.keyboard.press('ArrowLeft')
+      await v.page.keyboard.press('ArrowLeft')
+      assert.equal(await on(), order[i - 1])
+      await v.page.keyboard.press('ArrowRight')
+      await v.page.evaluate(() => (window.lost.length = 0))
+    }
+  },
+  'F05 F07 the one the pointer or a finger lit does not stay lit where somebody else stands now': async (t) => {
+    await t.set('pictures=flat&count=120')
+    const wrong = []
+    for (const [from, to] of [[1440, 1309], [1440, 1152], [1024, 768]]) {
+      const v = await t.another({ viewport: { width: from, height: 900 } })
+      await v.see()
+      for (const i of [15, 50, 90]) {
+        const one = (await v.all())[i]
+        await v.point(...headOf(one))
+        assert.equal(await v.lit(), one.label)
+        const at = await v.reach(...headOf(one))
+        await v.resize(to, 900)
+        const lit = await v.lit()
+        await v.page.mouse.move(at[0] + 1, at[1])
+        await v.page.mouse.move(...at)
+        const there = await v.lit()
+        if (lit && lit !== there) wrong.push(`${from} to ${to}: ${lit}, and under the pointer ${there || 'nobody'}`)
+        await v.page.mouse.move(2, 400)
+        await v.resize(from, 900)
+      }
+      await v.context.close()
+    }
+    // The page moves under the mouse.
+    const v = await t.another()
+    await v.see()
+    const one = (await v.all())[50]
+    const at = await v.reach(...headOf(one))
+    await v.page.mouse.move(...at)
+    assert.equal(await v.lit(), one.label)
+    for (const far of [60, 90, -130]) {
+      const from = await v.page.evaluate(() => scrollY)
+      await v.page.mouse.wheel(0, far)
+      await v.page.waitForFunction((y) => scrollY === y, from + far)
+      await v.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      const lit = await v.lit()
+      await v.page.mouse.move(at[0] + 1, at[1])
+      await v.page.mouse.move(...at)
+      const there = await v.lit()
+      if (lit !== there) wrong.push(`${far} further down: ${lit || 'nobody'}, and under the pointer ${there || 'nobody'}`)
+    }
+    // Not when it is the keyboard that moves the page.
+    await v.stage.locator('[tabindex="0"]').focus()
+    await v.page.keyboard.press('End')
+    const last = await v.lit()
+    await v.page.evaluate(() => scrollBy({ top: 80, behavior: 'instant' }))
+    await v.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    assert.equal(await v.lit(), last)
+    assert.equal(last, (await v.all()).at(-1).label)
+    const phone = await t.another({ ...PHONE, viewport: { width: 844, height: 390 } })
+    await phone.see()
+    await phone.tap(...headOf((await phone.all())[40]))
+    assert(await phone.lit())
+    await phone.resize(390, 844)
+    if (await phone.lit()) wrong.push('a phone turned: still lit')
+    assert.deepEqual(wrong, [])
+  },
+  'F03 only the height of the window is another': async (t) => {
+    await t.set('count=120')
+    await t.see()
+    const [before, one] = [await standing(t), (await t.all())[60]]
+    await t.point(...headOf(one))
+    const looks = await t.pixels('F03-height-before')
+    await t.resize(1440, 1000)
+    assert.equal(await t.lit(), one.label)
+    const after = await t.pixels('F03-height-after')
+    assert.equal(after.height, looks.height)
+    for (let y = 0; y < looks.height; y++) for (let x = 0; x < looks.width; x++) assert(near(looks.at(x, y), after.at(x, y), 8), `another colour at ${x}, ${y}`)
+    assert.deepEqual(await standing(t), before)
+  },
+  'G07 another width with pictures missing, and while they come': async (t) => {
+    await t.set('count=120&missing=0,7,40,41,119')
+    const [v, fresh] = [await t.another({ viewport: { width: 844, height: 900 } }), await t.another({ viewport: { width: 390, height: 900 } })]
+    await Promise.all([v.see(), fresh.see()])
+    const same = async () => {
+      const there = await standing(v)
+      assert.deepEqual(there, await standing(fresh))
+      return there
+    }
+    await v.resize(390, 900)
+    assert.equal((await same()).places.length, 115)
+    // Not one has come when the width changes.
+    await v.context.close()
+    await t.set('missing=&fault=picture:held')
+    const late = await t.another({ viewport: { width: 844, height: 900 } })
+    await late.home()
+    await late.photo.evaluate((e) => e.scrollIntoView({ behavior: 'instant' }))
+    await until(async () => (await t.set('')).held === 6, 'not asked')
+    await late.resize(390, 900)
+    await t.set('fault=none&release=1')
+    await late.near()
+    const whole = await t.another({ viewport: { width: 390, height: 900 } })
+    await whole.see()
+    assert(await late.stage.evaluate((s) => [...s.querySelectorAll('img')].every((i) => i.naturalWidth)))
+    assert.equal(differ(...(await Promise.all([late, whole].map(quarter)))), 0, 'it looks another way')
+    assert.deepEqual(await standing(late), await standing(whole))
+  },
+  'F08 keys with Alt, Ctrl or Meta are the browser\'s': async (t) => {
+    await t.see()
+    await t.stage.locator('[tabindex="0"]').focus()
+    await t.page.keyboard.press('ArrowRight')
+    const one = await t.lit()
+    const taken = await t.stage.evaluate(() =>
+      ['altKey', 'ctrlKey', 'metaKey'].flatMap((held) =>
+        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].filter((key) => !document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, [held]: true, bubbles: true, cancelable: true }))),
+      ),
+    )
+    assert.deepEqual(taken, [])
+    assert.equal(await t.lit(), one)
+  },
+  'F07 a tap whose click goes no further than the photo': async (t) => {
+    // As in Safari on an iPhone, where a click on what is not made to be clicked does not reach the document.
+    const v = await t.another(PHONE)
+    await v.see()
+    await v.page.evaluate(() => document.body.addEventListener('click', (e) => e.stopPropagation()))
+    const one = (await v.all())[20]
+    await v.tap(...headOf(one))
+    assert.equal(await v.lit(), one.label)
+    await v.page.locator('#crowd-title').tap()
+    assert.equal(await v.lit(), '')
+  },
+})
+
+// Drawn before any browser waits for them: on a computer that has none yet that takes longer than a page may.
+await drawn({ colour: 301, flat: 300, wide: 30 })
+await runAll({ scenarios, waits: (n) => /^(F0[2356]|G0[67])/.test(n), shots, file: 'crowd.mjs', lots: 6 }, begin)

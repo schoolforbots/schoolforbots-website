@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
+import { drawn } from '../../scripts/mock-crowd-pictures.mjs'
 
 const root = join(import.meta.dirname, '..', '..')
 const args = process.argv.slice(2)
@@ -36,6 +37,8 @@ const [key, cert] = await Promise.all(['key.pem', 'cert.pem'].map((f) => readFil
 await rm(dir, { recursive: true })
 const spki = createHash('sha256').update(new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64')
 
+// Drawn first, so that nothing here waits for a pencil.
+await drawn({ colour: 300 })
 const school = spawn(process.execPath, [join(root, 'scripts/mock-school.mjs')], {
   // The campus stands still at one lesson, so that every load is of the same page.
   env: { ...process.env, MOCK_PORT: '0', MOCK_HOST: '127.0.0.1', MOCK_UPSTREAM: 'http://127.0.0.1:9', MOCK_STATE: 'live', MOCK_CROWD: '', MOCK_CROWD_FAULT: '', MOCK_PORTRAITS: '', MOCK_MAINTENANCE: '' },
