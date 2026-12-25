@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fate, faultText, hasAny, onShow, outcome, parsePortraits, standings, type PortraitStudent } from '../../../src/lib/parent/portrait'
+import { expiredText, fate, faultText, hasAny, onShow, outcome, parsePortraits, standings, type Begun, type PortraitStudent } from '../../../src/lib/parent/portrait'
 
 const at = '2026-12-25T04:00:00.000Z'
 const now = new Date('2026-12-25T06:00:00.000Z')
@@ -82,6 +82,23 @@ describe('what became of the picture handed in', () => {
     expect(f.is).toBe(is)
     expect(f.text).toContain(words)
     if (is !== 'withdrawn') expect(f.text).not.toContain('已经撤')
+  })
+
+  it('the sign-in run out: each thing begun by itself, and only one chosen is to be chosen again', () => {
+    const none: Begun = { received: false, maybeReceived: false, takenBack: false, maybeTakenBack: false, chosen: false }
+    const words = { received: '有图学校已经收到', maybeReceived: '可能已经交上', takenBack: '有图已经撤掉', maybeTakenBack: '可能还没有撤掉', chosen: '还没交上' }
+    const kinds = Object.keys(words) as (keyof Begun)[]
+    for (let n = 0; n < 2 ** kinds.length; n++) {
+      const on = kinds.filter((_, i) => n & (2 ** i))
+      // On one card or on several, it is the same.
+      const cards = on.map((k) => ({ ...none, [k]: true }))
+      const text = expiredText(cards)
+      expect(expiredText([Object.assign({}, none, ...on.map((k) => ({ [k]: true })))])).toBe(text)
+      for (const k of kinds) expect(text.includes(words[k]), `${k}: ${text}`).toBe(on.includes(k))
+      expect(text.includes('再选一次'), text).toBe(on.includes('chosen'))
+      expect(text).toContain('请重新登录')
+    }
+    expect(expiredText([])).toBe('登录已经过期，学生和图都已经从这一页清掉，请重新登录。')
   })
 
   it('has words for a reason it does not know', () => {

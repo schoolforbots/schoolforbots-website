@@ -38,7 +38,7 @@ import { progress } from '../ui/progress'
 import { blockNode, linesNode, skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { studentName, studentNameText } from '../ui/student-name'
 import { account, ask, canSignIn, signedOutHere, signInHref, sources, watchAccount, type Answer } from './account'
-import { faultText, hasAny, fate, outcome, parsePortraits, standings, type Portraits, type PortraitStudent, type Standing } from './portrait'
+import { expiredText, faultText, hasAny, fate, outcome, parsePortraits, standings, type Begun, type Portraits, type PortraitStudent, type Standing } from './portrait'
 import { lookAt, type Picture } from './portrait-image'
 import { upload } from './upload'
 
@@ -53,8 +53,6 @@ const NONE = '这个邮箱名下现在没有在校学生，所以不能交图。
 const UNREACHABLE = '暂时连不上学校，学生和图片没有读到。'
 const LIMITED = '请求太频繁了，过一会儿再试。'
 const UNREADABLE = '学生和图片没有读到，过一会儿再试。'
-const EXPIRED = '登录已经过期。选好还没交上的图已经从这一页清掉，请重新登录，再选一次。'
-const EXPIRED_UNSURE = '登录已经过期，学生和图都已经从这一页清掉。有图没有收到学校的答复，可能已经交上。请重新登录，先看现在的状态，再决定要不要重新选图。'
 const OTHER = '这个浏览器现在登录的是另一位家长。刚才那位家长的内容已经从这一页清掉了。'
 /** The school breaks an upload off at 120 seconds. Over HTTP/1.1 the browser does not pass its answer on: it sends the
  *  whole file once more by itself. An upload that long and no answer is taken for one too slow. */
@@ -127,8 +125,13 @@ class StudentCard {
   private uploading = false
   /** The school does not list the student now: no card, only what there is to say. */
   private away = false
-  /** The pictures whose taking back got no answer. */
+  /** The pictures the school has said it has, by their hash, until the parent has seen how they stand. */
+  private readonly landed = new Map<number, string>()
+  /** The pictures being taken back; those whose taking back got no answer; and those taken back, until the parent has
+   *  seen that they are gone. */
+  private readonly taking = new Set<number>()
   private readonly asked = new Set<number>()
+  private readonly taken = new Set<number>()
   /** Counts what is said: words that come late do not take the place of newer ones. */
   private said = 0
   /** What there was to say then of a picture chosen, or handed in without an answer. */
@@ -160,6 +163,9 @@ class StudentCard {
     const returned = this.away
     if (returned) this.back()
     this.draw(student)
+    const { waiting, shown, ended } = student
+    for (const seen of [waiting, shown, ...ended]) if (seen) this.landed.delete(seen.id)
+    for (const ids of [this.asked, this.taken]) for (const id of ids) if (waiting?.id !== id && shown?.id !== id) ids.delete(id)
     if (!returned || this.sending) return
     const doubt = this.doubt(this.unsure(), false, 'read')
     if (doubt) this.say(doubt, 'info', { still: true })
@@ -209,9 +215,20 @@ class StudentCard {
     return [...this.tries].filter(([hash, its]) => its.unsure && hash !== except).map(([, its]) => its)
   }
 
-  /** The school may have a picture of theirs that it has not said it has. */
-  get mayHave(): boolean {
-    return this.uploading || this.unsure().length > 0
+  /** What was begun here that the parent has not seen the end of, for when the page is no longer theirs to read. */
+  get begun(): Begun {
+    const hash = this.draft?.picture.hash
+    const has = (h?: string) => h !== undefined && [...this.landed.values()].includes(h)
+    const back = [...this.taking, ...this.asked]
+    // One that got no answer and may be the one being taken back is told of with that.
+    const unsure = [...this.tries].some(([h, its]) => its.unsure && !has(h) && back.every((id) => its.not.has(id)))
+    return {
+      received: this.landed.size > 0,
+      maybeReceived: (this.uploading && !has(hash)) || unsure,
+      takenBack: this.taken.size > 0,
+      maybeTakenBack: back.length > 0,
+      chosen: this.looking || (hash !== undefined && !this.uploading && !has(hash) && !this.tries.get(hash)?.unsure),
+    }
   }
 
   /**
@@ -453,6 +470,7 @@ class StudentCard {
   /** The school has the picture: what stands now, as it says itself. */
   private async received(draft: Draft, id: number): Promise<void> {
     this.tries.delete(draft.picture.hash)
+    this.landed.set(id, draft.picture.hash)
     for (const other of this.tries.values()) other.not.add(id)
     const read = await this.page.refresh()
     if (read === 'gone' || this.gone) return
@@ -463,6 +481,7 @@ class StudentCard {
       return this.say('学校已经收到这张图。现在的审核状态没有读到，过一会儿刷新这一页再看。', 'info', { focus })
     }
     if (this.away) return this.say('学校已经收到这张图。这名学生现在不在这一页，所以看不到审核状态。', 'info')
+    this.landed.delete(id)
     // It waits in the place of whichever came before it: handed in again, that one is new.
     if (this.student.waiting?.id === id) this.tries.clear()
     const now = outcome(id, this.student, this.page.open)
@@ -502,6 +521,7 @@ class StudentCard {
         this.tries.delete(hash)
         return this.say('这次没有交上。', 'error', { next: this.again('图还在这一页，请再点一次“提交”。') })
       case 'portrait_daily_limit':
+        if (its) its.unsure = false
         // Handed in elsewhere since: how many are left is read again too.
         if ((await this.page.refresh()) === 'gone' || this.gone) return
         return never('这名学生今天已经交了 5 次，这张图没有交上，请明天再来。')
@@ -513,6 +533,7 @@ class StudentCard {
         return not('这个网址不能交图，请到 www.schoolforbots.org 交。', '这个网址不能交图，请到 www.schoolforbots.org 交。')
       case 'portrait_closed':
       case 'portrait_student': {
+        if (its && a.code === 'portrait_closed') its.unsure = false
         // Somebody else may be signed in by now: then all of it goes, and the page says so.
         const read = await this.page.refresh()
         if (read === 'gone' || this.gone) return
@@ -533,16 +554,22 @@ class StudentCard {
 
   private async takeBack(id: number, kind: 'waiting' | 'shown'): Promise<void> {
     this.hush()
+    this.taking.add(id)
     const a = await ask<null>(sources(), 'DELETE', `/v1/parent/portraits/${id}`)
+    this.taking.delete(id)
     if (this.gone) return
     if (a.kind === 'refused' && a.status === 401) return this.page.expired()
     const before = this.asked.has(id)
     if (a.kind === 'refused' && a.status === 429) return this.say(before ? '请求太频繁了，学校没有处理这一次。上一次没有收到学校的答复，这张图可能已经撤掉，也可能还在。' : '请求太频繁了，这张图还没有撤掉。', 'error', { next: '过一会儿再点一次。', focus: true })
     const changed = a.kind === 'refused' && a.code === 'portrait_changed'
-    if (a.kind === 'ok') this.forget(id)
-    else if (a.kind === 'unreachable' || a.status >= 500) this.asked.add(id)
+    if (a.kind === 'ok' || changed) this.asked.delete(id)
+    if (a.kind === 'ok') {
+      this.forget(id)
+      this.taken.add(id)
+    } else if (a.kind === 'unreachable' || a.status >= 500) this.asked.add(id)
     const read = await this.page.refresh()
     if (read === 'gone' || this.gone) return
+    if (read === 'read') this.taken.delete(id)
     // One chosen beside it went with the card.
     const also = !this.away ? '' : this.uploading ? '选好的图正在上传，学校答复以后，结果写在这里。' : this.unsent
     const done = kind === 'waiting' ? '已经撤回，学校会删掉这张图。' : '已经撤下，不再展示，学校会删掉这张图。'
@@ -609,8 +636,8 @@ export function mountPortrait(): void {
   const signedOut = (isOpen: boolean) => show(notice(isOpen ? ABOUT : CLOSED_OUT, { tone: isOpen ? 'info' : 'closed' }), actions(signInLink()))
   const expired = () => {
     turn++
-    const unsure = [...(page?.cards.values() ?? [])].some((c) => c.mayHave)
-    show(notice(unsure ? EXPIRED_UNSURE : EXPIRED, { tone: 'error' }), actions(signInLink()))
+    const begun = [...(page?.cards.values() ?? [])].map((c) => c.begun)
+    show(notice(expiredText(begun), { tone: 'error' }), actions(signInLink()))
     gate.focus()
   }
 
