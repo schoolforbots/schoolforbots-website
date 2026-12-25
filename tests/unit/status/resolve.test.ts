@@ -14,7 +14,7 @@ const calendar = {
 }
 type Step = { status: number; body: unknown } | 'net'
 
-function run(calendarCors: boolean, cal: Step | null, sf: Step) {
+function run(calendarCors: boolean, cal: Step | null, sf: Step, calendarOnly = false) {
   const f = vi.fn(async (url: string) => {
     const s = url === CAL ? cal : sf
     if (s === 'net' || s === null) throw new TypeError('Failed to fetch')
@@ -22,6 +22,7 @@ function run(calendarCors: boolean, cal: Step | null, sf: Step) {
   })
   const p = resolveStatus({
     calendarCors,
+    calendarOnly,
     calendarUrl: CAL,
     statusFileUrl: SF,
     timeoutMs: 1000,
@@ -84,5 +85,18 @@ describe('resolveStatus, calendarCors off', () => {
     await p
     expect(f).toHaveBeenCalledTimes(1)
     expect(f.mock.calls[0]![0]).toBe(SF)
+  })
+})
+
+describe('resolveStatus, the calendar alone', () => {
+  it('gives the calendar when it answers', async () => {
+    expect((await run(true, okCal, sfMaint, true).p).kind).toBe('calendar')
+  })
+  it('is unknown when it does not, and never asks for the status file', async () => {
+    for (const cal of ['net', notReady] as Step[]) {
+      const { p, f } = run(true, cal, sfMaint, true)
+      expect(await p).toEqual({ kind: 'unknown' })
+      expect(f.mock.calls.map(([url]) => url)).toEqual([CAL])
+    }
   })
 })
