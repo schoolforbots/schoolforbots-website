@@ -20,6 +20,9 @@ const BING = 'bing@example.com'
 /** The students of the first parent, and of the second. */
 const [DOU, YU, TUAN] = [12, 37, 52]
 const RECEIVED = '学校已经收到这张图，等审核'
+const NAMES = { [DOU]: '#0012', [YU]: '#0037', [TUAN]: '#0052' }
+const LOST = '没有收到学校的答复'
+const REJECTED = '学校已经收到这张图，审核没有通过'
 
 /** What the page says of each reason. */
 const WORDS = {
@@ -95,6 +98,22 @@ async function reader(place, { context: shared, ...options } = {}) {
         },
       }
       return c
+    },
+    /** A message said aloud and seen, on a card or off it, naming the student when the card is gone. */
+    async told(words, id) {
+      const said = p.locator('[role="status"]').filter({ hasText: words }).filter({ visible: true })
+      await said.first().waitFor({ timeout: 15_000 })
+      assert.equal(await said.count(), 1, `once: ${words}`)
+      const seen = await said.innerText()
+      if (id) assert.equal(seen.split(NAMES[id]).length, 2, `${NAMES[id]} once: ${seen}`)
+      assert(await said.evaluate((e) => ((r) => r.top >= 0 && r.top < innerHeight)(e.getBoundingClientRect())), `in view: ${seen}`)
+      return said
+    },
+    /** The same, and the focus is there. */
+    async toldHere(words, id) {
+      const said = await t.told(words, id)
+      assert(await said.evaluate((e) => e === document.activeElement), `the focus is on: ${words}`)
+      return said
     },
     pictures: async (is) => (await set()).pictures.filter((x) => !is || x.is === is),
     held: () => until(async () => (await set()).held, 'nothing was held'),
@@ -280,6 +299,7 @@ const scenarios = {
     await t.set(`gone=${DOU}`)
     await t.card().submit.click()
     await t.card().el.waitFor({ state: 'detached' })
+    await t.toldHere('这名学生现在不能交图，这张图没有交上', DOU)
     await t.card(YU).el.waitFor()
     assert.equal((await t.pictures()).length, 0)
   },
@@ -301,6 +321,9 @@ const scenarios = {
       assert.equal((await t.send(id, await good(9)))[1].error.code, 'portrait_student')
       await c.takeBack(label)
       await c.el.waitFor({ state: 'detached' })
+      // The first with the other one still there, the second as the last.
+      await t.toldHere(`已经${label}`, id)
+      await t.shot(id === DOU ? 'taken-back-and-gone' : 'taken-down-and-none')
     }
     await t.says('没有在校学生', t.gate)
     await t.set('unassigned=')
@@ -646,6 +669,402 @@ const scenarios = {
     assert.equal((await t.pictures('waiting')).length, 1)
   },
 
+  async 'C1 the answer lost, another one refused, and the first refused by the school: not counted again'(t) {
+    await t.start()
+    const c = t.card()
+    for (const [i, fault] of ['rate_limited', 'not_transparent'].entries()) {
+      const a = await good(2 * i)
+      await t.set('fault=submit:cut-after&times=1')
+      await c.send(a)
+      await c.says(LOST)
+      await t.set(`fault=submit:${fault}&times=1`)
+      await c.send(await good(2 * i + 1))
+      await c.says(fault === 'rate_limited' ? '请求太频繁了' : WORDS.not_transparent)
+      await t.set(`reject=${i + 1}&reason=real_person`)
+      await c.send(a, '又选了一次.png')
+      await c.says(REJECTED)
+      assert.equal((await t.pictures()).length, i + 1, fault)
+      assert.equal(t.posts.at(-1), t.posts.at(-3), 'its own key')
+      assert.notEqual(t.posts.at(-1), t.posts.at(-2), 'the other had another')
+      await c.el.getByText(`今天还能交 ${4 - i} 次`).waitFor()
+    }
+  },
+
+  async 'C1 the fifth of the day, its answer lost, and another refused as the sixth'(t) {
+    await t.start()
+    const c = t.card()
+    for (let i = 0; i < 4; i++) assert.equal((await t.send(DOU, await good(i)))[0], 201)
+    await t.set('fault=submit:cut-after&times=1')
+    await c.send(await good(5))
+    await c.says(LOST)
+    await c.send(await good(6))
+    await c.says('今天已经交了 5 次')
+    await t.set('reject=5&reason=other')
+    await c.send(await good(5))
+    await c.says(REJECTED)
+    assert.equal((await t.pictures()).length, 5)
+    await c.standing('没通过').waitFor()
+  },
+
+  async 'C1 the answer lost, and the one on show before it taken down'(t) {
+    await t.start()
+    const c = t.card()
+    await c.handIn(await good(1))
+    await t.set('approve=1')
+    await t.open()
+    await t.ready()
+    await t.set('fault=submit:cut-after&times=1')
+    await c.send(await good(2))
+    await c.says(LOST)
+    await c.takeBack('撤下')
+    await c.says('已经撤下')
+    await t.set('reject=2&reason=other')
+    await c.submit.click()
+    await c.says(REJECTED)
+    assert.equal((await t.pictures()).length, 2)
+    await c.el.getByText('今天还能交 3 次').waitFor()
+  },
+
+  async 'C1 the answer lost, and the one on show handed in again before it'(t) {
+    await t.start()
+    const c = t.card()
+    await c.handIn(await good(1))
+    await t.set('approve=1')
+    await t.open()
+    await t.ready()
+    await t.set('fault=submit:cut-after&times=1')
+    await c.send(await good(2))
+    await c.says(LOST)
+    await t.set('reject=2&reason=other')
+    await c.send(await good(1))
+    await c.says('已经通过审核，不用再交')
+    await c.send(await good(2))
+    await c.says(REJECTED)
+    assert.equal((await t.pictures()).length, 2)
+    await c.el.getByText('今天还能交 3 次').waitFor()
+  },
+
+  async 'C1 the answer lost, passed, and another received since: the first is a new one'(t) {
+    await t.start()
+    const c = t.card()
+    await t.set('fault=submit:cut-after&times=1')
+    await c.send(await good(1))
+    await c.says(LOST)
+    await t.set('approve=1')
+    await c.handIn(await good(2))
+    await c.handIn(await good(1))
+    assert.deepEqual((await t.pictures()).map((p) => p.is), ['shown', 'replaced', 'waiting'])
+    await c.el.getByText('今天还能交 2 次').waitFor()
+  },
+
+  async 'C1 the answer lost twice, then taken back: one more waiting'(t) {
+    await t.start()
+    const c = t.card()
+    await t.card(YU).handIn(await good(7))
+    await t.set('fault=submit:cut-after&times=1')
+    await c.send(await good(1))
+    await c.says(LOST)
+    // The other student's card has the school read again: the picture is on the page before the second try.
+    await t.card(YU).takeBack('撤回')
+    await t.card(YU).says('已经撤回')
+    await c.standing('等审核').waitFor()
+    await t.set('fault=submit:cut-after&times=1')
+    await c.submit.click()
+    await until(() => t.posts.length === 3, 'not tried again')
+    await c.says(LOST)
+    await c.takeBack('撤回')
+    await c.says('已经撤回')
+    await c.agree.check()
+    await c.submit.click()
+    await c.says(RECEIVED)
+    assert.equal(t.posts[1], t.posts[2], 'the same key twice')
+    assert.notEqual(t.posts[3], t.posts[2], 'a new one once taken back')
+    const kept = (await t.pictures()).filter((p) => p.studentId === DOU)
+    assert.deepEqual(kept.map((p) => p.is), ['withdrawn', 'waiting'])
+  },
+
+  async 'C2 the only student cannot hand in any more, moved or left'(t) {
+    for (const now of [`unassigned=${DOU}`, `gone=${DOU},${YU}`]) {
+      await t.set(`reset=1`)
+      await t.set(`gone=${YU}`)
+      await t.start()
+      await t.card().choose(await good())
+      await t.card().agree.check()
+      await t.set(now)
+      await t.card().submit.click()
+      await t.says('没有在校学生，所以不能交图', t.gate)
+      await t.toldHere('这名学生现在不能交图，这张图没有交上', DOU)
+      assert(await t.rules.isHidden())
+      assert.equal(await t.p.locator('input').count(), 0)
+      await t.shot('not-handed-in-and-none')
+      for (const colorScheme of ['dark', 'light']) {
+        await t.page.emulateMedia({ colorScheme })
+        await t.page.setViewportSize({ width: colorScheme === 'dark' ? 320 : 1280, height: 900 })
+        assert.deepEqual(await wrongLayout(t.page, '[data-portrait]'), [], colorScheme)
+        assert.deepEqual(await lowContrast(t.page, '[data-portrait]'), [], colorScheme)
+        if (colorScheme === 'dark') await t.shot('not-handed-in-320-dark')
+      }
+      assert.equal((await t.pictures()).length, 0)
+      await t.signOut()
+      await t.says('家长可以在这里', t.gate)
+      await t.nothingLeft()
+    }
+  },
+
+  async 'C2 moved while others are there, and back again'(t) {
+    await t.start()
+    const c = t.card()
+    await t.card(YU).handIn(await good(2))
+    await c.choose(await good(1))
+    await c.agree.check()
+    await t.set(`unassigned=${DOU}`)
+    await c.submit.click()
+    await t.toldHere('这名学生现在不能交图，这张图没有交上', DOU)
+    await t.shot('not-handed-in')
+    // Back in a class: the card is there again, and what was said of it is not.
+    await t.set('unassigned=')
+    await t.card(YU).takeBack('撤回')
+    await t.card(YU).says('已经撤回')
+    await c.el.waitFor()
+    assert(!(await t.p.innerText()).includes('这名学生现在不能交图'))
+    await c.handIn(await good(1))
+  },
+
+  async 'C2 one chosen, and gone with what another student did'(t) {
+    await t.start()
+    await t.card(YU).handIn(await good(2))
+    await t.card(DOU).choose(await good(1))
+    await t.set(`gone=${DOU}`)
+    await t.card(YU).takeBack('撤回')
+    await t.card(YU).says('已经撤回')
+    await t.card(DOU).el.waitFor({ state: 'detached' })
+    await t.told('选好的图没有交上', DOU)
+    assert(await t.card(YU).outcome.evaluate((e) => e === document.activeElement), 'the focus is on what was done')
+    await t.shot('chosen-and-gone')
+    assert.equal((await t.pictures()).filter((p) => p.studentId === DOU).length, 0)
+    // Handed in with no answer, and gone then: nobody knows that it was not received.
+    const again = async () => {
+      await t.set('gone=')
+      await t.open()
+      await t.ready()
+      await t.card(YU).handIn(await good(2))
+    }
+    await again()
+    await t.set('fault=submit:cut-after&times=1')
+    await t.card(DOU).send(await good(1))
+    await t.card(DOU).says(LOST)
+    await t.set(`gone=${DOU}`)
+    await t.card(YU).takeBack('撤回')
+    await t.told('选好的图没有收到学校的答复，可能没有交上', DOU)
+    // Nothing begun: nothing to say, and what was said on the card goes with it.
+    await again()
+    await t.card(DOU).choose(await good(3))
+    await t.card(DOU).cancel.click()
+    await t.card(DOU).says('已经取消')
+    await t.set(`gone=${DOU}`)
+    await t.card(YU).takeBack('撤回')
+    await t.card(DOU).el.waitFor({ state: 'detached' })
+    await t.card(YU).says('已经撤回')
+    assert(!(await t.p.innerHTML()).includes('0012'))
+    assert(!(await t.p.innerText()).includes('已经取消'))
+  },
+
+  async 'C2 one chosen, and the last picture of the same student taken back'(t) {
+    await t.start()
+    const c = t.card()
+    await c.handIn(await good(1))
+    await c.choose(await good(2))
+    await t.set(`unassigned=${DOU}`)
+    await c.takeBack('撤回')
+    await t.toldHere(/已经撤回.*选好的图没有交上/, DOU)
+    assert.equal((await t.pictures('waiting')).length, 0)
+    // The card gone with what another student did, before the answer to taking it back.
+    await t.set('unassigned=')
+    await t.open()
+    await t.ready()
+    await t.card(YU).handIn(await good(7))
+    await c.handIn(await good(5))
+    await c.choose(await good(6))
+    await t.set(`gone=${DOU}&fault=delete:held&times=1`)
+    await c.takeBack('撤回')
+    await t.held()
+    await t.card(YU).takeBack('撤回')
+    await t.told('这名学生现在不能交图。选好的图没有交上', DOU)
+    await t.set('release=1')
+    await t.told(/已经撤回.*选好的图没有交上/, DOU)
+    await t.set('gone=')
+    // The next one on its way already, and the student gone by the time the last is taken back.
+    await t.set('unassigned=')
+    await t.open()
+    await t.ready()
+    await c.handIn(await good(3))
+    await t.set('fault=submit:held&times=1')
+    await c.send(await good(4))
+    await t.held()
+    await t.set(`gone=${DOU}`)
+    await c.takeBack('撤回')
+    await t.told(/没有撤掉别的图.*选好的图正在上传/, DOU)
+    await t.set('release=1')
+    await t.told('学校已经收到这张图', DOU)
+  },
+
+  async 'C2 one on its way, and gone with what another student did: as the school answers'(t) {
+    const YES = '学校已经收到这张图'
+    for (const [fault, now, says, not] of [
+      // Taken by the school before the student left; answered after.
+      ['held', `gone=${DOU}`, YES, /没有交上/],
+      // Read to the end only once the student had left.
+      ['', `gone=${DOU}`, '这名学生现在不能交图，这张图没有交上', /已经收到/],
+      ['rate_limited', `gone=${DOU}`, '请求太频繁了，这张图还没有交上', /已经收到|图还在这一页/],
+      ['cut-after', `gone=${DOU}`, LOST, /已经收到|图还在这一页|再点一次/],
+    ]) {
+      await t.set('reset=1')
+      await t.start()
+      await t.card(YU).handIn(await good(2))
+      const line = await t.context.newCDPSession(t.page)
+      const speed = (uploadThroughput) => line.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput })
+      await line.send('Network.enable')
+      const big = (await edge())[0][2]
+      if (fault !== 'held') await speed(big.length / 12)
+      if (fault) await t.set(`fault=submit:${fault}&times=1`)
+      await t.card(DOU).send(fault === 'held' ? await good(1) : big)
+      if (fault === 'held') await t.held()
+      else await until(async () => (await t.set()).sending === 1, 'not on its way')
+      await t.set(now)
+      await t.card(YU).takeBack('撤回')
+      await t.card(YU).says('已经撤回')
+      await t.card(DOU).el.waitFor({ state: 'detached' })
+      await t.told(/正在上传|正在检查/, DOU)
+      if (fault === 'held') await t.set('release=1')
+      else await speed(-1)
+      const said = await (await t.told(says, DOU)).innerText()
+      assert(!not.test(said), said)
+      assert.equal((await t.pictures()).filter((p) => p.studentId === DOU).length, says === YES ? 1 : 0)
+      if (fault === 'held') await t.shot('received-and-gone')
+      await t.signOut()
+      await t.says('家长可以在这里', t.gate)
+      await t.nothingLeft()
+    }
+  },
+
+  async 'C2 what was said of one who is gone goes with the parent'(t) {
+    /** Something said of a student whose card is gone, the other one still there. */
+    const said = async () => {
+      await t.set('reset=1')
+      await t.start()
+      await t.card(YU).handIn(await good(2))
+      await t.card(DOU).choose(await good(1))
+      await t.card(DOU).agree.check()
+      await t.set(`gone=${DOU}`)
+      await t.card(DOU).submit.click()
+      await t.told('这张图没有交上', DOU)
+    }
+    const nothing = async () => {
+      await t.nothingLeft()
+      assert(!(await t.p.innerText()).includes('没有交上'))
+    }
+    // The sign-in run out.
+    await said()
+    await t.set('fault=delete:expired&times=1')
+    await t.card(YU).takeBack('撤回')
+    await t.says('登录已经过期', t.gate)
+    await nothing()
+    // Signed out, and another parent in.
+    await said()
+    await t.signOut()
+    await t.says('家长可以在这里', t.gate)
+    await nothing()
+    await t.start(YI, TUAN)
+    await nothing()
+    await t.signOut()
+    await t.says('家长可以在这里', t.gate)
+    // Another parent in another tab.
+    await said()
+    const other = await t.beside()
+    await other.open('/login/')
+    await other.page.locator('[data-step="done"] [data-sign-out]').click()
+    await other.page.getByText('已经退出。').waitFor()
+    await other.signIn(YI, '')
+    await other.page.locator('[data-step="done"]').waitFor()
+    await t.card(YU).takeBack('撤回')
+    await t.says('登录的是另一位家长', t.gate)
+    await nothing()
+    await other.page.close()
+    await t.signOut()
+    await t.signedOut()
+    // Left, and back.
+    await said()
+    await t.page.locator('header a[href="/wall/"], header a[href="/docs/notices/"]').first().evaluate((a) => a.click())
+    await t.page.waitForURL((u) => !u.pathname.startsWith('/portrait'))
+    await t.set('fault=list:held&times=1')
+    await t.back()
+    await nothing()
+    await t.held()
+    await t.set('release=1')
+    await t.ready(YU)
+    assert(!(await t.p.innerText()).includes('没有交上'))
+    assert(!(await t.p.innerHTML()).includes('0012'))
+  },
+
+  async 'N1 taking back without an answer: what the school says became of it'(t) {
+    await t.start()
+    const c = t.card()
+    const a = await good(1)
+    // Looked at just then, and refused: not taken back, and not counted again. A lost answer first, so its key matters.
+    await t.set('fault=submit:cut-after&times=1')
+    await c.send(a)
+    await c.says(LOST)
+    await t.card(YU).handIn(await good(7))
+    await c.standing('等审核').waitFor()
+    await t.set('fault=delete:hang&times=1')
+    await c.takeBack('撤回')
+    await t.set('reject=1&reason=real_person')
+    await notSaid(c.outcome, '已经撤回')
+    await c.says('没有通过。原因：真人照片')
+    await t.shot('refused-meanwhile')
+    await c.submit.click()
+    await c.says(REJECTED)
+    assert.equal((await t.pictures()).filter((p) => p.studentId === DOU).length, 1)
+    await c.el.getByText('今天还能交 4 次').waitFor()
+    // Taken down by the school just then.
+    await c.handIn(await good(2))
+    await t.set('approve=3')
+    await t.open()
+    await t.ready()
+    await t.set('fault=delete:hang&times=1')
+    await c.takeBack('撤下')
+    await t.set('remove=3&reason=infringement')
+    await notSaid(c.outcome, '已经撤下')
+    await c.says('已经被学校取下。原因：可能侵权')
+    // Still there, and taken back after all.
+    await c.handIn(await good(3))
+    await t.set('fault=delete:hang&times=1')
+    await c.takeBack('撤回')
+    await c.says('这张图还在')
+    await t.set('fault=delete:lost&times=1')
+    await c.takeBack('撤回')
+    await c.says('已经撤回')
+    // Another in its place since: there no more, and nobody says it was taken back.
+    await c.handIn(await good(4))
+    await t.set('fault=delete:hang&times=1')
+    await c.takeBack('撤回')
+    assert.equal((await t.send(DOU, await good(5)))[0], 201)
+    await notSaid(c.outcome, '已经撤回')
+    await c.says('已经不在了')
+  },
+
+  async 'N1 taking back without an answer, and the student gone from the page'(t) {
+    await t.start()
+    const c = t.card()
+    await c.handIn(await good(1))
+    await t.set(`unassigned=${DOU}`)
+    await t.set('fault=delete:hang&times=1')
+    await c.takeBack('撤回')
+    await t.set('reject=1&reason=other')
+    const said = await t.toldHere('已经不在了', DOU)
+    assert(!(await said.innerText()).includes('已经撤回'))
+  },
+
   async 'B11 every refusal, and what stays'(t) {
     await t.start()
     const c = t.card()
@@ -751,7 +1170,7 @@ const scenarios = {
     await c.handIn(await good(3))
     await t.set('fault=delete:rate_limited&times=1')
     await c.takeBack('撤回')
-    await c.says('请求太频繁了，这张图还没有撤掉')
+    await c.says('请求太频繁了，这张图还没有撤掉。过一会儿再点一次')
     await t.set('fault=delete:cut')
     await c.takeBack('撤回')
     await c.says('可能还没有撤掉')
@@ -1062,6 +1481,13 @@ const scenarios = {
   },
 }
 
+/** Something is said there, and not this. */
+async function notSaid(where, words) {
+  await where.locator('.ui-notice').waitFor({ timeout: 15_000 })
+  const said = await where.innerText()
+  assert(!said.includes(words), said)
+}
+
 const thumbSize = (img) => img.evaluate((e) => e.naturalWidth / e.naturalHeight)
 
 // An upload that takes about 150 seconds: the school breaks it off after 120, or takes it.
@@ -1089,7 +1515,7 @@ for (const [what, limit] of [['broken off at 120 seconds', 120_000], ['taken', 0
 
 /** How a scenario's tab differs from the others'. */
 const settings = { 'I04 without scripts': { javaScriptEnabled: false } }
-const waits = (name) => /^(J3|B11|B06 J5|B03|I01)/.test(name)
+const waits = (name) => /^(J3|B11|B06 J5|B03|I01|N1|C2 one on)/.test(name)
 await runAll({ scenarios, waits, shots, file: 'portrait.mjs', lots: 5, longest: process.argv.includes('--slow') ? 260_000 : 100_000 }, async ({ browser, get }, name) => {
   const set = (query = '') => get(`/mock/portraits?${query}`)
   await get('/mock/questionnaire?reset=1')

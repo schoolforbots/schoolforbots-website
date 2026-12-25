@@ -7,11 +7,15 @@
 // - the moment the page is left (`pagehide`), so that Back shows them to nobody; shown again, it is read again;
 // - the moment the page hears that nobody is signed in any more, or somebody else is, a file on its way included.
 //
-// One try, one `key`. A try that got no answer is made again with the same key as long as the file is the same, chosen
-// again or not, so the school does not count it twice. Once the school has said it has the picture, or one was taken
-// back, the key is dropped: with it, the picture handed in again would look received and be nowhere.
+// One picture, one `key`, however often it is tried and whatever is tried in between, so that the school does not count
+// it twice. A picture is its file's content. Its key is dropped, and handing it in again is a new submission, only when
+// - the school has said that it has it, or that the key is another picture's;
+// - it may be the one the parent took back;
+// - another one was received since and waits in its place.
+// With the key kept then, the picture would look received and be nowhere.
 //
-// What the school has is read again after everything done, and the page says what that shows, not what it supposes.
+// What the school has is read again after everything done, and the page says what that shows, not what it supposes. A
+// student the school no longer lists has no card then: what there is to say of them stands in its place, with their name.
 //
 // The refusals of POST /v1/parent/students/{id}/portraits: 401 not_logged_in; 400 portrait_agree; 408 portrait_slow;
 // 409 portrait_closed, portrait_student, portrait_key_reused; 413 payload_too_large; 422 portrait_refused (`reason`);
@@ -29,7 +33,7 @@ import { progress } from '../ui/progress'
 import { blockNode, linesNode, skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { studentName, studentNameText } from '../ui/student-name'
 import { account, ask, canSignIn, signedOutHere, signInHref, sources, watchAccount, type Answer } from './account'
-import { faultText, hasAny, outcome, parsePortraits, standings, type Portraits, type PortraitStudent, type Standing } from './portrait'
+import { faultText, hasAny, fate, outcome, parsePortraits, standings, type Portraits, type PortraitStudent, type Standing } from './portrait'
 import { lookAt, type Picture } from './portrait-image'
 import { upload } from './upload'
 
@@ -49,8 +53,10 @@ const OTHER = '这个浏览器现在登录的是另一位家长。刚才那位�
 /** The school breaks an upload off at 120 seconds. Over HTTP/1.1 the browser does not pass its answer on: it sends the
  *  whole file once more by itself. An upload that long and no answer is taken for one too slow. */
 const SLOW_MS = 110_000
-const SLOW_NO_ANSWER = '上传太慢，没有收到学校的答复，这张图可能还没有交上。请换个网络，或者换一张小一点的图。也可以再点一次“提交”，同一张图不会多算一次。'
-const NO_ANSWER = '没有收到学校的答复，这张图可能还没有交上。图还在这一页，可以再点一次“提交”。同一张图不会多算一次。'
+const SLOW_NO_ANSWER = '上传太慢，没有收到学校的答复，这张图可能还没有交上。'
+const SLOW_AGAIN = '请换个网络，或者换一张小一点的图。也可以再点一次“提交”，同一张图不会多算一次。'
+const NO_ANSWER = '没有收到学校的答复，这张图可能还没有交上。'
+const AGAIN = '图还在这一页，可以再点一次“提交”。同一张图不会多算一次。'
 
 /** The picture's height in the preview, twice what it takes on the page, for sharp screens. */
 const PREVIEW_HEIGHT = 480
@@ -83,12 +89,22 @@ interface Page {
 
 interface Draft {
   picture: Picture
-  key: string
   agree: ChoicesController
+}
+
+/** What a picture is handed in with, from its first try on. */
+interface Try {
+  key: string
+  /** The pictures at the school that cannot be this one: there before it was first tried, or known to be another. */
+  not: Set<number | undefined>
+  /** A try of it got no answer: the school may have it. */
+  unsure: boolean
 }
 
 class StudentCard {
   readonly el = card('section', { pad: 'lg', flat: true, className: 'student' })
+  /** All there is on the card but the message, which outlasts it. */
+  private readonly parts: HTMLElement[]
   private readonly list = el('ul', 'standings')
   private readonly today = el('p', 'today')
   private readonly handing = el('div', 'handing')
@@ -98,11 +114,19 @@ class StudentCard {
   private readonly called: string
   private readonly picker
   private draft: Draft | null = null
-  /** The last try and its key, until the school has said it has the picture. */
-  private tried: { hash: string; key: string } | null = null
+  /** By the file's hash: every picture tried whose key still holds. */
+  private readonly tries = new Map<string, Try>()
   private sending = false
+  /** On its way to the school, with no answer yet. */
+  private uploading = false
+  /** The school does not list the student now: no card, only what there is to say. */
+  private away = false
+  /** What there was to say then of a picture chosen and not handed in. */
+  private unsent = ''
   /** Counts the files chosen: one still being looked at when another is chosen is dropped. */
   private looks = 0
+  /** One is being looked at. */
+  private looking = false
   private drawn = ''
 
   constructor(
@@ -115,7 +139,8 @@ class StudentCard {
     this.message.tabIndex = -1
     this.picker = filePicker({ variant: 'secondary', label: '选图片', ariaLabel: `给 ${this.called} 选图片`, accept: 'image/png,image/webp', onPick: (f) => void this.pick(f) })
     this.handing.append(this.preview, actions(this.picker.el))
-    this.el.append(el('h2', '', studentName(this.name)), this.list, this.today, this.handing, this.message)
+    this.parts = [el('h2', '', studentName(this.name)), this.list, this.today, this.handing]
+    this.el.append(...this.parts, this.message)
     this.el.dataset.student = String(student.studentId)
     this.update(student)
   }
@@ -123,6 +148,7 @@ class StudentCard {
   /** What the school says of the student now. What the parent has begun on the card stays. */
   update(student: PortraitStudent): void {
     this.student = student
+    if (this.away) this.back()
     const { open } = this.page
     const now = JSON.stringify([student, open])
     if (now === this.drawn) return
@@ -134,10 +160,44 @@ class StudentCard {
     this.handing.hidden = !may && !this.draft
   }
 
+  /** The school no longer lists the student: the card goes, and what was begun on it is told. */
+  leave(): void {
+    if (this.away) return
+    const had = this.el.contains(document.activeElement)
+    this.unsent = this.unsentWords()
+    this.away = true
+    this.drop()
+    for (const part of this.parts) part.remove()
+    delete this.el.dataset.student
+    this.el.dataset.away = ''
+    if (this.uploading) this.say('正在上传，先不要离开这一页。学校答复以后，结果写在这里。', 'info', { focus: had })
+    else if (this.unsent) this.say(`这名学生现在不能交图。${this.unsent}`, 'error', { focus: had })
+    // What was said before is no news, and does not say whose it was.
+    else this.message.replaceChildren()
+    this.el.hidden = !this.message.hasChildNodes()
+  }
+
+  /** What to say of a picture chosen, or still being looked at, that goes with the card. Of one being handed in, the
+   *  school's answer tells. */
+  private unsentWords(): string {
+    if (this.sending || !(this.draft || this.looking)) return ''
+    return this.draft && this.tries.get(this.draft.picture.hash)?.unsure ? '选好的图没有收到学校的答复，可能没有交上。' : '选好的图没有交上。'
+  }
+
+  /** Listed again: the card is there again, and its keys still hold. */
+  private back(): void {
+    this.away = false
+    if (!this.sending) this.message.replaceChildren()
+    this.message.before(...this.parts)
+    this.el.dataset.student = String(this.name.studentId)
+    delete this.el.dataset.away
+    this.el.hidden = false
+  }
+
   /** Empties the card for good: the page is no longer this parent's. */
   clear(): void {
     this.drop()
-    this.tried = null
+    this.tries.clear()
     this.el.replaceChildren()
   }
 
@@ -145,8 +205,13 @@ class StudentCard {
     return this.page.left.aborted
   }
 
-  private say(text: string, tone: 'info' | 'error', o: { note?: string; focus?: boolean } = {}): void {
-    this.message.replaceChildren(notice(text, { tone, boxed: true }), ...(o.note ? [this.note(o.note)] : []))
+  /** `next`: what can be done about it on the card, left out when there is none. */
+  private say(text: string, tone: 'info' | 'error', o: { next?: string; note?: string; focus?: boolean } = {}): void {
+    const said = notice(this.away ? text : text + (o.next ?? ''), { tone, boxed: true })
+    // Nothing else says whose it is once the card is gone.
+    if (this.away) said.prepend(studentName(this.name), '：')
+    this.el.hidden = false
+    this.message.replaceChildren(said, ...(o.note ? [this.note(o.note)] : []))
     this.message.scrollIntoView({ block: 'nearest' })
     if (o.focus) this.message.focus()
   }
@@ -177,6 +242,7 @@ class StudentCard {
 
   private drop(): void {
     this.looks++
+    this.looking = false
     this.draft?.picture.close()
     this.draft = null
     this.preview.replaceChildren()
@@ -187,6 +253,7 @@ class StudentCard {
     if (this.sending) return
     this.drop()
     const mine = this.looks
+    this.looking = true
     this.message.replaceChildren(notice('正在检查这张图…', { tone: 'info' }))
     // Painted before the work begins.
     await new Promise((r) => setTimeout(r, 30))
@@ -195,9 +262,9 @@ class StudentCard {
       if (typeof found !== 'string') found.close()
       return
     }
+    this.looking = false
     if (typeof found === 'string') return this.say(faultText(found), 'error')
     this.message.replaceChildren()
-    const key = this.tried?.hash === found.hash ? this.tried.key : crypto.randomUUID()
     const agree = choices({
       name: `agree-${this.name.studentId}`,
       title: '提交前确认',
@@ -206,7 +273,7 @@ class StudentCard {
       choices: [{ value: 'yes', label: '我有权使用这张图，它不是真人照片，同意通过审核后公开展示在学校首页，谁都能看。' }],
       onChange: () => agree.setError(null),
     })
-    this.draft = { picture: found, key, agree }
+    this.draft = { picture: found, agree }
     this.show(this.draft)
     this.picker.setLabel('重新选图', `给 ${this.called} 重新选图`)
   }
@@ -260,7 +327,7 @@ class StudentCard {
       for (const i of draft.agree.el.querySelectorAll('input')) i.disabled = on
     }
     hold(true)
-    this.tried = { hash: draft.picture.hash, key: draft.key }
+    this.uploading = true
     // The bar beside the button, and the turns alone where they are read aloud.
     const how = progress('正在上传')
     this.preview.append(how.el)
@@ -269,36 +336,59 @@ class StudentCard {
     let sending = 0
     const onProgress = (share: number) => {
       sending = Date.now() - began
+      if (this.away) return
       if (share < 1) return how.set(share, '正在上传')
       how.set(null, '已经传完，等学校检查')
       this.say('已经传完，学校正在检查，先不要离开这一页。', 'info')
     }
-    const url = `${sources().api}/v1/parent/students/${this.name.studentId}/portraits?key=${draft.key}&agreed=true`
+    const url = `${sources().api}/v1/parent/students/${this.name.studentId}/portraits?key=${this.keyOf(draft.picture.hash)}&agreed=true`
     const a = await upload<{ id?: unknown }>(url, draft.picture.file, { signal: this.page.left, onProgress })
+    this.uploading = false
     how.el.remove()
     if (this.gone) return
     const id = a.kind === 'ok' ? a.body?.id : null
     if (a.kind === 'ok' && typeof id === 'number') await this.received(draft, id)
     else if (a.kind === 'refused') await this.refused(draft, a)
-    else this.say(sending >= SLOW_MS ? SLOW_NO_ANSWER : NO_ANSWER, 'error')
+    else this.noAnswer(draft, sending >= SLOW_MS)
     if (this.gone) return
     hold(false)
     // The button that had the focus could not keep it while it could not be used.
-    if (document.activeElement === document.body) (this.draft ? submit : this.message).focus()
+    if (document.activeElement === document.body) (this.draft && !this.away ? submit : this.message).focus()
+  }
+
+  /** The key this picture goes with: its own from the first try on. */
+  private keyOf(hash: string): string {
+    let its = this.tries.get(hash)
+    if (!its) {
+      its = { key: crypto.randomUUID(), not: new Set([this.student.waiting?.id, this.student.shown?.id]), unsure: false }
+      this.tries.set(hash, its)
+    }
+    return its.key
+  }
+
+  private noAnswer(draft: Draft, slow: boolean): void {
+    const its = this.tries.get(draft.picture.hash)
+    if (its) its.unsure = true
+    this.say(slow ? SLOW_NO_ANSWER : NO_ANSWER, 'error', { next: slow ? SLOW_AGAIN : AGAIN })
   }
 
   /** The school has the picture: what stands now, as it says itself. */
   private async received(draft: Draft, id: number): Promise<void> {
-    this.tried = null
+    this.tries.delete(draft.picture.hash)
+    for (const other of this.tries.values()) other.not.add(id)
     const read = await this.page.refresh()
     if (read === 'gone' || this.gone) return
+    // What was done on another card may have the focus: only a card that is there takes it.
+    const focus = !this.away
     if (read === 'failed') {
       this.drop()
-      return this.say('学校已经收到这张图。现在的审核状态没有读到，过一会儿刷新这一页再看。', 'info', { focus: true })
+      return this.say('学校已经收到这张图。现在的审核状态没有读到，过一会儿刷新这一页再看。', 'info', { focus })
     }
+    if (this.away) return this.say('学校已经收到这张图。这名学生现在不在这一页，所以看不到审核状态。', 'info')
+    // It waits in the place of whichever came before it: handed in again, that one is new.
+    if (this.student.waiting?.id === id) this.tries.clear()
     const now = outcome(id, this.student, this.page.open)
-    if (now.again) draft.key = crypto.randomUUID()
-    else this.drop()
+    if (!now.again) this.drop()
     this.handing.hidden = !(this.page.open && this.student.assigned) && !this.draft
     this.say(now.text, 'info', { note: now.note, focus: !now.again })
   }
@@ -307,22 +397,22 @@ class StudentCard {
     if (a.status === 401) return this.page.expired()
     switch (a.code) {
       case 'portrait_agree':
+        if (this.away) return this.say('学校没有收到提交前的确认，这张图没有交上。', 'error')
         draft.agree.setError('学校没有收到这项确认。请看一下是不是勾上了，再点“提交”。')
         return
       case 'portrait_slow':
-        return this.say('上传太慢，学校没有收完，这张图没有交上。请换个网络，或者换一张小一点的图再交。', 'error')
+        return this.say('上传太慢，学校没有收完，这张图没有交上。', 'error', { next: '请换个网络，或者换一张小一点的图再交。' })
       case 'portrait_busy':
-        return this.say('学校正忙，或者上一次交的还在处理，这张图还没有交上。图还在这一页，稍等一会儿再点“提交”。', 'error')
+        return this.say('学校正忙，或者上一次交的还在处理，这张图还没有交上。', 'error', { next: '图还在这一页，稍等一会儿再点“提交”。' })
       case 'portrait_key_reused':
-        this.tried = null
-        draft.key = crypto.randomUUID()
-        return this.say('这次没有交上。图还在这一页，请再点一次“提交”。', 'error')
+        this.tries.delete(draft.picture.hash)
+        return this.say('这次没有交上。', 'error', { next: '图还在这一页，请再点一次“提交”。' })
       case 'portrait_daily_limit':
         // Handed in elsewhere since: how many are left is read again too.
         if ((await this.page.refresh()) === 'gone' || this.gone) return
         return this.say('这名学生今天已经交了 5 次，这张图没有交上，请明天再来。', 'error')
       case 'payload_too_large':
-        return this.say(faultText('size'), 'error')
+        return this.say(`学校没有收下这张图。${faultText('size')}`, 'error')
       case 'portrait_refused':
         return this.say(`学校没有收下这张图。${faultText(a.details?.reason)}`, 'error')
       case 'forbidden_origin':
@@ -332,14 +422,15 @@ class StudentCard {
         // Somebody else may be signed in by now: then all of it goes, and the page says so.
         const read = await this.page.refresh()
         if (read === 'gone' || this.gone) return
+        const focus = !this.away
         this.drop()
         this.handing.hidden = !(this.page.open && this.student.assigned)
-        return this.say(a.code === 'portrait_closed' ? '交形象图已经关闭，这张图没有交上。' : '这名学生现在不能交图，这张图没有交上。', 'error', { focus: true })
+        return this.say(a.code === 'portrait_closed' ? '交形象图已经关闭，这张图没有交上。' : '这名学生现在不能交图，这张图没有交上。', 'error', { focus })
       }
     }
-    if (a.status === 429) return this.say('请求太频繁了，这张图还没有交上。图还在这一页，过一会儿再点“提交”。', 'error')
-    if (a.status >= 500) return this.say(NO_ANSWER, 'error')
-    this.say(`学校没有接受这张图（${a.code ?? a.status}）。图还在这一页，过一会儿再试。`, 'error')
+    if (a.status === 429) return this.say('请求太频繁了，这张图还没有交上。', 'error', { next: '图还在这一页，过一会儿再点“提交”。' })
+    if (a.status >= 500) return this.noAnswer(draft, false)
+    this.say(`学校没有接受这张图（${a.code ?? a.status}）。`, 'error', { next: '图还在这一页，过一会儿再试。' })
   }
 
   /* --- Taking one back. --- */
@@ -349,26 +440,28 @@ class StudentCard {
     const a = await ask<null>(sources(), 'DELETE', `/v1/parent/portraits/${id}`)
     if (this.gone) return
     if (a.kind === 'refused' && a.status === 401) return this.page.expired()
-    if (a.kind === 'refused' && a.status === 429) return this.say('请求太频繁了，这张图还没有撤掉，过一会儿再点一次。', 'error', { focus: true })
-    if (a.kind === 'ok') this.renew()
+    if (a.kind === 'refused' && a.status === 429) return this.say('请求太频繁了，这张图还没有撤掉。', 'error', { next: '过一会儿再点一次。', focus: true })
+    if (a.kind === 'ok') this.forget(id)
     const read = await this.page.refresh()
     if (read === 'gone' || this.gone) return
+    // One chosen beside it went with the card.
+    const also = !this.away ? '' : this.uploading ? '选好的图正在上传，学校答复以后，结果写在这里。' : this.unsent
     const done = kind === 'waiting' ? '已经撤回，学校会删掉这张图。' : '已经撤下，不再展示，学校会删掉这张图。'
-    const more = read === 'failed' ? '现在的状态没有读到，过一会儿刷新这一页再看。' : ''
-    if (a.kind === 'ok') return this.say(done + more, 'info', { focus: true })
-    if (a.kind === 'refused' && a.code === 'portrait_changed') return this.say(`图片已经变化，刚才那张已经不在了。没有撤掉别的图。${more || '现在的状态写在上面。'}`, 'error', { focus: true })
+    const unread = read === 'failed' ? '现在的状态没有读到，过一会儿刷新这一页再看。' : ''
+    const tell = (text: string, tone: 'info' | 'error', note?: string) => this.say(text + also, tone, { note, focus: true })
+    if (a.kind === 'ok') return tell(done + unread, 'info')
+    const now = fate(id, this.away ? null : this.student)
+    if (now.is === 'withdrawn') this.forget(id)
+    if (a.kind === 'refused' && a.code === 'portrait_changed') return tell(`图片已经变化，刚才那张已经不在了。没有撤掉别的图。${unread || (this.away ? '' : '现在的状态写在上面。')}`, 'error')
     // No answer, but the school may have done it: what it says now settles that.
-    if (read === 'read' && this.student.waiting?.id !== id && this.student.shown?.id !== id) {
-      this.renew()
-      return this.say(done, 'info', { focus: true })
-    }
-    this.say('没有收到学校的答复，这张图可能还没有撤掉，过一会儿再点一次。', 'error', { focus: true })
+    if (unread) return tell(`没有收到学校的答复，这张图可能还没有撤掉。${unread}`, 'error')
+    if (now.is === 'withdrawn') return tell(done, 'info')
+    tell(now.text, 'error', now.note)
   }
 
-  /** A picture was taken back: the next one handed in is a new one, the same file or not. */
-  private renew(): void {
-    this.tried = null
-    if (this.draft && !this.sending) this.draft.key = crypto.randomUUID()
+  /** A picture was taken back. Whichever it may have been is a new one when handed in again. */
+  private forget(id: number): void {
+    for (const [hash, its] of this.tries) if (!its.not.has(id)) this.tries.delete(hash)
   }
 }
 
@@ -464,12 +557,7 @@ export function mountPortrait(): void {
     closedNote.hidden = p.open
     if (!p.open) closedNote.replaceChildren(notice(CLOSED_IN, { tone: 'closed', boxed: true }))
     const there = new Set(p.students.map((s) => s.studentId))
-    for (const [id, c] of to.cards) {
-      if (there.has(id)) continue
-      c.clear()
-      c.el.remove()
-      to.cards.delete(id)
-    }
+    for (const [id, c] of to.cards) if (!there.has(id)) c.leave()
     for (const s of p.students) {
       const known = to.cards.get(s.studentId)
       if (known) known.update(s)
@@ -479,7 +567,14 @@ export function mountPortrait(): void {
         list.append(c.el)
       }
     }
-    if (!to.cards.size) show(notice(NONE, { tone: 'empty' }))
+    // None left: the page says so, over what there is still to say of the last one.
+    const none = !p.students.length
+    gate.hidden = !none
+    if (none) for (const part of [rules, closedNote]) part.hidden = true
+    const words = p.open ? notice(NONE, { tone: 'empty' }) : notice(CLOSED, { tone: 'closed' })
+    if (!none) gate.replaceChildren()
+    // Said aloud once, not after every reading.
+    else if (gate.textContent !== words.textContent) gate.replaceChildren(words)
   }
 
   // One after another, so that each reading is from after what asked for it.

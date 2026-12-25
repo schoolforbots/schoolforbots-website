@@ -308,9 +308,11 @@ export function createPortraits({ school = 'open', fault = '', children = () => 
         return setTimeout(() => req.socket.destroy(), 20)
       }
       if (kind === 'held') {
+        // With no body, the headers alone would be the whole answer.
+        if (!said[1]) return void state.held.push(() => send(res, ...said))
         res.writeHead(said[0], { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
         res.flushHeaders()
-        return void state.held.push(() => res.end(said[1] ? JSON.stringify(said[1]) : ''))
+        return void state.held.push(() => res.end(JSON.stringify(said[1])))
       }
       send(res, ...said, taken?.no ? { Connection: 'close' } : {})
     },
