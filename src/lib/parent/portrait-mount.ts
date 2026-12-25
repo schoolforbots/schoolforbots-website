@@ -249,6 +249,8 @@ class StudentCard {
       draft.agree.setError('勾选以后才能提交。')
       return draft.agree.focus()
     }
+    // What the school may have said of it last time.
+    draft.agree.setError(null)
     const cancel = this.preview.querySelector<HTMLButtonElement>('[data-cancel]')!
     const hold = (on: boolean) => {
       this.sending = on

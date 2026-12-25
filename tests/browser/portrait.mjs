@@ -671,6 +671,7 @@ const scenarios = {
       await c.submit.click()
       if (says) await c.says(says).catch(async () => assert.fail(`${fault}: ${await c.outcome.innerText()}`))
       else await c.preview.getByText('学校没有收到这项确认').waitFor()
+      if (says) assert(!(await c.preview.locator('fieldset').allInnerTexts()).join().includes('没有收到这项确认'), `${fault}: what was said before is gone`)
       const words = await c.outcome.innerText()
       if (fault === 'rate_limited') assert(!/今天|5 次/.test(words), words)
       assert(!words.includes('已经收到'), fault)
