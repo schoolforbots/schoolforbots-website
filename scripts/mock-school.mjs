@@ -1035,6 +1035,15 @@ function faulty(req, res, path) {
     res.writeHead = () => res
     res.end = () => (fault.kind === 'dropped' && req.socket.destroy(), res)
     return false
+  } else if (fault.kind === 'held') {
+    const end = res.end.bind(res)
+    res.end = (...said) => {
+      // The headers go at once: until they say no-store, a browser keeps its next request for the same waiting.
+      if (said[0]) res.flushHeaders()
+      questionnaire.state.held.push(() => end(...said))
+      return res
+    }
+    return false
   } else if (fault.kind === 'expired') {
     sessions.clear()
     return false

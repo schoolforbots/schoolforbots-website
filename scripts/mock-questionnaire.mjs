@@ -9,11 +9,13 @@
 // Faults, for one path each (me, login, logout, read, submit): MOCK_QUESTIONNAIRE_FAULT=submit:lost, several with
 // commas. At the path the school
 //   hang   never answers, and has not taken the request;   lost  takes the request, and never answers;
+//   held   takes the request, and answers once told to (release=1);
 //   cut    breaks the connection, the request not taken;   dropped  takes the request, then breaks the connection;
 //   expired  has let the sign-in run out (everybody's);    or answers with an error by its code (see REFUSALS).
 // While it runs, all of it changes at /mock/questionnaire, without a restart:
 //   curl "localhost:4330/mock/questionnaire?school=closed"
 //   curl "localhost:4330/mock/questionnaire?fault=submit:lost&times=1"     # once; without times, until fault=none
+//   curl "localhost:4330/mock/questionnaire?release=1"                     # what was held is answered now
 //   curl "localhost:4330/mock/questionnaire?reset=1"                       # nothing handed in, nobody signed in
 //   curl "localhost:4330/mock/questionnaire"                               # what has been handed in, and what is set
 import { createHash } from 'node:crypto'
@@ -112,7 +114,7 @@ const parseFaults = (text) =>
   )
 
 export function createQuestionnaire({ school = 'open', fault = '' } = {}) {
-  const state = { school, faults: parseFaults(fault), form: FORM, submissions: [], now: () => Date.now() }
+  const state = { school, faults: parseFaults(fault), form: FORM, submissions: [], held: /** @type {(() => void)[]} */ ([]), now: () => Date.now() }
 
   const latestOf = (account) => state.submissions.filter((s) => s.account === account).at(-1)
   function submit(email, body) {
@@ -157,6 +159,7 @@ export function createQuestionnaire({ school = 'open', fault = '' } = {}) {
     },
     /** Changes what is set, by /mock/questionnaire's query; says what there is now. */
     control(query) {
+      if (query.has('reset') || query.has('release')) for (const answer of state.held.splice(0)) answer()
       if (query.has('reset')) Object.assign(state, { school, faults: parseFaults(fault), form: FORM, submissions: [] })
       if (query.has('school')) state.school = query.get('school')
       if (query.has('version')) state.form = { ...FORM, version: Number(query.get('version')) }
@@ -167,6 +170,7 @@ export function createQuestionnaire({ school = 'open', fault = '' } = {}) {
       return {
         school: state.school,
         faults: [...state.faults].map(([path, f]) => `${path}:${f.kind}`),
+        held: state.held.length,
         submissions: state.submissions.map(({ account, submittedAt, version, answers }) => ({ account: account.slice(0, 15), submittedAt, version, answers })),
       }
     },

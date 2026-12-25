@@ -4,7 +4,8 @@
 // The answers never outlast the parent they belong to:
 // - they are only in the page, which is emptied the moment it is left (`pagehide`), so that Back cannot show them to
 //   whoever signed in meanwhile; shown again, it is read again;
-// - they are put aside in this tab (questionnaire-draft.ts) only when handing in finds the sign-in has run out.
+// - they are put aside in this tab (questionnaire-draft.ts) only when handing in finds the sign-in has run out, not when
+//   the parent has signed out.
 //
 // The refusals of POST /v1/parent/questionnaire/submissions: 401 not_logged_in; 409 questionnaire_account_changed,
 // questionnaire_key_reused, questionnaire_closed, questionnaire_outdated; 400 questionnaire_invalid (`question`: which);
@@ -16,7 +17,7 @@ import { choices } from '../ui/choices'
 import { notice } from '../ui/notice'
 import { blockNode, linesNode, skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { textField } from '../ui/text-field'
-import { account, ask, canSignIn, signInHref, sources, type Answer } from './account'
+import { account, ask, canSignIn, signedOutHere, signInHref, sources, type Answer } from './account'
 import { measure, parseQuestionnaire, sameAnswers, textAnswer, type Answers, type Question, type Questionnaire } from './questionnaire'
 import { dropDraft, hasDraft, saveDraft, takeDraft, type Sent } from './questionnaire-draft'
 
@@ -290,6 +291,8 @@ export function mountQuestionnaire(): void {
   function refused(p: Page, a: Exclude<Answer<unknown>, { kind: 'ok' }>): void {
     if (a.kind === 'unreachable' || a.status >= 500) return say(NO_ANSWER, 'error')
     if (a.status === 401) {
+      // Signed out while this was on its way, the page about to load again: nothing is kept.
+      if (signedOutHere()) return signedOut()
       p.aside = saveDraft({ account: p.account, version: p.version, answers: answersOf(p), sent: p.sent })
       // The top bar hears that nobody is signed in any more.
       void account(src, true)

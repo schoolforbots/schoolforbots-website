@@ -164,6 +164,32 @@ let current: Promise<Account> | null = null
 /** The question on its way to the school, so that parts of a page asking again together ask once. */
 let asking: Promise<Account> | null = null
 const watchers = new Set<(a: Account) => void>()
+/** Signed out from this page, and nobody signed in on it since. */
+let out = false
+
+/**
+ * How many times the page has been left, and its being shown again. A page the browser keeps goes on where it was when
+ * somebody comes back to it, and by then another parent may be signed in: what it asked before says nothing any more.
+ */
+let left = 0
+let shownAgain: Promise<unknown> = Promise.resolve()
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    left++
+    current = null
+    asking = null
+    shownAgain = new Promise((back) => window.addEventListener('pageshow', back, { once: true }))
+  })
+}
+
+/** Asks the school; when the page has been left before the answer, the answer to asking again once it is back. */
+async function askWho(src: Sources): Promise<Account> {
+  const before = left
+  const a = accountOf(await ask<MeBody>(src, 'GET', '/v1/parent/me'))
+  if (before === left) return a
+  await shownAgain
+  return account(src)
+}
 
 /** Makes `next` the page's account, and tells the watchers once it is known, unless a newer one has come meanwhile. */
 function setAccount(next: Promise<Account>): Promise<Account> {
@@ -171,7 +197,9 @@ function setAccount(next: Promise<Account>): Promise<Account> {
   asking = next
   void next.then((a) => {
     if (asking === next) asking = null
-    if (current === next) for (const tell of watchers) tell(a)
+    if (current !== next) return
+    if (a.signedIn) out = false
+    for (const tell of watchers) tell(a)
   })
   return next
 }
@@ -179,7 +207,7 @@ function setAccount(next: Promise<Account>): Promise<Account> {
 /** Who is signed in, and their students, asked once a page (`fresh` asks again). An answer that cannot be read counts as signed out. */
 export function account(src: Sources = sources(), fresh = false): Promise<Account> {
   if (current && !fresh) return current
-  return asking ?? setAccount(ask<MeBody>(src, 'GET', '/v1/parent/me').then((a) => accountOf(a)))
+  return asking ?? setAccount(askWho(src))
 }
 
 /** Calls `tell` whenever the page learns who is signed in: asked, signed in or signed out, wherever on the page. */
@@ -192,18 +220,29 @@ export function requestCode(src: Sources, email: string) {
 }
 
 export async function signIn(src: Sources, email: string, code: string) {
+  const before = left
   const a = await ask<MeBody>(src, 'POST', '/v1/parent/login', { email, code })
-  if (a.kind === 'ok') setAccount(Promise.resolve(accountOf(a, email)))
+  if (a.kind === 'ok' && before === left) setAccount(Promise.resolve(accountOf(a, email)))
   return a
 }
 
-/** Signs out. The answers kept for after a sign-in that ran out go at once, whatever the school answers. */
+/**
+ * Signs out. The answers kept for after a sign-in that ran out go at once, whatever the school answers; and once it is
+ * done so do any kept in the meantime, by handing in while the school had not answered yet.
+ */
 export async function signOut(src: Sources = sources()) {
   dropDraft()
   const a = await ask<null>(src, 'POST', '/v1/parent/logout')
-  if (a.kind === 'ok') setAccount(Promise.resolve({ signedIn: false }))
+  if (a.kind === 'ok') {
+    out = true
+    dropDraft()
+    setAccount(Promise.resolve({ signedIn: false }))
+  }
   return a
 }
+
+/** Whether the parent signed out from this page themselves: a refusal that comes after is not a sign-in that ran out. */
+export const signedOutHere = (): boolean => out
 
 /** Why signing out did not work, for the parent; null when it did. No answer is not a no: the school may have done it. */
 export const signOutProblem = (a: Answer<unknown>): string | null =>
