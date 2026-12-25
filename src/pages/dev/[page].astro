@@ -16,6 +16,8 @@ import Tooltip from '../../components/ui/Tooltip.astro'
 import Popover from '../../components/ui/Popover.astro'
 import '../../components/ui/popover.css'
 import '../../components/ui/choices.css'
+import '../../components/ui/confirm-button.css'
+import '../../components/ui/progress.css'
 import Replay from '../../components/ui/Replay.astro'
 import Menu from '../../components/ui/Menu.astro'
 import Bubble from '../../components/ui/Bubble.astro'
@@ -315,6 +317,7 @@ const games = [
     <section>
       <h3>单选（选填，能清除）、多选、出错、锁住、文字题</h3>
       <div class="asked-demo" data-demo-asked></div>
+      <div class="asked-demo" data-demo-file></div>
     </section>
 
     <h2>分段切换</h2>
@@ -577,6 +580,9 @@ const games = [
   import { mountPopovers } from '../../lib/ui/popover'
   import { choices } from '../../lib/ui/choices'
   import { textField } from '../../lib/ui/text-field'
+  import { confirmButton } from '../../lib/ui/confirm-button'
+  import { filePicker } from '../../lib/ui/file-picker'
+  import { progress } from '../../lib/ui/progress'
   import { bubble, markRuns } from '../../lib/ui/bubble'
   import { studentName } from '../../lib/ui/student-name'
   import { avatar } from '../../lib/replays/people'
@@ -597,6 +603,13 @@ const games = [
   askedLocked.select(['a'])
   askedLocked.lock()
   document.querySelector('[data-demo-asked]')!.append(...[askedOne, askedMany, askedWrong, askedLocked, askedText].map((q) => q.el))
+  const picked = filePicker({ variant: 'secondary', label: '选文件', onPick: (f) => picked.setLabel(`选了 ${f.name}`) })
+  const [sending, waiting] = [progress('正在上传'), progress('已经传完，等学校检查')]
+  sending.set(0.4, '正在上传')
+  waiting.set(null, '已经传完，等学校检查')
+  document
+    .querySelector('[data-demo-file]')!
+    .append(picked.el, confirmButton({ label: '撤回', ask: '撤回这一张？撤回以后就没有了。', yes: '确定撤回', no: '先不', onConfirm: () => new Promise((r) => setTimeout(r, 1000)) }), sending.el, waiting.el)
   for (const el of document.querySelectorAll<HTMLElement>('[data-demo-menu]')) enhanceMenu(el)
   const builtMenu = menu({
     id: 'demo-menu-ts',
