@@ -22,6 +22,9 @@ const [DOU, YU, TUAN] = [12, 37, 52]
 const RECEIVED = '学校已经收到这张图，等审核'
 const NAMES = { [DOU]: '#0012', [YU]: '#0037', [TUAN]: '#0052' }
 const LOST = '没有收到学校的答复'
+/** A try before got no answer: the page says that the school may have the picture, never that it was not handed in. */
+const MAY = '可能已经交上'
+const NOT = /没有交|没交上/
 const REJECTED = '学校已经收到这张图，审核没有通过'
 
 /** What the page says of each reason. */
@@ -47,6 +50,7 @@ async function reader(place, { context: shared, ...options } = {}) {
     if (pathname.startsWith('/v1/parent/students/') && r.method() === 'POST') posts.push(searchParams.get('key'))
   })
   const p = page.locator('[data-portrait]')
+  let line
   const t = {
     ...v, p, posts, set, get,
     gate: p.locator('[data-gate]'),
@@ -87,6 +91,19 @@ async function reader(place, { context: shared, ...options } = {}) {
           await c.agree.check()
           await c.submit.click()
         },
+        /** Sent, and no answer: the school has it (`cut-after`), or not (`cut`). */
+        async lose(buffer, how = 'cut-after') {
+          await set(`fault=submit:${how}`)
+          await c.send(buffer)
+          await c.says(LOST)
+          await set('fault=none')
+        },
+        /** Something is said on the card with these words, and none of the others. */
+        async saysNot(words, not) {
+          await c.says(words)
+          const said = await c.outcome.innerText()
+          assert(!not.test(said), said)
+        },
         async handIn(buffer, name) {
           await c.send(buffer, name)
           await c.says(RECEIVED)
@@ -114,6 +131,12 @@ async function reader(place, { context: shared, ...options } = {}) {
       const said = await t.told(words, id)
       assert(await said.evaluate((e) => e === document.activeElement), `the focus is on: ${words}`)
       return said
+    },
+    /** The line to the school, so many bytes a second; -1 for as fast as it goes. */
+    async line(uploadThroughput) {
+      line ??= await context.newCDPSession(page)
+      await line.send('Network.enable')
+      await line.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput })
     },
     pictures: async (is) => (await set()).pictures.filter((x) => !is || x.is === is),
     held: () => until(async () => (await set()).held, 'nothing was held'),
@@ -855,7 +878,7 @@ const scenarios = {
     await t.card(DOU).says(LOST)
     await t.set(`gone=${DOU}`)
     await t.card(YU).takeBack('撤回')
-    await t.told('选好的图没有收到学校的答复，可能没有交上', DOU)
+    await t.told(`上一次没有收到学校的答复，这张图${MAY}`, DOU)
     // Nothing begun: nothing to say, and what was said on the card goes with it.
     await again()
     await t.card(DOU).choose(await good(3))
@@ -1065,6 +1088,287 @@ const scenarios = {
     assert(!(await said.innerText()).includes('已经撤回'))
   },
 
+  async 'C3 no answer, then cancelled: what the school has'(t) {
+    await t.start()
+    const c = t.card()
+    for (const [how, fault, words] of [
+      ['cut-after', 'none', /可能已经交上。上面等审核的可能就是它，不想交可以撤回/],
+      ['cut-after', 'list:internal_error', /可能已经交上。现在的状态没有读到，过一会儿刷新这一页再看/],
+      ['cut-after', 'list:rate_limited', /可能已经交上。现在的状态没有读到，过一会儿刷新这一页再看/],
+      // Still on its way through the school, for all the page knows.
+      ['cut', 'none', /可能已经交上。现在没有看到它，过一会儿刷新这一页再看/],
+    ]) {
+      await t.set('reset=1')
+      await t.open()
+      await t.ready()
+      await c.lose(await good(1), how)
+      await t.set(`fault=${fault}`)
+      await c.cancel.click()
+      // At no moment does it say the other thing.
+      await c.saysNot(MAY, NOT)
+      await c.saysNot(words, NOT)
+      assert(await c.el.getByRole('button', { name: /选图片/ }).evaluate((e) => e === document.activeElement), 'the focus is on choosing another')
+      if (how === 'cut' || fault !== 'none') continue
+      assert.deepEqual(await c.badges(), ['等审核'])
+      await c.el.getByText('今天还能交 4 次').waitFor()
+      await t.shot('cancelled-and-waiting')
+      await c.takeBack('撤回')
+      await c.says('已经撤回')
+    }
+    await t.shot('cancelled-and-not-seen')
+    // Looked at meanwhile.
+    for (const [act, words] of [['approve', '上面已经通过的可能就是它，不想展示可以撤下'], ['reject', '上面写的审核结果可能就是它的']]) {
+      await t.set('reset=1')
+      await t.open()
+      await t.ready()
+      await c.lose(await good(1))
+      await t.set(`${act}=1&reason=other`)
+      await c.cancel.click()
+      await c.saysNot(words, NOT)
+    }
+  },
+
+  async 'C3 no answer, then refused in a way that tells nothing of the try before'(t) {
+    await t.start()
+    const c = t.card()
+    for (const fault of ['rate_limited', 'portrait_busy', 'portrait_slow', 'invalid_request', 'forbidden_origin']) {
+      await t.set('reset=1')
+      await t.open()
+      await t.ready()
+      await c.lose(await good(1))
+      const from = t.posts.length - 1
+      await t.set(`fault=submit:${fault}`)
+      await c.submit.click()
+      await c.saysNot(`上一次没有收到学校的答复，这张图${MAY}`, NOT)
+      if (fault === 'rate_limited') await t.shot('refused-after-no-answer')
+      await t.set('fault=none')
+      await c.submit.click()
+      await c.says(RECEIVED)
+      assert.equal(new Set(t.posts.slice(from)).size, 1, 'the same key')
+      assert.equal((await t.pictures()).length, 1)
+    }
+  },
+
+  async 'C3 no answer, and the student moved or left before the next try'(t) {
+    await t.start()
+    const c = t.card()
+    await c.lose(await good(1))
+    await t.set(`unassigned=${DOU}`)
+    await c.submit.click()
+    await c.saysNot(/这名学生现在不能交图。上一次没有收到学校的答复，这张图可能已经交上。上面等审核的可能就是它/, NOT)
+    assert.deepEqual(await c.badges(), ['等审核', '正在等分班，暂时不展示'])
+    await t.shot('moved-after-no-answer')
+    // Off the page: tried again, or cancelled.
+    for (const press of ['submit', 'cancel']) {
+      await t.set('reset=1')
+      await t.open()
+      await t.ready()
+      await c.lose(await good(1))
+      await t.set(`gone=${DOU}`)
+      await c[press].click()
+      await c.el.waitFor({ state: 'detached' })
+      const said = await (await t.toldHere(MAY, DOU)).innerText()
+      assert(!NOT.test(said), said)
+    }
+    // Gone and back again with what another student did.
+    await t.set('reset=1')
+    await t.open()
+    await t.ready()
+    await t.card(YU).handIn(await good(2))
+    await t.set('approve=1')
+    await t.card(YU).handIn(await good(3))
+    await c.lose(await good(1), 'cut')
+    await t.set(`gone=${DOU}`)
+    await t.card(YU).takeBack('撤回')
+    await t.told(MAY, DOU)
+    await t.set('gone=')
+    await t.card(YU).takeBack('撤下')
+    await c.el.waitFor()
+    await c.saysNot('现在没有看到它', NOT)
+  },
+
+  async 'C3 no answer, then another one chosen and given up, or one that will not do'(t) {
+    await t.start()
+    const c = t.card()
+    for (const other of ['cancelled', 'bad']) {
+      await t.set('reset=1')
+      await t.open()
+      await t.ready()
+      await c.lose(await good(1))
+      if (other === 'bad') {
+        await c.pick(Buffer.from('not a picture at all'))
+        await c.says(WORDS.format)
+      } else {
+        await c.choose(await good(2))
+        // Under the preview already.
+        await c.says('上面等审核的可能就是它')
+        await c.cancel.click()
+        await c.says('已经取消，这张图没有交。之前交的图没有收到学校的答复，可能已经交上')
+      }
+      await c.standing('等审核').waitFor()
+      assert.deepEqual(await c.badges(), ['等审核'])
+      await c.says('上面等审核的可能就是它')
+      await c.el.getByText('今天还能交 4 次').waitFor()
+      await t.shot(`another-${other}`)
+    }
+  },
+
+  async 'C3 no answer, or none yet, and the sign-in run out'(t) {
+    for (const on of ['no answer', 'on its way', 'only chosen']) {
+      await t.set('reset=1')
+      await t.start()
+      await t.card(YU).handIn(await good(2))
+      if (on === 'no answer') await t.card().lose(await good(1))
+      else if (on === 'only chosen') await t.card().choose(await good(1))
+      else {
+        await t.set('fault=submit:held&times=1')
+        await t.card().send(await good(1))
+        await t.held()
+      }
+      await t.set('fault=delete:expired&times=1')
+      await t.card(YU).takeBack('撤回')
+      await t.says('登录已经过期', t.gate)
+      const said = await t.gate.innerText()
+      if (on === 'only chosen') assert(said.includes('选好还没交上的图') && !said.includes(MAY), said)
+      else assert(/可能已经交上.*先看现在的状态/.test(said) && !/没有交|没交上|还没交/.test(said), said)
+      await t.nothingLeft()
+      if (on === 'no answer') await t.shot('expired-after-no-answer')
+      await t.set('release=1')
+    }
+  },
+
+  async 'C3 no answer, and another parent since: nothing of it said'(t) {
+    await t.start()
+    await t.card().lose(await good(1))
+    const other = await t.beside()
+    await other.open('/login/')
+    await other.page.locator('[data-step="done"] [data-sign-out]').click()
+    await other.page.getByText('已经退出。').waitFor()
+    await other.signIn(YI, '')
+    await other.page.locator('[data-step="done"]').waitFor()
+    await t.card().cancel.click()
+    await t.says('登录的是另一位家长', t.gate)
+    assert(!(await t.p.innerText()).includes(MAY))
+    await t.nothingLeft()
+  },
+
+  async 'C3 not received, then refused as one the school never had: not handed in'(t) {
+    await t.start()
+    const c = t.card()
+    // The line broken halfway, and then the school's own look at it.
+    await t.line(1_500_000)
+    await t.set('fault=submit:cut-halfway')
+    await c.send((await edge())[0][2])
+    await c.says(LOST, 32_000)
+    await t.line(-1)
+    await t.set('fault=submit:not_transparent')
+    await c.submit.click()
+    await c.saysNot(WORDS.not_transparent, /可能/)
+    await c.cancel.click()
+    await c.saysNot('已经取消，这张图没有交', /可能/)
+    assert.equal((await t.pictures()).length, 0)
+  },
+
+  async 'C3 what is read late takes the place of nothing newer, nor the focus'(t) {
+    await t.start()
+    const c = t.card()
+    await t.card(YU).handIn(await good(7))
+    await c.lose(await good(1))
+    await t.set('fault=list:held&times=1')
+    await c.cancel.click()
+    await t.held()
+    // Another one chosen meanwhile, and sent without agreeing to it.
+    await c.choose(await good(2))
+    await c.submit.click()
+    const button = t.card(YU).el.getByRole('button', { name: /^撤回 / })
+    await button.focus()
+    await t.set('release=1')
+    await c.standing('等审核').waitFor()
+    await new Promise((r) => setTimeout(r, 500))
+    await c.preview.getByText('勾选以后才能提交').waitFor()
+    assert.equal((await c.outcome.innerText()).trim(), '', 'the late words are dropped')
+    assert(await button.evaluate((e) => e === document.activeElement), 'the focus stays')
+  },
+
+  async 'C3 taking back without an answer or a reading, then refused'(t) {
+    await t.start()
+    const c = t.card()
+    await c.handIn(await good(1))
+    await t.set('fault=delete:lost,list:internal_error')
+    await c.takeBack('撤回')
+    await c.says('现在的状态没有读到')
+    await t.set('fault=delete:rate_limited')
+    await c.takeBack('撤回')
+    await c.saysNot('请求太频繁了，学校没有处理这一次。上一次没有收到学校的答复', /还没有撤掉/)
+    await t.shot('take-back-refused-after-no-answer')
+    // It had been: asked again, the school says so.
+    await t.set('fault=none')
+    await c.takeBack('撤回')
+    await c.says('已经撤回')
+    assert.equal((await t.pictures('withdrawn')).length, 1)
+  },
+
+  async 'N3 the picture gone from the page: chosen again, not pressed again'(t) {
+    await t.start()
+    const [c, yu] = [t.card(DOU), t.card(YU)]
+    const big = (await edge())[0][2]
+    for (const fault of ['cut-after', 'rate_limited', 'portrait_agree', 'portrait_busy', 'invalid_request', 'portrait_key_reused']) {
+      await t.set('reset=1')
+      await t.open()
+      await t.ready()
+      await yu.handIn(await good(2))
+      await t.set('approve=1')
+      await yu.handIn(await good(3))
+      const from = t.posts.length
+      await t.line(big.length / 12)
+      await t.set(`fault=submit:${fault}&times=1`)
+      await c.send(big)
+      await until(async () => (await t.set()).sending === 1, 'not on its way')
+      // Gone with one thing another student did, and there again with the next.
+      await t.set(`gone=${DOU}`)
+      await yu.takeBack('撤回')
+      await c.el.waitFor({ state: 'detached' })
+      await t.told('正在上传', DOU)
+      await t.set('gone=')
+      await yu.takeBack('撤下')
+      await c.el.waitFor()
+      await t.line(-1)
+      await c.saysNot('图已经不在这一页，要交请重新选图', /再点|还在这一页/)
+      assert.equal(await c.submit.count(), 0)
+      if (fault === 'cut-after') await t.shot('chosen-again')
+      await c.send(big)
+      await c.says(RECEIVED)
+      assert.equal(new Set(t.posts.slice(from)).size, fault === 'portrait_key_reused' ? 2 : 1, `${fault}: its key`)
+      assert.equal((await t.pictures()).filter((p) => p.studentId === DOU).length, 1)
+    }
+  },
+
+  async 'B11 every refusal after a try without an answer'(t) {
+    await t.start()
+    const c = t.card()
+    const never = ['portrait_agree', 'portrait_daily_limit', 'payload_too_large', 'portrait_closed', 'format', 'animated', 'broken', 'dimensions', 'too_short', 'too_wide', 'not_transparent', 'empty']
+    for (const fault of ['portrait_slow', 'portrait_busy', 'rate_limited', 'forbidden_origin', 'invalid_request', 'internal_error', 'cut', 'portrait_student', 'portrait_key_reused', ...never]) {
+      await t.set('reset=1')
+      await t.open()
+      await t.ready()
+      // Refused as one the school never had: only when it did not have it.
+      await c.lose(await good(1), 'cut')
+      await t.set(`fault=submit:${fault}`)
+      await c.submit.click()
+      if (fault === 'portrait_agree') await c.preview.getByText('学校没有收到这项确认').waitFor()
+      else await c.outcome.getByText(/没有交上|没有收下|可能/).filter({ hasNotText: '正在' }).first().waitFor()
+      const said = await c.outcome.innerText()
+      const sure = never.includes(fault) || fault === 'portrait_key_reused'
+      if (['internal_error', 'cut'].includes(fault)) assert(said.includes('可能还没有交上'), `${fault}: ${said}`)
+      else assert(sure ? !/可能/.test(said) : said.includes(MAY) && !NOT.test(said), `${fault}: ${said}`)
+      if (!(await c.submit.count())) continue
+      await c.cancel.click()
+      await c.saysNot('已经取消', sure ? /可能/ : NOT)
+      if (!sure) await c.says(MAY)
+    }
+    assert.equal((await t.pictures()).length, 0)
+  },
+
   async 'B11 every refusal, and what stays'(t) {
     await t.start()
     const c = t.card()
@@ -1077,9 +1381,9 @@ const scenarios = {
       ['rate_limited', '请求太频繁了，这张图还没有交上。图还在这一页，过一会儿再点'],
       ['payload_too_large', WORDS.size],
       ['forbidden_origin', '这个网址不能交图'],
+      ['invalid_request', '学校没有接受这张图'],
       ['internal_error', '没有收到学校的答复'],
       ['cut', '没有收到学校的答复'],
-      ['invalid_request', '学校没有接受这张图'],
       ...['format', 'animated', 'broken', 'dimensions', 'too_short', 'too_wide', 'not_transparent', 'empty'].map((r) => [r, WORDS[r]]),
       ['portrait_closed', '交形象图已经关闭，这张图没有交上', false],
       ['portrait_student', '这名学生现在不能交图', false],
@@ -1089,7 +1393,10 @@ const scenarios = {
       await t.set(`fault=submit:${fault}`)
       await c.submit.click()
       if (says) await c.says(says).catch(async () => assert.fail(`${fault}: ${await c.outcome.innerText()}`))
-      else await c.preview.getByText('学校没有收到这项确认').waitFor()
+      else {
+        await c.preview.getByText('学校没有收到这项确认').waitFor()
+        assert.equal((await c.outcome.innerText()).trim(), '', 'nothing says any more that the school is looking at it')
+      }
       if (says) assert(!(await c.preview.locator('fieldset').allInnerTexts()).join().includes('没有收到这项确认'), `${fault}: what was said before is gone`)
       const words = await c.outcome.innerText()
       if (fault === 'rate_limited') assert(!/今天|5 次/.test(words), words)
@@ -1515,7 +1822,7 @@ for (const [what, limit] of [['broken off at 120 seconds', 120_000], ['taken', 0
 
 /** How a scenario's tab differs from the others'. */
 const settings = { 'I04 without scripts': { javaScriptEnabled: false } }
-const waits = (name) => /^(J3|B11|B06 J5|B03|I01|N1|C2 one on)/.test(name)
+const waits = (name) => /^(J3|B11|B06 J5|B03|I01|N1|N3|C2 one on|C3)/.test(name)
 await runAll({ scenarios, waits, shots, file: 'portrait.mjs', lots: 5, longest: process.argv.includes('--slow') ? 260_000 : 100_000 }, async ({ browser, get }, name) => {
   const set = (query = '') => get(`/mock/portraits?${query}`)
   await get('/mock/questionnaire?reset=1')
