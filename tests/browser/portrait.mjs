@@ -25,6 +25,7 @@ const LOST = '没有收到学校的答复'
 /** A try before got no answer: the page says that the school may have the picture, never that it was not handed in. */
 const MAY = '可能已经交上'
 const NOT = /没有交|没交上/
+const STATE = '请重新登录，先看现在的状态'
 const REJECTED = '学校已经收到这张图，审核没有通过'
 
 /** What the page says of each reason. */
@@ -137,6 +138,26 @@ async function reader(place, { context: shared, ...options } = {}) {
       line ??= await context.newCDPSession(page)
       await line.send('Network.enable')
       await line.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput })
+    },
+    /** The sign-in run out: these words, none of those, and nothing of the parent's left. */
+    async expired(has, not) {
+      await t.says('登录已经过期', t.gate)
+      const said = await t.gate.innerText()
+      for (const words of has) assert(said.includes(words), `${words}: ${said}`)
+      assert(!not.test(said), said)
+      await t.nothingLeft()
+    },
+    /** Out in another tab, and another parent in there if given. */
+    async outBeside(email) {
+      const other = await t.beside()
+      await other.open('/login/')
+      await other.page.locator('[data-step="done"] [data-sign-out]').click()
+      await other.page.getByText('已经退出。').waitFor()
+      if (email) {
+        await other.signIn(email, '')
+        await other.page.locator('[data-step="done"]').waitFor()
+      }
+      await other.page.close()
     },
     pictures: async (is) => (await set()).pictures.filter((x) => !is || x.is === is),
     held: () => until(async () => (await set()).held, 'nothing was held'),
@@ -1306,6 +1327,166 @@ const scenarios = {
     await c.takeBack('撤回')
     await c.says('已经撤回')
     assert.equal((await t.pictures('withdrawn')).length, 1)
+  },
+
+  async 'C4 received just as the parent signs out in another tab'(t) {
+    await t.start()
+    await t.set('fault=submit:held&times=1')
+    await t.card().send(await good())
+    await t.held()
+    await t.outBeside()
+    await t.set('release=1')
+    await t.expired(['有图学校已经收到', STATE], /还没交上|再选一次|可能|撤/)
+    await t.shot('received-then-expired')
+    await t.start()
+    assert.deepEqual(await t.card().badges(), ['等审核'])
+  },
+
+  async 'C4 received, and the sign-in run out before its state was read'(t) {
+    await t.start()
+    await t.card().choose(await good())
+    await t.card().agree.check()
+    await t.set('fault=list:expired&times=1')
+    await t.card().submit.click()
+    await t.expired(['有图学校已经收到', STATE], /还没交上|再选一次|可能|撤/)
+    assert.equal((await t.pictures('waiting')).length, 1)
+  },
+
+  async 'C4 received, its state not read, and the sign-in run out later'(t) {
+    await t.start()
+    await t.card(YU).handIn(await good(2))
+    await t.card().choose(await good(1))
+    await t.card().agree.check()
+    await t.set('fault=list:internal_error&times=1')
+    await t.card().submit.click()
+    await t.card().says('现在的审核状态没有读到')
+    await t.set('fault=delete:expired&times=1')
+    await t.card(YU).takeBack('撤回')
+    await t.expired(['有图学校已经收到', STATE], /还没交上|再选一次|可能|撤/)
+  },
+
+  async 'C4 nothing begun, and the sign-in run out'(t) {
+    await t.start()
+    await t.card().handIn(await good())
+    await t.set('fault=delete:expired&times=1')
+    await t.card().takeBack('撤回')
+    await t.expired(['请重新登录'], /还没交上|再选一次|收到|可能|撤|状态/)
+    assert.equal((await t.pictures('waiting')).length, 1)
+  },
+
+  async 'C4 taken back or down, and the sign-in run out before the state was read'(t) {
+    for (const label of ['撤回', '撤下']) {
+      await t.set('reset=1')
+      await t.start()
+      await t.card().handIn(await good())
+      if (label === '撤下') {
+        await t.set('approve=1')
+        await t.open()
+        await t.ready()
+      }
+      await t.set('fault=list:expired&times=1')
+      await t.card().takeBack(label)
+      await t.expired(['有图已经撤掉', '请重新登录'], /还没交上|再选一次|收到|可能/)
+      assert.equal((await t.pictures('withdrawn')).length, 1)
+    }
+  },
+
+  async 'C4 taking back without an answer, and the sign-in run out before the state was read'(t) {
+    // Not taken back, or taken back: nobody knows.
+    for (const how of ['cut', 'cut-after']) {
+      await t.set('reset=1')
+      await t.start()
+      await t.card().handIn(await good())
+      await t.set(`fault=delete:${how},list:expired`)
+      await t.card().takeBack('撤回')
+      await t.expired(['可能还没有撤掉', STATE], /还没交上|再选一次|已经撤/)
+      await t.set('fault=none')
+    }
+    await t.shot('take-back-then-expired')
+  },
+
+  async 'C4 one received and another only chosen, and the sign-in run out'(t) {
+    await t.start()
+    await t.card(YU).choose(await good(2))
+    await t.card().choose(await good(1))
+    await t.card().agree.check()
+    await t.set('fault=list:expired&times=1')
+    await t.card().submit.click()
+    await t.expired(['有图学校已经收到', '另外有图选好了还没交上，要交请再选一次', STATE], /可能|撤/)
+    await t.shot('two-then-expired')
+  },
+
+  async 'C4 one taken back without an answer and another on its way, and the sign-in run out'(t) {
+    await t.start()
+    await t.card().handIn(await good(1))
+    await t.set('fault=submit:held&times=1')
+    await t.card(YU).send(await good(2))
+    await t.held()
+    await t.set('fault=delete:cut,list:expired')
+    await t.card().takeBack('撤回')
+    await t.expired([MAY, '可能还没有撤掉', STATE], /还没交上|再选一次|已经撤|学校已经收到/)
+    await t.set('release=1')
+  },
+
+  async 'C4 taking back not answered yet, and another found the sign-in run out'(t) {
+    await t.start()
+    await t.card().handIn(await good(1))
+    await t.card(YU).choose(await good(2))
+    await t.card(YU).agree.check()
+    await t.set('fault=delete:held&times=1')
+    await t.card().takeBack('撤回')
+    await t.held()
+    await t.set('fault=submit:expired&times=1')
+    await t.card(YU).submit.click()
+    await t.expired(['可能还没有撤掉', '还没交上', STATE], /已经撤|已经交上/)
+    await t.set('release=1')
+  },
+
+  async 'C4 refused and still on the page, and the sign-in run out: not handed in'(t) {
+    const as = '登录已经过期。选好还没交上的图已经从这一页清掉，请重新登录，再选一次。'
+    await t.start()
+    await t.card(YU).handIn(await good(2))
+    await t.set('fault=submit:not_transparent&times=1')
+    await t.card().send(await good(1))
+    await t.card().says(WORDS.not_transparent)
+    await t.set('fault=delete:expired&times=1')
+    await t.card(YU).takeBack('撤回')
+    await t.expired([as], /可能|收到|撤/)
+    // A try without an answer first, and then the school's word that it never had it.
+    for (const fault of ['portrait_daily_limit', 'portrait_closed']) {
+      await t.set('reset=1')
+      await t.start()
+      await t.card().lose(await good(1), 'cut')
+      await t.set(`fault=submit:${fault},list:expired`)
+      await t.card().submit.click()
+      await t.expired([as], /可能|收到|撤/)
+      await t.set('fault=none')
+    }
+  },
+
+  async 'C4 received or taken back, and another parent since: nothing of it said'(t) {
+    for (const did of ['received', 'taken back']) {
+      await t.set('reset=1')
+      await t.start()
+      const c = t.card()
+      if (did === 'received') {
+        await t.set('fault=submit:held&times=1')
+        await c.send(await good())
+      } else {
+        await c.handIn(await good())
+        await t.set('fault=delete:held&times=1')
+        await c.takeBack('撤回')
+      }
+      await t.held()
+      await t.outBeside(YI)
+      await t.set('release=1')
+      await t.says('登录的是另一位家长', t.gate)
+      const said = await t.p.innerText()
+      assert(!/收到|交上|撤|再选/.test(said), said)
+      await t.nothingLeft()
+      await t.signOut()
+      await t.signedOut()
+    }
   },
 
   async 'N3 the picture gone from the page: chosen again, not pressed again'(t) {

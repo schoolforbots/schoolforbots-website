@@ -175,6 +175,37 @@ export function fate(id: number, s: PortraitStudent | null): { is: 'there' | 'wi
   return { is: e.result, text: `这张图不用再撤：${e.result === 'rejected' ? '学校已经审核，没有通过' : '已经被学校取下'}。${why(e)}`, ...note }
 }
 
+/** What a parent has begun on a student's card and not seen the end of. */
+export interface Begun {
+  /** The school has said that it has a picture. */
+  received: boolean
+  /** One is on its way, or got no answer. */
+  maybeReceived: boolean
+  takenBack: boolean
+  /** One is being taken back, or that got no answer. */
+  maybeTakenBack: boolean
+  /** One is chosen, and the school does not have it. */
+  chosen: boolean
+}
+
+/**
+ * The sign-in has run out, and all of the parent's is gone from the page: what became of what they had begun on any
+ * card. Only of a picture chosen and not handed in does it say so, and ask to choose it again. No names: whoever is at
+ * the computer now may read it.
+ */
+export function expiredText(cards: Begun[]): string {
+  const any = (what: keyof Begun) => cards.some((c) => c[what])
+  const seen = [
+    any('received') && '有图学校已经收到。',
+    any('maybeReceived') && '有图没有收到学校的答复，可能已经交上。',
+    any('takenBack') && '有图已经撤掉。',
+    any('maybeTakenBack') && '有图撤的时候没有收到学校的答复，可能还没有撤掉。',
+  ].filter((words) => words !== false)
+  if (!seen.length) return any('chosen') ? '登录已经过期。选好还没交上的图已经从这一页清掉，请重新登录，再选一次。' : '登录已经过期，学生和图都已经从这一页清掉，请重新登录。'
+  if (any('chosen')) seen.push('有图选好了还没交上，要交请再选一次。')
+  return `登录已经过期，学生和图都已经从这一页清掉。${seen.join('另外')}请重新登录，先看现在的状态。`
+}
+
 /** Why a picture will not do, the page's finding or the school's. */
 export const FAULTS: Record<Fault, string> = {
   size: '这个文件超过 5 MB。请缩小一点再选。',
