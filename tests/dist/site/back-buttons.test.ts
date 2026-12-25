@@ -53,6 +53,8 @@ describe('the sign-in page', () => {
     const actions = [...page().querySelectorAll('[data-step="done"] .actions > .ui-button')]
     expect(actions.map((b) => [b.getAttribute('data-variant'), b.textContent?.trim()])).toEqual([
       ['strong', '看回放'],
+      // Hidden until the school says the questionnaire is open.
+      ['secondary', '填问卷'],
       ['secondary', '回到原来的页面'],
       ['secondary', '退出登录'],
     ])

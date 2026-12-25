@@ -8,15 +8,21 @@
 //   POST   /v1/parent/login                  { email, code }    → 200 { email, expiresAt, children }, sets the cookie (sfb_parent)
 //                                                                  400 code_invalid, 410 code_expired, 429 code_attempts_exceeded
 //   GET    /v1/parent/me                                         → 200 { email, expiresAt, children } | 401 not_logged_in
+//                                                                  (both, and the sign-in, with questionnaire: { open }, in the 401 inside
+//                                                                  `error`; a school before the questionnaire leaves it out)
 //   POST   /v1/parent/logout                                     → 204, clears it
 //   (a failure's body is { error: { code, message } }; the code: 429 resend_too_soon or rate_limited; a page from another site: 403 forbidden_origin)
 //   PUT    /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }; 409 like_closed, 401, 404
 //   DELETE /v1/clubs/poetry/chain/poems/{id}/like                → 200 { likes, liked }
 //   PUT    /v1/clubs/art/pictures/{id}/like                      → 200 { likes, liked }; 401, 404, 503 club_closed
 //   DELETE /v1/clubs/art/pictures/{id}/like                      → 200 { likes, liked }
+//   GET    /v1/parent/questionnaire                              → 200 { open: false } | { open: true, account, form, latest }; 401
+//   POST   /v1/parent/questionnaire/submissions                  { account, version, key, answers } → 201 { submittedAt }, or 200 for one it has;
+//                                                                  the refusals are in questionnaire-mount.ts
 import { site } from '../../config/site'
 import type { Division } from '../school/next-school-day'
 import { errorCode } from '../school/error-code'
+import { dropDraft } from './questionnaire-draft'
 
 export interface Sources {
   api: string
@@ -29,7 +35,7 @@ export const sources = (): Sources => ({ api: site.api, timeoutMs: site.statusTi
 export type Answer<T> =
   | { kind: 'ok'; body: T }
   /** The school said no: its status and error code (`code_invalid`, `like_closed`…). */
-  | { kind: 'refused'; status: number; code: string | null }
+  | { kind: 'refused'; status: number; code: string | null; /** What else its `error` says, when it does. */ details?: Record<string, unknown> }
   | { kind: 'unreachable' }
 
 /** Asks the school with the parent's cookie. JSON in and out; never throws. */
@@ -51,7 +57,8 @@ export async function ask<T>(src: Sources, method: 'GET' | 'POST' | 'PUT' | 'DEL
       json = null
     }
     if (!res.ok) {
-      return { kind: 'refused', status: res.status, code: errorCode(json) }
+      const details = errorDetails(json)
+      return { kind: 'refused', status: res.status, code: errorCode(json), ...(details ? { details } : {}) }
     }
     return { kind: 'ok', body: json as T }
   } catch {
@@ -59,6 +66,14 @@ export async function ask<T>(src: Sources, method: 'GET' | 'POST' | 'PUT' | 'DEL
   } finally {
     clearTimeout(timer)
   }
+}
+
+/** What a refusal's `error` carries besides its code and message; null when nothing. */
+function errorDetails(json: unknown): Record<string, unknown> | null {
+  const error = (json as { error?: unknown } | null)?.error
+  if (typeof error !== 'object' || error === null) return null
+  const { code: _code, message: _message, ...rest } = error as Record<string, unknown>
+  return Object.keys(rest).length ? rest : null
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -122,24 +137,54 @@ export function parseChildren(v: unknown): ParentChild[] {
   return out
 }
 
-/** Signed out also when the school could not be asked (`unreachable`): pages that only show a link may treat both alike. */
-export type Account = { signedIn: true; email: string; children: ParentChild[] } | { signedIn: false; unreachable?: boolean }
+/**
+ * Signed out also when the school could not be asked (`unreachable`): pages that only show a link may treat both alike.
+ * `questionnaire`: whether the parents' questionnaire is open; not there when it is closed, or the school predates it.
+ */
+export type Account =
+  | { signedIn: true; email: string; children: ParentChild[]; questionnaire?: true }
+  | { signedIn: false; unreachable?: boolean; /** Refused for asking too often. */ limited?: true; questionnaire?: true }
 
-type MeBody = { email?: unknown; children?: unknown }
+type MeBody = { email?: unknown; children?: unknown; questionnaire?: unknown }
+
+const openIn = (v: unknown): { questionnaire?: true } =>
+  typeof v === 'object' && v !== null && (v as { open?: unknown }).open === true ? { questionnaire: true } : {}
 
 const accountOf = (a: Answer<MeBody>, email?: string): Account => {
   if (a.kind === 'unreachable') return { signedIn: false, unreachable: true }
-  if (a.kind === 'refused') return a.status === 401 ? { signedIn: false } : { signedIn: false, unreachable: true }
+  if (a.kind === 'refused') {
+    if (a.status === 401) return { signedIn: false, ...openIn(a.details?.questionnaire) }
+    return { signedIn: false, unreachable: true, ...(a.status === 429 ? { limited: true } : {}) }
+  }
   const found = typeof a.body?.email === 'string' ? a.body.email : email
-  return found ? { signedIn: true, email: found, children: parseChildren(a.body?.children) } : { signedIn: false, unreachable: true }
+  return found ? { signedIn: true, email: found, children: parseChildren(a.body?.children), ...openIn(a.body?.questionnaire) } : { signedIn: false, unreachable: true }
 }
 
 let current: Promise<Account> | null = null
+/** The question on its way to the school, so that parts of a page asking again together ask once. */
+let asking: Promise<Account> | null = null
+const watchers = new Set<(a: Account) => void>()
+
+/** Makes `next` the page's account, and tells the watchers once it is known, unless a newer one has come meanwhile. */
+function setAccount(next: Promise<Account>): Promise<Account> {
+  current = next
+  asking = next
+  void next.then((a) => {
+    if (asking === next) asking = null
+    if (current === next) for (const tell of watchers) tell(a)
+  })
+  return next
+}
 
 /** Who is signed in, and their students, asked once a page (`fresh` asks again). An answer that cannot be read counts as signed out. */
 export function account(src: Sources = sources(), fresh = false): Promise<Account> {
-  if (!current || fresh) current = ask<MeBody>(src, 'GET', '/v1/parent/me').then((a) => accountOf(a))
-  return current
+  if (current && !fresh) return current
+  return asking ?? setAccount(ask<MeBody>(src, 'GET', '/v1/parent/me').then((a) => accountOf(a)))
+}
+
+/** Calls `tell` whenever the page learns who is signed in: asked, signed in or signed out, wherever on the page. */
+export function watchAccount(tell: (a: Account) => void): void {
+  watchers.add(tell)
 }
 
 export function requestCode(src: Sources, email: string) {
@@ -148,15 +193,25 @@ export function requestCode(src: Sources, email: string) {
 
 export async function signIn(src: Sources, email: string, code: string) {
   const a = await ask<MeBody>(src, 'POST', '/v1/parent/login', { email, code })
-  if (a.kind === 'ok') current = Promise.resolve(accountOf(a, email))
+  if (a.kind === 'ok') setAccount(Promise.resolve(accountOf(a, email)))
   return a
 }
 
+/** Signs out. The answers kept for after a sign-in that ran out go at once, whatever the school answers. */
 export async function signOut(src: Sources = sources()) {
+  dropDraft()
   const a = await ask<null>(src, 'POST', '/v1/parent/logout')
-  if (a.kind === 'ok') current = Promise.resolve({ signedIn: false })
+  if (a.kind === 'ok') setAccount(Promise.resolve({ signedIn: false }))
   return a
 }
+
+/** Why signing out did not work, for the parent; null when it did. No answer is not a no: the school may have done it. */
+export const signOutProblem = (a: Answer<unknown>): string | null =>
+  a.kind === 'ok'
+    ? null
+    : a.kind === 'refused' && a.status < 500
+      ? '没有退出成功，过一会儿再点一次。'
+      : '没有收到学校的答复，可能还没退出，请再点一次。'
 
 /** Likes a poem (`on`), or takes the like back. */
 export function setLike(src: Sources, poemId: number, on: boolean) {

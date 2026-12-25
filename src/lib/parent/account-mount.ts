@@ -1,7 +1,9 @@
 // The parent's sign-in in the top bar (ParentAccount.astro): asks the school once who is signed in, and shows the link
-// in or the address and the way out. Signing out reloads the page, so whatever showed the parent's own state (a poem
-// they liked) is read again.
-import { account, canSignIn, signInHref, signOut, sources } from './account'
+// in or the address and the way out, and the way to the questionnaire while it is open. It follows whatever the page
+// learns afterwards (signing in on /login/, a sign-in that ran out). Signing out reloads the page, so whatever showed
+// the parent's own state (a poem they liked) is read again.
+import { account, canSignIn, signInHref, signOut, signOutProblem, sources, watchAccount } from './account'
+import { setButtonBusy } from '../ui/button'
 
 export function mountParentAccounts(): void {
   const blocks = [...document.querySelectorAll<HTMLElement>('[data-parent-account]')]
@@ -13,18 +15,32 @@ export function mountParentAccounts(): void {
     if (link && location.pathname !== '/login/') link.href = signInHref(here)
   }
   if (!canSignIn(location.hostname)) return
-  void account(sources()).then((a) => {
+  watchAccount((a) => {
     for (const b of blocks) {
       b.querySelector<HTMLElement>('[data-account-out]')!.hidden = a.signedIn
       const card = b.querySelector<HTMLElement>('[data-account-in]')!
       card.hidden = !a.signedIn
       if (a.signedIn) for (const e of b.querySelectorAll('[data-account-email]')) e.textContent = a.email
+      const questionnaire = b.querySelector<HTMLElement>('[data-account-questionnaire]')
+      if (questionnaire) questionnaire.hidden = !(a.signedIn && a.questionnaire)
     }
   })
+  void account(sources())
+  // Back to a page the browser kept as it was: somebody may have signed out, or in, meanwhile.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) void account(sources(), true)
+  })
   for (const b of blocks) {
-    b.querySelector('[data-sign-out]')?.addEventListener('click', async () => {
+    const out = b.querySelector<HTMLElement>('[data-sign-out]')
+    const problem = b.querySelector<HTMLElement>('[data-sign-out-problem]')
+    out?.addEventListener('click', async () => {
+      if (problem) problem.textContent = ''
+      setButtonBusy(out, true)
       const done = await signOut()
-      if (done.kind === 'ok') location.reload()
+      if (done.kind === 'ok') return location.reload()
+      setButtonBusy(out, false)
+      if (problem) problem.textContent = signOutProblem(done)
+      if (document.activeElement === document.body) out.focus()
     })
     // The card closes on a click elsewhere, or Escape.
     const details = b.querySelector<HTMLDetailsElement>('details')

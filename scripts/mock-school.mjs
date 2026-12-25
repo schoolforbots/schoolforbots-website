@@ -42,6 +42,9 @@
 //                                          # games with long names at the table; the third lesson back a class of
 //                                          # 100 with about 30 new students introducing themselves (several intros
 //                                          # events) and three rounds of answers, each kind asked by a dozen or more
+//   MOCK_QUESTIONNAIRE=closed npm run mock:school # the parents' questionnaire not open; old: a school before it.
+//                                          # Otherwise open. Its faults (no answer, the answer lost, the sign-in run
+//                                          # out, each error) are in mock-questionnaire.mjs
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_WALL_NOTES=100 npm run mock:school # that many notes on every wall (each wall its own), to see a full one;
 //                                          # 0: every wall empty
@@ -82,6 +85,7 @@
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { createObserver, serveObserver } from './mock-observer.mjs'
+import { createQuestionnaire } from './mock-questionnaire.mjs'
 
 // MOCK_OBSERVER: what the campus observer (/watch/) finds, one of `scenarios` in mock-observer.mjs: guess, one, three,
 // empty, presence, partial, down, holiday, night, day, lesson, single (a lesson with the other source missing), crowded,
@@ -90,6 +94,8 @@ import { createObserver, serveObserver } from './mock-observer.mjs'
 const observer = createObserver(process.env.MOCK_OBSERVER ?? 'old')
 observer.state.delay = Number(process.env.MOCK_OBSERVER_DELAY ?? 0)
 observer.state.cut = Number(process.env.MOCK_OBSERVER_CUT ?? 0)
+
+const questionnaire = createQuestionnaire({ school: process.env.MOCK_QUESTIONNAIRE || 'open', fault: process.env.MOCK_QUESTIONNAIRE_FAULT })
 
 const port = Number(process.env.MOCK_PORT ?? 4330)
 const state = process.env.MOCK_STATE ?? 'next'
@@ -1015,8 +1021,33 @@ const readBody = (req) =>
     })
   })
 
+// The paths a fault can be set for (mock-questionnaire.mjs).
+const FAULTY = { '/v1/parent/me': 'me', '/v1/parent/login': 'login', '/v1/parent/logout': 'logout', '/v1/parent/questionnaire': 'read', '/v1/parent/questionnaire/submissions': 'submit' }
+
+/** Does what the fault set for this path says; true when that was the answer (or that there is none). */
+function faulty(req, res, path) {
+  const fault = FAULTY[path] && questionnaire.fault(FAULTY[path])
+  if (!fault) return false
+  if (fault.refusal) send(res, ...fault.refusal)
+  else if (fault.kind === 'cut') req.socket.destroy()
+  else if (fault.kind === 'lost' || fault.kind === 'dropped') {
+    // The request is taken; the answer goes nowhere.
+    res.writeHead = () => res
+    res.end = () => (fault.kind === 'dropped' && req.socket.destroy(), res)
+    return false
+  } else if (fault.kind === 'expired') {
+    sessions.clear()
+    return false
+  }
+  return true
+}
+
 async function parentRoute(req, res, path) {
+  if (faulty(req, res, path)) return
   const parent = parentOf(req)
+  if (path.startsWith('/v1/parent/questionnaire')) {
+    return send(res, ...questionnaire.answer(req.method, path, parent, req.method === 'POST' ? await readBody(req) : null))
+  }
   if (path === '/v1/parent/login/code' && req.method === 'POST') return send(res, 200, { sent: true })
   if (path === '/v1/parent/login' && req.method === 'POST') {
     const { email, code } = await readBody(req)
@@ -1027,7 +1058,7 @@ async function parentRoute(req, res, path) {
     const expiresAt = iso(Date.now() + 30 * 24 * HOUR)
     return send(res, 200, parentMe(email, expiresAt), { 'Set-Cookie': `sfb_parent=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 24 * 3600}` })
   }
-  if (path === '/v1/parent/me' && req.method === 'GET') return parent ? send(res, 200, parentMe(parent, iso(Date.now() + 29 * 24 * HOUR))) : send(res, 401, failure('not_logged_in', '还没有登录。'))
+  if (path === '/v1/parent/me' && req.method === 'GET') return parent ? send(res, 200, parentMe(parent, iso(Date.now() + 29 * 24 * HOUR))) : send(res, 401, { error: { ...failure('not_logged_in', '还没有登录。').error, ...questionnaire.said() } })
   if (path.startsWith('/v1/parent/replays/')) return replayRoute(req, res, path, parent)
   if (path === '/v1/parent/logout' && req.method === 'POST') {
     sessions.delete(cookieOf(req) ?? '')
@@ -1242,7 +1273,7 @@ const ownOf = (studentId) => {
   return c ? { studentId: c.studentId, anonId: null, displayName: c.displayName } : DOUDOU
 }
 const replaysOld = () => process.env.MOCK_REPLAYS === 'old'
-const parentMe = (email, expiresAt) => ({ email, expiresAt, children: childrenOf() })
+const parentMe = (email, expiresAt) => ({ email, expiresAt, children: childrenOf(), ...questionnaire.said() })
 
 // The first student's classes: their afternoon class (15:00 Beijing time) on each of the last seven days.
 function classSessions(studentId) {
@@ -1668,11 +1699,22 @@ createServer(async (req, res) => {
     res.setHeader('Vary', 'Origin')
   } else res.setHeader('Access-Control-Allow-Origin', '*')
   if (url.startsWith('/v1/observer/')) return serveObserver(observer, req, res)
+  // A school before the questionnaire does not know its paths: no preflight, no CORS header, whatever is asked.
+  if (url.startsWith('/v1/parent/questionnaire') && questionnaire.state.school === 'old') {
+    res.removeHeader('Access-Control-Allow-Origin')
+    res.removeHeader('Access-Control-Allow-Credentials')
+    return send(res, 404, failure('not_found', '没有找到对应的记录。'))
+  }
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' })
     return res.end()
   }
   const pathname = new URL(url, 'http://localhost').pathname
+  if (pathname === '/mock/questionnaire') {
+    const { searchParams } = new URL(url, 'http://localhost')
+    if (searchParams.has('reset')) sessions.clear()
+    return send(res, 200, questionnaire.control(searchParams))
+  }
   // The art club: its gallery, its pictures and their likes.
   const art = state === 'down' ? null : artRoute(req, pathname, new URL(url, 'http://localhost').searchParams)
   if (art) return send(res, art[0], art[1])

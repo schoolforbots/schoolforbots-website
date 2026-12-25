@@ -1,6 +1,7 @@
 ---
 // The parent's sign-in in the top bar. Signed out (and without script): a link to /login/, back to this page after.
-// Signed in: a button that opens a small card with the address, the way to the children's replays, the parents' QQ group
+// Signed in: a button that opens a small card with the address, the way to the questionnaire while it is open, the way to
+// the children's replays, the parents' QQ group
 // (a click copies the number) and the way out. The narrow menu lists the QQ groups just above its line, so the line
 // does not repeat the group.
 // `popup` for the wide bar; otherwise a line for the narrow screens' menu. The state comes from the school (lib/parent/account.ts); nothing is kept here.
@@ -8,8 +9,9 @@ import UserRound from '@lucide/astro/icons/user-round'
 import UserRoundCheck from '@lucide/astro/icons/user-round-check'
 import LogOut from '@lucide/astro/icons/log-out'
 import Clapperboard from '@lucide/astro/icons/clapperboard'
+import ClipboardList from '@lucide/astro/icons/clipboard-list'
 import Copy from '@lucide/astro/icons/copy'
-import { parentsGroup } from '../../config/site'
+import { parentsGroup, questionnairePath } from '../../config/site'
 import Button from '../ui/Button.astro'
 import Card from '../ui/Card.astro'
 
@@ -41,7 +43,8 @@ const { popup = false } = Astro.props
         <Card float pad="sm" class="card">
           <p class="who">已用这个邮箱登录</p>
           <p class="email" data-account-email translate="no" />
-          <Button class="replays" variant="quiet" size="sm" href="/replays/" icon={Clapperboard} data-account-replays>看回放</Button>
+          <Button class="to" variant="quiet" size="sm" href={questionnairePath} icon={ClipboardList} data-account-questionnaire hidden>填问卷</Button>
+          <Button class="to" variant="quiet" size="sm" href="/replays/" icon={Clapperboard} data-account-replays>看回放</Button>
           <p class="group" data-account-group>
             <span>
               {parentsGroup.name} QQ <span class="number" translate="no">{parentsGroup.number}</span>
@@ -51,14 +54,21 @@ const { popup = false } = Astro.props
             </Button>
           </p>
           <Button class="out" variant="quiet" size="sm" icon={LogOut} data-sign-out>退出登录</Button>
+          <p class="problem" data-sign-out-problem role="status" />
         </Card>
       </details>
     ) : (
       <div class="signed-in-line" data-account-in hidden>
-        <UserRoundCheck size={18} aria-hidden="true" />
-        <span class="email" data-account-email translate="no" />
-        <Button class="replays" variant="quiet" size="sm" href="/replays/" data-account-replays>看回放</Button>
-        <Button class="out" variant="quiet" size="sm" data-sign-out>退出</Button>
+        <p class="who-line">
+          <UserRoundCheck size={18} aria-hidden="true" />
+          <span class="email" data-account-email translate="no" />
+        </p>
+        <p class="ways">
+          <Button variant="quiet" size="sm" href={questionnairePath} data-account-questionnaire hidden>填问卷</Button>
+          <Button variant="quiet" size="sm" href="/replays/" data-account-replays>看回放</Button>
+          <Button variant="quiet" size="sm" data-sign-out>退出</Button>
+        </p>
+        <p class="problem" data-sign-out-problem role="status" />
       </div>
     )
   }
@@ -105,18 +115,27 @@ const { popup = false } = Astro.props
     color: var(--sfb-mute);
     font-size: 0.8125rem;
   }
+  /* A long address goes on to the next line. */
   .email {
-    overflow: hidden;
     color: var(--sfb-ink);
     font-weight: 600;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
-  .replays,
+  .to,
   .out {
     justify-self: start;
   }
-  .replays {
-    margin-top: 0.25rem;
+  .card .email {
+    margin-bottom: 0.25rem;
+  }
+  .problem {
+    margin: 0;
+    color: var(--sfb-danger);
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+  .problem:empty {
+    display: none;
   }
   /* The parents' QQ group: the number, and a button that copies it. */
   .group {
@@ -162,19 +181,25 @@ const { popup = false } = Astro.props
     font-size: 1rem;
     text-decoration: none;
   }
+  /* The address on a line of its own, the buttons on the next. */
   .signed-in-line {
+    display: grid;
+    gap: 0.5rem;
+    padding-block: 0.75rem;
+    color: var(--sfb-ink);
+  }
+  .who-line,
+  .ways {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 0.6rem;
-    min-height: 3rem;
-    color: var(--sfb-ink);
+    margin: 0;
+  }
+  .ways {
+    flex-wrap: wrap;
   }
   .signed-in-line .email {
     min-width: 0;
     font-weight: 400;
-  }
-  .signed-in-line .replays {
-    margin: 0 0 0 auto;
   }
 </style>

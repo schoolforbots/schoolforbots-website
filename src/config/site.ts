@@ -67,3 +67,6 @@ export const site: SiteConfig = {
 
 /** The parents' QQ group: the one the pages point parents to when they need help. */
 export const parentsGroup: QQGroup = site.qqGroups.find((g) => g.id === 'parents') ?? site.qqGroups[0]
+
+/** The parents' questionnaire: its page, and where the ways in lead. */
+export const questionnairePath = '/questionnaire/'
