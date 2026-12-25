@@ -17,6 +17,8 @@ export function mountParentLogin(): void {
   const emailInput = emailForm.querySelector('input')!
   const codeInput = codeForm.querySelector('input')!
   const resend = root.querySelector<HTMLButtonElement>('[data-resend]')!
+  const signedIn = root.querySelector('[data-signed-in]')!
+  const unnamed = signedIn.textContent
   let email = ''
   let timer: number | undefined
 
@@ -30,7 +32,7 @@ export function mountParentLogin(): void {
     focus?.focus()
   }
   const done = (who: string) => {
-    root.querySelector('[data-signed-in]')!.textContent = `已经用 ${who} 登录。`
+    signedIn.textContent = `已经用 ${who} 登录。`
     const back = root.querySelector<HTMLAnchorElement>('[data-back]')!
     back.href = next
     setButtonLabel(back, next === '/' ? '回到首页' : '回到原来的页面')
@@ -75,7 +77,8 @@ export function mountParentLogin(): void {
   void account(src).then((a) => {
     if (a.signedIn) done(a.email)
   })
-  // Back to this page as the browser kept it, after signing out or in elsewhere.
+  // Back to this page as the browser kept it, after signing out or in elsewhere: nobody is named until it is known.
+  window.addEventListener('pagehide', () => (signedIn.textContent = unnamed))
   window.addEventListener('pageshow', async (e) => {
     if (!e.persisted) return
     const a = await account(src, true)

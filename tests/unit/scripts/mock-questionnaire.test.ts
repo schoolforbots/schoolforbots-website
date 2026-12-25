@@ -53,6 +53,16 @@ describe('the mock school’s questionnaire', () => {
     expect(createQuestionnaire({ school: 'closed' }).said()).toEqual({ questionnaire: { open: false } })
   })
 
+  it('answers what it held once told to', () => {
+    const q = createQuestionnaire()
+    const said: string[] = []
+    q.state.held.push(() => said.push('one'))
+    expect(q.control(new URLSearchParams()).held).toBe(1)
+    expect(said).toEqual([])
+    expect(q.control(new URLSearchParams('release=1')).held).toBe(0)
+    expect(said).toEqual(['one'])
+  })
+
   it('counts a fault off, or keeps it until told otherwise', () => {
     const q = createQuestionnaire({ fault: 'submit:lost' })
     expect([q.fault('submit'), q.fault('submit'), q.fault('read')]).toEqual([{ kind: 'lost' }, { kind: 'lost' }, null])

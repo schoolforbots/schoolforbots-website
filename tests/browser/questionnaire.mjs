@@ -117,6 +117,46 @@ async function reader(place, { context: shared, ...options } = {}) {
         },
         [`http://localhost:${BUILT_FOR}`, n],
       ),
+    /** Until the school holds an answer back (the fault `held`). */
+    async held() {
+      for (let i = 0; i < 200; i++) {
+        if ((await set()).held) return
+        await new Promise((r) => setTimeout(r, 25))
+      }
+      assert.fail('nothing was held')
+    },
+    /** Stops the requests to `url` on their way: `asked` once there is one, `go` to let them on. */
+    async stop(url) {
+      const asked = Promise.withResolvers()
+      const on = Promise.withResolvers()
+      await page.route(url, async (route) => {
+        asked.resolve()
+        await on.promise
+        await route.continue()
+      })
+      return { asked: asked.promise, go: on.resolve }
+    },
+    /** Signed out: neither parent finds the answers; and a sign-in that runs out later still keeps them. */
+    async leftNothing() {
+      assert.equal(await t.stored(), null)
+      for (const email of [JIA, YI]) {
+        await t.signIn(email)
+        await t.ready()
+        await t.nowhere()
+        assert(!(await t.option('满意').isChecked()))
+        await t.signOut()
+        await t.says('这份问卷请家长来填', t.gate)
+      }
+      assert.equal(await t.count(), 0)
+      await t.start()
+      await t.fill()
+      await t.set('fault=submit:expired&times=1')
+      await t.submit.click()
+      await t.says('登录已经过期')
+      await t.signIn(JIA)
+      await t.ready()
+      assert.equal(await t.text.inputValue(), TEXT)
+    },
     /** The same parent's other tab, at the questionnaire. */
     async beside() {
       const u = await reader(place, { context })
@@ -625,6 +665,40 @@ const scenarios = {
     await t.nowhere()
   },
 
+  async 'E04 handing in while signing out has no answer yet'(t) {
+    await t.start()
+    await t.fill()
+    await t.set('fault=logout:held&times=1')
+    await t.signOut()
+    await t.held()
+    await t.submit.click()
+    await t.says('登录已经过期')
+    await t.set('release=1')
+    await t.says('这份问卷请家长来填', t.gate)
+    await t.leftNothing()
+  },
+
+  async 'E04 signing out while handing in, refused before the page has loaded again'(t) {
+    await t.start()
+    await t.fill()
+    const refuse = await t.stop('**/submissions')
+    const load = await t.stop(`${ORIGIN}/questionnaire/`)
+    await t.submit.click()
+    await refuse.asked
+    // The click itself waits for the page to have loaded again.
+    const leaving = t.signOut()
+    // Signed out, and the page on its way again: only now does the school get the answers, and refuse them.
+    await load.asked
+    const refused = t.page.waitForResponse((r) => r.url().endsWith('/submissions') && r.status() === 401)
+    refuse.go()
+    await (await refused).finished()
+    await new Promise((r) => setTimeout(r, 300))
+    load.go()
+    await leaving
+    await t.says('这份问卷请家长来填', t.gate)
+    await t.leftNothing()
+  },
+
   async 'J1 back, forward and reload, the same parent'(t) {
     await t.start()
     await t.fill()
@@ -679,6 +753,56 @@ const scenarios = {
     await t.nowhere()
     await t.ready()
     await t.nowhere()
+  },
+
+  async 'J1 back to a page left before it heard who was signed in'(t) {
+    for (const answered of ['while away', 'once back']) {
+      await t.signIn(JIA, '/')
+      await t.set('fault=me:held&times=1')
+      await t.open()
+      await t.held()
+      await t.open('/login/')
+      await t.page.locator('[data-step="done"] [data-sign-out]').click()
+      await t.page.getByText('已经退出。').waitFor()
+      await t.signIn(YI, '')
+      await t.page.locator('[data-step="done"]').waitFor()
+      if (answered === 'while away') await t.set('release=1')
+      await t.back()
+      await t.kept()
+      const email = t.page.locator('.wide-account [data-account-email]')
+      assert.notEqual(await email.textContent(), JIA, answered)
+      if (answered === 'once back') await t.set('release=1')
+      await t.ready()
+      await t.page.waitForTimeout(300)
+      assert.equal(await email.textContent(), YI, answered)
+      await t.signOut()
+      await t.signedOut()
+    }
+  },
+
+  async 'J1 the address goes from the top bar as the page is left'(t) {
+    const emails = async () => (await t.page.locator('[data-account-email], [data-signed-in]').allTextContents()).join(' ')
+    for (const path of ['/questionnaire/', '/login/', '/wall/']) {
+      await t.signIn(JIA, '/')
+      await t.open(path)
+      await t.page.waitForFunction((e) => document.querySelector('.wide-account [data-account-email]').textContent === e, JIA)
+      await t.open(path === '/login/' ? '/login/?next=%2F' : '/login/')
+      await t.page.locator('[data-step="done"] [data-sign-out]').click()
+      await t.page.getByText('已经退出。').waitFor()
+      await t.signIn(YI, '')
+      await t.page.locator('[data-step="done"]').waitFor()
+      // Who is signed in now is not known yet: nobody is named.
+      await t.set('fault=me:held&times=1')
+      await t.back()
+      await t.held()
+      await t.kept()
+      assert(!(await emails()).includes(JIA), path)
+      await t.set('release=1')
+      await t.page.waitForFunction((e) => document.querySelector('.wide-account [data-account-email]').textContent === e, YI)
+      assert(!(await emails()).includes(JIA), path)
+      await t.signOut()
+      await t.signedOut()
+    }
   },
 
   async 'A05 another parent in another tab'(t) {
@@ -960,7 +1084,14 @@ for (const [fault, then] of [['lost', '登录已经过期'], ['hang', '学校已
       assert.equal(await t.text.inputValue(), TEXT)
       if (!again) {
         await t.submit.click()
-        return t.says(then)
+        await t.says(then)
+        if (fault === 'hang') return
+        // The school did sign out, but its word was lost: a sign-in that ran out, as far as the page can tell.
+        await t.signIn(JIA)
+        await t.ready()
+        assert.equal(await t.text.inputValue(), TEXT)
+        assert(await t.option('满意').isChecked())
+        return assert.equal(await t.count(), 0, 'not handed in by itself')
       }
       if (fault === 'lost') await t.shot('sign-out-no-answer')
       await card.locator('[data-sign-out]').click()

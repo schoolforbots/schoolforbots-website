@@ -26,7 +26,15 @@ export function mountParentAccounts(): void {
     }
   })
   void account(sources())
-  // Back to a page the browser kept as it was: somebody may have signed out, or in, meanwhile.
+  // Back to a page the browser kept as it was: somebody may have signed out, or in, meanwhile. So nobody is named from
+  // the moment the page is left until the school has said who it is now.
+  window.addEventListener('pagehide', () => {
+    for (const b of blocks) {
+      b.querySelector<HTMLElement>('[data-account-out]')!.hidden = false
+      b.querySelector<HTMLElement>('[data-account-in]')!.hidden = true
+      for (const e of b.querySelectorAll('[data-account-email]')) e.textContent = ''
+    }
+  })
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) void account(sources(), true)
   })

@@ -81,7 +81,71 @@ describe('what the page knows of who is signed in', () => {
   })
 })
 
+describe('a page left, and come back to', () => {
+  const leave = () => window.dispatchEvent(new Event('pagehide'))
+  const comeBack = () => window.dispatchEvent(new Event('pageshow'))
+  const later = () => new Promise((r) => setTimeout(r, 10))
+  const other: Account = { signedIn: true, email: 'b@example.com', children: [] }
+
+  it.each(['while it is away', 'once it is back'])('does not believe what it asked before, answered %s', async (when) => {
+    let answer!: (r: Response) => void
+    const { account, watchAccount } = await load()
+    const told: Account[] = []
+    watchAccount((a) => told.push(a))
+    const first = account({ ...src, fetch: () => new Promise<Response>((r) => (answer = r)) })
+    const late = () => answer(new Response(JSON.stringify((inn() as [number, unknown])[1]), { status: 200 }))
+    leave()
+    if (when === 'while it is away') late()
+    await later()
+    expect(told).toEqual([])
+    replies[me] = [200, { email: 'b@example.com', children: [] }]
+    comeBack()
+    const again = account(src, true)
+    if (when === 'once it is back') late()
+    expect(await again).toEqual(other)
+    // Whoever asked before is told who it is now; the school is asked once.
+    expect(await first).toEqual(other)
+    await later()
+    expect(told).toEqual([other])
+    expect(asked).toEqual([me])
+  })
+
+  it('does not take a sign-in answered after it was left', async () => {
+    let answer!: (r: Response) => void
+    const { signIn, watchAccount } = await load()
+    const told: Account[] = []
+    watchAccount((a) => told.push(a))
+    const signing = signIn({ ...src, fetch: () => new Promise<Response>((r) => (answer = r)) }, 'a@example.com', '123456')
+    leave()
+    comeBack()
+    answer(new Response(JSON.stringify((inn() as [number, unknown])[1]), { status: 200 }))
+    await signing
+    await later()
+    expect(told).toEqual([])
+  })
+})
+
 describe('signing out', () => {
+  it.each<[string, Reply, boolean]>([
+    ['done', [204, null], true],
+    ['refused', [429, { error: { code: 'rate_limited' } }], false],
+    ['no answer', 'lost', false],
+  ])('%s: what was put aside while it had no answer goes only when it is done', async (_, reply, gone) => {
+    replies['/v1/parent/logout'] = reply
+    const { signIn, signOut, signedOutHere } = await load()
+    const leaving = signOut(src)
+    sessionStorage.setItem('sfb-questionnaire', '{}')
+    expect(signedOutHere()).toBe(false)
+    await leaving
+    expect(sessionStorage.length).toBe(gone ? 0 : 1)
+    expect(signedOutHere()).toBe(gone)
+    // It holds for this once: signed in again, a sign-in that runs out is one.
+    replies['/v1/parent/login'] = inn()
+    await signIn(src, 'a@example.com', '123456')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(signedOutHere()).toBe(false)
+  })
+
   it.each<[string, Reply, string | null]>([
     ['done', [204, null], null],
     ['refused', [403, { error: { code: 'forbidden_origin' } }], '没有退出成功，过一会儿再点一次。'],
