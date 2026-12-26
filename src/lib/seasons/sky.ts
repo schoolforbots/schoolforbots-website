@@ -1,12 +1,11 @@
 // The falling seasons behind the homepage: cherry petals in spring, leaves in
-// summer, ginkgo leaves in autumn and snow in winter, in the dark theme with a
-// faint wash of the season's colour. One season at a time; it changes with the scroll position.
-import { PARTICLES, WASH, type Theme } from './palette'
+// summer, ginkgo leaves in autumn and snow in winter. One season at a time; it
+// changes with the scroll position.
+import { PARTICLES, type Theme } from './palette'
 import { seasonAt, type Season } from './season'
 
 const FADE_IN = 0.6 // seconds
 const FADE_OUT = 0.45
-const WASH_TIME = 0.6
 const SPRITE = 64 // px square that each shape is drawn into once
 const UNIT = 48 // px of the shape's unit box inside a sprite, leaving room for the soft edge
 
@@ -48,8 +47,6 @@ interface Particle {
   leaving: boolean
 }
 
-type Wash = [number, number, number, number]
-const CLEAR: Wash = [0, 0, 0, 0]
 type Sprites = Record<Season | 'flake', HTMLCanvasElement[]>
 
 // ---------- shapes, in a unit box centred on 0,0 ----------
@@ -230,9 +227,6 @@ export function mountSeasons(canvas: HTMLCanvasElement): void {
   let t = 0
   // set on the first frame, once the browser has restored the scroll position or followed a #link
   let season: Season | null = null
-  let washFrom: Wash = [0, 0, 0, 0]
-  let wash: Wash = [0, 0, 0, 0]
-  let washT = 0
 
   function resize() {
     dpr = Math.min(devicePixelRatio || 1, 2)
@@ -276,8 +270,6 @@ export function mountSeasons(canvas: HTMLCanvasElement): void {
   function enter(s: Season, delay: number) {
     for (const p of parts) p.leaving = true
     for (let i = 0; i < count; i++) parts.push(spawn(s, delay))
-    washFrom = [...wash]
-    washT = 0
   }
 
   function step(dt: number) {
@@ -293,11 +285,6 @@ export function mountSeasons(canvas: HTMLCanvasElement): void {
       enter(next, season ? FADE_OUT / 2 : 0)
       season = next
     }
-
-    washT = Math.min(1, washT + dt / WASH_TIME)
-    const ease = 1 - (1 - washT) ** 3
-    const goal = theme() === 'dark' ? WASH[next] : CLEAR
-    wash = washFrom.map((v, i) => v + (goal[i] - v) * ease) as Wash
 
     for (const p of parts) {
       p.y += p.vy * dt - dy * (0.15 + 0.35 * p.z)
@@ -326,11 +313,6 @@ export function mountSeasons(canvas: HTMLCanvasElement): void {
     const set = sprites[theme()]
     ctx!.setTransform(1, 0, 0, 1, 0, 0)
     ctx!.clearRect(0, 0, canvas.width, canvas.height)
-    const [r, g, b, a] = wash
-    if (a > 0) {
-      ctx!.fillStyle = `rgb(${r} ${g} ${b} / ${a})`
-      ctx!.fillRect(0, 0, canvas.width, canvas.height)
-    }
     for (const p of parts) {
       const alpha = Math.max(0, Math.min(1, p.alpha)) * (0.6 + 0.4 * p.z)
       if (alpha <= 0) continue

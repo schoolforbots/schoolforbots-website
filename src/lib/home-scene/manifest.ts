@@ -25,9 +25,38 @@ interface Strip {
   y: number
 }
 
+/** A strip of the lights: `stars` go on the sky, the others on a layer, first its `glow` and then the lit windows, its `core`. */
+export interface LightStrip extends Omit<Strip, 'layer'> {
+  layer: Layer | 'sky'
+  kind: 'stars' | 'glow' | 'core'
+}
+
+/** What takes the place of one glow inside `rect` while the canvas is at most `maxViewWidth` wide. */
+export interface Edge {
+  layer: Layer
+  kind: 'glow'
+  maxViewWidth: number
+  rect: [x: number, y: number, width: number, height: number]
+  sheetAt: [x: number, y: number]
+}
+
+interface Glow {
+  center: [number, number]
+  falloff: number
+  amount: number
+}
+
 interface SetSky {
   dayLimit: number
-  sun: { center: [number, number]; radius: number; falloff: number; amount: number }
+  nightLimit: number
+  sun: Glow & { radius: number }
+  moonGlow: Glow
+}
+
+/** How day's colours become night's: times `scale`, plus `add`, the latter out of 255. */
+export interface Tone {
+  scale: Rgb
+  add: Rgb
 }
 
 /** `P` is a picture: with its size and SHA-256 in the file, only its address on the page. */
@@ -37,8 +66,10 @@ interface SceneSet<P> {
   travelUnit: number
   travel: Record<Layer, number>
   strips: Strip[]
+  lights: LightStrip[]
+  edge?: Edge
   sky: SetSky
-  images: Record<Season | 'hero', P>
+  images: Record<Season | 'hero' | 'lights', P>
 }
 
 interface Tablet<P> {
@@ -63,8 +94,16 @@ export interface Frame {
 interface Scene<P> {
   frame: Frame
   sets: Record<SetName, SceneSet<P>> & { tablet: Tablet<P> }
-  sky: { dither: number[][]; dayStep: number; glowRadius: number; seasons: Record<Season, { day: [Rgb, Rgb]; sunlight: Rgb }> }
-  veil: { day: Rgb; opacity: number; fadeFromWidth: number; solidHalfWidth: number; clearHalfWidth: number }
+  sky: {
+    dither: number[][]
+    dayStep: number
+    nightStep: number
+    glowRadius: number
+    seasons: Record<Season, { day: [Rgb, Rgb]; night: [Rgb, Rgb]; sunlight: Rgb }>
+    moonlight: Rgb
+  }
+  night: { selfMultiply: number; gain: number; offset: number; seasons: Record<Season, Tone>; haze: Record<Layer, number>; hero: Tone }
+  veil: { day: Rgb; night: Rgb; opacity: number; fadeFromWidth: number; solidHalfWidth: number; clearHalfWidth: number }
 }
 
 /** What the page's script draws the campus by. */
@@ -73,9 +112,7 @@ export type SceneConfig = Scene<string>
 type Still = { heroNight: Picture; static: Picture }
 /** The whole file, as far as this site reads it. */
 export type Manifest = Scene<Picture> & {
-  sets: Record<SetName | 'tablet', { images: Still }> & Record<SetName, { images: { lights: Picture } }>
-  sky: { seasons: { spring: { night: [Rgb, Rgb] } } }
-  veil: { night: Rgb }
+  sets: Record<SetName | 'tablet', { images: Still }>
 }
 
 const VERSION = 1
@@ -96,6 +133,22 @@ export function readManifest(data: unknown): Manifest {
     return mark !== undefined && number(p?.bytes) && /^[0-9a-f]{64}$/.test(p?.sha256 ?? '') && p!.sha256.startsWith(mark)
   }
 
+  /** Every glow comes before the lit windows of its layer, and lies on that layer's strip. */
+  const lights = (set: string) => (v: unknown) => {
+    if (!Array.isArray(v) || v[0]?.kind !== 'stars' || v[0].layer !== 'sky') return false
+    const strips = at(`sets.${set}.strips`) as Strip[]
+    return v.slice(1).every((l: LightStrip, i) => {
+      const under = strips.find((s) => s.layer === l?.layer)
+      return (
+        under !== undefined && under.layer !== 'cloud' && l.y >= under.y && l.y + l.height <= under.y + under.height &&
+        (l.kind === 'glow' ? !v.slice(1, i + 1).some((o: LightStrip) => o.layer === l.layer) : l.kind === 'core')
+      )
+    })
+  }
+  const tone = (path: string) => {
+    for (const key of ['scale', 'add']) need(`${path}.${key}`, numbers(3))
+  }
+
   need('version', (v) => v === VERSION)
   for (const key of ['phoneMaxWidth', 'tabletMaxWidth', 'phoneBase', 'minScale', 'fullWidth', 'fullHeight', 'shortHeight', 'shortMinScale'])
     need(`frame.${key}`, number)
@@ -106,21 +159,32 @@ export function readManifest(data: unknown): Manifest {
     for (const layer of LAYERS) need(`sets.${set}.travel.${layer}`, number)
     need(`sets.${set}.strips`, (v) => Array.isArray(v) && v.map((s) => s?.layer).join() === ['cloud', ...LAYERS].join())
     for (let i = 0; i <= LAYERS.length; i++) for (const key of ['sheetY', 'height', 'y']) need(`sets.${set}.strips.${i}.${key}`, number)
-    need(`sets.${set}.sky.dayLimit`, number)
+    need(`sets.${set}.lights`, lights(set))
+    for (const i of (at(`sets.${set}.lights`) as LightStrip[]).keys()) for (const key of ['sheetY', 'height', 'y']) need(`sets.${set}.lights.${i}.${key}`, number)
+    for (const key of ['dayLimit', 'nightLimit']) need(`sets.${set}.sky.${key}`, number)
+    need(`sets.${set}.sky.moonGlow.center`, numbers(2))
+    for (const key of ['falloff', 'amount']) need(`sets.${set}.sky.moonGlow.${key}`, number)
     need(`sets.${set}.sky.sun.center`, numbers(2))
     for (const key of ['radius', 'falloff', 'amount']) need(`sets.${set}.sky.sun.${key}`, number)
     for (const name of [...SEASONS, 'hero', 'lights']) need(`sets.${set}.images.${name}`, picture)
   }
+  need('sets.desktop.edge', (v) => (at('sets.desktop.lights') as LightStrip[]).some((l) => l.kind === 'glow' && l.layer === (v as Edge | undefined)?.layer && l.kind === (v as Edge).kind))
+  need('sets.desktop.edge.maxViewWidth', number)
+  need('sets.desktop.edge.rect', numbers(4))
+  need('sets.desktop.edge.sheetAt', numbers(2))
   for (const key of ['onlyAtScale', 'centerBelow', 'heroDrop', 'left.sky', ...LAYERS.map((l) => `left.${l}`)]) need(`sets.tablet.${key}`, number)
   need('sets.tablet.images.hero', picture)
   for (const set of ['desktop', 'tablet', 'phone']) for (const name of ['heroNight', 'static']) need(`sets.${set}.images.${name}`, picture)
   need('sky.dither', (v) => Array.isArray(v) && v.length === 4 && v.every(numbers(4)))
-  for (const key of ['dayStep', 'glowRadius']) need(`sky.${key}`, number)
+  for (const key of ['dayStep', 'nightStep', 'glowRadius']) need(`sky.${key}`, number)
   for (const season of SEASONS) {
-    need(`sky.seasons.${season}.day`, colours)
+    for (const key of ['day', 'night']) need(`sky.seasons.${season}.${key}`, colours)
     need(`sky.seasons.${season}.sunlight`, numbers(3))
   }
-  need('sky.seasons.spring.night', colours)
+  need('sky.moonlight', numbers(3))
+  for (const key of ['selfMultiply', 'gain', 'offset', ...LAYERS.map((l) => `haze.${l}`)]) need(`night.${key}`, number)
+  for (const season of SEASONS) tone(`night.seasons.${season}`)
+  tone('night.hero')
   for (const key of ['day', 'night']) need(`veil.${key}`, numbers(3))
   for (const key of ['opacity', 'fadeFromWidth', 'solidHalfWidth', 'clearHalfWidth']) need(`veil.${key}`, number)
   return data as Manifest
@@ -133,14 +197,14 @@ export function picturesOf({ sets }: Manifest): Picture[] {
 }
 
 /** The part the page's script needs. The page carries it, so it is only that. */
-export function pageConfig({ frame, sets, sky, veil }: Manifest): SceneConfig {
-  const set = ({ size, approved, travelUnit, travel, strips, sky: { dayLimit, sun }, images }: SceneSet<Picture>): SceneSet<string> => ({
-    size, approved, travelUnit, travel, strips,
-    sky: { dayLimit, sun },
-    images: Object.fromEntries([...SEASONS, 'hero' as const].map((name) => [name, `/${images[name].src}`])) as Record<Season | 'hero', string>,
+export function pageConfig({ frame, sets, sky, night, veil }: Manifest): SceneConfig {
+  const set = ({ size, approved, travelUnit, travel, strips, lights, edge, sky: { dayLimit, nightLimit, sun, moonGlow }, images }: SceneSet<Picture>): SceneSet<string> => ({
+    size, approved, travelUnit, travel, strips, lights, edge,
+    sky: { dayLimit, nightLimit, sun, moonGlow },
+    images: Object.fromEntries([...SEASONS, 'hero' as const, 'lights' as const].map((name) => [name, `/${images[name].src}`])) as Record<Season | 'hero' | 'lights', string>,
   })
   const { onlyAtScale, left, centerBelow, heroDrop, images } = sets.tablet
-  const seasons = Object.fromEntries(SEASONS.map((s) => [s, { day: sky.seasons[s].day, sunlight: sky.seasons[s].sunlight }]))
+  const { selfMultiply, gain, offset, seasons, haze, hero } = night
   return {
     frame,
     sets: {
@@ -148,7 +212,8 @@ export function pageConfig({ frame, sets, sky, veil }: Manifest): SceneConfig {
       phone: set(sets.phone),
       tablet: { onlyAtScale, left, centerBelow, heroDrop, images: { hero: `/${images.hero.src}` } },
     },
-    sky: { dither: sky.dither, dayStep: sky.dayStep, glowRadius: sky.glowRadius, seasons: seasons as SceneConfig['sky']['seasons'] },
-    veil: { day: veil.day, opacity: veil.opacity, fadeFromWidth: veil.fadeFromWidth, solidHalfWidth: veil.solidHalfWidth, clearHalfWidth: veil.clearHalfWidth },
+    sky,
+    night: { selfMultiply, gain, offset, seasons, haze, hero },
+    veil,
   }
 }

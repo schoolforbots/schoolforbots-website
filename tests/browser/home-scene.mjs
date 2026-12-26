@@ -1,12 +1,13 @@
 // The campus behind the homepage in the computer's own Chrome (or Edge), against the mock school: what it downloads,
-// where everything lies, and that it comes and goes with the theme and the motion setting.
+// where everything lies, that day turns to night and back, and what is left when pictures do not come.
 //   PUBLIC_SCHOOL_API=http://localhost:4352 npm run build && npm run test:home-scene
 //   npm run test:home-scene -- weighs        # only the scenarios with this in their name
 //   npm run test:home-scene -- --edge        # in Edge
 //
 // For reading it by hand, in the console of the page:
 //   document.querySelector('[data-scene-view]').scene()
-// gives the set of pictures (desktop or phone), how much larger they are drawn, the progress down the page (0 to 1),
+// gives the set of pictures (desktop or phone), how much larger they are drawn, whether it is day or night, whether the
+// lights are on, the progress down the page (0 to 1),
 // the season with how much of the next is mixed in, and where each layer's strip and the family are, in page pixels
 // from the window's top left corner; null while the campus is not shown. To see the campus alone, add this style:
 //   body *{visibility:hidden!important}[data-home-scene],[data-home-scene] *{visibility:visible!important}
@@ -104,22 +105,26 @@ function same(a, b) {
 const { desktop, tablet, phone } = manifest.sets
 const scenarios = {}
 for (const [name, options] of Object.entries(WINDOWS)) {
-  scenarios[`weighs, ${name}, by day`] = async ({ browser }) => {
-    const t = await opened(browser, options)
-    const weigh = await weighed(t)
-    await t.home()
-    await t.through()
-    assert.ok(weigh() > 100_000)
-    const set = name === 'phone' ? phone : desktop
-    const family = name === 'computer' ? desktop : tablet
-    assert.deepEqual(t.pictures().sort(), [...srcs(set, SEASONS), ...srcs(family, ['hero'])].sort())
-    assert.deepEqual(t.problems, [])
-    await t.page.screenshot({ path: `${shots}${name}.png` })
-    await t.context.close()
+  const set = name === 'phone' ? phone : desktop
+  const family = name === 'computer' ? desktop : tablet
+  for (const [when, theme, sheets] of [['by day', 'light', SEASONS], ['at night', 'dark', [...SEASONS, 'lights']]]) {
+    scenarios[`weighs, ${name}, ${when}`] = async ({ browser }) => {
+      const t = await opened(browser, options, theme)
+      const weigh = await weighed(t)
+      await t.home()
+      await t.through()
+      assert.ok(weigh() > 100_000)
+      assert.deepEqual(t.pictures().sort(), [...srcs(set, sheets), ...srcs(family, ['hero'])].sort())
+      const scene = await t.scene()
+      assert.deepEqual([scene.theme, scene.lit], theme === 'dark' ? ['night', true] : ['day', false])
+      assert.deepEqual(t.problems, [])
+      await t.page.screenshot({ path: `${shots}${name}-${theme}.png` })
+      await t.context.close()
+    }
   }
-  for (const [when, more, theme] of [['at night', {}, 'dark'], ['with reduced motion', { reducedMotion: 'reduce' }, 'light']]) {
-    scenarios[`weighs, ${name}, ${when}: nothing yet`] = async ({ browser }) => {
-      const t = await opened(browser, { ...options, ...more }, theme)
+  for (const theme of ['light', 'dark']) {
+    scenarios[`weighs, ${name}, ${theme}, with reduced motion: nothing yet`] = async ({ browser }) => {
+      const t = await opened(browser, { ...options, reducedMotion: 'reduce' }, theme)
       const weigh = await weighed(t)
       await t.home()
       await t.through()
@@ -199,55 +204,232 @@ scenarios['a turned phone gets the other pictures'] = async ({ browser }) => {
   await Promise.all([t, straight].map((v) => v.context.close()))
 }
 
-scenarios['comes and goes with the theme and the motion setting'] = async ({ browser }) => {
-  const t = await opened(browser, WINDOWS.computer, 'dark')
+/** The switch between day and night, which on a phone is in the menu. */
+async function press(t) {
+  const [button, menu] = [t.page.locator('sfb-theme-toggle button:visible').first(), t.page.locator('.menu-button')]
+  const inMenu = await menu.isVisible()
+  if (inMenu) await menu.click()
+  await button.click()
+  if (inMenu) await menu.click()
+}
+const isIn = (t, theme, lit) => t.page.waitForFunction(([theme, lit]) => {
+  const s = document.querySelector('[data-scene-view]').scene()
+  return s?.theme === theme && s.lit === lit
+}, [theme, lit])
+/** What is on the canvas, `rows` of it from the bottom: how light it is on average, and the share of dots that stand out from the one before, which in a sky alone none do. */
+const seen = (t, rows = 1) =>
+  t.page.evaluate((rows) => {
+    const canvas = document.querySelector('[data-scene-view]')
+    const copy = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height }).getContext('2d')
+    copy.drawImage(canvas, 0, 0)
+    const from = Math.floor(canvas.height * (1 - rows))
+    const { data } = copy.getImageData(0, from, canvas.width, canvas.height - from)
+    let [sum, edges] = [0, 0]
+    for (let i = 0; i < data.length; i += 4) {
+      sum += data[i] + data[i + 1] + data[i + 2]
+      if (i && Math.abs(data[i] - data[i - 4]) + Math.abs(data[i + 1] - data[i - 3]) + Math.abs(data[i + 2] - data[i - 2]) > 24) edges++
+    }
+    return { light: sum / data.length / 0.75, edges: (edges * 4) / data.length }
+  }, rows)
+
+for (const name of ['computer', 'phone']) {
+  scenarios[`day turns to night and back, ${name}`] = async ({ browser }) => {
+    const t = await opened(browser, WINDOWS[name])
+    const set = name === 'phone' ? phone : desktop
+    await t.home()
+    const lights = `/${set.images.lights.src}`
+    await until(() => t.pictures().length === 5, 'not every picture was asked for')
+    assert.ok(!t.pictures().includes(lights), 'the lights by day')
+    const { asked, go } = await t.stop(`**${lights}`)
+    const day = await t.to(0.4)
+    const byDay = await seen(t)
+    await press(t)
+    await asked
+    await isIn(t, 'night', false)
+    same(await t.scene(), day)
+    const unlit = await seen(t)
+    assert.ok(unlit.light < byDay.light / 2, `as dark as night: ${unlit.light} after ${byDay.light}`)
+    go()
+    await isIn(t, 'night', true)
+    same(await t.scene(), day)
+    assert.ok((await seen(t)).light > unlit.light, 'the lights are on')
+    await press(t)
+    await isIn(t, 'day', false)
+    assert.deepEqual(await seen(t), byDay, 'the same day as before')
+    await press(t)
+    await isIn(t, 'night', true)
+    assert.equal(t.pictures().length, 6, 'nothing is downloaded twice')
+    await t.page.reload()
+    await isIn(t, 'night', true)
+    assert.deepEqual(t.problems, [])
+    await t.context.close()
+  }
+}
+
+scenarios['the campus changes together with the theme, not a frame later'] = async ({ browser }) => {
+  const t = await opened(browser, WINDOWS.computer)
   await t.home()
-  assert.deepEqual(t.pictures(), [])
+  const themes = await t.page.evaluate(async () => {
+    const out = []
+    for (const theme of ['dark', 'light']) {
+      document.documentElement.dataset.theme = theme
+      await Promise.resolve()
+      out.push(document.querySelector('[data-scene-view]').scene().theme)
+    }
+    return out
+  })
+  assert.deepEqual(themes, ['night', 'day'])
+  await t.context.close()
+}
+
+scenarios['comes and goes with the motion setting'] = async ({ browser }) => {
+  const t = await opened(browser, { ...WINDOWS.computer, reducedMotion: 'reduce' }, 'dark')
+  await t.home()
   const shown = async (yes) => {
     await t.page.waitForFunction((yes) => Boolean(document.querySelector('[data-scene-view]').scene()?.hero) === yes, yes)
     assert.equal(await t.page.locator('[data-home-scene]').isVisible(), yes)
     const wash = await t.page.evaluate(() => getComputedStyle(document.querySelector('.hero'), '::before').display)
     assert.equal(wash === 'none', yes, 'the plain ground is there when the campus is not')
   }
-  const toggle = () => t.page.locator('sfb-theme-toggle button:visible').first().click()
-  await shown(false)
-  await toggle()
-  await shown(true)
-  await until(() => t.pictures().length === 5, 'not every picture was asked for')
-  const half = await t.to(0.5)
-  await toggle()
-  await shown(false)
-  await toggle()
-  await shown(true)
-  same(await t.scene(), half)
   /** Sets it, and waits for the page to have been told, which comes a little after a media query says so. */
   const motion = async (reducedMotion) => {
     await t.page.evaluate(() => void (window.told = new Promise((r) => matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', r, { once: true }))))
     await t.page.emulateMedia({ reducedMotion })
     await t.page.evaluate(() => window.told.then(() => {}))
   }
+  await shown(false)
+  assert.deepEqual(t.pictures(), [])
+  await motion('no-preference')
+  await shown(true)
+  await isIn(t, 'night', true)
+  await until(() => t.pictures().length === 6, 'not every picture was asked for')
   await motion('reduce')
   await shown(false)
+  await press(t)
   await t.to(0.9)
   await motion('no-preference')
   await shown(true)
+  await isIn(t, 'day', false)
   near((await t.scene()).progress, 0.9, 0.001, 'where the reader is by then')
-  assert.equal(t.pictures().length, 5, 'nothing is downloaded twice')
+  assert.equal(t.pictures().length, 6, 'nothing is downloaded twice')
   assert.deepEqual(t.problems, [])
   await t.context.close()
 }
 
-scenarios['without its pictures the page is whole'] = async ({ browser }) => {
-  const t = await opened(browser, WINDOWS.computer)
-  await t.page.route('**/home-scene/*', (r) => r.abort())
-  await t.home()
-  await t.through()
-  assert.equal((await t.scene()).hero, null)
-  assert.deepEqual(t.problems, [])
-  await t.context.close()
+const MIDDLES = { spring: 0.1, summer: 0.375, autumn: 0.625, winter: 0.9 }
+for (const [name, theme] of [['computer', 'light'], ['computer', 'dark'], ['phone', 'light'], ['phone', 'dark']]) {
+  scenarios[`one picture does not come, ${name}, ${theme}`] = async ({ browser }) => {
+    const set = name === 'phone' ? phone : desktop
+    const missing = [...SEASONS, 'hero', ...(theme === 'dark' ? ['lights'] : [])]
+    for (const lost of missing) {
+      const t = await opened(browser, WINDOWS[name], theme)
+      await t.page.route(`**/${set.images[lost].src}`, (r) => r.abort())
+      await t.home()
+      for (const [season, at] of Object.entries(MIDDLES)) {
+        const scene = await t.to(at)
+        assert.equal(scene.season, season)
+        assert.equal(scene.lit, theme === 'dark' && lost !== 'lights')
+        assert.equal(scene.hero === null, lost === 'hero')
+        const { edges } = await seen(t, 0.4)
+        assert.ok(edges > 0.05, `without ${lost}, in ${season}: ${edges}`)
+      }
+      assert.equal(t.pictures().length, missing.length, 'asked for once each')
+      assert.equal(await t.page.evaluate(() => [...document.images].filter((i) => i.closest('[data-home-scene]')).length), 0)
+      assert.deepEqual(t.problems, [])
+      await t.context.close()
+    }
+  }
+  scenarios[`no picture comes, ${name}, ${theme}: only the sky`] = async ({ browser }) => {
+    const t = await opened(browser, WINDOWS[name], theme)
+    await t.page.route('**/home-scene/*', (r) => r.abort())
+    await t.home()
+    await t.through()
+    assert.equal((await t.scene()).hero, null)
+    // The lower end of spring's sky, under the veil.
+    const { edges, light } = await seen(t, 0.2)
+    assert.equal(edges, 0)
+    assert.ok(theme === 'dark' ? light < 100 : light > 200, `${light}`)
+    assert.deepEqual(t.problems, [])
+    await t.context.close()
+  }
 }
 
-await runAll({ scenarios, waits: (name) => /lies|same place/.test(name), shots, file: 'home-scene.mjs', lots: 3 }, async ({ browser, get }) => {
+scenarios['the lights do not come when night falls'] = async ({ browser }) => {
+  for (const options of [WINDOWS.computer, WINDOWS.phone]) {
+    const t = await opened(browser, options)
+    await t.page.route('**/*-lights.*', (r) => r.abort())
+    await t.home()
+    const day = await t.to(0.5)
+    await press(t)
+    await isIn(t, 'night', false)
+    await until(() => t.pictures().some((p) => p.includes('-lights.')), 'the lights were not asked for')
+    await t.page.waitForLoadState('networkidle')
+    same(await t.scene(), day)
+    await press(t)
+    await isIn(t, 'day', false)
+    await press(t)
+    await isIn(t, 'night', false)
+    assert.equal(t.pictures().filter((p) => p.includes('-lights.')).length, 1, 'asked for once')
+    assert.deepEqual(t.problems, [])
+    await t.context.close()
+  }
+}
+
+scenarios['a turned phone keeps its pictures when the others do not come'] = async ({ browser }) => {
+  for (const theme of ['light', 'dark']) {
+    const t = await opened(browser, WINDOWS.phone, theme)
+    await t.page.route('**/desktop-*', (r) => r.abort())
+    await t.home()
+    await t.page.setViewportSize({ width: 844, height: 390 })
+    await until(() => t.pictures().filter((p) => p.includes('/desktop-')).length === (theme === 'dark' ? 5 : 4), 'the others were not asked for')
+    await t.page.waitForLoadState('networkidle')
+    assert.equal((await t.to(0.5)).set, 'phone')
+    const box = await t.page.locator('[data-scene-view]').boundingBox()
+    assert.ok(box.x <= 0 && box.x + box.width >= 844 && box.y <= 0 && box.y + box.height >= 390)
+    assert.ok((await seen(t, 0.4)).edges > 0.05)
+    assert.deepEqual(t.problems, [])
+    await t.context.close()
+  }
+}
+
+scenarios['an open search leaves no strip without the campus'] = async ({ withScrollbars }) => {
+  const browser = await withScrollbars()
+  try {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+      const t = await opened(browser, { viewport }, 'dark')
+      await t.home()
+      /** As painted: the campus is laid out again in the same frame, but only just before it is. */
+      const edges = () =>
+        t.page.evaluate(async () => {
+          for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+          const [box, canvas] = ['[data-home-scene]', '[data-scene-view]'].map((s) => document.querySelector(s).getBoundingClientRect())
+          return { box: box.right, canvas: canvas.right }
+        })
+      const covered = async (right) => {
+        await t.page.waitForFunction((right) => document.querySelector('[data-home-scene]').getBoundingClientRect().right === right, right)
+        const { box, canvas } = await edges()
+        assert.ok(canvas >= box, `the campus ends at ${canvas}, the window at ${box}`)
+      }
+      const before = await t.to(0.5)
+      const narrow = (await edges()).box
+      assert.ok(narrow < viewport.width, 'there is a scrollbar')
+      await covered(narrow)
+      await t.page.locator('button[data-open-modal]').first().click()
+      await t.page.locator('dialog[open]').waitFor()
+      await covered(viewport.width)
+      await t.page.keyboard.press('Escape')
+      await covered(narrow)
+      same(await t.to(0.5), before)
+      assert.deepEqual(t.problems, [])
+      await t.context.close()
+    }
+  } finally {
+    await browser.close()
+  }
+}
+
+// Two at a time, since one scenario has a second browser.
+await runAll({ scenarios, waits: (name) => /lies|same place|one picture/.test(name), shots, file: 'home-scene.mjs', lots: 2 }, async ({ browser, get, withScrollbars }) => {
   await get('/mock/crowd?reset=1')
-  return { ...(await visitor(browser)), browser }
+  return { ...(await visitor(browser)), browser, withScrollbars }
 })

@@ -3,13 +3,17 @@
 // changed; there is no animation of its own.
 import { SEASONS, type Season } from '../seasons/season'
 import { LAYERS, type Layer, type SceneConfig, type SetName } from './manifest'
-import { paintSky, quarterAlpha, quartersOf } from './sky'
+import { nightHero, nightSheet } from './night'
+import { hardlyDiffers, paintSky, partAlpha, partsOf } from './sky'
 import { heroFor, progressAt, risen, seasonMix, setFor, viewOf, type View } from './view'
 
 /** What is on the canvas now; places and sizes in page pixels from the window's top left corner. */
 export interface SceneReading {
   set: SetName
   scale: number
+  theme: 'day' | 'night'
+  /** Whether the lights are on, which they are at night once their picture has come. */
+  lit: boolean
   progress: number
   /** The season, and how much of the next one is mixed in. */
   season: Season
@@ -32,42 +36,61 @@ export function mountHomeScene(box: HTMLElement): void {
   const root = document.documentElement
   const still = matchMedia('(prefers-reduced-motion: reduce)')
   /** The same rule as in HomeScene.astro's styles. While it does not hold, nothing is downloaded or drawn. */
-  const wanted = () => root.dataset.theme !== 'dark' && !still.matches
+  const wanted = () => !still.matches
+  const isDark = () => root.dataset.theme === 'dark'
 
   // Pictures by address: null once one could not be had. It is not asked for again.
   const pictures = new Map<string, HTMLImageElement | null>()
   /** The set on the canvas. A turned phone keeps the old one until the new one can take its place. */
   let set: SetName = setFor(scene, innerWidth)
   let view: View | null = null
+  let laidOut = [0, 0]
   let hero = ''
-  let skies = new Map<number, { clouds: Season | null; sky: HTMLCanvasElement; quarters?: HTMLCanvasElement[] }>()
+  let dark = isDark()
+  let skies = new Map<number, { from: HTMLImageElement | null; sky: HTMLCanvasElement; parts?: HTMLCanvasElement[] }>()
+  /** The seasons' pictures in the night's colours, and what each was made from. */
+  let nights = new Map<Season, { from: unknown[]; sheet: HTMLCanvasElement }>()
   let veil: string | CanvasGradient = ''
   let drawn = ''
   let reading: Pick<SceneReading, 'progress' | 'season' | 'next'> & { up: Record<Layer, number> } | null = null
 
-  const sheet = (season: Season) => pictures.get(scene.sets[set].images[season]) ?? null
+  const pictureOf = (name: Season | 'lights') => pictures.get(scene.sets[set].images[name]) ?? null
   /** The season itself, or the nearest one whose pictures are there. */
   function nearest(season: number): Season | null {
-    const there = SEASONS.filter(sheet)
+    const there = SEASONS.filter(pictureOf)
     const far = (s: Season) => Math.abs(SEASONS.indexOf(s) - season)
     return there.length ? there.reduce((a, b) => (far(b) < far(a) ? b : a)) : null
   }
 
+  /** A season's pictures as the theme has them; only for one that is there. */
+  function sheetOf(season: Season): CanvasImageSource {
+    const picture = pictureOf(season)!
+    if (!dark) return picture
+    const { edge } = scene.sets[set]
+    const lights = pictureOf('lights')
+    const edged = edge !== undefined && view!.cols <= edge.maxViewWidth
+    const from = [picture, lights, edged]
+    let it = nights.get(season)
+    if (!it || from.some((v, i) => v !== it!.from[i])) nights.set(season, (it = { from, sheet: nightSheet(scene, set, season, picture, lights, edged) }))
+    return it.sheet
+  }
+
   function skyOf(season: number) {
     const clouds = nearest(season)
+    const from = dark ? pictureOf('lights') : clouds && pictureOf(clouds)
     let it = skies.get(season)
-    if (it?.clouds !== clouds) it = undefined
-    if (!it) skies.set(season, (it = { clouds, sky: paintSky(scene, view!, SEASONS[season], clouds && sheet(clouds)) }))
+    if (!it || it.from !== from) skies.set(season, (it = { from, sky: paintSky(scene, view!, SEASONS[season], dark, from) }))
     return it
   }
-  const skyQuarters = (season: number) => {
+  const skyParts = (season: number) => {
     const it = skyOf(season)
-    return (it.quarters ??= quartersOf(it.sky))
+    return (it.parts ??= partsOf(it.sky, hardlyDiffers(scene, season, dark)))
   }
 
   function layout() {
     const width = box.clientWidth
     const height = box.clientHeight
+    laidOut = [width, height]
     const was = view
     view = viewOf(scene, set, innerWidth, width, height)
     const { cols, rows, scale } = view
@@ -80,8 +103,8 @@ export function mountHomeScene(box: HTMLElement): void {
     // A phone's pictures only grow with its width: its skies stay good.
     if (!was || ['set', 'cols', 'rows', 'left', 'top'].some((k) => was[k as keyof View] !== view![k as keyof View])) skies = new Map()
 
-    const { day, opacity, fadeFromWidth, solidHalfWidth, clearHalfWidth } = scene.veil
-    const colour = (alpha: number) => `rgb(${day.join(' ')} / ${alpha})`
+    const { [dark ? 'night' : 'day']: tint, opacity, fadeFromWidth, solidHalfWidth, clearHalfWidth } = scene.veil
+    const colour = (alpha: number) => `rgb(${tint.join(' ')} / ${alpha})`
     veil = colour(opacity)
     if (innerWidth >= fadeFromWidth) {
       const middle = width / 2 / scale
@@ -102,11 +125,12 @@ export function mountHomeScene(box: HTMLElement): void {
     if (pictures.get(right)) hero = right
     const picture = pictures.get(hero)
     if (!picture) return
-    if (heroCanvas.dataset.picture !== hero) {
-      heroCanvas.dataset.picture = hero
+    const shown = `${hero} ${dark}`
+    if (heroCanvas.dataset.picture !== shown) {
+      heroCanvas.dataset.picture = shown
       heroCanvas.width = picture.naturalWidth
       heroCanvas.height = picture.naturalHeight
-      heroCtx!.drawImage(picture, 0, 0)
+      heroCtx!.drawImage(dark ? nightHero(scene, picture) : picture, 0, 0)
     }
     // The small one keeps to the page's pixels, except on a phone, where all of the campus grows with the width.
     const scale = view!.set === 'desktop' && hero === scene.sets.tablet.images.hero ? 1 : view!.scale
@@ -128,9 +152,9 @@ export function mountHomeScene(box: HTMLElement): void {
     ctx!.globalAlpha = 1
     ctx!.drawImage(skyOf(season).sky, 0, 0)
     if (next) {
-      skyQuarters(season + 1).forEach((quarter, i) => {
-        ctx!.globalAlpha = quarterAlpha(next, i)
-        ctx!.drawImage(quarter, 0, 0)
+      skyParts(season + 1).forEach((part, i, { length }) => {
+        ctx!.globalAlpha = partAlpha(next, i, length)
+        ctx!.drawImage(part, 0, 0)
       })
     }
     const { strips, approved, size } = scene.sets[set]
@@ -143,10 +167,10 @@ export function mountHomeScene(box: HTMLElement): void {
       const rows = Math.min(height, view.rows - top)
       if (rows <= 0) continue
       ctx!.globalAlpha = 1
-      ctx!.drawImage(sheet(from)!, 0, sheetY, size[0], rows, x, top, size[0], rows)
+      ctx!.drawImage(sheetOf(from), 0, sheetY, size[0], rows, x, top, size[0], rows)
       if (to && to !== from) {
         ctx!.globalAlpha = next
-        ctx!.drawImage(sheet(to)!, 0, sheetY, size[0], rows, x, top, size[0], rows)
+        ctx!.drawImage(sheetOf(to), 0, sheetY, size[0], rows, x, top, size[0], rows)
       }
     }
     ctx!.globalAlpha = 1
@@ -190,20 +214,23 @@ export function mountHomeScene(box: HTMLElement): void {
   async function fetchAll() {
     const name = setFor(scene, innerWidth)
     const heroSrc = heroFor(scene, innerWidth)
-    if (fetching === name + heroSrc) return
-    fetching = name + heroSrc
+    const wants = [name, heroSrc, dark].join()
+    if (fetching === wants) return
+    fetching = wants
     const mine = ++run
     const { images } = scene.sets[name]
     const { season, next } = seasonMix(progressAt(scrollY, root.scrollHeight, box.clientHeight))
     const here = season + next
     const order = [...SEASONS].sort((a, b) => Math.abs(SEASONS.indexOf(a) - here) - Math.abs(SEASONS.indexOf(b) - here))
-    const family = fetchPicture(heroSrc)
+    // The lights are for the night only. Until they come, it is a night without them.
+    const others = [fetchPicture(heroSrc), dark && fetchPicture(images.lights)]
     for (const [i, s] of order.entries()) {
       const there = await fetchPicture(images[s])
-      if (i === 0) await family
+      if (i === 0) await Promise.all(others)
       if (mine !== run) return
       if (there && set !== name) {
         set = name
+        nights = new Map()
         layout()
         draw()
       }
@@ -215,17 +242,24 @@ export function mountHomeScene(box: HTMLElement): void {
       asked.delete(src)
       pictures.delete(src)
     }
-    // The skies ahead, while nothing else is going on, so that no scroll has to wait for one.
-    for (const i of SEASONS.keys()) {
-      await new Promise<unknown>((r) => ('requestIdleCallback' in window ? requestIdleCallback(r) : setTimeout(r, 50)))
-      if (mine !== run) return
-      if (i) skyQuarters(i)
-      else skyOf(i)
+    // What lies ahead, while nothing else is going on, so that no scroll has to wait for it.
+    for (const [i, s] of SEASONS.entries()) {
+      for (const ready of [() => (i ? skyParts(i) : skyOf(i)), () => pictureOf(s) && sheetOf(s)]) {
+        await new Promise<unknown>((r) => ('requestIdleCallback' in window ? requestIdleCallback(r) : setTimeout(r, 50)))
+        if (mine !== run) return
+        ready()
+      }
     }
   }
 
   /** After a change to the window, the theme or the motion setting. */
   function update() {
+    // The other theme's are let go: they take more memory than anything else here.
+    if (dark !== isDark()) {
+      dark = !dark
+      skies = new Map()
+      nights = new Map()
+    }
     if (!wanted()) {
       run++
       fetching = ''
@@ -233,7 +267,7 @@ export function mountHomeScene(box: HTMLElement): void {
       return
     }
     // Nothing on the canvas yet: there is no old set to keep.
-    if (!SEASONS.some(sheet)) set = setFor(scene, innerWidth)
+    if (!SEASONS.some(pictureOf)) set = setFor(scene, innerWidth)
     layout()
     draw()
     void fetchAll()
@@ -252,6 +286,8 @@ export function mountHomeScene(box: HTMLElement): void {
     )
     return {
       set, scale,
+      theme: dark ? 'night' : 'day',
+      lit: dark && pictureOf('lights') !== null,
       progress: reading.progress,
       season: reading.season,
       next: reading.next,
@@ -264,6 +300,10 @@ export function mountHomeScene(box: HTMLElement): void {
   addEventListener('resize', update)
   // The page grows when the school's answers come, and shrinks when a notice is closed.
   new ResizeObserver(ask).observe(root)
+  // An open dialog takes the scrollbar away, which widens the campus and not the window.
+  new ResizeObserver(() => {
+    if (box.clientWidth !== laidOut[0] || box.clientHeight !== laidOut[1]) update()
+  }).observe(box)
   new MutationObserver(update).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
   still.addEventListener('change', update)
   // Back from another tab, from the history, or from the browser having taken the canvas's memory.
@@ -271,6 +311,7 @@ export function mountHomeScene(box: HTMLElement): void {
   document.addEventListener('visibilitychange', () => document.hidden || again())
   canvas.addEventListener('contextrestored', () => {
     skies = new Map()
+    nights = new Map()
     again()
   })
   heroCanvas.addEventListener('contextrestored', () => {

@@ -1,5 +1,5 @@
 // The colours of the homepage seasons. The canvas cannot follow CSS variables,
-// so they live here; the wash is tested for text contrast in tests/unit/seasons.test.ts.
+// so they live here.
 import type { Season } from './season'
 
 export type Theme = 'light' | 'dark'
@@ -45,28 +45,4 @@ export const PARTICLES: Record<Theme, Record<Season, [inner: string, outer: stri
       ['#FFFFFF', '#C9D3DA'],
     ],
   },
-}
-
-/**
- * The see-through colour laid over the page background, as red, green, blue (0 to 255) and alpha (0 to 1). Only in the
- * dark theme: by day the campus behind the page (lib/home-scene/) has the season's colours itself.
- */
-export const WASH: Record<Season, [r: number, g: number, b: number, a: number]> = {
-  spring: [233, 165, 182, 0.06],
-  summer: [111, 158, 82, 0.07],
-  autumn: [249, 160, 63, 0.06],
-  winter: [170, 195, 220, 0.06],
-}
-
-/** The solid colour a wash makes over a solid `#RRGGBB` background. */
-export function washOver(base: string, [r, g, b, a]: [number, number, number, number]): string {
-  const under = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16))
-  return (
-    '#' +
-    [r, g, b]
-      .map((c, i) => Math.round(c * a + under[i] * (1 - a)))
-      .map((c) => c.toString(16).padStart(2, '0'))
-      .join('')
-      .toUpperCase()
-  )
 }

@@ -1,6 +1,6 @@
 ---
 // The campus behind the whole homepage (lib/home-scene/): it scrolls slowly in the distance and faster up close, and
-// goes through the four seasons on the way down. For now it is there by day, for readers who allow motion; at night and
+// goes through the four seasons on the way down, by day and at night. For now it is there for readers who allow motion;
 // with reduced motion the page keeps its plain ground. Without script the page is always in its dark theme, and shows a
 // night of spring that stands still.
 //
@@ -15,15 +15,16 @@ const config = JSON.stringify(pageConfig(manifest))
 
 const rgb = (c: number[], alpha?: number) => `rgb(${c.join(' ')}${alpha === undefined ? '' : ` / ${alpha}`})`
 const [dayTop, dayLow] = sky.seasons.spring.day
-const nightTop = sky.seasons.spring.night[0]
+const [nightTop, nightLow] = sky.seasons.spring.night
 
 // Until the canvas is drawn, and where it cannot be: spring's sky.
 const styles = `
 .home-scene{position:fixed;right:0;bottom:0;left:0;height:100vh;height:100lvh;z-index:-2;display:none;overflow:hidden;pointer-events:none;background:linear-gradient(${rgb(dayTop)},${rgb(dayLow)} 65%)}
 .home-scene canvas{position:absolute;left:0;bottom:0;image-rendering:pixelated}
+:where([data-theme=dark]) .home-scene{background:linear-gradient(${rgb(nightTop)},${rgb(nightLow)} 72%)}
 @media not (prefers-reduced-motion:reduce){
-:root:not([data-theme=dark]) .home-scene{display:block}
-:root:not([data-theme=dark]) .hero::before{display:none}
+.home-scene{display:block}
+.hero::before{display:none}
 }`
 
 // The same places and sizes as lib/home-scene/view.ts works out, --k being its scale.

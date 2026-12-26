@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { SEASONS, seasonAt } from '../../src/lib/seasons/season'
-import { WASH, washOver } from '../../src/lib/seasons/palette'
 
 describe('seasonAt', () => {
   it('splits the page into four seasons, top to bottom', () => {
@@ -32,16 +31,8 @@ describe('seasonAt', () => {
   })
 })
 
-describe('washOver', () => {
-  it('lays a see-through colour over a solid one', () => {
-    expect(washOver('#FFFFFF', [0, 0, 0, 0.5])).toBe('#808080')
-    expect(washOver('#123456', [255, 0, 0, 0])).toBe('#123456')
-    expect(washOver('#000000', [255, 255, 255, 1])).toBe('#FFFFFF')
-  })
-})
-
-// The season's wash lies over the page background, so text there must still be readable.
-describe('contrast over each season', () => {
+// Text with no card under it. The campus is behind it, or, with reduced motion, the page's plain ground.
+describe('contrast of text on the open page', () => {
   const css = readFileSync(fileURLToPath(new URL('../../src/styles/tokens.css', import.meta.url)), 'utf8')
   const block = (selector: string) => {
     const open = css.indexOf('{', css.indexOf(selector))
@@ -49,7 +40,7 @@ describe('contrast over each season', () => {
   }
   const tokens = (body: string) =>
     Object.fromEntries([...body.matchAll(/--sfb-([a-z-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g)].map((m) => [m[1], m[2]]))
-  const dark = tokens(block(":root[data-theme='dark']"))
+  const themes = { light: tokens(block(':root {')), dark: tokens(block(":root[data-theme='dark']")) }
 
   const luminance = (hex: string) => {
     const [r, g, b] = [1, 3, 5]
@@ -62,16 +53,16 @@ describe('contrast over each season', () => {
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
   }
 
-  for (const season of SEASONS) {
-    // By day there is no wash: the campus is behind the page.
-    it.todo(`light, ${season}: 裸字压在校园背景上，段 3 补`)
-    it(`dark, ${season}: text 4.5, large text and graphics 3`, () => {
+  for (const [theme, t] of Object.entries(themes)) {
+    for (const season of SEASONS) {
+      it.todo(`${theme}, ${season}: text 4.5, large text and graphics 3: 裸字压在校园背景上，段 3 补`)
+    }
+    it(`${theme}, on the plain ground: text 4.5, large text and graphics 3`, () => {
       for (const ground of ['bg', 'hero-top']) {
-        const under = washOver(dark[ground], WASH[season])
         for (const ink of ['ink', 'mute', 'link']) {
-          expect(contrast(dark[ink], under), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5)
+          expect(contrast(t[ink], t[ground]), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5)
         }
-        expect(contrast(dark.highlight, under), `highlight on ${ground}`).toBeGreaterThanOrEqual(3)
+        expect(contrast(t.highlight, t[ground]), `highlight on ${ground}`).toBeGreaterThanOrEqual(3)
       }
     })
   }

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import data from '../../../src/data/home-scene.json'
 import { pageConfig, readManifest } from '../../../src/lib/home-scene/manifest'
 import { heroFor, progressAt, risen, seasonMix, setFor, viewOf } from '../../../src/lib/home-scene/view'
-import { quarterAlpha } from '../../../src/lib/home-scene/sky'
 
 const scene = pageConfig(readManifest(data))
 const view = (width: number, height: number) => viewOf(scene, setFor(scene, width), width, width, height)
@@ -74,14 +73,5 @@ describe('the way down', () => {
     expect(risen(scene, 'desktop', 0)).toEqual({ mtn: 0, far: 0, mid: 0, near: 0, fore: 0 })
     expect(risen(scene, 'desktop', 1)).toEqual({ mtn: 25, far: 60, mid: 103, near: 215, fore: 350 })
     expect(risen(scene, 'phone', 0.5)).toEqual({ mtn: 20, far: 55, mid: 100, near: 210, fore: 260 })
-  })
-
-  it('brings the four quarters of a sky in one after another, all from nothing to whole', () => {
-    for (const q of [0, 1, 2, 3]) {
-      expect(quarterAlpha(0, q)).toBe(0)
-      expect(quarterAlpha(1, q)).toBe(1)
-      for (let t = 0; t < 1; t += 0.01) expect(quarterAlpha(t + 0.01, q)).toBeGreaterThanOrEqual(quarterAlpha(t, q) - 1e-9)
-    }
-    expect(quarterAlpha(0.5, 3)).toBeGreaterThan(quarterAlpha(0.5, 0))
   })
 })

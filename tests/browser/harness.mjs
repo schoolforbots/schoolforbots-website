@@ -48,12 +48,12 @@ const closeSite = () => {
   site.close()
 }
 
-/** A browser that finds the school at `host`, this site, and nothing else. */
-const launch = (host) =>
+/** A browser that finds the school at `host`, this site, and nothing else. Playwright hides the scrollbars unless told not to. */
+const launch = (host, scrollbars = false) =>
   chromium.launch({
     channel,
     // Playwright turns off the cache behind Back and Forward; here it is the point.
-    ignoreDefaultArgs: ['--disable-back-forward-cache'],
+    ignoreDefaultArgs: ['--disable-back-forward-cache', ...(scrollbars ? ['--hide-scrollbars'] : [])],
     args: [`--host-resolver-rules=MAP localhost:${BUILT_FOR} ${host}, MAP ${new URL(ORIGIN).host} ${new URL(ORIGIN).host}, MAP * ~NOTFOUND`],
   })
 
@@ -194,7 +194,8 @@ export const lowContrast = (page, root) =>
 /**
  * Runs the scenarios with the word given in their name, `lots` at a time, each lot with a browser and a school of its
  * own, since a fault set at a school is for everybody there. `waits`: those that wait something out, taken first.
- * One not over after `longest` milliseconds has failed. `begin` sets the school as at first and gives what a scenario is run with.
+ * One not over after `longest` milliseconds has failed. `begin` sets the school as at first and gives what a scenario is run with;
+ * `withScrollbars` starts another browser, for the scenario to close, whose scrollbars take up room as on most computers.
  */
 export async function runAll({ scenarios, waits, shots, file, lots, longest = 100_000 }, begin) {
   await mkdir(shots, { recursive: true })
@@ -208,7 +209,7 @@ export async function runAll({ scenarios, waits, shots, file, lots, longest = 10
     if (number === 0) console.log(`${channel} ${browser.version()}`)
     while (waiting.length) {
       const name = waiting.shift()
-      const t = await begin({ browser, get }, name)
+      const t = await begin({ browser, get, withScrollbars: () => launch(host, true) }, name)
       t.page.setDefaultTimeout(8000)
       const from = Date.now()
       try {
