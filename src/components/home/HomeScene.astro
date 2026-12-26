@@ -20,7 +20,8 @@ const rgb = (c: number[], alpha?: number) => `rgb(${c.join(' ')}${alpha === unde
 const [dayTop, dayLow] = sky.seasons.spring.day
 const [nightTop, nightLow] = sky.seasons.spring.night
 
-// Until the canvas is drawn, and where it cannot be: spring's sky.
+// Until the canvas is drawn, and where it cannot be: spring's sky. The canvases have no size until then: growing from
+// the size a canvas starts with would count as the page shifting.
 // The notice of the new name is outside the content, which has a stack of its own and would lay the campus over it.
 // The words of a text button wear their highlighter band as a background, which a border-image would hide: their ground
 // is a box behind them. Other words are drawn above the grounds, since a line's ground reaches the line before it.
@@ -28,7 +29,7 @@ const [nightTop, nightLow] = sky.seasons.spring.night
 const textButton = ':is(.home-section .more,.latest .head)>a .ui-button__label'
 const styles = `
 .home-scene{position:fixed;right:0;bottom:0;left:0;height:100vh;height:100lvh;z-index:-2;overflow:hidden;pointer-events:none;background:linear-gradient(${rgb(dayTop)},${rgb(dayLow)} 65%)}
-.home-scene canvas{position:absolute;left:0;bottom:0;image-rendering:pixelated}
+.home-scene canvas{position:absolute;left:0;bottom:0;width:0;height:0;image-rendering:pixelated}
 :where([data-theme=dark]) .home-scene{background:linear-gradient(${rgb(nightTop)},${rgb(nightLow)} 72%)}
 .hero::before{display:none}
 .rename{position:relative;z-index:1}

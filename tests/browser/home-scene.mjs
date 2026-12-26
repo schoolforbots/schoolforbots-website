@@ -557,6 +557,22 @@ for (const [name, options] of [...Object.entries(WINDOWS), ['small phone', { ...
   }
 }
 
+scenarios['the campus does not count as a shift of the page when it comes'] = async ({ browser }) => {
+  for (const options of [WINDOWS.computer, WINDOWS.phone]) {
+    const t = await opened(browser, options)
+    await t.context.addInitScript(() => {
+      window.shifts = []
+      new PerformanceObserver((list) => {
+        for (const { sources } of list.getEntries()) shifts.push(...sources.map(({ node }) => node).filter((n) => n?.parentElement?.closest('[data-home-scene]')).map((n) => Object.keys(n.dataset).join()))
+      }).observe({ type: 'layout-shift', buffered: true })
+    })
+    await t.home()
+    assert.ok(await t.scene())
+    assert.deepEqual(await t.page.evaluate(() => shifts), [])
+    await t.context.close()
+  }
+}
+
 scenarios['the notice of the new name lies over the campus'] = async ({ browser }) => {
   const t = await opened(browser, WINDOWS.computer)
   await t.home()
