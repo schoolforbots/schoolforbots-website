@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { GROUND, GROUND_OPACITY, groundImage } from '../../src/lib/home-scene/ground'
 import { SEASONS, seasonAt } from '../../src/lib/seasons/season'
-import { WASH, washOver, type Theme } from '../../src/lib/seasons/palette'
 
 describe('seasonAt', () => {
   it('splits the page into four seasons, top to bottom', () => {
@@ -32,16 +32,9 @@ describe('seasonAt', () => {
   })
 })
 
-describe('washOver', () => {
-  it('lays a see-through colour over a solid one', () => {
-    expect(washOver('#FFFFFF', [0, 0, 0, 0.5])).toBe('#808080')
-    expect(washOver('#123456', [255, 0, 0, 0])).toBe('#123456')
-    expect(washOver('#000000', [255, 255, 255, 1])).toBe('#FFFFFF')
-  })
-})
-
-// The season's wash lies over the page background, so text there must still be readable.
-describe('contrast over each season', () => {
+// Text with no card under it lies on the campus, on a ground that lets a little of it through. No picture of any season
+// has a pixel darker than black or lighter than white; what is really there is measured in tests/browser/home-scene.mjs.
+describe('contrast of text on the campus', () => {
   const css = readFileSync(fileURLToPath(new URL('../../src/styles/tokens.css', import.meta.url)), 'utf8')
   const block = (selector: string) => {
     const open = css.indexOf('{', css.indexOf(selector))
@@ -49,33 +42,33 @@ describe('contrast over each season', () => {
   }
   const tokens = (body: string) =>
     Object.fromEntries([...body.matchAll(/--sfb-([a-z-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g)].map((m) => [m[1], m[2]]))
-  const themes: Record<Theme, Record<string, string>> = {
-    light: tokens(block(':root {')),
-    dark: tokens(block(":root[data-theme='dark']")),
-  }
+  const themes = { light: tokens(block(':root {')), dark: tokens(block(":root[data-theme='dark']")) }
 
-  const luminance = (hex: string) => {
-    const [r, g, b] = [1, 3, 5]
-      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+  type Rgb = number[]
+  const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const luminance = (colour: Rgb) => {
+    const [r, g, b] = colour.map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
   }
-  const contrast = (a: string, b: string) => {
+  const contrast = (a: Rgb, b: Rgb) => {
     const [x, y] = [luminance(a), luminance(b)]
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
   }
 
+  it('the ground lets no more than a tenth of what is behind it through', () => {
+    expect(GROUND_OPACITY).toBeGreaterThanOrEqual(0.9)
+    expect(groundImage(GROUND.light)).toContain("fill='rgb(255,253,242)'")
+    expect(groundImage(GROUND.dark)).toContain("fill='rgb(14,20,18)'")
+  })
+
   for (const theme of ['light', 'dark'] as const) {
-    for (const season of SEASONS) {
-      it(`${theme}, ${season}: text 4.5, large text and graphics 3`, () => {
-        const t = themes[theme]
-        for (const ground of ['bg', 'hero-top']) {
-          const under = washOver(t[ground], WASH[theme][season])
-          for (const ink of ['ink', 'mute', 'link']) {
-            expect(contrast(t[ink], under), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5)
-          }
-          expect(contrast(t.highlight, under), `highlight on ${ground}`).toBeGreaterThanOrEqual(3)
-        }
+    for (const [name, pixel] of Object.entries({ darkest: 0, lightest: 255 })) {
+      const under = GROUND[theme].map((c) => c * GROUND_OPACITY + pixel * (1 - GROUND_OPACITY))
+      it(`${theme}, over the ${name} pixel: text 4.5`, () => {
+        for (const ink of ['ink', 'mute', 'link']) expect(contrast(rgb(themes[theme][ink]), under), ink).toBeGreaterThanOrEqual(4.5)
+      })
+      it(`${theme}, over the ${name} pixel: large text and graphics 3`, () => {
+        for (const ink of ['ink', 'highlight']) expect(contrast(rgb(themes[theme][ink]), under), ink).toBeGreaterThanOrEqual(3)
       })
     }
   }

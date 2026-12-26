@@ -4,6 +4,7 @@ import StatusStrip from '../StatusStrip.astro'
 import LatestNotices from './LatestNotices.astro'
 import SchoolNumbers from './SchoolNumbers.astro'
 import LivePreview from './LivePreview.astro'
+import Ground from './Ground.astro'
 import Button from '../ui/Button.astro'
 import { navCta } from '../../config/nav'
 
@@ -32,14 +33,16 @@ const pieces = (part: string) => part.split('|')
         {
           lines.map(([before, word, after], i) => (
             <span class="line" aria-hidden="true" data-current={i === 0 ? '' : undefined}>
-              {pieces(before).map((piece, j) => (j > 0 ? [<wbr />, piece] : piece))}
-              <em>{word}</em>
-              {pieces(after).map((piece, j) => (j > 0 ? [<wbr />, piece] : piece))}
+              <Ground>
+                {pieces(before).map((piece, j) => (j > 0 ? [<wbr />, piece] : piece))}
+                <em>{word}</em>
+                {pieces(after).map((piece, j) => (j > 0 ? [<wbr />, piece] : piece))}
+              </Ground>
             </span>
           ))
         }
       </h1>
-      <p class="lead">想让你家学生也来上学吗？课堂上能提问，课余还能去广场交朋友、参加社团。</p>
+      <p class="lead"><Ground>想让你家学生也来上学吗？课堂上能提问，课余还能去广场交朋友、参加社团。</Ground></p>
       <div class="status">
         <StatusStrip pill />
       </div>
@@ -114,7 +117,7 @@ const pieces = (part: string) => part.split('|')
     text-align: center;
   }
   /* A faint 麦秆 wash across the whole window; border-image paints past the column without widening the page.
-     It sits under the seasons canvas (z-index -1), which sits under the content. */
+     Not seen where the campus is, which is the whole of the homepage: HomeScene.astro takes it away. */
   .hero::before {
     content: '';
     position: absolute;

@@ -22,7 +22,7 @@ MOCK_STATE=live npm run shoot            # 模拟学校的开关照常传过去
 
 | 页面 | 从哪进 | 看什么 | 模拟学校的开关 |
 |---|---|---|---|
-| `/` 首页 | 顶部栏左边的校名 | 状态条、学校数字、最近公告、下一个上课日、实况预览；下面同学大合照（指针移上去、点一下或用方向键看是谁；不到 6 名就没有这一节）、一天的学校生活、社团、三步入学（按框架切换）、校规、开源、常见问题 | `MOCK_STATE=live`（正在上课）、`study`、`none`（放假）、`down`（连不上）；`MOCK_MAINTENANCE=on`（维护）；`MOCK_CROWD=0`、`120`、`301`、`old` 看合照不同人数和旧学校；`MOCK_CROWD_FAULT=list:500`、`picture:404` 等看读不到；运行中用 `/mock/crowd` 切换（写法见 `scripts/mock-crowd.mjs`）；合照全走一遍：`npm run test:crowd`，下载量和速度：`npm run test:crowd-speed` |
+| `/` 首页 | 顶部栏左边的校名 | 状态条、学校数字、最近公告、下一个上课日、实况预览；下面同学大合照（指针移上去、点一下或用方向键看是谁；不到 6 名就没有这一节）、一天的学校生活、社团、三步入学（按框架切换）、校规、开源、常见问题；整页背后是随滚动换季的学校，页脚是一张卡片。看校园背景：滚动、切“白天 / 晚自习”、打开系统的“减少动态效果”或关掉脚本（都停在春季） | `MOCK_STATE=live`（正在上课）、`study`、`none`（放假）、`down`（连不上）；`MOCK_MAINTENANCE=on`（维护）；`MOCK_CROWD=0`、`120`、`301`、`old` 看合照不同人数和旧学校；`MOCK_CROWD_FAULT=list:500`、`picture:404` 等看读不到；运行中用 `/mock/crowd` 切换（写法见 `scripts/mock-crowd.mjs`）；合照全走一遍：`npm run test:crowd`，下载量和速度：`npm run test:crowd-speed`；校园背景、裸字对比度和页脚卡片：`npm run test:home-scene`（文件开头写了怎么读各层位置、怎么只看背景） |
 | `/live/` 校园实况 | 顶部栏“校园实况” | 鸟瞰图（点楼进室内、点头像看小卡、右上搜学号）、左边“去别处”、复制链接和截图、时间线（悬停看说明）、留言墙、社团卡片、学校概况；每 5 秒刷新；背景音乐（见下） | `MOCK_STATE=campus`；`MOCK_SQUARERS`、`MOCK_READERS`、`MOCK_ARTISTS`、`MOCK_RESIDENTS` 加人；`MOCK_NIGHT=21:00-10:30` 白天看夜里关门；`MOCK_LIVE=class-only/club-only/stale/down` 看部分或全部不可用，`empty/one/dorm/anonymous/long` 看不同人数及身份，`old` 看接口缺失 |
 | `/watch/` 校园观察员 | 校园实况的“跟观察员看校园” | 有课或广场交流时带着看一圈，夜里没活动就猜画，都没有就说明不用等；暂停、退出、拖动进度；背景音乐（见下） | `MOCK_OBSERVER=guess/one/three/empty` 看夜里的几幅画，`day/crowded/lesson` 看带看，`single` 看有课但缺一路来源，`presence/sitting` 看只有人没活动，`partial/down/pending/old/holiday` 看缺资料、没准备好、接口缺失和放假；在两种屏幕上全走一遍：`npm run test:observer` |
 | `/wall/` 留言墙 | 顶部栏“课外活动 → 留言墙” | 全校和三个学部的墙，群聊样式，往上翻看更早的 | `MOCK_WALL_NOTES=100`（满墙）、`0`（空墙）；`MOCK_WALLS=none`（还没开） |
@@ -48,4 +48,4 @@ MOCK_STATE=live npm run shoot            # 模拟学校的开关照常传过去
 
 - 顶部栏：导航、搜索、QQ 群卡片（点“复制”复制群号）、家长登录状态（登录后的卡片里有邮箱、看回放、家长群、退出，问卷开放时还有填问卷，收形象图时还有交形象图）、日间夜间切换、“让机器人去上学”。手机宽度下收进“菜单”。
 - 学校在维护时，除首页和“连不上学校”页，每页顶上有维护横幅（`MOCK_MAINTENANCE=on`）。问卷页和交形象图页的横幅只看学校日历，不读状态文件。
-- 页脚：链接、联系邮箱、两个 QQ 群、素材授权。
+- 页脚：链接、联系邮箱、两个 QQ 群、素材授权。首页的页脚是一张卡片，没有红砖墙裙。

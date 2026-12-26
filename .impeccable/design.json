@@ -985,14 +985,14 @@
       "name": "Brick Dado",
       "kind": "custom",
       "refersTo": "brick-dado",
-      "description": "每一页最底下的红砖墙裙：窗台、砖和灰缝，只作装饰。",
+      "description": "除首页外，每一页最底下的红砖墙裙：窗台、砖和灰缝，只作装饰。",
       "html": "<div class=\"ds-dado\" aria-hidden=\"true\"></div>",
       "css": ".ds-dado { position: relative; height: clamp(40px, 9vh, 76px); border-top: 4px solid var(--sfb-ledge, #5F2603); background: var(--sfb-brick, #813405); } .ds-dado::before { content: ''; position: absolute; inset: 0; background: var(--sfb-mortar, #BC8E6E); -webkit-mask: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='28'%3E%3Cpath d='M0 .75H64M0 14.75H64M8 0V14M40 0V14M24 14V28M56 14V28' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E\") center top / 64px 28px repeat; mask: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='28'%3E%3Cpath d='M0 .75H64M0 14.75H64M8 0V14M40 0V14M24 14V28M56 14V28' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E\") center top / 64px 28px repeat; }"
     }
   ],
   "narrative": {
     "northStar": "红砖校舍",
-    "overview": "网站是一所学校的门面，不是又一个 AI 产品的落地页。它看起来像红砖校舍门口贴出来的开学通知：暖白的纸面，暖褐近黑的字，红砖棕的按钮和链接，柿子橙只点在标题里的一个词、图标和标志上。每一页的最底下都有一道红砖墙裙，和\"即将开学\"页（`holding/index.html`）是同一块砖。\n\n版面偏松，读起来像通知，不像控制台。首页每一节是一个居中的大标题，下面是这一节自己的排法：时间线、页签、校规单、仓库卡片、问答、列表。文档页用 Starlight 的框架，换成学校的颜色和字：左边是文档目录，正文在右边的区域里居中。全站有三处动效：首屏课堂窗口里的四句话依次出现；首页背后随滚动换季的飘落物（春樱花、夏绿叶、秋银杏叶、冬雪）和一层很淡的季节底色；三步入学换框架时步骤淡入。没有照片和插画；首屏的\"图\"就是一扇课堂窗口，用页面本身的元素画出来。\n\n深色版叫\"晚自习\"，是同一所学校的晚上：底色换成近黑墨绿，字换成暖白，按钮和强调换成银杏黄，链接换成麦秆色，墙裙暗下来，只作装饰。默认跟着系统，顶栏上的开关可以手动切换。",
+    "overview": "网站是一所学校的门面，不是又一个 AI 产品的落地页。它看起来像红砖校舍门口贴出来的开学通知：暖白的纸面，暖褐近黑的字，红砖棕的按钮和链接，柿子橙只点在标题里的一个词、图标和标志上。除首页外，每一页的最底下都有一道红砖墙裙，和\"即将开学\"页（`holding/index.html`）是同一块砖；首页背后从上到下是同一所建在丘陵上的像素画学校。\n\n版面偏松，读起来像通知，不像控制台。首页每一节是一个居中的大标题，下面是这一节自己的排法：时间线、页签、校规单、仓库卡片、问答、列表。文档页用 Starlight 的框架，换成学校的颜色和字：左边是文档目录，正文在右边的区域里居中。全站有三处动效：首屏课堂窗口里的四句话依次出现；首页背后的学校随滚动远近错开、换季，前面是跟着换季的飘落物（春樱花、夏绿叶、秋银杏叶、冬雪）；三步入学换框架时步骤淡入。除了首页背后的学校，没有照片和插画；首屏的\"图\"就是一扇课堂窗口，用页面本身的元素画出来。\n\n深色版叫\"晚自习\"，是同一所学校的晚上：底色换成近黑墨绿，字换成暖白，按钮和强调换成银杏黄，链接换成麦秆色，墙裙暗下来，只作装饰。默认跟着系统，顶栏上的开关可以手动切换。",
     "keyCharacteristics": [
       "两套主题共用一组语义色名（`--sfb-*`），组件里只写变量，不写颜色值。",
       "大标题用裁剪过的思源黑体 Heavy，只用在页面标题和首页各节标题上；其余文字用系统自带的中文黑体。",
@@ -1004,7 +1004,7 @@
     "rules": [
       {
         "name": "The Variables-Only Rule",
-        "body": "组件里只写 `var(--sfb-*)`，或者 `starlight.css` 里已经映射过的 `--sl-color-*`，不写颜色值。改颜色时在 `tokens.css` 里两套一起改；跟随系统的那一块必须和 `[data-theme='dark']` 那一块一模一样（有测试）。例外有三处：阴影的颜色直接写（白天是暖褐 `rgb(90 40 8 / α)`，晚上是黑色）；浏览器地址栏的颜色（#FDF4E3 和 #141D19）在 `starlight/Head.astro` 和 `starlight/ThemeSelect.astro` 里各写一次，改的时候两处一起改；首页四季的颜色（飘落物和季节底色）画在画布上，读不到 CSS 变量，写在 `src/lib/seasons/palette.ts`，季节底色叠到页面底色上以后的对比度由 `tests/unit/seasons.test.ts` 检查。",
+        "body": "组件里只写 `var(--sfb-*)`，或者 `starlight.css` 里已经映射过的 `--sl-color-*`，不写颜色值。改颜色时在 `tokens.css` 里两套一起改；跟随系统的那一块必须和 `[data-theme='dark']` 那一块一模一样（有测试）。例外有四处：阴影的颜色直接写（白天是暖褐 `rgb(90 40 8 / α)`，晚上是黑色）；浏览器地址栏的颜色（#FDF4E3 和 #141D19）在 `starlight/Head.astro` 和 `starlight/ThemeSelect.astro` 里各写一次，改的时候两处一起改；首页背后的颜色画在画布上，读不到 CSS 变量：飘落物的写在 `src/lib/seasons/palette.ts`，校园的天空、夜间换色和整体调淡写在素材清单 `src/data/home-scene.json`，改颜色只换清单；盖在校园上的季节淡底色写在 `src/lib/home-scene/wash.ts`；首页裸字底色（白天 `rgb(255 253 242)`，晚上 `rgb(14 20 18)`）写在 `src/lib/home-scene/ground.ts`，因为底色是一小段 SVG，读不到 CSS 变量。",
         "section": "colors"
       },
       {
@@ -1014,7 +1014,7 @@
       },
       {
         "name": "The Both-Themes Contrast Rule",
-        "body": "正文对比度 4.5 以上，大字和图形 3 以上，浅色和\"晚自习\"都要过。新的颜色组合要加进 `tests/unit/contrast.test.ts`。白天的砖墙裙按图形算，要过 3；晚上的砖墙裙是故意调暗的装饰，不参加对比度检查。",
+        "body": "正文对比度 4.5 以上，大字和图形 3 以上，浅色和\"晚自习\"都要过。新的颜色组合要加进 `tests/unit/contrast.test.ts`。白天的砖墙裙按图形算，要过 3；晚上的砖墙裙是故意调暗的装饰，不参加对比度检查。首页没有卡片的字压在校园背景上，下面垫裸字底色，不透明度至少 90%：按底色盖住纯黑和纯白以后剩下的颜色算，正文仍要过 4.5，大字和图形过 3（`tests/unit/seasons.test.ts`）；实际画面隐去文字，按每行四周加 1px 取最差的像素（`tests/browser/home-scene.mjs`）。",
         "section": "colors"
       },
       {
@@ -1044,7 +1044,7 @@
       },
       {
         "name": "The Three Motions Rule",
-        "body": "全站只有三处会动，读者设了\"减少动态效果\"时全部关掉。第一处是课堂窗口里的四句话：动画 `classroom-say`，每句 0.6s，`cubic-bezier(0.16, 1, 0.3, 1)`，从透明并下移 0.5rem 的位置出来，依次在 0.3s、0.9s、1.5s、2.1s 开始，只播一次，纯 CSS。读者设了\"减少动态效果\"时动画关掉，四句话直接显示。第二处是首页四季（见\"首页四季\"）。第三处是三步入学的页签（见 Tabs）。除此之外，状态变化都是一下子过去：折叠箭头翻转、开关滑块移动、按钮按下 1px。Starlight 侧栏箭头原有的过渡在覆盖组件里去掉了。Starlight、Pagefind 和 Expressive Code 自己的样式里还剩三处过渡：Markdown 里 `<details>` 的小三角，只在 `prefers-reduced-motion: no-preference` 下生效；Pagefind 的筛选勾选框，网站不显示筛选，所以看不到它；代码块的复制按钮，它的样式只在有代码块的页面加载。",
+        "body": "全站只有三处会动，读者设了\"减少动态效果\"时全部关掉。第一处是课堂窗口里的四句话：动画 `classroom-say`，每句 0.6s，`cubic-bezier(0.16, 1, 0.3, 1)`，从透明并下移 0.5rem 的位置出来，依次在 0.3s、0.9s、1.5s、2.1s 开始，只播一次，纯 CSS。读者设了\"减少动态效果\"时动画关掉，四句话直接显示。第二处是首页四季（见\"首页四季\"）：飘落物，和首页校园背景的视差与换季。这是全站唯一的视差，在内容后面跟着滚动走，\"减少动态效果\"下停在春季页顶的画面。第三处是三步入学的页签（见 Tabs）。除此之外，状态变化都是一下子过去：折叠箭头翻转、开关滑块移动、按钮按下 1px。Starlight 侧栏箭头原有的过渡在覆盖组件里去掉了。Starlight、Pagefind 和 Expressive Code 自己的样式里还剩三处过渡：Markdown 里 `<details>` 的小三角，只在 `prefers-reduced-motion: no-preference` 下生效；Pagefind 的筛选勾选框，网站不显示筛选，所以看不到它；代码块的复制按钮，它的样式只在有代码块的页面加载。",
         "section": "components"
       },
       {
@@ -1065,11 +1065,12 @@
     "donts": [
       "**Don't** 把麦秆色铺成整页的底色，也不做\"米色底加赤陶色\"的整页配色。",
       "**Don't** 把银杏黄放在浅底上当文字；\"晚自习\"里不用红砖棕。",
-      "**Don't** 在三处动效之外再加动效，也不加悬停过渡和别的滚动动画。",
+      "**Don't** 在三处动效之外再加动效，也不加悬停过渡和别的滚动动画。视差只有首页校园背景这一处例外。",
       "**Don't** 用 emoji 或 Unicode 符号当图标，也不引进别的图标库。",
       "**Don't** 用标题字写正文、按钮或文档的小节标题。",
       "**Don't** 从别的网站加载字体、图标或图片，包括字体服务和 CDN。",
       "**Don't** 给卡片加阴影或粗的彩色侧条。",
+      "**Don't** 让首页的某一块横跨整个窗口；唯一的例外是首页校园背景，它在内容后面铺满窗口。",
       "**Don't** 只用颜色表达状态，要配图标和文字。"
     ]
   }
