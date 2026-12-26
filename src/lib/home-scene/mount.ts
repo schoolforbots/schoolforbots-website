@@ -1,6 +1,6 @@
 // Draws the campus behind the homepage: one canvas in the pictures' own small pixels, which the browser enlarges, and
 // another for the family at the bottom left, who never move. It is drawn again only when something it shows has
-// changed; there is no animation of its own.
+// changed; there is no animation of its own. With reduced motion it is the top of the page all the way down.
 import { SEASONS, type Season } from '../seasons/season'
 import { LAYERS, type Layer, type SceneConfig, type SetName } from './manifest'
 import { nightHero, nightSheet } from './night'
@@ -23,7 +23,7 @@ export interface SceneReading {
   hero: { x: number; y: number; width: number; height: number } | null
 }
 
-/** The larger canvas. `scene()` is for tests: null while the campus is not shown. */
+/** The larger canvas. `scene()` is for tests: null until the campus is first drawn. */
 export type SceneCanvas = HTMLCanvasElement & { scene?: () => SceneReading | null }
 
 export function mountHomeScene(box: HTMLElement): void {
@@ -35,8 +35,7 @@ export function mountHomeScene(box: HTMLElement): void {
   if (!ctx || !heroCtx) return
   const root = document.documentElement
   const still = matchMedia('(prefers-reduced-motion: reduce)')
-  /** The same rule as in HomeScene.astro's styles. While it does not hold, nothing is downloaded or drawn. */
-  const wanted = () => !still.matches
+  const progressNow = () => (still.matches ? 0 : progressAt(scrollY, root.scrollHeight, box.clientHeight))
   const isDark = () => root.dataset.theme === 'dark'
 
   // Pictures by address: null once one could not be had. It is not asked for again.
@@ -140,8 +139,8 @@ export function mountHomeScene(box: HTMLElement): void {
   }
 
   function draw() {
-    if (!view || !wanted()) return
-    const progress = progressAt(scrollY, root.scrollHeight, box.clientHeight)
+    if (!view) return
+    const progress = progressNow()
     const { season, next } = seasonMix(progress)
     const up = risen(scene, set, progress)
     reading = { progress, season: SEASONS[season], next, up }
@@ -181,7 +180,7 @@ export function mountHomeScene(box: HTMLElement): void {
 
   let frame = 0
   function ask() {
-    if (wanted()) frame ||= requestAnimationFrame(() => ((frame = 0), draw()))
+    frame ||= requestAnimationFrame(() => ((frame = 0), draw()))
   }
   function again() {
     drawn = ''
@@ -210,23 +209,25 @@ export function mountHomeScene(box: HTMLElement): void {
 
   let fetching = ''
   let run = 0
-  /** Gets what this window needs, the season in view first. A newer call, or a theme without the campus, ends it. */
+  /** Gets what this window needs, the season in view first. A newer call ends it. */
   async function fetchAll() {
     const name = setFor(scene, innerWidth)
     const heroSrc = heroFor(scene, innerWidth)
-    const wants = [name, heroSrc, dark].join()
+    const seasons = still.matches ? SEASONS.slice(0, 1) : SEASONS
+    const wants = [name, heroSrc, dark, seasons.length].join()
     if (fetching === wants) return
     fetching = wants
     const mine = ++run
     const { images } = scene.sets[name]
-    const { season, next } = seasonMix(progressAt(scrollY, root.scrollHeight, box.clientHeight))
+    const { season, next } = seasonMix(progressNow())
     const here = season + next
-    const order = [...SEASONS].sort((a, b) => Math.abs(SEASONS.indexOf(a) - here) - Math.abs(SEASONS.indexOf(b) - here))
+    const order = [...seasons].sort((a, b) => Math.abs(SEASONS.indexOf(a) - here) - Math.abs(SEASONS.indexOf(b) - here))
     // The lights are for the night only. Until they come, it is a night without them.
     const others = [fetchPicture(heroSrc), dark && fetchPicture(images.lights)]
     for (const [i, s] of order.entries()) {
       const there = await fetchPicture(images[s])
-      if (i === 0) await Promise.all(others)
+      // A new set takes the old one's place only once it is whole; with none to keep, nothing waits.
+      if (i === 0 && set !== name) await Promise.all(others)
       if (mine !== run) return
       if (there && set !== name) {
         set = name
@@ -236,14 +237,15 @@ export function mountHomeScene(box: HTMLElement): void {
       }
     }
     if (set !== name) return
-    const kept = new Set<string>([...Object.values(images), heroSrc])
+    // The family on the canvas stay, for the next change of theme, until the right ones are there.
+    const kept = new Set<string>([...Object.values(images), heroSrc, hero])
     for (const src of asked.keys()) {
       if (kept.has(src)) continue
       asked.delete(src)
       pictures.delete(src)
     }
     // What lies ahead, while nothing else is going on, so that no scroll has to wait for it.
-    for (const [i, s] of SEASONS.entries()) {
+    for (const [i, s] of seasons.entries()) {
       for (const ready of [() => (i ? skyParts(i) : skyOf(i)), () => pictureOf(s) && sheetOf(s)]) {
         await new Promise<unknown>((r) => ('requestIdleCallback' in window ? requestIdleCallback(r) : setTimeout(r, 50)))
         if (mine !== run) return
@@ -260,12 +262,6 @@ export function mountHomeScene(box: HTMLElement): void {
       skies = new Map()
       nights = new Map()
     }
-    if (!wanted()) {
-      run++
-      fetching = ''
-      reading = null
-      return
-    }
     // Nothing on the canvas yet: there is no old set to keep.
     if (!SEASONS.some(pictureOf)) set = setFor(scene, innerWidth)
     layout()
@@ -274,7 +270,7 @@ export function mountHomeScene(box: HTMLElement): void {
   }
 
   canvas.scene = () => {
-    if (!reading || !view || !wanted()) return null
+    if (!reading || !view) return null
     const { scale } = view
     const { strips, approved } = scene.sets[set]
     const at = canvas.getBoundingClientRect()

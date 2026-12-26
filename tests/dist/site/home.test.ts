@@ -331,11 +331,9 @@ describe('homepage', () => {
     const others = listDist('.html').filter((f) => f !== 'index.html')
     expect(others.length).toBeGreaterThan(30)
     for (const file of [...others, ...listDist('.css')]) expect(readDist(file).includes('home-scene'), file).toBe(false)
-    // The hero's faint wash is painted under the canvas, not over it.
-    const wash = rules(css).filter(
-      (r) => /::?before/.test(r.selector) && /z-index\s*:\s*-2\b/.test(r.body) && /border-image/.test(r.body),
-    )
-    expect(wash.length).toBeGreaterThan(0)
+    // The hero's faint wash, which the shared styles still paint, is not to lie over the campus.
+    const hidden = rules(style.textContent ?? '').filter((r) => /\.hero::?before/.test(r.selector) && /display:none/.test(r.body))
+    expect(hidden).toHaveLength(1)
   })
 
   // A repeated attribute is an HTML parse error, and the browser keeps only the first.

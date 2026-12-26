@@ -1,11 +1,14 @@
 ---
 // The campus behind the whole homepage (lib/home-scene/): it scrolls slowly in the distance and faster up close, and
-// goes through the four seasons on the way down, by day and at night. For now it is there for readers who allow motion;
-// with reduced motion the page keeps its plain ground. Without script the page is always in its dark theme, and shows a
-// night of spring that stands still.
+// goes through the four seasons on the way down, by day and at night. With reduced motion it is spring all the way and
+// stands still. Without script it does too, and is always at night, as the page is always in its dark theme.
+//
+// Here too is what keeps the page readable in front of it: the ground behind words with no card under them
+// (Ground.astro), and the footer as a card like the page's others, without its line and its brick dado.
 //
 // The styles are inline because a component's own go into the stylesheet all pages share.
 import data from '../../data/home-scene.json'
+import { GROUND, groundImage } from '../../lib/home-scene/ground'
 import { pageConfig, readManifest } from '../../lib/home-scene/manifest'
 
 const manifest = readManifest(data)
@@ -18,13 +21,31 @@ const [dayTop, dayLow] = sky.seasons.spring.day
 const [nightTop, nightLow] = sky.seasons.spring.night
 
 // Until the canvas is drawn, and where it cannot be: spring's sky.
+// The notice of the new name is outside the content, which has a stack of its own and would lay the campus over it.
+// The words of a text button wear their highlighter band as a background, which a border-image would hide: their ground
+// is a box behind them. Other words are drawn above the grounds, since a line's ground reaches the line before it.
+// The footer looks like the page's cards (ui/card.css), and is as high as on other pages: the card's padding and edge come out of the room there was around the words.
+const textButton = ':is(.home-section .more,.latest .head)>a .ui-button__label'
 const styles = `
-.home-scene{position:fixed;right:0;bottom:0;left:0;height:100vh;height:100lvh;z-index:-2;display:none;overflow:hidden;pointer-events:none;background:linear-gradient(${rgb(dayTop)},${rgb(dayLow)} 65%)}
+.home-scene{position:fixed;right:0;bottom:0;left:0;height:100vh;height:100lvh;z-index:-2;overflow:hidden;pointer-events:none;background:linear-gradient(${rgb(dayTop)},${rgb(dayLow)} 65%)}
 .home-scene canvas{position:absolute;left:0;bottom:0;image-rendering:pixelated}
 :where([data-theme=dark]) .home-scene{background:linear-gradient(${rgb(nightTop)},${rgb(nightLow)} 72%)}
-@media not (prefers-reduced-motion:reduce){
-.home-scene{display:block}
 .hero::before{display:none}
+.rename{position:relative;z-index:1}
+.home-ground,${textButton}::before{border-image:${groundImage(GROUND.light)}}
+:where([data-theme=dark]) .home-ground,:where([data-theme=dark]) ${textButton}::before{border-image:${groundImage(GROUND.dark)}}
+.home-ground{-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.home-ground:has(>:empty){border-image:none}
+.home-ground>span{position:relative}
+.home-section .more>a,.latest .head>a{isolation:isolate}
+${textButton}{position:relative}
+${textButton}::before{content:'';position:absolute;inset:0;z-index:-1}
+.site-footer::before,.site-footer .dado{display:none}
+.site-footer .inner{padding-block:.75rem .5rem}
+.site-footer .cols{padding:calc(1.5rem - 1px) calc(1.75rem - 1px);border:1px solid var(--sfb-line);border-radius:var(--sfb-radius-container);background:var(--sfb-surface);box-shadow:var(--sfb-card-shadow)}
+@media (width < 40rem){
+.site-footer .inner{padding-block:.125rem 1.125rem}
+.site-footer .cols{padding-inline:calc(1rem - 1px);border-radius:.75rem}
 }`
 
 // The same places and sizes as lib/home-scene/view.ts works out, --k being its scale.
@@ -46,8 +67,7 @@ const [small, big, tabletWidth] = [66, 98, 512]
 const [fullWidth, fullHeight] = desktop.size
 const left = `round(down,(round(up,100%,var(--k)) - ${fullWidth}*var(--k))/2,var(--k))`
 const stillStyles = `
-.home-scene{display:block;background:${rgb(nightTop)}}
-.hero::before{display:none}
+.home-scene{background:${rgb(nightTop)}}
 .home-scene img{position:absolute;bottom:0;max-width:none;image-rendering:pixelated}
 .home-scene .still{left:0;width:100%;height:auto}
 .home-scene .veil{position:absolute;inset:0;background:${night}}
