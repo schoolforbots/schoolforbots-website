@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { site } from '../../../src/config/site'
-import { distExists, readDist, readPage } from '../helpers'
+import { distExists, listDist, readDist, readPage } from '../helpers'
 
 const text = (el: { textContent: string | null } | null | undefined) =>
   el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
@@ -318,6 +318,19 @@ describe('homepage', () => {
       .flatMap(rules)
       .filter((r) => targets(r.selector) && /display\s*:\s*none/.test(r.body))
     expect(gone.length).toBeGreaterThan(0)
+    // Behind them the campus, also on the homepage only: nothing to a screen reader, to the pointer or to the keyboard.
+    const scenes = [...readPage('/').querySelectorAll('[data-home-scene]')]
+    expect(scenes).toHaveLength(1)
+    expect(scenes[0].getAttribute('aria-hidden')).toBe('true')
+    expect(scenes[0].closest('[data-reveal]')).toBeNull()
+    expect(scenes[0].querySelectorAll('a, button, input, [tabindex]')).toHaveLength(0)
+    for (const img of scenes[0].querySelectorAll('img')) expect(img.getAttribute('alt')).toBe('')
+    const [style] = scenes[0].querySelectorAll('style')
+    const under = rules(style.textContent ?? '').filter((r) => /^\s*\.home-scene\s*$/.test(r.selector))
+    expect(under.some((r) => /position:fixed/.test(r.body) && /z-index:-2/.test(r.body) && /pointer-events:none/.test(r.body))).toBe(true)
+    const others = listDist('.html').filter((f) => f !== 'index.html')
+    expect(others.length).toBeGreaterThan(30)
+    for (const file of [...others, ...listDist('.css')]) expect(readDist(file).includes('home-scene'), file).toBe(false)
     // The hero's faint wash is painted under the canvas, not over it.
     const wash = rules(css).filter(
       (r) => /::?before/.test(r.selector) && /z-index\s*:\s*-2\b/.test(r.body) && /border-image/.test(r.body),

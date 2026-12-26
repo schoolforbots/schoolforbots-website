@@ -1,6 +1,6 @@
 // The falling seasons behind the homepage: cherry petals in spring, leaves in
-// summer, ginkgo leaves in autumn and snow in winter, with a faint wash of the
-// season's colour. One season at a time; it changes with the scroll position.
+// summer, ginkgo leaves in autumn and snow in winter, in the dark theme with a
+// faint wash of the season's colour. One season at a time; it changes with the scroll position.
 import { PARTICLES, WASH, type Theme } from './palette'
 import { seasonAt, type Season } from './season'
 
@@ -49,6 +49,7 @@ interface Particle {
 }
 
 type Wash = [number, number, number, number]
+const CLEAR: Wash = [0, 0, 0, 0]
 type Sprites = Record<Season | 'flake', HTMLCanvasElement[]>
 
 // ---------- shapes, in a unit box centred on 0,0 ----------
@@ -295,7 +296,7 @@ export function mountSeasons(canvas: HTMLCanvasElement): void {
 
     washT = Math.min(1, washT + dt / WASH_TIME)
     const ease = 1 - (1 - washT) ** 3
-    const goal = WASH[theme()][next]
+    const goal = theme() === 'dark' ? WASH[next] : CLEAR
     wash = washFrom.map((v, i) => v + (goal[i] - v) * ease) as Wash
 
     for (const p of parts) {

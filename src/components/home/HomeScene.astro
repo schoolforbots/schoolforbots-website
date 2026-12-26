@@ -1,0 +1,99 @@
+---
+// The campus behind the whole homepage (lib/home-scene/): it scrolls slowly in the distance and faster up close, and
+// goes through the four seasons on the way down. For now it is there by day, for readers who allow motion; at night and
+// with reduced motion the page keeps its plain ground. Without script the page is always in its dark theme, and shows a
+// night of spring that stands still.
+//
+// The styles are inline because a component's own go into the stylesheet all pages share.
+import data from '../../data/home-scene.json'
+import { pageConfig, readManifest } from '../../lib/home-scene/manifest'
+
+const manifest = readManifest(data)
+const { frame, sets, sky, veil } = manifest
+const { desktop, tablet, phone } = sets
+const config = JSON.stringify(pageConfig(manifest))
+
+const rgb = (c: number[], alpha?: number) => `rgb(${c.join(' ')}${alpha === undefined ? '' : ` / ${alpha}`})`
+const [dayTop, dayLow] = sky.seasons.spring.day
+const nightTop = sky.seasons.spring.night[0]
+
+// Until the canvas is drawn, and where it cannot be: spring's sky.
+const styles = `
+.home-scene{position:fixed;right:0;bottom:0;left:0;height:100vh;height:100lvh;z-index:-2;display:none;overflow:hidden;pointer-events:none;background:linear-gradient(${rgb(dayTop)},${rgb(dayLow)} 65%)}
+.home-scene canvas{position:absolute;left:0;bottom:0;image-rendering:pixelated}
+@media not (prefers-reduced-motion:reduce){
+:root:not([data-theme=dark]) .home-scene{display:block}
+:root:not([data-theme=dark]) .hero::before{display:none}
+}`
+
+// The same places and sizes as lib/home-scene/view.ts works out, --k being its scale.
+const wide = frame.phoneMaxWidth + 1
+const large = frame.tabletMaxWidth + 1
+const steps = [frame.minScale + 1, frame.minScale + 2, frame.minScale + 3]
+// A tablet's picture is for one scale only: not for a window so low that it gets a smaller one, nor so high that it gets a larger one.
+const tooHigh = (tablet.onlyAtScale + 1) * frame.fullHeight - 1
+const lowAndNarrow = frame.shortMinScale * frame.fullWidth
+const tabletFrom = (width: number) =>
+  `(min-width:${width}px) and (max-width:${frame.tabletMaxWidth}px) and (min-height:${frame.shortHeight}px) and (max-height:${tooHigh}px),` +
+  `(min-width:${lowAndNarrow + 1}px) and (max-width:${frame.tabletMaxWidth}px) and (max-height:${tooHigh}px)`
+const isTablet = tabletFrom(wide)
+const isPhone = `(max-width:${frame.phoneMaxWidth}px)`
+const night = rgb(veil.night, veil.opacity)
+const clear = rgb(veil.night, 0)
+// The widths of the pictures themselves: the family on a small and on a large window, and what a tablet shows.
+const [small, big, tabletWidth] = [66, 98, 512]
+const [fullWidth, fullHeight] = desktop.size
+const left = `round(down,(round(up,100%,var(--k)) - ${fullWidth}*var(--k))/2,var(--k))`
+const stillStyles = `
+.home-scene{display:block;background:${rgb(nightTop)}}
+.hero::before{display:none}
+.home-scene img{position:absolute;bottom:0;max-width:none;image-rendering:pixelated}
+.home-scene .still{left:0;width:100%;height:auto}
+.home-scene .veil{position:absolute;inset:0;background:${night}}
+.home-scene .family{left:0;width:${(small / frame.phoneBase) * 100}%;height:auto}
+@media (min-width:${wide}px){
+.home-scene{--k:${frame.minScale}px}
+.home-scene .still{width:calc(${fullWidth}*var(--k));height:calc(${fullHeight}*var(--k));left:calc(50% - ${fullWidth / 2}*var(--k));left:${left}}
+.home-scene .family{width:${small}px}
+}
+@media (min-width:${wide}px) and (max-width:${lowAndNarrow}px) and (max-height:${frame.shortHeight - 1}px){.home-scene{--k:${frame.shortMinScale}px}}
+${steps
+  .map((k) => `@media (min-width:${(k - 1) * frame.fullWidth + 1}px),(min-width:${wide}px) and (min-height:${k * frame.fullHeight}px){.home-scene{--k:${k}px}}`)
+  .join('\n')}
+@media ${isTablet}{
+.home-scene .still{width:calc(${tabletWidth}*var(--k));left:calc(50% - ${fullWidth / 2 - tablet.left.sky}*var(--k));left:calc(${left} + ${tablet.left.sky}*var(--k))}
+.home-scene .family{bottom:-${tablet.heroDrop}px}
+}
+@media ${tabletFrom(tablet.centerBelow)}{.home-scene .still{left:0}}
+@media (min-width:${large}px){
+.home-scene .family{width:calc(${big}*var(--k))}
+.home-scene .veil{background:linear-gradient(90deg,${clear} calc(50% - ${veil.clearHalfWidth}px),${night} calc(50% - ${veil.solidHalfWidth}px) calc(50% + ${veil.solidHalfWidth}px),${clear} calc(50% + ${veil.clearHalfWidth}px))}
+}`
+---
+
+<div class="home-scene not-content" aria-hidden="true" data-home-scene>
+  <style is:inline set:html={styles} />
+  <canvas data-scene-view></canvas>
+  <canvas data-scene-hero></canvas>
+  <script is:inline type="application/json" set:html={config} />
+  <noscript>
+    <style is:inline set:html={stillStyles} />
+    <picture>
+      <source media={isPhone} srcset={`/${phone.images.static.src}`} />
+      <source media={isTablet} srcset={`/${tablet.images.static.src}`} />
+      <img class="still" src={`/${desktop.images.static.src}`} alt="" />
+    </picture>
+    <div class="veil"></div>
+    <picture>
+      <source media={`(max-width:${frame.tabletMaxWidth}px)`} srcset={`/${tablet.images.heroNight.src}`} />
+      <img class="family" src={`/${desktop.images.heroNight.src}`} alt="" />
+    </picture>
+  </noscript>
+</div>
+
+<script>
+  import { mountHomeScene } from '../../lib/home-scene/mount'
+
+  const box = document.querySelector<HTMLElement>('[data-home-scene]')
+  if (box) mountHomeScene(box)
+</script>

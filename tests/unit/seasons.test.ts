@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { SEASONS, seasonAt } from '../../src/lib/seasons/season'
-import { WASH, washOver, type Theme } from '../../src/lib/seasons/palette'
+import { WASH, washOver } from '../../src/lib/seasons/palette'
 
 describe('seasonAt', () => {
   it('splits the page into four seasons, top to bottom', () => {
@@ -49,10 +49,7 @@ describe('contrast over each season', () => {
   }
   const tokens = (body: string) =>
     Object.fromEntries([...body.matchAll(/--sfb-([a-z-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g)].map((m) => [m[1], m[2]]))
-  const themes: Record<Theme, Record<string, string>> = {
-    light: tokens(block(':root {')),
-    dark: tokens(block(":root[data-theme='dark']")),
-  }
+  const dark = tokens(block(":root[data-theme='dark']"))
 
   const luminance = (hex: string) => {
     const [r, g, b] = [1, 3, 5]
@@ -65,18 +62,17 @@ describe('contrast over each season', () => {
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
   }
 
-  for (const theme of ['light', 'dark'] as const) {
-    for (const season of SEASONS) {
-      it(`${theme}, ${season}: text 4.5, large text and graphics 3`, () => {
-        const t = themes[theme]
-        for (const ground of ['bg', 'hero-top']) {
-          const under = washOver(t[ground], WASH[theme][season])
-          for (const ink of ['ink', 'mute', 'link']) {
-            expect(contrast(t[ink], under), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5)
-          }
-          expect(contrast(t.highlight, under), `highlight on ${ground}`).toBeGreaterThanOrEqual(3)
+  for (const season of SEASONS) {
+    // By day there is no wash: the campus is behind the page.
+    it.todo(`light, ${season}: 裸字压在校园背景上，段 3 补`)
+    it(`dark, ${season}: text 4.5, large text and graphics 3`, () => {
+      for (const ground of ['bg', 'hero-top']) {
+        const under = washOver(dark[ground], WASH[season])
+        for (const ink of ['ink', 'mute', 'link']) {
+          expect(contrast(dark[ink], under), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5)
         }
-      })
-    }
+        expect(contrast(dark.highlight, under), `highlight on ${ground}`).toBeGreaterThanOrEqual(3)
+      }
+    })
   }
 })

@@ -47,20 +47,15 @@ export const PARTICLES: Record<Theme, Record<Season, [inner: string, outer: stri
   },
 }
 
-/** The see-through colour laid over the page background, as red, green, blue (0 to 255) and alpha (0 to 1). */
-export const WASH: Record<Theme, Record<Season, [r: number, g: number, b: number, a: number]>> = {
-  light: {
-    spring: [244, 170, 190, 0.13],
-    summer: [150, 200, 110, 0.12],
-    autumn: [249, 160, 63, 0.13],
-    winter: [185, 212, 240, 0.22],
-  },
-  dark: {
-    spring: [233, 165, 182, 0.06],
-    summer: [111, 158, 82, 0.07],
-    autumn: [249, 160, 63, 0.06],
-    winter: [170, 195, 220, 0.06],
-  },
+/**
+ * The see-through colour laid over the page background, as red, green, blue (0 to 255) and alpha (0 to 1). Only in the
+ * dark theme: by day the campus behind the page (lib/home-scene/) has the season's colours itself.
+ */
+export const WASH: Record<Season, [r: number, g: number, b: number, a: number]> = {
+  spring: [233, 165, 182, 0.06],
+  summer: [111, 158, 82, 0.07],
+  autumn: [249, 160, 63, 0.06],
+  winter: [170, 195, 220, 0.06],
 }
 
 /** The solid colour a wash makes over a solid `#RRGGBB` background. */
