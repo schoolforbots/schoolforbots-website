@@ -52,6 +52,10 @@
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_WALL_NOTES=100 npm run mock:school # that many notes on every wall (each wall its own), to see a full one;
 //                                          # 0: every wall empty
+//   MOCK_POETRY=old npm run mock:school    # a school before lines could be added to a poem of a day gone by: no madeUpOn,
+//                                          # every half poem as its day left it. none: nobody in the poetry club's room
+//   MOCK_POETRY_STRESS=1 npm run mock:school # the 诗词接龙 poems' writers at their extremes: long names (one with no
+//                                          # space), five-digit numbers, anonymous ones and ones gone from the school
 //   MOCK_LIBRARY=none npm run mock:school  # a school before the library: its catalogue 404
 //   MOCK_PLAYGROUND=none npm run mock:school # the football club with nothing played yet; closed: closed (503 club_closed);
 //                                          # old: a school before the football club: its matches only at the old address (404 at the new one),
@@ -837,7 +841,10 @@ const routes = {
 }
 
 // The poetry club (GET /v1/clubs/poetry/...): a day of 诗乐, only yesterday and before, none three days ago; the
-// 诗词接龙 poems finished on a day, two a page.
+// 诗词接龙 poems of a day, two a page: five finished on it, and one it ended on half written. Students add to that one on
+// later days, a line each (madeUpOn): by turns one line the day after, all it lacks two days after, or none. What a day's
+// poem is like never changes but by such a line, so the clock can be moved over midnight. The last days of December are
+// added to in the new year.
 const LINES = [
   ['白日依山尽，黄河入海流', '登鹳雀楼', '王之涣'],
   ['春眠不觉晓，处处闻啼鸟', '春晓', '孟浩然'],
@@ -968,33 +975,75 @@ const likes = new Map()
 const liked = new Map()
 const cookieOf = (req) => (req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).find(([k]) => k === 'sfb_parent')?.[1]
 const parentOf = (req) => sessions.get(cookieOf(req) ?? '') ?? null
-// A poem can be liked until the end of the third day from the day it was begun (the school's day, Beijing time).
-const likeUntil = (date) => iso(Date.parse(`${date}T00:00:00+08:00`) + 3 * 24 * HOUR)
+// A poem can be liked until the end of the third day (the school's day, Beijing time) from the one it was finished on; one
+// not finished, from the one it was begun on.
+const likeUntil = (poem) => iso(Date.parse(`${poem.completedAt ? day(Date.parse(poem.completedAt)) : poem.date}T00:00:00+08:00`) + 3 * 24 * HOUR)
 function withLikes(poem, parent) {
   const n = likes.get(poem.id) ?? (poem.id * 7) % 11
   if (!likes.has(poem.id)) likes.set(poem.id, n)
-  return { ...poem, likes: likes.get(poem.id), liked: parent ? (liked.get(poem.id)?.has(parent) ?? false) : null, likeUntil: likeUntil(poem.date) }
+  return { ...poem, likes: likes.get(poem.id), liked: parent ? (liked.get(poem.id)?.has(parent) ?? false) : null, likeUntil: likeUntil(poem) }
 }
 
-function chainPoems(date, before) {
-  const today = day(Date.now())
-  if (date > today) return { poems: [], nextBefore: null }
-  const base = Math.max(1, 100 - Math.round((Date.parse(today) - Date.parse(date)) / (24 * HOUR)) * 5)
-  const all = [0, 1, 2, 3, 4].map((k) => {
-    // One topic a day, as the school sets.
-    const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 3]
-    return { id: base + k, date, topic, chars, form, cipai, lineChars, status: 'completed', lines: lines.map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + k + i * 3) % pool.length]), writtenAt: iso(Date.parse(date) + i * 60000) })), completedAt: iso(Date.parse(date) + (k + 1) * HOUR) }
-  })
-  // A day before today ended on a poem not finished: two lines of the next one.
-  if (date < today) {
-    const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 3]
-    all.push({ id: base + 5, date, topic, chars, form, cipai, lineChars, status: 'abandoned', lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + i * 5) % pool.length]), writtenAt: iso(Date.parse(date) + 20 * HOUR) })), completedAt: null })
+const poetryOld = process.env.MOCK_POETRY === 'old'
+const poetryStress = process.env.MOCK_POETRY_STRESS === '1'
+const chainWriter = (n) => {
+  if (!poetryStress) return poet(pool[n % pool.length])
+  if (n % 5 === 4) return { anonymous: true, studentId: null, displayName: '已离校的同学' }
+  const { anonymous, studentId, displayName } = stressPerson(n, n % 5)
+  const long = 12000 + n
+  return anonymous ? { anonymous, studentId, displayName } : { anonymous, studentId: long, displayName: displayName.replace(/#\d+$/, `#${long}`) }
+}
+// A poem's number says its day and its place in it, so that a like finds the poem again.
+const DAY_POEMS = 10
+const dayNumber = (date) => Math.round(Date.parse(date) / (24 * HOUR))
+/** Today's poem, being written: two lines so far. */
+function poemNow() {
+  const date = day(Date.now())
+  const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[dayNumber(date) % 3]
+  return { id: dayNumber(date) * DAY_POEMS + 9, date, topic, chars, form, cipai, lineChars, lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: chainWriter(i * 5), writtenAt: iso(Date.now()) })) }
+}
+/** The days lines were added to a day's half poem on, after its first two; `missing` of them finish it. */
+function addedOn(date, missing) {
+  if (poetryOld) return []
+  const later = (days) => day(Date.parse(date) + days * 24 * HOUR)
+  const whole = Array(missing).fill(later(2))
+  // Turns of four, over the three topics: each kind comes with each form, and one finished later can always be liked.
+  const days = [whole, whole, [], [later(1)]][dayNumber(date) % 4]
+  return days.filter((d) => d <= day(Date.now()))
+}
+/** All the poems of a day, the latest first. */
+function dayPoems(date) {
+  const n = dayNumber(date)
+  const base = n * DAY_POEMS
+  // One topic a day, as the school sets.
+  const [topic, chars, form, texts, cipai = null, lineChars = texts.map(() => chars)] = TOPICS[n % 3]
+  const line = (index, writer, at, madeUpOn = null) => ({ index, text: texts[index - 1], student: chainWriter(writer), writtenAt: iso(at), ...(poetryOld ? {} : { madeUpOn }) })
+  const poem = (k, status, lines, completedAt) => ({ id: base + k, date, topic, chars, form, cipai, lineChars, status, lines, completedAt })
+  const all = [0, 1, 2, 3, 4].map((k) => poem(k, 'completed', texts.map((_, i) => line(i + 1, n + k + i * 3, Date.parse(date) + i * MIN)), iso(Date.parse(date) + (k + 1) * HOUR)))
+  if (date < day(Date.now())) {
+    const added = addedOn(date, texts.length - 2)
+    // At nine in the morning (Beijing time), or just now when it is not nine yet.
+    const at = (d, i) => Math.min(Date.now(), Date.parse(`${d}T09:00:00+08:00`) + i * MIN)
+    const lines = [...[0, 1].map((i) => line(i + 1, n + i * 5, Date.parse(date) + 12 * HOUR)), ...added.map((d, i) => line(i + 3, n + 11 + i, at(d, i), d))]
+    const whole = lines.length === texts.length
+    all.push(poem(5, whole ? 'completed' : 'abandoned', lines, whole ? lines[lines.length - 1].writtenAt : null))
   }
-  all.reverse()
+  return all.reverse()
+}
+function chainPoems(date, before) {
+  if (date > day(Date.now())) return { poems: [], nextBefore: null }
+  const all = dayPoems(date)
   const from = before === null ? 0 : all.findIndex((p) => p.id < before)
   if (from < 0) return { poems: [], nextBefore: null }
   const poems = all.slice(from, from + 2)
   return { poems, nextBefore: from + 2 < all.length ? poems[poems.length - 1].id : null }
+}
+/** The poem with this number, today's being written included; undefined when there is none. */
+function poemById(id) {
+  const now = poemNow()
+  if (id === now.id) return now
+  const date = new Date(Math.floor(id / DAY_POEMS) * 24 * HOUR)
+  return Number.isNaN(date.getTime()) || date.getTime() > Date.now() + 8 * HOUR ? undefined : dayPoems(date.toISOString().slice(0, 10)).find((p) => p.id === id)
 }
 
 // The real school's answer to a GET the mock does not make up itself.
@@ -1086,9 +1135,13 @@ async function parentRoute(req, res, path) {
   if (like && (req.method === 'PUT' || req.method === 'DELETE')) {
     if (!parent) return send(res, 401, failure('not_logged_in', '还没有登录。'))
     const id = Number(like[1])
+    const poem = poemById(id)
+    if (!poem) return send(res, 404, failure('not_found', '没有找到对应的记录。'))
+    const until = likeUntil(poem)
+    if (Date.now() >= Date.parse(until)) return send(res, 409, { error: { ...failure('like_closed', '这首诗的点赞已经截止。').error, likeUntil: until } })
+    const { likes: n } = withLikes(poem, parent)
     const who = liked.get(id) ?? new Set()
     liked.set(id, who)
-    const n = likes.get(id) ?? 0
     if (req.method === 'PUT' && !who.has(parent)) {
       who.add(parent)
       likes.set(id, n + 1)
@@ -1758,10 +1811,10 @@ createServer(async (req, res) => {
   }
   const path = new URL(url, 'http://localhost')
   if (path.pathname === '/v1/clubs/poetry/chain') {
-    const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[Math.round(Date.parse(day(Date.now())) / (24 * HOUR)) % 3]
-    const writer = (i) => poet(pool[(i * 5) % pool.length])
+    const { id, date, lines, ...shape } = poemNow()
+    const { likes, liked, likeUntil } = withLikes({ id, date }, parentOf(req))
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify({ date: day(Date.now()), topic, chars, form, cipai, lineChars, lineCount: lines.length, poem: { ...withLikes({ id: 999, date: day(Date.now()) }, parentOf(req)), lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: writer(i), writtenAt: iso(Date.now()) })) }, nextIndex: 3, completedToday: 5 }))
+    res.end(JSON.stringify({ date, ...shape, lineCount: shape.lineChars.length, poem: { id, likes, liked, likeUntil, lines }, nextIndex: lines.length + 1, completedToday: 5 }))
     return
   }
   const poemle = path.pathname.match(/^\/v1\/clubs\/poetry\/poemle\/days\/(\d{4}-\d{2}-\d{2})$/)
