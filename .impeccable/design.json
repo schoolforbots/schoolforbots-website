@@ -1004,7 +1004,7 @@
     "rules": [
       {
         "name": "The Variables-Only Rule",
-        "body": "组件里只写 `var(--sfb-*)`，或者 `starlight.css` 里已经映射过的 `--sl-color-*`，不写颜色值。改颜色时在 `tokens.css` 里两套一起改；跟随系统的那一块必须和 `[data-theme='dark']` 那一块一模一样（有测试）。例外有四处：阴影的颜色直接写（白天是暖褐 `rgb(90 40 8 / α)`，晚上是黑色）；浏览器地址栏的颜色（#FDF4E3 和 #141D19）在 `starlight/Head.astro` 和 `starlight/ThemeSelect.astro` 里各写一次，改的时候两处一起改；首页背后的颜色画在画布上，读不到 CSS 变量：飘落物的写在 `src/lib/seasons/palette.ts`，校园的天空、夜间换色和整体调淡写在素材清单 `src/data/home-scene.json`，改颜色只换清单；首页裸字底色（白天 `rgb(255 253 242)`，晚上 `rgb(14 20 18)`）写在 `src/lib/home-scene/ground.ts`，因为底色是一小段 SVG，读不到 CSS 变量。",
+        "body": "组件里只写 `var(--sfb-*)`，或者 `starlight.css` 里已经映射过的 `--sl-color-*`，不写颜色值。改颜色时在 `tokens.css` 里两套一起改；跟随系统的那一块必须和 `[data-theme='dark']` 那一块一模一样（有测试）。例外有四处：阴影的颜色直接写（白天是暖褐 `rgb(90 40 8 / α)`，晚上是黑色）；浏览器地址栏的颜色（#FDF4E3 和 #141D19）在 `starlight/Head.astro` 和 `starlight/ThemeSelect.astro` 里各写一次，改的时候两处一起改；首页背后的颜色画在画布上，读不到 CSS 变量：飘落物的写在 `src/lib/seasons/palette.ts`，校园的天空、夜间换色和整体调淡写在素材清单 `src/data/home-scene.json`，改颜色只换清单；盖在校园上的季节淡底色写在 `src/lib/home-scene/wash.ts`；首页裸字底色（白天 `rgb(255 253 242)`，晚上 `rgb(14 20 18)`）写在 `src/lib/home-scene/ground.ts`，因为底色是一小段 SVG，读不到 CSS 变量。",
         "section": "colors"
       },
       {

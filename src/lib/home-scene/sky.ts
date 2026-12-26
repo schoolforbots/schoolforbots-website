@@ -82,10 +82,10 @@ const QUARTERS = [
   [2, 0, 3, 1],
 ]
 
-/** Whether a season's sky is next to the same as the one before it. Spring's and summer's are, at night. */
+/** Whether a season's sky is next to the same as the one before it, for which more may lie between them in the dark. */
 export function hardlyDiffers({ sky }: SceneConfig, season: number, dark: boolean): boolean {
   const [before, after] = [season - 1, season].map((i) => sky.seasons[SEASONS[i]][dark ? 'night' : 'day'].flat())
-  return Math.max(...after.map((v, i) => Math.abs(v - before[i]))) < 20
+  return Math.max(...after.map((v, i) => Math.abs(v - before[i]))) < (dark ? 40 : 20)
 }
 
 /**

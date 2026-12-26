@@ -1,11 +1,13 @@
 // Draws the campus behind the homepage: one canvas in the pictures' own small pixels, which the browser enlarges, and
-// another for the family at the bottom left, who never move. It is drawn again only when something it shows has
-// changed; there is no animation of its own. With reduced motion it is the top of the page all the way down.
+// another for the family at the bottom left, who never move, with the season's colour laid over both. It is drawn again
+// only when something it shows has changed; there is no animation of its own. With reduced motion it is the top of the
+// page all the way down.
 import { SEASONS, type Season } from '../seasons/season'
 import { LAYERS, type Layer, type SceneConfig, type SetName } from './manifest'
 import { nightHero, nightSheet } from './night'
 import { hardlyDiffers, paintSky, partAlpha, partsOf } from './sky'
 import { heroFor, progressAt, risen, seasonMix, setFor, viewOf, type View } from './view'
+import { washAt } from './wash'
 
 /** What is on the canvas now; places and sizes in page pixels from the window's top left corner. */
 export interface SceneReading {
@@ -30,6 +32,7 @@ export function mountHomeScene(box: HTMLElement): void {
   const scene = JSON.parse(box.querySelector('script')!.textContent!) as SceneConfig
   const canvas = box.querySelector<SceneCanvas>('[data-scene-view]')!
   const heroCanvas = box.querySelector<HTMLCanvasElement>('[data-scene-hero]')!
+  const wash = box.querySelector<HTMLElement>('[data-scene-wash]')!
   const ctx = canvas.getContext('2d', { alpha: false })
   const heroCtx = heroCanvas.getContext('2d')
   if (!ctx || !heroCtx) return
@@ -176,6 +179,7 @@ export function mountHomeScene(box: HTMLElement): void {
     ctx!.fillStyle = veil
     ctx!.fillRect(0, 0, view.cols, view.rows)
     drawHero()
+    wash.style.background = washAt(dark, season, next)
   }
 
   let frame = 0

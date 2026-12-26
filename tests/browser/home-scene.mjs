@@ -16,8 +16,10 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import manifest from '../../src/data/home-scene.json' with { type: 'json' }
 import sharp from 'sharp'
+import { WASH } from '../../src/lib/home-scene/wash.ts'
 import { homepageFiles } from '../dist/homepage-files.ts'
 import { wordsOf } from './contrast.mjs'
+import approved from './approved-colours.json' with { type: 'json' }
 import { BUILT_FOR, ORIGIN, channel, root, runAll, until, visitor } from './harness.mjs'
 
 const shots = join(root, 'shots', 'home-scene', channel, '/')
@@ -519,6 +521,160 @@ scenarios['spring at night has the colours of the picture for readers without sc
   }
 }
 
+/** Takes the page away from in front of the campus. */
+const alone = (t) => t.page.addStyleTag({ content: 'body *{visibility:hidden!important;transition:none!important}[data-home-scene],[data-home-scene] *{visibility:visible!important}' })
+/** The window's top `high` pixels as a person sees them: what is laid over the canvas is not on the canvas. */
+const shown = async (t, high) => sharp(await t.page.screenshot({ clip: { x: 0, y: 0, width: t.page.viewportSize().width, height: high } })).removeAlpha().raw().toBuffer()
+
+// Read from the approved pictures of the whole homepage, where nothing lies in front of the campus: for each window,
+// theme and place on the page, in percent, the top left corners of squares of 4 by 4 pixels and their mean colours.
+for (const [name, options] of Object.entries({ ...WINDOWS, 'large computer': { viewport: { width: 1920, height: 1080 } }, 'largest computer': { viewport: { width: 2560, height: 1440 } } })) {
+  scenarios[`the campus has the colours of the approved pictures, ${name}`] = async ({ browser }) => {
+    for (const theme of ['light', 'dark']) {
+      const t = await opened(browser, options, theme)
+      const { width, height } = options.viewport
+      await t.home()
+      if (theme === 'dark') await isIn(t, 'night', true)
+      await alone(t)
+      const apart = []
+      for (const [at, squares] of Object.entries(approved[width][theme])) {
+        await t.to(at / 100)
+        const data = await shown(t, height)
+        for (const [x, y, ...colour] of squares) {
+          const mean = [0, 0, 0]
+          for (let i = 0; i < 16; i++) for (let c = 0; c < 3; c++) mean[c] += data[((y + (i >> 2)) * width + x + (i & 3)) * 3 + c] / 16
+          apart.push({ by: Math.max(...mean.map((v, c) => Math.abs(v - colour[c]))), where: `${at}%, ${x},${y}` })
+        }
+      }
+      apart.sort((a, b) => b.by - a.by)
+      const off = apart.filter(({ by }) => by > 10)
+      console.log(`        ${theme}: at most ${apart[0].by.toFixed(1)} of 255 apart, at ${apart[0].where}`)
+      assert.ok(apart.length >= 45, `only ${apart.length} squares`)
+      assert.equal(off.length, 0, `${theme}: ${off.length} of ${apart.length} squares are more than 10 apart, at most ${apart[0].by.toFixed(1)} at ${apart[0].where}`)
+      await t.context.close()
+    }
+  }
+}
+
+// Where there is only sky at every place on the page: x, y, width and height, away from the sun, the moon, the clouds and the stars.
+const SKY = {
+  computer: { light: [[226, 0, 300, 228], [638, 0, 398, 166], [0, 0, 226, 84]], dark: [[458, 190, 94, 94], [678, 94, 72, 118], [1154, 58, 128, 64], [284, 120, 114, 56]] },
+  tablet: { light: [[0, 0, 726, 180], [122, 224, 396, 118]], dark: [[174, 0, 476, 70], [324, 84, 410, 40], [54, 0, 116, 88], [342, 218, 72, 118]] },
+  phone: { light: [[0, 0, 123, 93], [95, 93, 51, 94], [123, 0, 43, 60], [0, 136, 49, 48]], dark: [[347, 152, 43, 52], [316, 166, 28, 53], [289, 68, 29, 46], [212, 135, 54, 23]] },
+  'narrow phone': { light: [[65, 0, 65, 36], [0, 0, 40, 36]], dark: [[321, 2, 39, 47], [292, 15, 25, 48], [319, 61, 32, 20]] },
+  'small phone': { light: [[78, 21, 41, 79], [0, 60, 39, 39], [0, 0, 100, 21], [58, 60, 20, 54]], dark: [[260, 84, 60, 39], [175, 52, 32, 27], [238, 4, 22, 42], [178, 22, 28, 28], [293, 27, 27, 29]] },
+}
+const PHONES = { 'narrow phone': { ...WINDOWS.phone, viewport: { width: 360, height: 640 } }, 'small phone': { ...WINDOWS.phone, viewport: { width: 320, height: 640 } } }
+for (const [name, options] of Object.entries({ ...WINDOWS, ...PHONES })) {
+  for (const theme of ['light', 'dark']) {
+    scenarios[`a season turns into the next in small steps, ${name}, ${theme}`] = async ({ browser }) => {
+      const t = await opened(browser, options, theme)
+      const { width } = options.viewport
+      await t.home()
+      await t.through()
+      if (theme === 'dark') await isIn(t, 'night', true)
+      await alone(t)
+      // Squares of 16 pixels, whose means leave out the dots the sky is made of. On the smallest window, where the least
+      // can be told apart, every other one, and from four starts: where a step begins makes a difference of a tenth.
+      const [every, starts] = name === 'small phone' ? [2, [0.0005, 0.004, 0.0055, 0.0075]] : [7, [0]]
+      const squares = SKY[name][theme].flatMap(([x, y, w, h]) =>
+        Array.from({ length: Math.ceil((h - 15) / every) }, (_, j) => Array.from({ length: Math.ceil((w - 15) / every) }, (_, i) => [x + i * every, y + j * every])).flat())
+      const high = Math.max(...squares.map(([, y]) => y)) + 16
+      const colours = async (at) => {
+        await t.to(at)
+        const data = await shown(t, high)
+        // Sums of everything up and to the left, so that a square takes four of them.
+        const row = (width + 1) * 3
+        const sums = new Float64Array(row * (high + 1))
+        for (let y = 0; y < high; y++) for (let i = 0; i < width * 3; i++) sums[(y + 1) * row + i + 3] = sums[(y + 1) * row + i] + sums[y * row + i + 3] - sums[y * row + i] + data[y * width * 3 + i]
+        return squares.map(([x, y]) => [0, 1, 2].map((c) => {
+          const [a, b] = [y * row + x * 3 + c, (y + 16) * row + x * 3 + c]
+          return (sums[b + 48] - sums[b] - sums[a + 48] + sums[a]) / 256
+        }))
+      }
+      const apart = (a, b) => Math.hypot(...a.map((v, c) => v - b[c]))
+      const middles = []
+      for (const at of [0.07, 0.375, 0.625, 0.84]) middles.push(await colours(at))
+      let worst = { share: 0 }
+      for (let turn = 1; turn < 4; turn++) {
+        const [before, after] = [middles[turn - 1], middles[turn]]
+        for (const start of starts) {
+          let last = before
+          for (let i = 0; i <= 17; i++) {
+            const at = turn / 4 - 0.08 + start + i / 100
+            const now = i < 17 ? await colours(at) : after
+            now.forEach((colour, k) => {
+              // A step of one in 255 is the smallest there is.
+              if (colour.every((v, c) => Math.abs(v - last[k][c]) <= 1)) return
+              const share = apart(colour, last[k]) / apart(before[k], after[k])
+              if (share > worst.share) worst = { share, where: `up to ${(at * 100).toFixed(2)}%, ${squares[k]}` }
+            })
+            last = now
+          }
+        }
+      }
+      console.log(`        at most ${(worst.share * 100).toFixed(1)}% of a turn at once, ${worst.where}`)
+      assert.ok(worst.share <= 0.2, `${(worst.share * 100).toFixed(1)}% of a turn at once, ${worst.where}`)
+      assert.deepEqual(t.problems, [])
+      await t.context.close()
+    }
+  }
+}
+
+/** The season's colour laid over the campus: that it is the last thing in it and covers it, and has the colour of `season`. */
+async function washed({ page }, theme, season) {
+  const [r, g, b, alpha] = WASH[theme][season]
+  const there = await page.evaluate(() => {
+    const wash = document.querySelector('[data-scene-wash]')
+    const [box, all] = [wash, wash.parentElement].map((e) => e.getBoundingClientRect())
+    const colour = getComputedStyle(wash).backgroundColor
+    const [r, g, b, alpha] = colour.match(/[\d.]+/g).map(Number)
+    return { colour: [r, g, b].map((v) => Math.round(colour.startsWith('rgb') ? v : v * 255)), alpha, last: wash === wash.parentElement.lastElementChild, covers: box.width === all.width && box.height === all.height }
+  })
+  assert.deepEqual(there, { colour: [r, g, b], alpha, last: true, covers: true }, `${theme}, ${season}`)
+}
+for (const [name, options] of Object.entries(WINDOWS)) {
+  scenarios[`the season's colour changes with the season and the theme, ${name}`] = async ({ browser }) => {
+    const t = await opened(browser, options)
+    await t.home()
+    for (const [season, at] of Object.entries(MIDDLES)) {
+      await t.to(at)
+      await washed(t, 'day', season)
+      await press(t)
+      await washed(t, 'night', season)
+      await press(t)
+    }
+    await t.context.close()
+  }
+  scenarios[`the season's colour is there without pictures, motion or script, ${name}`] = async ({ browser }) => {
+    let t = await opened(browser, options, 'dark')
+    await t.page.route('**/home-scene/*', (r) => r.abort())
+    await t.home()
+    for (const [season, at] of Object.entries(MIDDLES)) {
+      await t.to(at)
+      await washed(t, 'night', season)
+    }
+    await t.context.close()
+
+    t = await opened(browser, { ...options, reducedMotion: 'reduce' })
+    await t.home()
+    await t.to(0.9)
+    await washed(t, 'day', 'spring')
+    await press(t)
+    await washed(t, 'night', 'spring')
+    await t.context.close()
+
+    // What is there without script is also there before it has run, then in the theme of the page.
+    const context = await browser.newContext({ ...options, javaScriptEnabled: false })
+    const page = await context.newPage()
+    await page.goto(ORIGIN)
+    await washed({ page }, 'night', 'spring')
+    await page.evaluate(() => (document.documentElement.dataset.theme = 'light'))
+    await washed({ page }, 'day', 'spring')
+    await context.close()
+  }
+}
+
 /** Everything that waits to be seen is there, the title stands on its first line, and stays there. */
 async function settled(t) {
   await t.through()
@@ -526,7 +682,7 @@ async function settled(t) {
   await t.page.locator('[data-hero-title]').dispatchEvent('pointerenter')
   await t.page.evaluate(() => document.querySelectorAll('[data-hero-title] .line').forEach((l, i) => l.toggleAttribute('data-current', i === 0)))
 }
-for (const [name, options] of [...Object.entries(WINDOWS), ['narrow phone', { ...WINDOWS.phone, viewport: { width: 360, height: 640 } }], ['small phone', { ...WINDOWS.phone, viewport: { width: 320, height: 640 } }]]) {
+for (const [name, options] of Object.entries({ ...WINDOWS, ...PHONES })) {
   for (const theme of ['light', 'dark']) {
     scenarios[`words can be read on the campus, ${name}, ${theme}`] = async ({ browser }) => {
       const t = await opened(browser, options, theme)

@@ -6,8 +6,8 @@ import { hardlyDiffers, partAlpha } from '../../../src/lib/home-scene/sky'
 const scene = pageConfig(readManifest(data))
 
 describe('hardlyDiffers', () => {
-  it('is so for summer after spring at night, and for no others', () => {
-    expect([1, 2, 3].map((season) => hardlyDiffers(scene, season, true))).toEqual([true, false, false])
+  it('is so at night for summer after spring and for autumn after summer, and for no others', () => {
+    expect([1, 2, 3].map((season) => hardlyDiffers(scene, season, true))).toEqual([true, true, false])
     expect([1, 2, 3].map((season) => hardlyDiffers(scene, season, false))).toEqual([false, false, false])
   })
 })
