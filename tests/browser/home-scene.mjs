@@ -484,7 +484,7 @@ scenarios['spring at night has the colours of the picture for readers without sc
     await isIn(t, 'night', true)
     const { images } = { computer: desktop, tablet, phone }[name]
     // The picture is without the veil, which is laid over it here as it is over the canvas.
-    const most = await t.page.evaluate(async ({ src, left, veil }) => {
+    const { most, mean } = await t.page.evaluate(async ({ src, left, veil }) => {
       const canvas = document.querySelector('[data-scene-view]')
       const { width, height } = canvas
       const scale = canvas.getBoundingClientRect().width / width
@@ -508,10 +508,13 @@ scenarios['spring at night has the colours of the picture for readers without sc
         ctx.fillRect(0, 0, width, height)
       })
       const there = pixels((ctx) => ctx.drawImage(canvas, 0, 0))
-      return there.reduce((most, v, i) => Math.max(most, Math.abs(v - expected[i])), 0)
+      const apart = there.map((v, i) => Math.abs(v - expected[i]))
+      return { most: apart.reduce((a, b) => Math.max(a, b)), mean: apart.reduce((a, b) => a + b / apart.length, 0) }
     }, { src: `/${images.static.src}`, left: name === 'computer' ? undefined : 0, veil: manifest.veil })
-    console.log(`        ${name}: at most ${most} of 255 apart`)
+    console.log(`        ${name}: at most ${most} of 255 apart, ${mean.toFixed(2)} on average`)
+    // More than 3 only in the glow of the windows at the computer's right edge, the last 15 columns of the canvas.
     assert.ok(most <= 10, `${name}: ${most} apart`)
+    assert.ok(mean <= 0.5, `${name}: ${mean.toFixed(2)} apart on average`)
     await t.context.close()
   }
 }
@@ -523,34 +526,51 @@ async function settled(t) {
   await t.page.locator('[data-hero-title]').dispatchEvent('pointerenter')
   await t.page.evaluate(() => document.querySelectorAll('[data-hero-title] .line').forEach((l, i) => l.toggleAttribute('data-current', i === 0)))
 }
-for (const [name, options] of [...Object.entries(WINDOWS), ['small phone', { ...WINDOWS.phone, viewport: { width: 320, height: 640 } }]]) {
+for (const [name, options] of [...Object.entries(WINDOWS), ['narrow phone', { ...WINDOWS.phone, viewport: { width: 360, height: 640 } }], ['small phone', { ...WINDOWS.phone, viewport: { width: 320, height: 640 } }]]) {
   for (const theme of ['light', 'dark']) {
     scenarios[`words can be read on the campus, ${name}, ${theme}`] = async ({ browser }) => {
       const t = await opened(browser, options, theme)
       await t.home()
       await settled(t)
-      // Not the pictures of the students and the rooms, whose words are on cards of their own.
-      const words = await wordsOf(t.page, '[data-stage], [data-live-preview]')
-      const bare = new Set()
+      // Not the live picture of the school, a card whose people move.
+      const words = await wordsOf(t.page, '[data-home-scene]', '[data-live-preview]')
+      const seen = new Set()
+      const through = new Set()
       let worst = { ratio: 21, need: 1 }
       const measure = async (where) => {
         for (const line of await words()) {
-          if (!line.bare) continue
+          if (line.tab) seen.add(`${line.words}, ${where.split(', ')[1] ?? ''}`)
+          if (!line.through) continue
           assert.ok(line.ratio >= line.need, `${where}: ${line.ratio.toFixed(2)} for ${line.words}`)
-          bare.add(line.words)
+          assert.ok(!line.tab, `${where}: the campus shows through the tab ${line.words}`)
+          through.add(line.words)
           if (line.ratio / line.need < worst.ratio / worst.need) worst = { ...line, where }
         }
       }
       for (let i = 0; i <= 20; i++) {
         await t.to(i / 20)
         await measure(`${i * 5}%`)
+        // The tabs, where they do not all fit, also in the middle and at their end.
+        for (const [at, part] of [['middle', 0.5], ['end', 1]]) {
+          const moved = await t.page.locator('[data-enroll-switch] .ui-segmented').evaluate(async (tabs, part) => {
+            const { top, bottom } = tabs.getBoundingClientRect()
+            const room = tabs.scrollWidth - tabs.clientWidth
+            if (room <= 1 || top < 0 || bottom > innerHeight) return false
+            tabs.scrollLeft = room * part
+            for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+            return true
+          }, part)
+          if (moved) await measure(`${i * 5}%, tabs at the ${at}`)
+        }
+        await t.page.locator('[data-enroll-switch] .ui-segmented').evaluate((tabs) => (tabs.scrollLeft = 0))
       }
       await t.to(0)
       for (let i = 1; i < 6; i++) {
         await t.page.evaluate((i) => document.querySelectorAll('[data-hero-title] .line').forEach((l, j) => l.toggleAttribute('data-current', i === j)), i)
         await measure(`title ${i + 1}`)
       }
-      assert.ok(bare.size > 25, `${bare.size} pieces of text without a card`)
+      assert.ok(through.size > 25, `${through.size} pieces of text with the campus behind them`)
+      if (options.viewport.width <= 360) for (const at of ['', 'tabs at the middle', 'tabs at the end']) assert.ok(seen.has(`LangBot, ${at}`), `LangBot was seen, ${at}`)
       console.log(`        worst ${worst.ratio.toFixed(2)} (${worst.need}): ${worst.words}, ${worst.where}`)
       await t.context.close()
     }

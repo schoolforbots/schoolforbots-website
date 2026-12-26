@@ -25,6 +25,9 @@ const [nightTop, nightLow] = sky.seasons.spring.night
 // The notice of the new name is outside the content, which has a stack of its own and would lay the campus over it.
 // The words of a text button wear their highlighter band as a background, which a border-image would hide: their ground
 // is a box behind them. Other words are drawn above the grounds, since a line's ground reaches the line before it.
+// A row of tabs too long for its place fades out (ui/segmented.css), and is not to fade into the campus: a tray lies under
+// it. Its corners are nearly square where the row fades, since a round end would leave the last letters outside the tray.
+// The round ones are half as high as the row: --sfb-radius-pill is so large that it would make the others square.
 // The footer looks like the page's cards (ui/card.css), and is as high as on other pages: the card's padding and edge come out of the room there was around the words.
 const textButton = ':is(.home-section .more,.latest .head)>a .ui-button__label'
 const styles = `
@@ -41,6 +44,9 @@ const styles = `
 .home-section .more>a,.latest .head>a{isolation:isolate}
 ${textButton}{position:relative}
 ${textButton}::before{content:'';position:absolute;inset:0;z-index:-1}
+[data-enroll-switch]:has([data-more-start],[data-more-end]){border-radius:1.4375rem;background:var(--sfb-segmented-track)}
+[data-enroll-switch]:has([data-more-end]){border-start-end-radius:.5rem;border-end-end-radius:.5rem}
+[data-enroll-switch]:has([data-more-start]){border-start-start-radius:.5rem;border-end-start-radius:.5rem}
 .site-footer::before,.site-footer .dado{display:none}
 .site-footer .inner{padding-block:.75rem .5rem}
 .site-footer .cols{padding:calc(1.5rem - 1px) calc(1.75rem - 1px);border:1px solid var(--sfb-line);border-radius:var(--sfb-radius-container);background:var(--sfb-surface);box-shadow:var(--sfb-card-shadow)}
