@@ -303,7 +303,7 @@ const scenarios = {
     assert.deepEqual(await t.send(DOU, await good(5)).then(([s, b]) => [s, b.error.code]), [409, 'portrait_closed'])
     await t.card().takeBack('撤回')
     await t.card().says('已经撤回')
-    await t.card().standing('已撤回').waitFor()
+    await t.card().standing('已撤销').waitFor()
     assert.equal((await t.pictures('waiting')).length, 0)
     await t.says('没有可撤回或撤下的图', t.p.locator('[data-closed]'))
     await t.page.reload()
@@ -319,8 +319,8 @@ const scenarios = {
     await t.start()
     const [dou, yu] = [t.card(DOU), t.card(YU)]
     assert.match(await dou.el.locator('h2').innerText(), /豆豆\s*#0012/)
-    assert.deepEqual(await dou.badges(), ['还没交'])
-    assert.deepEqual(await yu.badges(), ['还没交', '匿名，所以不展示'])
+    assert.deepEqual(await dou.badges(), ['暂无图片'])
+    assert.deepEqual(await yu.badges(), ['暂无图片', '匿名，所以不展示'])
     const again = async () => {
       await t.page.reload()
       await t.ready()
@@ -351,7 +351,7 @@ const scenarios = {
     await again()
     await dou.takeBack('撤下')
     await dou.says('已经撤下')
-    assert.deepEqual(await dou.badges(), ['已撤下'])
+    assert.deepEqual(await dou.badges(), ['已撤销'])
     // Anonymous: handed in and looked at as any other, and not shown.
     await yu.handIn(await good(4))
     await t.set('approve=4')
@@ -1852,10 +1852,15 @@ const scenarios = {
     assert.equal((await t.pictures('shown')).length, 1)
     await c.takeBack('撤下')
     await c.says('已经撤下，不再展示')
-    assert.deepEqual((await c.badges()).toSorted(), ['已撤下', '等审核'].toSorted())
+    assert.deepEqual((await c.badges()).toSorted(), ['已撤销', '等审核'].toSorted())
     await c.takeBack('撤回')
     await c.says('已经撤回')
     assert.equal((await t.pictures()).filter((p) => ['waiting', 'shown'].includes(p.is)).length, 0)
+    const history = await c.badges()
+    assert(history.length && history.every((label) => label === '已撤销'))
+    await t.page.reload()
+    await t.ready()
+    assert.deepEqual(await c.badges(), history)
     // Refused, or the answer lost.
     await c.handIn(await good(3))
     await t.set('fault=delete:rate_limited&times=1')
@@ -1880,7 +1885,7 @@ const scenarios = {
     await c.takeBack('撤回')
     await c.says('已经撤回')
     assert.equal((await t.pictures()).filter((p) => ['waiting', 'shown'].includes(p.is)).length, 0)
-    assert.deepEqual(await c.badges(), ['已撤回'])
+    assert.deepEqual(await c.badges(), ['已撤销'])
   },
 
   async 'C06 taken down just as another took its place'(t) {
@@ -1930,6 +1935,36 @@ const scenarios = {
     await t.says('家长可以在这里', t.gate)
     await t.start()
     assert.equal(await t.p.locator('canvas').count(), 0)
+  },
+
+  async 'visible logout retires the open confirmation and cannot delete a picture'(t) {
+    await t.start()
+    const c = t.card()
+    await c.handIn(await good(1))
+    const other = await t.beside()
+    await other.open('/login/')
+    const held = await other.stop('**/parent/logout')
+    await c.el.getByRole('button', { name: /^撤回 / }).click()
+    const yes = c.el.getByRole('button', { name: '确定撤回' })
+    await yes.evaluate((b) => (window.oldConfirmation = b))
+    const deletes = []
+    t.page.on('request', (r) => { if (r.method() === 'DELETE') deletes.push(true) })
+    await other.page.locator('[data-step="done"] [data-sign-out]').click()
+    await held.asked
+    assert(await t.page.evaluate(() => !document.hidden))
+    assert(await other.page.evaluate(() => !document.hidden))
+    await yes.waitFor({ state: 'detached' })
+    await t.nothingLeft()
+    await t.page.evaluate(() => window.oldConfirmation.click())
+    await new Promise((r) => setTimeout(r, 200))
+    await t.nothingLeft()
+    assert.equal(deletes.length, 0)
+    assert.equal((await t.pictures('waiting')).length, 1)
+    held.go()
+    await t.says('家长可以在这里', t.gate)
+    await t.nothingLeft()
+    await t.start()
+    await t.card().standing('等审核').waitFor()
   },
 
   async 'signing out has no answer yet, and handing in meanwhile'(t) {

@@ -37,7 +37,7 @@ import { notice } from '../ui/notice'
 import { progress } from '../ui/progress'
 import { blockNode, linesNode, skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { studentName, studentNameText } from '../ui/student-name'
-import { account, parentView, ask, canSignIn, signedOutHere, signInHref, sources, watchAccount, type Answer } from './account'
+import { account, parentActionAllowed, parentView, VERIFY_AGAIN, ask, canSignIn, signedOutHere, signInHref, sources, watchAccount, type Answer } from './account'
 import { expiredText, faultText, hasAny, fate, outcome, parsePortraits, standings, type Begun, type Portraits, type PortraitStudent, type Standing } from './portrait'
 import { lookAt, type Picture } from './portrait-image'
 import { upload } from './upload'
@@ -123,7 +123,6 @@ interface Selection {
 
 class StudentCard {
   private checking: File | null = null
-  private readonly withdrawals = new Map<number, 'waiting' | 'shown'>()
 
   selection(): Selection | null {
     if (this.checking) return { file: this.checking, confirmed: false }
@@ -225,7 +224,7 @@ class StudentCard {
     const now = JSON.stringify([student, open])
     if (now === this.drawn) return
     this.drawn = now
-    this.list.replaceChildren(...standings(student, open, new Date(), this.withdrawals).map((s) => this.standing(s)))
+    this.list.replaceChildren(...standings(student, open).map((s) => this.standing(s)))
     const may = open && student.assigned
     this.today.hidden = !may
     this.today.textContent = student.left > 0 ? `今天还能交 ${student.left} 次。` : '今天的次数已经用完，明天才能再交。'
@@ -365,7 +364,7 @@ class StudentCard {
       img.addEventListener('error', () => img.remove())
       img.src = `${sources().api}/v1/parent/portraits/${id}/image`
       li.append(img)
-      const [label, ask] = kind === 'waiting' ? ['撤回', '撤回这张等审核的图？撤回以后学校就删掉它，想再交要重新选。'] : ['撤下', '撤下这张已经通过的图？撤下以后学校就删掉它，想再展示要重新交、重新审核。']
+      const [label, ask] = kind === 'waiting' ? ['撤回', '撤回这张等审核的图？撤回后不再等待审核，想再交要重新选。'] : ['撤下', '撤下这张已经通过的图？撤下后不再展示，想再展示要重新交、重新审核。']
       words.append(confirmButton({ label, ariaLabel: `${label} ${this.called} ${img.alt}`, ask, yes: `确定${label}`, no: '先不', onConfirm: () => this.takeBack(id, kind) }))
     }
     li.append(words)
@@ -453,7 +452,7 @@ class StudentCard {
 
   private async handIn(submit: HTMLElement): Promise<void> {
     const draft = this.draft
-    if (!draft || this.sending || this.gone) return
+    if (!draft || this.sending || this.gone || !parentActionAllowed()) return
     this.hush()
     if (!draft.agree.values().length) {
       draft.agree.setError('勾选以后才能提交。')
@@ -613,7 +612,7 @@ class StudentCard {
   /* --- Taking one back. --- */
 
   private async takeBack(id: number, kind: 'waiting' | 'shown'): Promise<void> {
-    if (this.gone) return
+    if (this.gone || !parentActionAllowed()) return
     this.hush()
     const work = this.begin(id, true)
     const a = await ask<null>(sources(), 'DELETE', `/v1/parent/portraits/${id}`)
@@ -634,7 +633,6 @@ class StudentCard {
     if (a.kind === 'ok') {
       this.forget(id)
       this.asked.delete(id)
-      this.withdrawals.set(id, kind)
       this.taken.add(id)
     } else if (a.kind === 'unreachable' || a.status >= 500) this.asked.add(id)
     const read = await this.page.refresh()
@@ -643,7 +641,7 @@ class StudentCard {
     if (changed) this.asked.delete(id)
     // One chosen beside it went with the card.
     const also = !this.away ? '' : this.uploading ? '选好的图正在上传，学校答复以后，结果写在这里。' : this.unsent
-    const done = kind === 'waiting' ? '已经撤回，学校会删掉这张图。' : '已经撤下，不再展示，学校会删掉这张图。'
+    const done = kind === 'waiting' ? '待审图已经撤回。' : '已通过的图已经撤下，不再展示。'
     const unread = read === 'failed' ? UNREAD : ''
     const tell = (text: string, tone: 'info' | 'error', note?: string) => this.say(text + also, tone, { note, focus: true })
     const now = fate(id, this.away ? null : this.student)
@@ -729,6 +727,7 @@ export function mountPortrait(): void {
   async function read(fresh: boolean): Promise<() => void> {
     const who = await account(src, fresh)
     if (!who.signedIn && who.unreachable) return () => failed(who.limited ? LIMITED : UNREACHABLE)
+    if (!who.signedIn && who.verifyAgain) return () => show(notice(VERIFY_AGAIN, { tone: 'info' }), actions(signInLink()))
     if (!who.signedIn || who.email !== selections?.email) selections = null
     const said = who.portraits
     // A school before it.

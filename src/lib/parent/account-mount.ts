@@ -57,6 +57,7 @@ export function mountParentAccounts(): void {
       if (done.kind === 'ok') return location.reload()
       const who = await account()
       if (mine !== turn) return
+      if (!who.signedIn && who.verifyAgain) return location.assign(signInHref(here))
       if (!who.signedIn && !who.unreachable) return location.reload()
       if (problem) problem.textContent = signOutProblem(done)
       if (who.signedIn) {

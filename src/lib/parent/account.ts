@@ -1,6 +1,6 @@
 // A parent's sign-in to the site, and what it lets them do (like the poetry club's
 // poems). The school keeps the signed-in state in an HttpOnly cookie on its own
-// host; the site keeps nothing, and only asks with `credentials: 'include'`.
+// host; the site stores no credentials, and only asks with `credentials: 'include'`.
 //
 // Every path the site calls for this is here, so the school's interface is matched in
 // one place:
@@ -28,6 +28,7 @@
 import { site } from '../../config/site'
 import type { Division } from '../school/next-school-day'
 import { errorCode } from '../school/error-code'
+import { logoutBarrier } from './logout'
 import { dropDraft } from './questionnaire-draft'
 
 export interface Sources {
@@ -45,8 +46,7 @@ export type Answer<T> =
   | { kind: 'unreachable' }
 
 /** Asks the school with the parent's cookie. JSON in and out; never throws. */
-export async function ask<T>(src: Sources, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<Answer<T>> {
-  const controller = new AbortController()
+export async function ask<T>(src: Sources, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, controller = new AbortController()): Promise<Answer<T>> {
   const timer = setTimeout(() => controller.abort(), src.timeoutMs)
   try {
     const res = await src.fetch(`${src.api}${path}`, {
@@ -151,7 +151,7 @@ export function parseChildren(v: unknown): ParentChild[] {
  */
 export type Account =
   | { signedIn: true; email: string; children: ParentChild[]; questionnaire?: true; portraits?: PortraitsSaid }
-  | { signedIn: false; unreachable?: boolean; /** Refused for asking too often. */ limited?: true; questionnaire?: true; portraits?: PortraitsSaid }
+  | { signedIn: false; verifyAgain?: true; unreachable?: boolean; /** Refused for asking too often. */ limited?: true; questionnaire?: true; portraits?: PortraitsSaid }
 
 export interface PortraitsSaid {
   open: boolean
@@ -193,9 +193,9 @@ let out = false
 type Boundary = 'away' | 'changed' | 'signing-out' | 'logout'
 const views = new Set<{ clear(reason: Boundary): void; resume(): void }>()
 let left = 0
+let login: AbortController | undefined
 let paused = false
 let leaving = false
-let signingOut = false
 let shownAgain: Promise<void> = Promise.resolve()
 let wake: (() => void) | undefined
 
@@ -207,6 +207,10 @@ export function parentView(clear: (reason: Boundary) => void, resume: () => void
 
 function suspend(reason: Boundary) {
   ++left
+  // A stale response can set the shared cookie before JavaScript sees its body.
+  // Retiring the view alone would leave the browser free to accept that cookie.
+  login?.abort()
+  login = undefined
   current = asking = null
   if (!paused) shownAgain = new Promise<void>((resolve) => { wake = resolve })
   paused = true
@@ -214,7 +218,7 @@ function suspend(reason: Boundary) {
 }
 
 function resume() {
-  if (!paused || leaving || signingOut || document.hidden) return
+  if (!paused || leaving || exits.pending() || document.hidden) return
   paused = false
   wake?.()
   wake = undefined
@@ -226,13 +230,33 @@ function resume() {
 const PULSE = 'sfb-parent-change'
 let channel: BroadcastChannel | undefined
 function changed(logout = false) {
+  exits.sync()
   if (logout) dropDraft()
   suspend(logout ? 'logout' : 'changed')
   resume()
 }
 
-function notifyTabs(logout = false) {
-  const action = logout ? 'logout' : 'check'
+const exits = logoutBarrier(
+  () => suspend('signing-out'),
+  changed,
+  (signal) => channel?.postMessage(signal),
+)
+
+/** Check synchronous storage too: the notification task may still be queued behind a click. */
+export function parentActionAllowed(): boolean {
+  exits.sync()
+  return !paused && !exits.uncertain()
+}
+
+export const VERIFY_AGAIN = '上次退出没有得到确认。为保护家长资料，请重新登录。'
+
+function pulse(action: string) {
+  if (action === 'signing-in' && !login) return
+  if (action === 'signed-in') exits.acceptSignIn()
+  changed(action === 'logout')
+}
+
+function notifyTabs(action = 'check') {
   try {
     if (channel) return channel.postMessage(action)
     localStorage.setItem(PULSE, action)
@@ -242,16 +266,22 @@ function notifyTabs(logout = false) {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key === PULSE && e.newValue !== null) changed(e.newValue === 'logout')
+    if (!e.key || !e.newValue) return
+    if (e.key === PULSE) pulse(e.newValue)
+    else exits.receive({ key: e.key, value: e.newValue }, true)
   })
   const listen = () => {
     if (channel || !window.BroadcastChannel) return
     try {
       channel = new window.BroadcastChannel(PULSE)
-      channel.onmessage = (e) => changed(e.data === 'logout')
+      channel.onmessage = ({ data }) => {
+        if (typeof data?.key === 'string' && typeof data.value === 'string') exits.receive(data)
+        else if (typeof data === 'string') pulse(data)
+      }
     } catch { /* Storage can still notify other tabs. */ }
   }
   listen()
+  exits.sync()
   window.addEventListener('pagehide', () => {
     leaving = true
     channel?.close()
@@ -261,17 +291,27 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pageshow', () => {
     leaving = false
     listen()
+    exits.sync()
     resume()
   })
-  document.addEventListener('visibilitychange', () => document.hidden ? suspend('away') : resume())
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return suspend('away')
+    exits.sync()
+    resume()
+  })
   if (document.hidden) suspend('away')
 }
 
 /** Asks the school; when the page has been left before the answer, the answer to asking again once it is back. */
 async function askWho(src: Sources): Promise<Account> {
   const before = left
-  const a = accountOf(await ask<MeBody>(src, 'GET', '/v1/parent/me'))
-  if (before === left) return a
+  const answer = await ask<MeBody>(src, 'GET', '/v1/parent/me')
+  exits.sync()
+  if (before === left) {
+    if (answer.kind === 'refused' && answer.status === 401) exits.verified()
+    const a = accountOf(answer)
+    return a.signedIn && exits.uncertain() ? { signedIn: false, verifyAgain: true } : a
+  }
   await shownAgain
   return account(src)
 }
@@ -306,14 +346,19 @@ export function requestCode(src: Sources, email: string) {
 }
 
 export async function signIn(src: Sources, email: string, code: string) {
-  const before = left
-  const a = await ask<MeBody>(src, 'POST', '/v1/parent/login', { email, code })
+  exits.sync()
+  if (paused) return { kind: 'unreachable' } as const
+  login?.abort()
+  const request = new AbortController()
+  login = request
+  notifyTabs('signing-in')
+  const a = await ask<MeBody>(src, 'POST', '/v1/parent/login', { email, code }, request)
+  exits.sync()
+  if (login !== request) return { kind: 'unreachable' } as const
+  login = undefined
   if (a.kind !== 'ok') return a
-  notifyTabs()
-  if (before !== left) {
-    changed()
-    return a
-  }
+  exits.verified()
+  notifyTabs('signed-in')
   const now = setAccount(Promise.resolve(accountOf(a, email)))
   // Only /me says how it is with the pictures: asked too, and kept unless it did not say who is signed in after all.
   if (a.body?.portraits === undefined) {
@@ -330,12 +375,11 @@ export async function signIn(src: Sources, email: string, code: string) {
  */
 export async function signOut(src: Sources = sources()) {
   dropDraft()
-  signingOut = true
-  suspend('signing-out')
+  const finish = exits.begin(src.timeoutMs)
   const before = left
   const a = await ask<null>(src, 'POST', '/v1/parent/logout')
-  signingOut = false
-  if (a.kind === 'ok' || a.kind === 'unreachable') notifyTabs(a.kind === 'ok')
+  finish(a.kind === 'ok' ? 'logout' : a.kind === 'refused' && a.status < 500 ? 'refused' : 'unknown')
+  if (a.kind === 'ok') exits.verified()
   if (before !== left) {
     changed(a.kind === 'ok')
     return a
