@@ -42,6 +42,7 @@ const { popup = false } = Astro.props
           <span class="word">已登录</span>
         </Button>
         <Card float pad="sm" class="card">
+          <span data-account-check role="status" hidden>正在确认家长账号…</span>
           <p class="who">已用这个邮箱登录</p>
           <p class="email" data-account-email translate="no" />
           <Button class="to" variant="quiet" size="sm" href={questionnairePath} icon={ClipboardList} data-account-questionnaire hidden>填问卷</Button>
@@ -61,6 +62,7 @@ const { popup = false } = Astro.props
       </details>
     ) : (
       <div class="signed-in-line" data-account-in hidden>
+        <span data-account-check role="status" hidden>正在确认家长账号…</span>
         <p class="who-line">
           <UserRoundCheck size={18} aria-hidden="true" />
           <span class="email" data-account-email translate="no" />
@@ -95,6 +97,9 @@ const { popup = false } = Astro.props
   /* Above the menu line's own display: flex further down, which would otherwise show the sign-in link to a parent
      already signed in. */
   .account :is(.sign-in, .signed-in, .signed-in-line)[hidden] {
+    display: none;
+  }
+  .account [data-account-check]:not([hidden]) ~ :global(*) {
     display: none;
   }
   .account :global(svg) {

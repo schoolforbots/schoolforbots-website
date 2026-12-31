@@ -153,6 +153,7 @@ for (const result of ['send', 429, 'cut', 'close']) {
     const step = await holdLogout(t)
     assert(await isVisible(page) && await isVisible(step.other))
     await page.locator('.wide-account summary').click()
+    await page.locator('.wide-account [data-account-email]').waitFor()
     let reads = 0
     page.on('request', (r) => { if (r.url().endsWith('/parent/me')) reads++ })
     await step.click()
@@ -249,6 +250,47 @@ scenarios['overlapping logout requests must both finish before a fresh read'] = 
   two.finish(429)
   await t.page.locator(oldList).first().waitFor()
   assert.equal(await t.page.locator(accountEmail).textContent(), first)
+}
+
+for (const width of [390, 1280]) {
+  scenarios[`account menu, old reply after another family signs in, ${width}`] = async (t) => {
+    const { page, context } = t
+    await page.setViewportSize({ width, height: 844 })
+    await t.signIn(first, '/wall/')
+    const other = await visitor(context.browser(), { context })
+    await other.open('/login/')
+    await other.page.locator(loginOut).waitFor()
+    const block = width === 390 ? '.line-account' : '.wide-account'
+    const summary = page.locator(width === 390 ? 'details.menu > summary' : '.wide-account summary')
+    const address = page.locator(block + ' [data-account-email]')
+    await page.waitForFunction((email) => document.querySelector('[data-account-email]').textContent === email, first)
+    const asked = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    let delayed = false
+    await page.route('**/parent/me', async (route) => {
+      if (delayed) return route.continue()
+      delayed = true
+      asked.resolve()
+      await release.promise
+      await route.fulfill({
+        json: { email: first, portraits: { open: false, kept: true } },
+        headers: { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Credentials': 'true' },
+      })
+    })
+    await summary.click()
+    await asked.promise
+    assert.equal(await address.textContent(), '')
+    await other.page.locator(loginOut).click()
+    await other.page.getByText('已经退出。').waitFor()
+    await other.signIn(second, '')
+    await page.waitForFunction((email) => document.querySelector('[data-account-email]').textContent === email, second)
+    const late = page.waitForResponse((r) => r.url().endsWith('/parent/me'))
+    release.resolve()
+    assert.equal((await (await late).json()).email, first)
+    await pause(150)
+    assert.equal(await address.textContent(), second)
+    assert(!(await page.locator('[data-parent-account]').allTextContents()).join('').includes(first))
+  }
 }
 
 await runAll({

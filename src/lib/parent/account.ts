@@ -52,6 +52,7 @@ export async function ask<T>(src: Sources, method: 'GET' | 'POST' | 'PUT' | 'DEL
     const res = await src.fetch(`${src.api}${path}`, {
       method,
       credentials: 'include',
+      ...(path === '/v1/parent/me' ? { cache: 'no-store' as const } : {}),
       signal: controller.signal,
       ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     })
@@ -334,6 +335,13 @@ export function account(src: Sources = sources(), fresh = false): Promise<Accoun
   if (paused) return shownAgain.then(() => account(src))
   if (current && !fresh) return current
   return asking ?? setAccount(askWho(src))
+}
+
+// Opening the menu is a new observation: even a pending /me can predate a
+// withdrawal in another window. Only the newest read may inform the watchers.
+export function checkMenuAccount(): void {
+  exits.sync()
+  if (!paused) setAccount(askWho(sources()))
 }
 
 /** Calls `tell` whenever the page learns who is signed in: asked, signed in or signed out, wherever on the page. */

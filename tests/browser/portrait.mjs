@@ -2265,6 +2265,128 @@ for (const [what, limit] of [['broken off at 120 seconds', 120_000], ['taken', 0
   }
 }
 
+// The school is closed throughout. Keep a pre-withdrawal /me answer in flight
+// while the other window removes the last approved picture.
+for (const width of [1280, 390]) {
+  for (const late of [false, true]) {
+    scenarios[`account menu after the last picture, ${width}, ${late ? 'pending' : 'cached'}`] = (t) => checkMenu(t, width, late)
+  }
+}
+
+async function checkMenu(t, width, late) {
+  const headers = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Credentials': 'true' }
+  const at = new Date().toISOString()
+  const student = { studentId: DOU, aiName: '豆豆', shown: { id: 1, receivedAt: at }, waiting: { id: 2, receivedAt: at }, ended: [] }
+  const me = () => ({ email: JIA, portraits: { open: false, kept: !!(student.waiting || student.shown) } })
+  await t.context.route('**/parent/me', (r) => r.fulfill({ headers, json: me() }))
+  await t.page.route('**/parent/portraits', (r) => r.fulfill({ headers, json: { open: false, students: [student] } }))
+  const image = await good()
+  await t.page.route('**/parent/portraits/*/image', (r) => r.fulfill({ contentType: 'image/png', body: image }))
+  await t.page.route('**/parent/portraits/*', async (r) => {
+    assert.equal(r.request().method(), 'DELETE')
+    const id = Number(r.request().url().split('/').pop())
+    student[id === 1 ? 'shown' : 'waiting'] = null
+    student.ended.push({ id, at, result: 'withdrawn' })
+    await r.fulfill({ headers, status: 204 })
+  })
+  await t.open()
+  await t.ready()
+  const { page, problems } = await t.beside()
+  await page.setViewportSize({ width, height: 844 })
+  await page.goto(ORIGIN + '/wall/')
+  const wide = width > 1000
+  const block = wide ? '.wide-account' : '.line-account'
+  const summary = page.locator(wide ? '.wide-account summary' : 'details.menu > summary')
+  const way = page.locator(block + ' [data-account-portrait]')
+  const address = page.locator(block + ' [data-account-email]')
+  await page.waitForFunction((email) => document.querySelector('[data-account-email]').textContent === email, JIA)
+  assert(await page.evaluate(() => !document.hidden) && await t.page.evaluate(() => !document.hidden))
+  await summary.click()
+  await way.waitFor()
+  assert.equal((await way.textContent()).trim(), '管理形象图')
+  await summary.click()
+
+  await t.card().takeBack('撤回')
+  await t.card().says('已经撤回')
+  await summary.press('Space')
+  await way.waitFor()
+  assert.equal((await way.textContent()).trim(), '管理形象图')
+  await summary.click()
+
+  const holds = []
+  await page.route('**/parent/me', async (route) => {
+    const json = me()
+    const hold = holds.shift()
+    if (!hold) return route.abort()
+    hold.asked.resolve()
+    await hold.release.promise
+    await route.fulfill({ headers, json })
+  })
+  const hold = () => {
+    const asked = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    holds.push({ asked, release })
+    return { asked: asked.promise, release: release.resolve }
+  }
+  const old = late ? hold() : null
+  if (old) {
+    await summary.press('Enter')
+    await old.asked
+    await summary.press('Space')
+  }
+  await t.card().takeBack('撤下')
+  await t.card().says('已经撤下')
+  assert.deepEqual(await t.card().badges(), ['已撤销', '已撤销'])
+
+  // Sample the very first animation frame after native summary activation,
+  // with no wait for the request, rendering, or a change in visibility.
+  if (!late) assert.equal(await way.evaluate((e) => e.hidden), false, 'the closed menu still has the cached link')
+  const fresh = hold()
+  await summary.evaluate((target, selector) => {
+    window.menuFrame = new Promise((resolve) => {
+      target.addEventListener('click', () => requestAnimationFrame(() => {
+        const b = document.querySelector(selector)
+        const visible = (s) => !!b.querySelector(s).getClientRects().length
+        resolve({
+          open: target.parentElement.open,
+          pending: visible('[data-account-check]'),
+          address: !!b.querySelector('[data-account-email]').textContent,
+          picture: visible('[data-account-portrait]'),
+          replay: visible('[data-account-replays]'),
+          logout: visible('[data-sign-out]'),
+        })
+      }), { once: true })
+    })
+  }, block)
+  if (late) await summary.press('Enter')
+  else await summary.click()
+  const frame = await page.evaluate(() => window.menuFrame)
+  console.log('frame', width, late ? 'pending' : 'cached', JSON.stringify(frame))
+  assert.deepEqual(frame, { open: true, pending: true, address: false, picture: false, replay: false, logout: false })
+  await fresh.asked
+  await page.locator(block + ' [data-account-check]').scrollIntoViewIfNeeded()
+  if (!late) await page.screenshot({ path: shots + 'menu-held-' + width + '.png' })
+  fresh.release()
+  await address.waitFor()
+  assert.equal(await address.textContent(), JIA)
+  assert(await way.isHidden())
+  if (old) {
+    const delivered = page.waitForResponse((r) => r.url().endsWith('/parent/me'))
+    old.release()
+    assert.equal((await (await delivered).json()).portraits.kept, true)
+    await page.waitForTimeout(150)
+    assert(await way.isHidden())
+  }
+  assert(await page.locator(block + ' [data-sign-out]').isVisible())
+  await summary.click()
+  await summary.press('Space')
+  await page.locator(block + ' [data-account-out]').waitFor()
+  assert.equal(await address.textContent(), '')
+  assert(await way.isHidden())
+  assert(await page.locator(block + ' [data-sign-out]').isHidden())
+  assert.deepEqual(problems, [])
+}
+
 /** How a scenario's tab differs from the others'. */
 const settings = { 'I04 without scripts': { javaScriptEnabled: false } }
 const waits = (name) => /^(J3|B11|B06 J5|B03|I01|N1|N3|C2 one on|C3)/.test(name)
