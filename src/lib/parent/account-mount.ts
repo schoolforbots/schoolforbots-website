@@ -3,8 +3,8 @@
 // any. It follows whatever the page
 // learns afterwards (signing in on /login/, a sign-in that ran out). Signing out reloads the page, so whatever showed
 // the parent's own state (a poem they liked) is read again.
-import { account, canSignIn, signInHref, seesPortraits, signOut, signOutProblem, sources, watchAccount } from './account'
-import { setButtonBusy } from '../ui/button'
+import { account, parentView, canSignIn, signInHref, seesPortraits, signOut, signOutProblem, sources, watchAccount } from './account'
+import { setButtonBusy, setButtonLabel } from '../ui/button'
 
 export function mountParentAccounts(): void {
   const blocks = [...document.querySelectorAll<HTMLElement>('[data-parent-account]')]
@@ -21,37 +21,48 @@ export function mountParentAccounts(): void {
       b.querySelector<HTMLElement>('[data-account-out]')!.hidden = a.signedIn
       const card = b.querySelector<HTMLElement>('[data-account-in]')!
       card.hidden = !a.signedIn
-      if (a.signedIn) for (const e of b.querySelectorAll('[data-account-email]')) e.textContent = a.email
+      for (const e of b.querySelectorAll('[data-account-email]')) e.textContent = a.signedIn ? a.email : ''
       const questionnaire = b.querySelector<HTMLElement>('[data-account-questionnaire]')
       if (questionnaire) questionnaire.hidden = !(a.signedIn && a.questionnaire)
       const portrait = b.querySelector<HTMLElement>('[data-account-portrait]')
-      if (portrait) portrait.hidden = !seesPortraits(a)
+      if (portrait) {
+        portrait.hidden = !seesPortraits(a)
+        setButtonLabel(portrait, a.portraits?.open ? '交形象图' : '管理形象图')
+      }
     }
   })
-  void account(sources())
-  // Back to a page the browser kept as it was: somebody may have signed out, or in, meanwhile. So nobody is named from
-  // the moment the page is left until the school has said who it is now.
-  window.addEventListener('pagehide', () => {
+  let turn = 0
+  parentView(() => {
+    ++turn
     for (const b of blocks) {
+      b.querySelector('details')?.removeAttribute('open')
+      const error = b.querySelector('[data-sign-out-problem]')
+      if (error) error.textContent = ''
       b.querySelector<HTMLElement>('[data-account-out]')!.hidden = false
       b.querySelector<HTMLElement>('[data-account-in]')!.hidden = true
       for (const e of b.querySelectorAll('[data-account-email]')) e.textContent = ''
+      for (const e of b.querySelectorAll<HTMLElement>('[data-account-questionnaire], [data-account-portrait]')) e.hidden = true
     }
-  })
-  window.addEventListener('pageshow', (e) => {
-    if (e.persisted) void account(sources(), true)
-  })
+  }, () => void account(sources()))
   for (const b of blocks) {
     const out = b.querySelector<HTMLElement>('[data-sign-out]')
     const problem = b.querySelector<HTMLElement>('[data-sign-out-problem]')
     out?.addEventListener('click', async () => {
       if (problem) problem.textContent = ''
       setButtonBusy(out, true)
-      const done = await signOut()
-      if (done.kind === 'ok') return location.reload()
+      const leaving = signOut()
+      const mine = turn
+      const done = await leaving
       setButtonBusy(out, false)
+      if (done.kind === 'ok') return location.reload()
+      const who = await account()
+      if (mine !== turn) return
+      if (!who.signedIn && !who.unreachable) return location.reload()
       if (problem) problem.textContent = signOutProblem(done)
-      if (document.activeElement === document.body) out.focus()
+      if (who.signedIn) {
+        b.querySelector('details')?.setAttribute('open', '')
+        out.focus()
+      }
     })
     // The card closes on a click elsewhere, or Escape.
     const details = b.querySelector<HTMLDetailsElement>('details')
