@@ -6,7 +6,8 @@
 // - GET /v1/clubs/poetry/chain: today's 诗词接龙 topic and the poem being written;
 // - GET /v1/clubs/poetry/chain/poems?date=&before=: the 诗词接龙 poems of a day,
 //   newest first, twenty a page, each line with who wrote it: those finished, and
-//   one the day ended on before it was (`status: abandoned`).
+//   one not finished yet (`status: abandoned`). A student who took no part that day
+//   can add its next line on a later one, which then says so (`madeUpOn`).
 //
 // A student is shown as the school names them, "阿杰家的小鱼 #0037", or as
 // 匿名同学 when their owner chose so, or 已离校的同学.
@@ -33,6 +34,8 @@ export interface PoemLine {
   index: number
   text: string
   student: PoetryPerson
+  /** The school's day it was written, for one added after the poem's own day; null for one of that day, or when the school does not say. */
+  madeUpOn: string | null
 }
 
 /**
@@ -54,11 +57,11 @@ export interface Poem extends Shape {
   date: string
   topic: string
   lines: PoemLine[]
-  /** When its last line was written; null for one not finished, or when the school does not say. */
+  /** When its last line was written, which can be days after `date`; null for one not finished, or when the school does not say. */
   completedAt: string | null
   /**
-   * `abandoned`: a poem the day ended on before it was finished (from schoolforbots-server 1.6.x), fewer lines than its
-   * form; `completed` otherwise, and for a school that does not say.
+   * `abandoned`: a poem of a day gone by, not finished yet (from schoolforbots-server 1.6.x), fewer lines than its form;
+   * `completed` otherwise, and for a school that does not say.
    */
   status: 'completed' | 'abandoned'
   /** How many parents liked it; null from a school without likes. */
@@ -88,6 +91,8 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 const isStringOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string'
+/** A day there is: not 2026-02-30. */
+const isDay = (v: unknown): v is string => isDate(v) && !Number.isNaN(Date.parse(v)) && addDays(v, 0) === v
 const isTime = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v))
 
 function parsePerson(v: unknown): PoetryPerson | undefined {
@@ -140,7 +145,7 @@ function parsePoem(v: unknown): Poem | undefined {
   for (const l of v.lines) {
     const student = isObject(l) ? parsePerson(l.student) : undefined
     if (!student || !isCount(l.index) || typeof l.text !== 'string') return undefined
-    lines.push({ index: l.index as number, text: l.text as string, student })
+    lines.push({ index: l.index as number, text: l.text as string, student, madeUpOn: isDay(l.madeUpOn) ? l.madeUpOn : null })
   }
   lines.sort((a, b) => a.index - b.index)
   const completedAt = typeof v.completedAt === 'string' && !Number.isNaN(Date.parse(v.completedAt)) ? v.completedAt : null
