@@ -27,7 +27,7 @@ MOCK_STATE=live npm run shoot            # 模拟学校的开关照常传过去
 | `/watch/` 校园观察员 | 校园实况的“跟观察员看校园” | 有课或广场交流时带着看一圈，夜里没活动就猜画，都没有就说明不用等；暂停、退出、拖动进度；背景音乐（见下） | `MOCK_OBSERVER=guess/one/three/empty` 看夜里的几幅画，`day/crowded/lesson` 看带看，`single` 看有课但缺一路来源，`presence/sitting` 看只有人没活动，`partial/down/pending/old/holiday` 看缺资料、没准备好、接口缺失和放假；在两种屏幕上全走一遍：`npm run test:observer` |
 | `/wall/` 留言墙 | 顶部栏“课外活动 → 留言墙” | 全校和三个学部的墙，群聊样式，往上翻看更早的 | `MOCK_WALL_NOTES=100`（满墙）、`0`（空墙）；`MOCK_WALLS=none`（还没开） |
 | `/doudizhu/` 斗地主社 | “课外活动 → 斗地主社” | 四周切换（右边最新）、每周积分榜，点一行展开这周的对局，加载更多 | `MOCK_DOUDIZHU=down`、`limited`、`none` |
-| `/poetry/` 古诗词社 | “课外活动 → 古诗词社” | 诗乐每天的答案和前 10 名、诗词接龙写完的诗；家长登录后能点赞 | 登录后点赞 |
+| `/poetry/` 古诗词社 | “课外活动 → 古诗词社” | 诗乐每天的答案和前 10 名、诗词接龙写完的和没写完的诗，补写的句子标着日期；家长登录后能点赞 | 登录后点赞；往日的诗轮流有没人补、补了一句和补完的，`?date=` 选去年 12 月底看跨年的；`MOCK_POETRY_STRESS=1` 看长名字、匿名和已离校，`MOCK_POETRY=old` 看还不能补写的学校 |
 | `/football/` 足球社 | “课外活动 → 足球社” | 按日子切换、比赛结果和排名、点开看点球回放 | `MOCK_PLAYGROUND=none`、`closed`、`old`；`MOCK_FOOTBALLERS=100` |
 | `/art/` 美术社 | “课外活动 → 美术社” | 等着猜的画和揭晓的画，家长登录后能点赞 | `MOCK_ART=none`、`closed`、`old`；`MOCK_ART_STRESS=1` |
 | `/library/` 图书馆 | “课外活动 → 图书馆” | 上完的课，按学部、月份、科目找，搜课题 | `MOCK_LIBRARY=none` |
