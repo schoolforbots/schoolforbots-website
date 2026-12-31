@@ -109,13 +109,27 @@ describe('the sign-in page, signed in', () => {
     expect(document.querySelector<HTMLElement>('[data-questionnaire-link]')!.hidden).toBe(hidden)
   })
 
-  it('says why signing out did not work, and stays signed in on the page', async () => {
+  it('does not restore the old email when logout failed and the fresh check says signed out', async () => {
     school({ '/v1/parent/login/code': [200, { sent: true }], '/v1/parent/login': [200, { email: 'name@example.com' }], '/v1/parent/logout': [500, null] })
     mountParentLogin()
     await toCode()
     await submit('code', '654321')
     document.querySelector<HTMLElement>('[data-sign-out]')!.click()
-    await vi.waitFor(() => expect(message().textContent).toBe('没有收到学校的答复，可能还没退出，请再点一次。'))
-    expect(document.querySelector<HTMLElement>('[data-step="done"]')!.hidden).toBe(false)
+    await vi.waitFor(() => expect(message().textContent).toBe('已经退出。'))
+    expect(document.querySelector<HTMLElement>('[data-step="done"]')!.hidden).toBe(true)
+    expect(document.querySelector<HTMLInputElement>('[data-email-form] input')!.value).toBe('')
+  })
+
+  it('erases both credentials on logout and starts the next code step blank', async () => {
+    school({ '/v1/parent/login/code': [200, { sent: true }], '/v1/parent/login': [200, { email: 'name@example.com' }], '/v1/parent/logout': [200, {}] })
+    mountParentLogin()
+    await toCode()
+    await submit('code', '654321')
+    document.querySelector<HTMLElement>('[data-sign-out]')!.click()
+    await vi.waitFor(() => expect(message().textContent).toBe('已经退出。'))
+    expect(document.querySelector<HTMLInputElement>('[data-email-form] input')!.value).toBe('')
+    expect(document.body.textContent).not.toContain('name@example.com')
+    await submit('email', 'next@example.com')
+    expect(document.querySelector<HTMLInputElement>('[data-code-form] input')!.value).toBe('')
   })
 })

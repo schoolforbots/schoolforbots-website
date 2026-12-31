@@ -17,9 +17,9 @@ import { choices } from '../ui/choices'
 import { notice } from '../ui/notice'
 import { blockNode, linesNode, skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { textField } from '../ui/text-field'
-import { account, ask, canSignIn, signedOutHere, signInHref, sources, type Answer } from './account'
+import { account, parentView, ask, canSignIn, signedOutHere, signInHref, sources, type Answer } from './account'
 import { measure, parseQuestionnaire, sameAnswers, textAnswer, type Answers, type Question, type Questionnaire } from './questionnaire'
-import { dropDraft, hasDraft, saveDraft, takeDraft, type Sent } from './questionnaire-draft'
+import { dropDraft, hasDraft, saveDraft, takeDraft, type Draft, type Sent } from './questionnaire-draft'
 
 export const QUESTIONNAIRE_WHAT = '问卷'
 /** Shaped like the page: the words before the questions, then two of them. */
@@ -65,6 +65,8 @@ export function mountQuestionnaire(): void {
   const message = form.querySelector<HTMLElement>('[data-message]')!
   const submit = form.querySelector<HTMLButtonElement>('[data-submit]')!
   let page: Page | null = null
+  // Only in this document. Never restore into another account or a different questionnaire.
+  let pausedDraft: Draft | null = null
   /** Counts the reads: an answer to one before the last is dropped. */
   let turn = 0
 
@@ -193,7 +195,10 @@ export function mountQuestionnaire(): void {
     gate.hidden = true
     gate.replaceChildren()
     const p: Page = { account: q.account, version: q.form.version, fields: q.form.questions.map(field), sent: null, aside: false, locked: false }
-    const draft = takeDraft(q.account, q.form.version)
+    const saved = takeDraft(q.account, q.form.version)
+    const local = pausedDraft?.account === q.account && pausedDraft.version === q.form.version ? pausedDraft : null
+    pausedDraft = null
+    const draft = local ?? saved
     const answers = draft?.answers ?? q.latest?.answers
     if (answers) for (const f of p.fields) f.fill(answers[f.question.id] ?? null)
     p.sent = draft?.sent ?? null
@@ -210,8 +215,8 @@ export function mountQuestionnaire(): void {
       el.textContent = line
       before.append(el)
     }
-    if (draft) before.append(notice('登录过期前填的答案已经找回来，还没有交。看一遍，再点“提交”。', { tone: 'info', boxed: true }))
-    else if (q.latest) {
+    if (saved) before.append(notice('登录过期前填的答案已经找回来，还没有交。看一遍，再点“提交”。', { tone: 'info', boxed: true }))
+    else if (!draft && q.latest) {
       const day = schoolDate(q.latest.submittedAt, new Date())
       before.append(notice(`下面是上次的答案，${day}交的。改一改再交，或者直接交，都算新的一份。`, { tone: 'info', boxed: true }))
     }
@@ -338,12 +343,12 @@ export function mountQuestionnaire(): void {
     show(notice('这是网站的预览，不能填问卷。请到 www.schoolforbots.org 填。', { tone: 'closed' }))
     return
   }
-  window.addEventListener('pagehide', () => {
+  parentView((reason) => {
     turn++
+    if (reason === 'logout') pausedDraft = null
+    else if (page && !page.locked) {
+      pausedDraft = { account: page.account, version: page.version, answers: answersOf(page), sent: page.sent }
+    }
     waiting()
-  })
-  window.addEventListener('pageshow', (e) => {
-    if (e.persisted) void open(true)
-  })
-  void open(false)
+  }, () => void open(false))
 }

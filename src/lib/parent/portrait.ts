@@ -116,7 +116,7 @@ const why = (e: Ended): string => {
 }
 
 /** All that holds of a student at once, the picture shown first. */
-export function standings(s: PortraitStudent, open: boolean, now = new Date()): Standing[] {
+export function standings(s: PortraitStudent, open: boolean, now = new Date(), withdrawals?: ReadonlyMap<number, 'waiting' | 'shown'>): Standing[] {
   const out: Standing[] = []
   const when = (d: Date) => schoolDateTime(d, now)
   if (s.shown) {
@@ -134,8 +134,12 @@ export function standings(s: PortraitStudent, open: boolean, now = new Date()): 
     })
   }
   for (const e of s.ended) {
-    if (e.result === 'withdrawn') out.push({ badge: '已撤下', tone: 'quiet', text: `${when(e.at)}由家长撤下。` })
-    else
+    if (e.result === 'withdrawn') {
+      // Past records do not say whether the picture was waiting or already approved.
+      const kind = withdrawals?.get(e.id)
+      const action = kind === 'waiting' ? '撤回' : kind === 'shown' ? '撤下' : '撤销'
+      out.push({ badge: '已' + action, tone: 'quiet', text: `${when(e.at)}由家长${action}。` })
+    } else
       out.push({
         badge: e.result === 'rejected' ? '没通过' : '已被学校取下',
         tone: 'outline',

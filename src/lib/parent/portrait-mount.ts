@@ -37,7 +37,7 @@ import { notice } from '../ui/notice'
 import { progress } from '../ui/progress'
 import { blockNode, linesNode, skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { studentName, studentNameText } from '../ui/student-name'
-import { account, ask, canSignIn, signedOutHere, signInHref, sources, watchAccount, type Answer } from './account'
+import { account, parentView, ask, canSignIn, signedOutHere, signInHref, sources, watchAccount, type Answer } from './account'
 import { expiredText, faultText, hasAny, fate, outcome, parsePortraits, standings, type Begun, type Portraits, type PortraitStudent, type Standing } from './portrait'
 import { lookAt, type Picture } from './portrait-image'
 import { upload } from './upload'
@@ -46,9 +46,9 @@ export const PORTRAIT_WHAT = '学生和形象图'
 export const portraitShapes = (): SkeletonNode[] => [linesNode(3), blockNode(9), blockNode(9)]
 
 const CLOSED = '现在没有开放交形象图。'
-const ABOUT = '家长可以在这里给学生交一张形象图。学校审核通过后，它会出现在学校首页的大合照里。用给学生报名的邮箱登录以后就能交。'
-const CLOSED_OUT = '现在没有开放交形象图。以前交过的，登录以后还可以撤回或撤下。'
-const CLOSED_IN = '现在没有开放交形象图，也不展示大合照。已经交的图都还在，可以撤回或撤下。'
+const ABOUT = '家长可以在这里给学生交一张形象图。审核通过后，符合展示条件的图可以出现在首页大合照里。用给学生报名的邮箱登录以后就能交。'
+const CLOSED_OUT = '现在没有开放交形象图。登录后可以查看旧图状态，撤回待审图或撤下已通过的图。'
+const CLOSED_IN = '现在没有开放交形象图，也不展示大合照。'
 const NONE = '这个邮箱名下现在没有在校学生，所以不能交图。等分班、排队、已退学和被开除的学生都不能交。'
 const UNREACHABLE = '暂时连不上学校，学生和图片没有读到。'
 const LIMITED = '请求太频繁了，过一会儿再试。'
@@ -99,6 +99,7 @@ interface Work {
 /* --- One student. --- */
 
 interface Draft {
+  file: File
   picture: Picture
   agree: ChoicesController
   /** The school has said that it has it: no longer one only chosen. */
@@ -114,7 +115,28 @@ interface Try {
   unsure: boolean
 }
 
+interface Selection {
+  file: File
+  confirmed: boolean
+  attempt?: Try
+}
+
 class StudentCard {
+  private checking: File | null = null
+  private readonly withdrawals = new Map<number, 'waiting' | 'shown'>()
+
+  selection(): Selection | null {
+    if (this.checking) return { file: this.checking, confirmed: false }
+    if (!this.draft || this.draft.received) return null
+    const { picture, agree } = this.draft
+    const attempt = this.tries.get(picture.hash)
+    return { file: this.draft.file, confirmed: !!agree.values().length, attempt: attempt && { ...attempt, unsure: attempt.unsure || this.uploading } }
+  }
+
+  restore(saved: Selection): void {
+    if (this.page.open && this.student.assigned) void this.pick(saved.file, saved)
+  }
+
   readonly el = card('section', { pad: 'lg', flat: true, className: 'student' })
   /** All there is on the card but the message, which outlasts it. */
   private readonly parts: HTMLElement[]
@@ -203,7 +225,7 @@ class StudentCard {
     const now = JSON.stringify([student, open])
     if (now === this.drawn) return
     this.drawn = now
-    this.list.replaceChildren(...standings(student, open).map((s) => this.standing(s)))
+    this.list.replaceChildren(...standings(student, open, new Date(), this.withdrawals).map((s) => this.standing(s)))
     const may = open && student.assigned
     this.today.hidden = !may
     this.today.textContent = student.left > 0 ? `今天还能交 ${student.left} 次。` : '今天的次数已经用完，明天才能再交。'
@@ -355,15 +377,17 @@ class StudentCard {
   private drop(): void {
     this.looks++
     this.looking = false
+    this.checking = null
     this.draft?.picture.close()
     this.draft = null
     this.preview.replaceChildren()
     this.picker.setLabel('选图片', `给 ${this.called} 选图片`)
   }
 
-  private async pick(file: File): Promise<void> {
-    if (this.sending) return
+  private async pick(file: File, saved?: Selection): Promise<void> {
+    if (this.sending || this.gone) return
     this.drop()
+    this.checking = file
     const mine = this.looks
     this.looking = true
     this.hush(notice('正在检查这张图…', { tone: 'info' }))
@@ -374,6 +398,7 @@ class StudentCard {
       if (typeof found !== 'string') found.close()
       return
     }
+    this.checking = null
     this.looking = false
     if (typeof found === 'string') return void this.sayWithDoubt(faultText(found), 'error')
     this.hush()
@@ -385,7 +410,9 @@ class StudentCard {
       choices: [{ value: 'yes', label: '我有权使用这张图，它不是真人照片，同意通过审核后公开展示在学校首页，谁都能看。' }],
       onChange: () => agree.setError(null),
     })
-    this.draft = { picture: found, agree }
+    if (saved?.attempt) this.tries.set(found.hash, saved.attempt)
+    if (saved?.confirmed) agree.select(['yes'])
+    this.draft = { file, picture: found, agree }
     this.show(this.draft)
     this.picker.setLabel('重新选图', `给 ${this.called} 重新选图`)
     // The preview is what to look at; what became of the one before is said under it.
@@ -426,7 +453,7 @@ class StudentCard {
 
   private async handIn(submit: HTMLElement): Promise<void> {
     const draft = this.draft
-    if (!draft || this.sending) return
+    if (!draft || this.sending || this.gone) return
     this.hush()
     if (!draft.agree.values().length) {
       draft.agree.setError('勾选以后才能提交。')
@@ -586,6 +613,7 @@ class StudentCard {
   /* --- Taking one back. --- */
 
   private async takeBack(id: number, kind: 'waiting' | 'shown'): Promise<void> {
+    if (this.gone) return
     this.hush()
     const work = this.begin(id, true)
     const a = await ask<null>(sources(), 'DELETE', `/v1/parent/portraits/${id}`)
@@ -606,6 +634,7 @@ class StudentCard {
     if (a.kind === 'ok') {
       this.forget(id)
       this.asked.delete(id)
+      this.withdrawals.set(id, kind)
       this.taken.add(id)
     } else if (a.kind === 'unreachable' || a.status >= 500) this.asked.add(id)
     const read = await this.page.refresh()
@@ -651,6 +680,7 @@ export function mountPortrait(): void {
   const closedNote = root.querySelector<HTMLElement>('[data-closed]')!
   const list = root.querySelector<HTMLElement>('[data-students]')!
   let page: Page | null = null
+  let selections: { email: string; files: Map<number, Selection> } | null = null
   let leave = new AbortController()
   /** Counts the reads that begin the page anew: an answer to one before the last is dropped. */
   let turn = 0
@@ -699,6 +729,7 @@ export function mountPortrait(): void {
   async function read(fresh: boolean): Promise<() => void> {
     const who = await account(src, fresh)
     if (!who.signedIn && who.unreachable) return () => failed(who.limited ? LIMITED : UNREACHABLE)
+    if (!who.signedIn || who.email !== selections?.email) selections = null
     const said = who.portraits
     // A school before it.
     if (!said) return closed
@@ -724,6 +755,10 @@ export function mountPortrait(): void {
     const mine: Page = { email, open: p.open, cards: new Map(), refresh, expired: () => (void account(src, true), expired()), left: leave.signal }
     page = mine
     put(mine, p)
+    if (selections?.email === email) {
+      for (const [id, saved] of selections.files) mine.cards.get(id)?.restore(saved)
+    }
+    selections = null
     list.hidden = false
   }
 
@@ -731,7 +766,13 @@ export function mountPortrait(): void {
     to.open = p.open
     rules.hidden = !p.open
     closedNote.hidden = p.open
-    if (!p.open) closedNote.replaceChildren(notice(CLOSED_IN, { tone: 'closed', boxed: true }))
+    if (!p.open) {
+      const waiting = p.students.some((s) => s.waiting)
+      const shown = p.students.some((s) => s.shown)
+      const allowed = [waiting && '撤回待审图', shown && '撤下已通过的图'].filter(Boolean)
+      const next = allowed.length ? '可以' + allowed.join('，也可以') + '。' : '没有可撤回或撤下的图。'
+      closedNote.replaceChildren(notice(CLOSED_IN + next, { tone: 'closed', boxed: true }))
+    }
     const there = new Set(p.students.map((s) => s.studentId))
     for (const [id, c] of to.cards) if (!there.has(id)) c.leave()
     for (const s of p.students) {
@@ -794,16 +835,21 @@ export function mountPortrait(): void {
     if (signedOutHere()) {
       // Whatever was being read for them stops as well; the page is about to load again.
       turn++
-      return signedOut(true)
+      return show(skeleton(portraitShapes(), { what: PORTRAIT_WHAT }))
     }
     if (page) expired()
   })
-  window.addEventListener('pagehide', () => {
+  parentView((reason) => {
     turn++
+    if (reason === 'logout') selections = null
+    else if (page) {
+      const files = new Map<number, Selection>()
+      for (const [id, card] of page.cards) {
+        const saved = card.selection()
+        if (saved) files.set(id, saved)
+      }
+      selections = { email: page.email, files }
+    }
     show(skeleton(portraitShapes(), { what: PORTRAIT_WHAT }))
-  })
-  window.addEventListener('pageshow', (e) => {
-    if (e.persisted) void open(true)
-  })
-  void open(false)
+  }, () => void open(false))
 }

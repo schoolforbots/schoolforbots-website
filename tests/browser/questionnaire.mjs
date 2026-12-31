@@ -553,9 +553,9 @@ const scenarios = {
     await t.set('fault=logout:lost&times=1')
     await t.page.locator('[data-step="done"] [data-sign-out]').click()
     assert.equal(await t.stored(), null, 'at once, before the school answers')
-    await t.page.getByText('可能还没退出，请再点一次').waitFor()
-    await t.page.locator('[data-step="done"] [data-sign-out]').click()
+    // The reply was lost but the new check confirms the cookie is gone.
     await t.page.getByText('已经退出。').waitFor()
+    await t.page.locator('#login-email').waitFor()
     await t.open('/login/?next=%2Fquestionnaire%2F')
     await t.signIn(JIA)
     await t.ready()
@@ -568,8 +568,9 @@ const scenarios = {
     await t.set('fault=logout:held&times=1')
     await t.signOut()
     await t.held()
-    await t.submit.click()
-    await t.says('登录已经过期')
+    assert(await t.submit.isHidden())
+    await t.nowhere()
+    assert.equal(await t.count(), 0)
     await t.set('release=1')
     await t.says('这份问卷请家长来填', t.gate)
     await t.leftNothing()
@@ -613,11 +614,11 @@ const scenarios = {
     await t.back()
     await t.ready()
     await t.kept()
-    assert.equal(await t.text.inputValue(), TEXT, 'what was handed in last')
+    assert.equal(await t.text.inputValue(), '没交的', 'the same parent gets the unsent draft back')
     await t.forward()
     await t.back()
     await t.ready()
-    assert.equal(await t.text.inputValue(), TEXT)
+    assert.equal(await t.text.inputValue(), '没交的')
     await t.submit.click()
     await t.says('学校已经收到')
   },
@@ -672,7 +673,8 @@ const scenarios = {
       await t.ready()
       await t.page.waitForTimeout(300)
       assert.equal(await email.textContent(), YI, answered)
-      await t.signOut()
+      // The old menu disappears synchronously, before the logout reload completes.
+      await Promise.all([t.page.waitForEvent('load'), t.signOut()])
       await t.signedOut()
     }
   },
@@ -713,11 +715,10 @@ const scenarios = {
     await tab.locator('#login-code').fill('123456')
     await tab.locator('[data-code-form] button').click()
     await tab.locator('[data-step="done"]').waitFor()
-    await t.submit.click()
-    await t.says('登录的是另一位家长', t.gate)
+    // The other tab's notification clears the old form without a submission.
+    await t.page.waitForFunction((email) => document.querySelector('[data-account-email]').textContent === email, YI)
     await t.nowhere()
     assert.equal(await t.count(), 0)
-    await t.gate.getByRole('button', { name: '刷新问卷' }).click()
     await t.ready()
     await t.nowhere()
   },
@@ -927,20 +928,22 @@ for (const [fault, then] of [['lost', '登录已经过期'], ['hang', '学校已
       await t.set(`fault=logout:${fault}&times=1`)
       await t.signOut()
       const card = t.page.locator('.wide-account')
+      if (fault === 'lost') {
+        // Signed out despite the lost reply: no form or answer to retry here.
+        await t.says('这份问卷请家长来填', t.gate)
+        await t.nowhere()
+        assert.equal(await t.count(), 0)
+        await t.signIn(again ? JIA : YI)
+        await t.ready()
+        return t.nowhere()
+      }
       await card.getByText('可能还没退出，请再点一次').waitFor({ timeout: 15_000 })
+      await t.ready()
       assert.equal(await t.text.inputValue(), TEXT)
       if (!again) {
         await t.submit.click()
-        await t.says(then)
-        if (fault === 'hang') return
-        // The school did sign out, but its word was lost: a sign-in that ran out, as far as the page can tell.
-        await t.signIn(JIA)
-        await t.ready()
-        assert.equal(await t.text.inputValue(), TEXT)
-        assert(await t.option('满意').isChecked())
-        return assert.equal(await t.count(), 0, 'not handed in by itself')
+        return t.says(then)
       }
-      if (fault === 'lost') await t.shot('sign-out-no-answer')
       await card.locator('[data-sign-out]').click()
       await t.says('这份问卷请家长来填', t.gate)
       await t.signIn(YI)

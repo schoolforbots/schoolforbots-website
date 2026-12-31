@@ -18,9 +18,9 @@ import { questionnairePath } from '../../config/site'
   <Card as="section" pad="lg" class="card" data-step="email">
     <h2><Mail size={20} aria-hidden="true" />用报名邮箱登录</h2>
     <p class="lead">填给学生报名时用的邮箱，学校会往这个邮箱发一个 6 位验证码。登录一次，30 天内不用再登录。</p>
-    <form data-email-form novalidate>
+    <form data-email-form novalidate autocomplete="off">
       <label for="login-email">报名邮箱</label>
-      <input id="login-email" name="email" type="email" autocomplete="email" inputmode="email" required placeholder="name@example.com" />
+      <input id="login-email" name="email" type="email" autocomplete="off" inputmode="email" required placeholder="name@example.com" />
       <Button type="submit" variant="strong" size="lg">发验证码</Button>
     </form>
   </Card>
@@ -28,7 +28,7 @@ import { questionnairePath } from '../../config/site'
   <Card as="section" pad="lg" class="card" data-step="code" hidden>
     <h2><KeyRound size={20} aria-hidden="true" />填验证码</h2>
     <p class="lead" data-sent-to>验证码已经发出。</p>
-    <form data-code-form novalidate>
+    <form data-code-form novalidate autocomplete="off">
       <label for="login-code">6 位验证码</label>
       <input id="login-code" name="code" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required placeholder="123456" />
       <Button type="submit" variant="strong" size="lg">登录</Button>

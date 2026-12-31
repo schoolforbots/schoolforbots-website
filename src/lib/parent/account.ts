@@ -188,19 +188,83 @@ const watchers = new Set<(a: Account) => void>()
 /** Signed out from this page, and nobody signed in on it since. */
 let out = false
 
-/**
- * How many times the page has been left, and its being shown again. A page the browser keeps goes on where it was when
- * somebody comes back to it, and by then another parent may be signed in: what it asked before says nothing any more.
- */
+// A background tab can keep its DOM and its tasks even when it never enters the back/forward
+// cache. Retire the whole view synchronously, before the next paint, not after /me answers.
+type Boundary = 'away' | 'changed' | 'signing-out' | 'logout'
+const views = new Set<{ clear(reason: Boundary): void; resume(): void }>()
 let left = 0
-let shownAgain: Promise<unknown> = Promise.resolve()
+let paused = false
+let leaving = false
+let signingOut = false
+let shownAgain: Promise<void> = Promise.resolve()
+let wake: (() => void) | undefined
+
+export function parentView(clear: (reason: Boundary) => void, resume: () => void): void {
+  views.add({ clear, resume })
+  if (paused) clear('away')
+  else resume()
+}
+
+function suspend(reason: Boundary) {
+  ++left
+  current = asking = null
+  if (!paused) shownAgain = new Promise<void>((resolve) => { wake = resolve })
+  paused = true
+  for (const view of views) view.clear(reason)
+}
+
+function resume() {
+  if (!paused || leaving || signingOut || document.hidden) return
+  paused = false
+  wake?.()
+  wake = undefined
+  for (const view of views) view.resume()
+}
+
+// Send no address, cookie or draft. Close the channel before entering the history cache:
+// restoring that document always reads the account again, even if it missed a pulse.
+const PULSE = 'sfb-parent-change'
+let channel: BroadcastChannel | undefined
+function changed(logout = false) {
+  if (logout) dropDraft()
+  suspend(logout ? 'logout' : 'changed')
+  resume()
+}
+
+function notifyTabs(logout = false) {
+  const action = logout ? 'logout' : 'check'
+  try {
+    if (channel) return channel.postMessage(action)
+    localStorage.setItem(PULSE, action)
+    localStorage.removeItem(PULSE)
+  } catch { /* Visibility and page restoration still recheck the account. */ }
+}
+
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => {
-    left++
-    current = null
-    asking = null
-    shownAgain = new Promise((back) => window.addEventListener('pageshow', back, { once: true }))
+  window.addEventListener('storage', (e) => {
+    if (e.key === PULSE && e.newValue !== null) changed(e.newValue === 'logout')
   })
+  const listen = () => {
+    if (channel || !window.BroadcastChannel) return
+    try {
+      channel = new window.BroadcastChannel(PULSE)
+      channel.onmessage = (e) => changed(e.data === 'logout')
+    } catch { /* Storage can still notify other tabs. */ }
+  }
+  listen()
+  window.addEventListener('pagehide', () => {
+    leaving = true
+    channel?.close()
+    channel = undefined
+    suspend('away')
+  })
+  window.addEventListener('pageshow', () => {
+    leaving = false
+    listen()
+    resume()
+  })
+  document.addEventListener('visibilitychange', () => document.hidden ? suspend('away') : resume())
+  if (document.hidden) suspend('away')
 }
 
 /** Asks the school; when the page has been left before the answer, the answer to asking again once it is back. */
@@ -227,6 +291,7 @@ function setAccount(next: Promise<Account>): Promise<Account> {
 
 /** Who is signed in, and their students, asked once a page (`fresh` asks again). An answer that cannot be read counts as signed out. */
 export function account(src: Sources = sources(), fresh = false): Promise<Account> {
+  if (paused) return shownAgain.then(() => account(src))
   if (current && !fresh) return current
   return asking ?? setAccount(askWho(src))
 }
@@ -243,7 +308,12 @@ export function requestCode(src: Sources, email: string) {
 export async function signIn(src: Sources, email: string, code: string) {
   const before = left
   const a = await ask<MeBody>(src, 'POST', '/v1/parent/login', { email, code })
-  if (a.kind !== 'ok' || before !== left) return a
+  if (a.kind !== 'ok') return a
+  notifyTabs()
+  if (before !== left) {
+    changed()
+    return a
+  }
   const now = setAccount(Promise.resolve(accountOf(a, email)))
   // Only /me says how it is with the pictures: asked too, and kept unless it did not say who is signed in after all.
   if (a.body?.portraits === undefined) {
@@ -260,12 +330,23 @@ export async function signIn(src: Sources, email: string, code: string) {
  */
 export async function signOut(src: Sources = sources()) {
   dropDraft()
+  signingOut = true
+  suspend('signing-out')
+  const before = left
   const a = await ask<null>(src, 'POST', '/v1/parent/logout')
+  signingOut = false
+  if (a.kind === 'ok' || a.kind === 'unreachable') notifyTabs(a.kind === 'ok')
+  if (before !== left) {
+    changed(a.kind === 'ok')
+    return a
+  }
   if (a.kind === 'ok') {
+    suspend('logout')
     out = true
     dropDraft()
     setAccount(Promise.resolve({ signedIn: false }))
   }
+  resume()
   return a
 }
 

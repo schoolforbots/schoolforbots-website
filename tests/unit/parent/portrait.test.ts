@@ -22,7 +22,7 @@ describe('what the school says of the pictures', () => {
     expect(badges(student({ waiting: pic(1) }))).toEqual(['等审核'])
     expect(badges(student({ shown: pic(1), waiting: pic(2) }))).toEqual(['展示中', '等审核'])
     expect(badges(student({ shown: pic(1), ended: [ended(2, 'rejected')] }))).toEqual(['展示中', '没通过'])
-    expect(badges(student({ ended: [ended(1, 'withdrawn')] }))).toEqual(['已撤下'])
+    expect(badges(student({ ended: [ended(1, 'withdrawn')] }))).toEqual(['已撤销'])
     expect(badges(student({ anonymous: true, shown: pic(1) }))).toEqual(['已通过', '匿名，所以不展示'])
     expect(badges(student({ assigned: false, shown: pic(1) }))).toEqual(['已通过', '正在等分班，暂时不展示'])
     expect(badges(student({ shown: pic(1) }), false)).toEqual(['已通过'])
