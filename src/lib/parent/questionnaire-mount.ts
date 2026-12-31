@@ -17,7 +17,7 @@ import { choices } from '../ui/choices'
 import { notice } from '../ui/notice'
 import { blockNode, linesNode, skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { textField } from '../ui/text-field'
-import { account, parentActionAllowed, parentView, VERIFY_AGAIN, ask, canSignIn, signedOutHere, signInHref, sources, type Answer } from './account'
+import { account, coverParent, waitForAccountCheck, parentActionAllowed, parentView, VERIFY_AGAIN, ask, canSignIn, signedOutHere, signInHref, sources, type Answer } from './account'
 import { measure, parseQuestionnaire, sameAnswers, textAnswer, type Answers, type Question, type Questionnaire } from './questionnaire'
 import { dropDraft, hasDraft, saveDraft, takeDraft, type Draft, type Sent } from './questionnaire-draft'
 
@@ -130,6 +130,7 @@ export function mountQuestionnaire(): void {
     if (!who.questionnaire) return closed
     if (!who.signedIn) return signedOut
     const a = await ask<unknown>(src, 'GET', '/v1/parent/questionnaire')
+    await waitForAccountCheck()
     if (mine !== turn) return () => {}
     if (a.kind === 'unreachable') return () => failed(UNREACHABLE)
     if (a.kind === 'refused') {
@@ -269,6 +270,7 @@ export function mountQuestionnaire(): void {
       key: sent.key,
       answers,
     })
+    await waitForAccountCheck()
     // Left meanwhile, and emptied: whatever came of it is read when the page is opened again.
     if (page !== p) return
     const focused = document.activeElement
@@ -353,5 +355,5 @@ export function mountQuestionnaire(): void {
       pausedDraft = { account: page.account, version: page.version, answers: answersOf(page), sent: page.sent }
     }
     waiting()
-  }, () => void open(false))
+  }, () => void open(false), () => coverParent(root))
 }

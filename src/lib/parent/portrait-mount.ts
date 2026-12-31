@@ -37,7 +37,7 @@ import { notice } from '../ui/notice'
 import { progress } from '../ui/progress'
 import { blockNode, linesNode, skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { studentName, studentNameText } from '../ui/student-name'
-import { account, parentActionAllowed, parentView, VERIFY_AGAIN, ask, canSignIn, signInHref, sources, type Answer } from './account'
+import { account, coverParent, waitForAccountCheck, parentActionAllowed, parentView, VERIFY_AGAIN, ask, canSignIn, signInHref, sources, type Answer } from './account'
 import { expiredText, faultText, hasAny, fate, outcome, parsePortraits, standings, type Begun, type Portraits, type PortraitStudent, type Standing } from './portrait'
 import { lookAt, type Picture } from './portrait-image'
 import { upload } from './upload'
@@ -393,6 +393,7 @@ class StudentCard {
     // Painted before the work begins.
     await new Promise((r) => setTimeout(r, 30))
     const found = await lookAt(file)
+    await waitForAccountCheck()
     if (this.gone || mine !== this.looks) {
       if (typeof found !== 'string') found.close()
       return
@@ -485,6 +486,7 @@ class StudentCard {
     }
     const url = `${sources().api}/v1/parent/students/${this.name.studentId}/portraits?key=${this.keyOf(draft.picture.hash)}&agreed=true`
     const a = await upload<{ id?: unknown }>(url, draft.picture.file, { signal: this.page.left, onProgress })
+    await waitForAccountCheck()
     this.uploading = false
     how.el.remove()
     if (this.gone) return
@@ -616,6 +618,7 @@ class StudentCard {
     this.hush()
     const work = this.begin(id, true)
     const a = await ask<null>(sources(), 'DELETE', `/v1/parent/portraits/${id}`)
+    await waitForAccountCheck()
     if (this.gone) return
     if (a.kind === 'refused' && a.status === 401) {
       this.works.delete(work)
@@ -738,6 +741,7 @@ export function mountPortrait(): void {
     if (!said) return closed
     if (!who.signedIn) return () => signedOut(said.open)
     const a = await ask<unknown>(src, 'GET', '/v1/parent/portraits')
+    await waitForAccountCheck()
     if (mine !== turn) return () => {}
     if (a.kind === 'unreachable') return () => failed(UNREACHABLE)
     if (a.kind === 'refused') {
@@ -814,6 +818,7 @@ export function mountPortrait(): void {
     if (page !== mine) return 'gone'
     if (!who.signedIn) return 'failed'
     const a = await ask<unknown>(src, 'GET', '/v1/parent/portraits')
+    await waitForAccountCheck()
     if (page !== mine) return 'gone'
     if (a.kind === 'refused' && a.status === 401) {
       mine.expired()
@@ -848,5 +853,5 @@ export function mountPortrait(): void {
       selections = { email: page.email, files }
     }
     show(skeleton(portraitShapes(), { what: PORTRAIT_WHAT }))
-  }, () => { if (!showingExpiry) void open(false) })
+  }, () => { if (!showingExpiry) void open(false) }, () => coverParent(root))
 }

@@ -2355,6 +2355,68 @@ for (const result of ['expired', 'offline', 'offline after expiry']) {
   }
 }
 
+for (const passive of [false, true]) {
+  scenarios[`window check blocks a retained picture confirmation, ${passive ? 'passive expiry' : 'same parent'}`] = async (t) => {
+    const me = await closedPictures(t)
+    const { page } = t
+    const card = t.card()
+    await card.el.getByRole('button', { name: /^撤下 / }).click()
+    const yes = card.el.getByRole('button', { name: '确定撤下' })
+    const old = await yes.elementHandle()
+    let deletes = 0
+    let reads = 0
+    page.on('request', (r) => {
+      if (r.method() === 'DELETE') deletes++
+      if (r.url().endsWith('/parent/me')) reads++
+    })
+    const asked = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    await page.route('**/parent/me', async (route) => {
+      asked.resolve()
+      await release.promise
+      if (passive) return route.continue()
+      await route.fulfill({
+        json: me(),
+        headers: { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Credentials': 'true' },
+      })
+    }, { times: 1 })
+    if (passive) {
+      const issuer = await t.beside()
+      await issuer.open('/login/')
+      await issuer.page.locator('[data-step="done"]').waitFor()
+      await t.context.unroute('**/parent/me')
+      await t.context.clearCookies()
+      assert(await page.evaluate(() => !document.hidden) && await issuer.page.evaluate(() => !document.hidden))
+      await issuer.page.locator('.wide-account summary').click()
+    } else await page.locator('.wide-account summary').press('Enter')
+    await asked.promise
+    assert(await t.p.evaluate((root) => root.inert && !root.getClientRects().length))
+    assert(await yes.isHidden())
+    await old.evaluate((button) => button.click())
+    await page.waitForTimeout(200)
+    assert.equal(deletes, 0)
+    assert.equal(reads, 1)
+    const response = page.waitForResponse((r) => r.url().endsWith('/parent/me'))
+    release.resolve()
+    assert.equal((await response).status(), passive ? 401 : 200)
+    if (passive) {
+      await page.waitForFunction((node) => !node.isConnected, old)
+      await t.nothingLeft()
+      await old.evaluate((button) => button.click())
+      await page.waitForTimeout(150)
+      assert.equal(deletes, 0)
+      assert.equal(reads, 1)
+    } else {
+      await yes.waitFor()
+      assert(await old.evaluate((button) => button.isConnected))
+      await yes.click()
+      await card.says('已经撤下')
+      assert.equal(deletes, 1)
+    }
+    await old.dispose()
+  }
+}
+
 async function checkMenu(t, width, late) {
   const headers = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Credentials': 'true' }
   const me = await closedPictures(t)

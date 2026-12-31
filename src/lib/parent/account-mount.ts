@@ -48,7 +48,10 @@ export function mountParentAccounts(): void {
       b.querySelector<HTMLElement>('[data-account-in]')!.hidden = true
       clear(b, false)
     }
-  }, () => void account(sources()))
+  }, () => void account(sources()), () => {
+    for (const b of blocks) clear(b, true)
+    return () => {} // The account watcher supplies the new menu.
+  })
   for (const b of blocks) {
     // Wide: the account is a disclosure. Narrow: it lives inside the navigation
     // disclosure. Observe the open attribute before paint, not the later toggle
@@ -59,7 +62,6 @@ export function mountParentAccounts(): void {
     const menu = details ?? b.closest('details')
     const observer = new MutationObserver(() => {
       if (!menu?.open) return
-      for (const block of blocks) clear(block, true)
       checkMenuAccount()
     })
     if (menu) observer.observe(menu, { attributes: true, attributeFilter: ['open'] })

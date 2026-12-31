@@ -6,7 +6,7 @@ type Reply = [number, unknown] | 'lost'
 const asked: string[] = []
 let replies: Record<string, Reply> = {}
 const src: Sources = {
-  api: 'https://api.test',
+  api: 'http://127.0.0.1:9',
   timeoutMs: 1000,
   fetch: (async (input: RequestInfo | URL) => {
     const path = new URL(String(input)).pathname
@@ -27,11 +27,18 @@ const load = async () => {
 }
 
 beforeEach(() => {
+  // Each fresh module is one isolated page. Older modules share this test
+  // window; don't let their channels start unrelated account requests.
+  vi.stubGlobal('BroadcastChannel', undefined)
+  vi.stubGlobal('fetch', () => { throw new Error('Account tests use only the injected school') })
   asked.length = 0
   replies = {}
   sessionStorage.clear()
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('whether the questionnaire is open, with who is signed in', () => {
   it.each<[string, Reply, Account]>([
