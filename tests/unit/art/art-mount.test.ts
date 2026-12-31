@@ -31,6 +31,24 @@ describe('a pixel picture', () => {
   })
 })
 
+describe('picture dates at New Year in Beijing', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['2026-12-31T15:59:59Z', '12月3日'],
+    ['2026-12-31T16:00:00Z', '2026年12月3日'],
+  ])('shows the school date on the card, in its title and in the opened picture at %s', (now, date) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(now))
+    const card = pictureCard(pic(waiting), signedOut)
+    const full = pictureCard(pic(crowded), signedOut)
+    const view = pictureView(pic(waiting), signedOut)
+    expect(text(card.querySelector('.art-meta')!)).toBe(`${date} · 2 人猜过`)
+    expect(full.querySelector('.art-meta')?.getAttribute('title')).toBe(`${date} · 76 人猜过`)
+    expect(text(view.querySelector('.art-view-meta')!)).toBe(`${date} · 待猜`)
+  })
+})
+
 describe('the grid', () => {
   it('a waiting picture: a link to it, its hint, who drew it, when and how many guessed, the likes; never the answer', () => {
     const li = pictureCard(pic(waiting), signedOut)
@@ -41,7 +59,6 @@ describe('the grid', () => {
     expect(text(li.querySelector('.art-hint')!)).toBe('2 个字，一种水果')
     expect(text(li.querySelector('.art-who')!)).toBe('匿名同学')
     expect(li.querySelector('.art-who img')?.getAttribute('src')).toContain('/school-assets/')
-    expect(text(li.querySelector('.art-meta')!)).toBe('12月3日 · 2 人猜过')
     expect(li.querySelector('.like')?.getAttribute('aria-label')).toBe('点赞，4 个赞')
     expect(li.querySelector('.art-word')).toBeNull()
     expect(li.outerHTML).not.toContain('苹果')
@@ -115,7 +132,6 @@ describe('the grid', () => {
     const guess = li.querySelector('.art-guess')!
     expect(guess.textContent).toBe('Supercalifragilisticexpialidocious')
     expect(guess.getAttribute('title')).toBe('Supercalifragilisticexpialidocious')
-    expect(li.querySelector('.art-meta')?.getAttribute('title')).toBe('12月3日 · 76 人猜过')
   })
 
   it('the revealed ones are a grid of their own (larger cards); the waiting ones the usual', () => {
