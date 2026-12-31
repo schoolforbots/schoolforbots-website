@@ -460,6 +460,253 @@ scenarios['identity check expires a visible list and ignores an older successful
   assert.equal(reads, 2)
 }
 
+const classroom = '[data-replay] .ui-replay[data-enhanced]'
+const replayRoot = '[data-replays-page]'
+const publicTitle = '回放 · 机器人校园 School for Bots'
+
+async function hiddenWhileChecking(page, root) {
+  assert(await page.locator(root).evaluate((e) => e.inert && !e.getClientRects().length))
+  assert.equal(await page.locator(accountEmail).textContent(), '')
+}
+
+for (const playing of [true, false]) {
+  scenarios[`window check holds a ${playing ? 'playing' : 'paused'} classroom and restores the same step`] = async (t) => {
+    const { page } = t
+    await t.signIn(first, '/replays/')
+    await page.locator(oldList).first().click()
+    const player = page.locator(classroom)
+    await player.locator('.ui-replay__next').click()
+    if (playing) await player.locator('.ui-replay__play').click()
+    const original = await player.elementHandle()
+    const title = await page.title()
+    const held = await t.stop(mePath)
+    if (!playing) await page.setViewportSize({ width: 390, height: 844 })
+    const trigger = page.locator(playing ? accountButton : compactButton)
+    await trigger.press('Enter')
+    await held.asked
+    await hiddenWhileChecking(page, replayRoot)
+    assert.equal(await page.title(), publicTitle)
+    const step = player.locator('.ui-replay__scrubber')
+    const index = await step.inputValue()
+    assert(+index > 0)
+    assert.equal(await player.getAttribute('data-state'), 'paused')
+    await player.locator('.ui-replay__play').evaluate((button) => button.click())
+    await pause(350)
+    assert.equal(await player.getAttribute('data-state'), 'paused')
+    assert.equal(await step.inputValue(), index)
+    held.go()
+    await player.waitFor()
+    assert(await original.evaluate((node) => node.isConnected))
+    assert.equal(await page.title(), title)
+    assert.equal(await step.inputValue(), index)
+    assert.equal(await player.getAttribute('data-state'), playing ? 'playing' : 'paused')
+    await original.dispose()
+  }
+}
+
+scenarios['window check holds late classroom rendering until the identity decision'] = async (t) => {
+  const { page } = t
+  await t.signIn(first, '/replays/')
+  const old = await t.stop('**/parent/replays/classes/*')
+  await page.locator(oldList).first().click()
+  await old.asked
+  const held = await t.stop(mePath)
+  await page.locator(accountButton).click()
+  await held.asked
+  const late = page.waitForResponse((r) => r.url().includes('/parent/replays/classes/'))
+  old.go()
+  assert.equal((await late).status(), 200)
+  await pause(150)
+  await hiddenWhileChecking(page, replayRoot)
+  assert.equal(await page.locator(classroom).count(), 0)
+  assert.equal(await page.title(), publicTitle)
+  await t.context.clearCookies()
+  held.go()
+  await page.getByText('登录后可以看自家孩子的回放。').waitFor()
+  await protectedReplay(page)
+}
+
+scenarios['window check only one window asks, passive playback and login are protected without echoes'] = async (t) => {
+  const { page, context } = t
+  await t.signIn(first, '/replays/')
+  await page.locator(oldList).first().click()
+  await page.locator(classroom + ' .ui-replay__play').click()
+  const original = await page.locator(classroom).elementHandle()
+  const passive = await visitor(context.browser(), { context })
+  const issuer = await visitor(context.browser(), { context })
+  for (const v of [passive, issuer]) {
+    await v.open('/login/')
+    await v.page.locator(loginOut).waitFor()
+  }
+  const windows = [page, passive.page, issuer.page]
+  const reads = [0, 0, 0]
+  for (const [i, w] of windows.entries()) {
+    assert(await isVisible(w))
+    w.on('request', (r) => { if (r.url().endsWith('/parent/me')) reads[i]++ })
+  }
+  const playbackRead = await t.stop(mePath)
+  const loginRead = await passive.stop(mePath)
+  const issuingRead = await issuer.stop(mePath)
+  await context.clearCookies()
+  await issuer.page.locator(accountButton).click()
+  await issuingRead.asked
+  await hiddenWhileChecking(issuer.page, '[data-parent-login]')
+  assert.deepEqual(reads, [0, 0, 1])
+  issuingRead.go()
+  await Promise.all([playbackRead.asked, loginRead.asked])
+  await hiddenWhileChecking(page, replayRoot)
+  await hiddenWhileChecking(passive.page, '[data-parent-login]')
+  assert.equal(await page.title(), publicTitle)
+  assert.equal(await page.locator(classroom).getAttribute('data-state'), 'paused')
+  for (const w of windows) assert(await isVisible(w))
+  playbackRead.go()
+  loginRead.go()
+  await page.getByText('登录后可以看自家孩子的回放。').waitFor()
+  await protectedReplay(page)
+  assert(await original.evaluate((node) => !node.hasAttribute('data-enhanced')))
+  await original.dispose()
+  for (const w of windows.slice(1)) {
+    await w.locator('#login-email').waitFor()
+    assert(!(await w.locator('[data-parent-login]').textContent()).includes(first))
+  }
+  await pause(250)
+  assert.deepEqual(reads, [1, 1, 1])
+}
+
+scenarios['window check one network failure does not log another window out'] = async (t) => {
+  await t.signIn(first, '/replays/')
+  const { page, context } = t
+  await page.locator(oldList).first().waitFor()
+  const issuer = await visitor(context.browser(), { context })
+  await issuer.open('/login/')
+  await issuer.page.locator(loginOut).waitFor()
+  let reads = 0
+  page.on('request', (r) => { if (r.url().endsWith('/parent/me')) reads++ })
+  await issuer.page.route(mePath, (r) => r.abort())
+  await issuer.page.locator(accountButton).click()
+  await issuer.page.getByText(/暂时无法确认登录状态/).waitFor()
+  await pause(300)
+  assert.equal(reads, 0)
+  assert(await page.locator(oldList).first().isVisible())
+  assert.equal(await page.locator(accountEmail).textContent(), first)
+}
+
+scenarios['window check a delayed expiry notice cannot cancel a newer login'] = async (t) => {
+  const { page, context } = t
+  await t.open('/login/')
+  const peer = await context.newPage()
+  await peer.goto(ORIGIN + '/login/')
+  const notice = () => peer.evaluate(() => {
+    const channel = new BroadcastChannel('sfb-parent-change')
+    channel.postMessage('expired')
+    channel.close()
+  })
+  const held = await t.stop('**/parent/login')
+  await page.locator('#login-email').fill(second)
+  await page.locator('[data-email-form] button').click()
+  await page.locator('#login-code').fill('123456')
+  await page.locator('[data-code-form] button').click()
+  await held.asked
+  await notice()
+  await pause(150)
+  held.go()
+  await page.locator(loginOut).waitFor()
+  await page.waitForFunction((email) => document.querySelector('[data-account-email]').textContent === email, second)
+  const recheck = await t.stop(mePath)
+  await notice()
+  await recheck.asked
+  await hiddenWhileChecking(page, '[data-parent-login]')
+  recheck.go()
+  await page.locator(loginOut).waitFor()
+  assert.equal(await page.locator(accountEmail).textContent(), second)
+}
+
+scenarios['window check hides a pending code and blocks its submit before a failed check'] = async (t) => {
+  const { page } = t
+  await page.setViewportSize({ width: 390, height: 844 })
+  await t.open('/login/')
+  await page.locator('#login-email').fill(first)
+  await page.locator('[data-email-form] button').click()
+  await page.locator('#login-code').fill('123456')
+  const old = await page.locator('[data-code-form] button').elementHandle()
+  const asked = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  let attempts = 0
+  page.on('request', (r) => { if (r.url().endsWith('/parent/login')) attempts++ })
+  await page.route(mePath, async (r) => {
+    asked.resolve()
+    await release.promise
+    await r.abort()
+  })
+  await page.locator(compactButton).press('Space')
+  await asked.promise
+  await hiddenWhileChecking(page, '[data-parent-login]')
+  await old.evaluate((button) => button.click())
+  release.resolve()
+  await page.getByText(/暂时无法确认登录状态/).waitFor()
+  assert.equal(await page.locator('#login-code').inputValue(), '')
+  assert.equal(await page.locator('#login-email').inputValue(), '')
+  assert.equal(attempts, 0)
+  await old.dispose()
+}
+
+scenarios['window check a stale 401 after a newer login neither clears nor notifies it'] = async (t) => {
+  const { page, context } = t
+  await t.signIn(first, '')
+  await page.locator(loginOut).waitFor()
+  const asked = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  await page.route(mePath, async (r) => {
+    asked.resolve()
+    await release.promise
+    await r.fulfill({ status: 401, headers: cors, json: { error: { code: 'not_logged_in' } } })
+  }, { times: 1 })
+  await page.locator(accountButton).click()
+  await asked.promise
+  await hiddenWhileChecking(page, '[data-parent-login]')
+  await context.clearCookies()
+  const other = await visitor(context.browser(), { context })
+  await other.signIn(second, '')
+  await page.waitForFunction((email) => document.querySelector('[data-account-email]').textContent === email, second)
+  let reads = 0
+  other.page.on('request', (r) => { if (r.url().endsWith('/parent/me')) reads++ })
+  const late = page.waitForResponse((r) => r.url().endsWith('/parent/me') && r.status() === 401)
+  release.resolve()
+  await late
+  await pause(200)
+  for (const w of [page, other.page]) {
+    assert.equal(await w.locator(accountEmail).textContent(), second)
+    assert((await w.locator('[data-signed-in]').textContent()).includes(second))
+  }
+  assert.equal(reads, 0)
+}
+
+scenarios['window check does not read answers on a closed questionnaire'] = async (t) => {
+  const { page } = t
+  let forms = 0
+  page.on('request', (r) => { if (r.url().includes('/parent/questionnaire')) forms++ })
+  await t.signIn(first, '')
+  const asked = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  let reads = 0
+  await page.route(mePath, async (r) => {
+    if (++reads === 2) {
+      asked.resolve()
+      await release.promise
+    }
+    await r.fulfill({ headers: cors, json: { email: first, children: [], questionnaire: { open: false } } })
+  })
+  await t.open('/questionnaire/')
+  await page.getByText('问卷现在没有开放。').waitFor()
+  await page.locator(accountButton).click()
+  await asked.promise
+  await hiddenWhileChecking(page, '[data-questionnaire]')
+  release.resolve()
+  await page.getByText('问卷现在没有开放。').waitFor()
+  assert.equal(forms, 0)
+  assert.equal(reads, 2)
+}
+
 await runAll({
   scenarios, waits: () => false, shots: join(root, 'shots', 'parent-privacy', channel),
   file: 'parent-privacy.mjs', lots: 2, longest: 20_000,

@@ -1,5 +1,5 @@
 // The parents' sign-in page (/login/): email, then code, then back where they came from.
-import { account, parentView, canSignIn, parseCode, parseEmail, requestCode, safeNext, signIn, signOut, signOutProblem, sources, VERIFY_AGAIN, watchAccount } from './account'
+import { account, coverParent, waitForAccountCheck, parentView, canSignIn, parseCode, parseEmail, requestCode, safeNext, signIn, signOut, signOutProblem, sources, VERIFY_AGAIN, watchAccount } from './account'
 import { setButtonLabel } from '../ui/button'
 
 /** How long before the code may be asked for again (the school may hold it longer). */
@@ -131,7 +131,7 @@ export function mountParentLogin(): void {
         pending = false
       }
     })
-  })
+  }, () => coverParent(root))
 
   // History traversal may restore form values after pageshow, even on a new document.
   window.addEventListener('pageshow', () => {
@@ -149,6 +149,7 @@ export function mountParentLogin(): void {
     button.disabled = true
     say('正在发送…')
     const a = await requestCode(src, email)
+    await waitForAccountCheck()
     if (mine !== turn) return
     button.disabled = false
     if (a.kind === 'unreachable') return say('连不上学校，过一会儿再试。')
@@ -184,6 +185,7 @@ export function mountParentLogin(): void {
     say('正在登录…')
     const mine = ++turn
     const a = await signIn(src, email, code)
+    await waitForAccountCheck()
     if (mine !== turn) return
     button.disabled = false
     if (a.kind === 'unreachable') return say('连不上学校，过一会儿再试。')

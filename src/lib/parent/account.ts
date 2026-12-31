@@ -193,7 +193,13 @@ let out = false
 // A background tab can keep its DOM and its tasks even when it never enters the back/forward
 // cache. Retire the whole view synchronously, before the next paint, not after /me answers.
 type Boundary = 'away' | 'changed' | 'expired' | 'signing-out' | 'logout'
-const views = new Set<{ clear(reason: Boundary): void; resume(): void }>()
+type FinishCheck = (restore: boolean) => void
+type View = { clear(reason: Boundary): void; resume(): void; cover?: () => FinishCheck }
+const views = new Set<View>()
+let checking: { done: Promise<void>; release(): void; finish: FinishCheck[] } | undefined
+let hadSession = false
+// Cross-window checks use the same school (including a test double) as this page.
+let school: Sources | undefined
 let left = 0
 let login: AbortController | undefined
 let paused = false
@@ -201,8 +207,56 @@ let leaving = false
 let shownAgain: Promise<void> = Promise.resolve()
 let wake: (() => void) | undefined
 
-export function parentView(clear: (reason: Boundary) => void, resume: () => void): void {
-  views.add({ clear, resume })
+// Keep the original controls, selections and drafts only until identity is known.
+// Inert covers user input; capture also stops clicks on retained button references.
+export function coverParent(root: HTMLElement): FinishCheck {
+  const placeholder = document.createElement('div')
+  placeholder.style.minHeight = root.getBoundingClientRect().height + 'px'
+  placeholder.setAttribute('role', 'status')
+  placeholder.textContent = '正在确认家长账号…'
+  root.before(placeholder)
+  root.inert = true
+  root.style.setProperty('display', 'none', 'important')
+  const events = new AbortController()
+  for (const name of ['click', 'submit', 'keydown', 'input', 'change']) {
+    root.addEventListener(name, (e) => {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }, { capture: true, signal: events.signal })
+  }
+  return () => {
+    events.abort()
+    root.style.removeProperty('display')
+    root.inert = false
+    placeholder.remove()
+  }
+}
+
+function beginCheck() {
+  if (checking) return
+  let release!: () => void
+  const done = new Promise<void>((resolve) => { release = resolve })
+  checking = { done, release, finish: [] }
+  for (const view of views) if (view.cover) checking.finish.push(view.cover())
+}
+
+function finishCheck(restore: boolean) {
+  const check = checking
+  if (!check) return
+  checking = undefined
+  for (const finish of check.finish) finish(restore)
+  check.release()
+}
+
+// A late response must not start a new player or change the tab title under cover.
+// Callers still check their own view generation on waking.
+export async function waitForAccountCheck(): Promise<void> {
+  while (checking) await checking.done
+}
+
+export function parentView(clear: View['clear'], resume: View['resume'], cover?: View['cover']): void {
+  views.add({ clear, resume, cover })
+  if (checking && cover) checking.finish.push(cover())
   if (paused) clear('away')
   else resume()
 }
@@ -218,6 +272,7 @@ function suspend(reason: Boundary) {
   if (!paused) shownAgain = new Promise<void>((resolve) => { wake = resolve })
   paused = true
   for (const view of views) view.clear(reason)
+  finishCheck(false)
 }
 
 function resume() {
@@ -234,7 +289,10 @@ const PULSE = 'sfb-parent-change'
 let channel: BroadcastChannel | undefined
 function changed(logout = false) {
   exits.sync()
-  if (logout) dropDraft()
+  if (logout) {
+    hadSession = false
+    dropDraft()
+  }
   suspend(logout ? 'logout' : 'changed')
   resume()
 }
@@ -248,12 +306,19 @@ const exits = logoutBarrier(
 /** Check synchronous storage too: the notification task may still be queued behind a click. */
 export function parentActionAllowed(): boolean {
   exits.sync()
-  return !paused && !!displayed?.signedIn && !exits.uncertain()
+  return !paused && !checking && !!displayed?.signedIn && !exits.uncertain()
 }
 
 export const VERIFY_AGAIN = '上次退出没有得到确认。为保护家长资料，请重新登录。'
 
 function pulse(action: string) {
+  if (action === 'expired') {
+    // A delayed notice is a reason to check the current cookie, never a logout
+    // order. A peer check cannot echo the notice back to its sender.
+    // A guest entering a new code has no previous family view to invalidate.
+    if (!paused && !login && school && (displayed?.signedIn || asking)) readAccount(school, 'peer')
+    return
+  }
   if (action === 'signing-in' && !login) return
   if (action === 'signed-in') exits.acceptSignIn()
   changed(action === 'logout')
@@ -313,12 +378,12 @@ function sameFamily(a: Account, b: Account): boolean {
     a.children.every((child) => b.children.some((other) => other.studentId === child.studentId))
 }
 
-function setAccount(next: Promise<Account>, source: 'read' | 'menu' | 'local' = 'local'): Promise<Account> {
+function setAccount(next: Promise<Account>, source: 'read' | 'menu' | 'peer' | 'local' = 'local'): Promise<Account> {
   current = asking = next
   void next.then((a) => {
     if (current !== next) return
     asking = null
-    const refresh = source !== 'local' && (displayed !== undefined || source === 'menu') &&
+    const refresh = source !== 'local' && (displayed !== undefined || source !== 'read') &&
       (!displayed || !sameFamily(displayed, a))
     if (refresh) {
       const expired = displayed?.signedIn && !a.signedIn && !a.unreachable && !a.verifyAgain
@@ -328,14 +393,24 @@ function setAccount(next: Promise<Account>, source: 'read' | 'menu' | 'local' = 
       current = next
     }
     displayed = a
-    if (a.signedIn) out = false
+    if (a.signedIn) {
+      out = false
+      hadSession = true
+    } else if (!a.unreachable && !a.verifyAgain) {
+      const inform = hadSession && source !== 'local' && source !== 'peer'
+      hadSession = false
+      if (inform) notifyTabs('expired')
+    }
     for (const tell of watchers) tell(a)
     if (refresh) resume()
+    else finishCheck(true)
   })
   return next
 }
 
-function readAccount(src: Sources, source: 'read' | 'menu' = 'read'): Promise<Account> {
+function readAccount(src: Sources, source: 'read' | 'menu' | 'peer' = 'read'): Promise<Account> {
+  school = src
+  if (displayed || source !== 'read') beginCheck()
   const next: Promise<Account> = ask<MeBody>(src, 'GET', '/v1/parent/me').then((answer) => {
     exits.sync()
     // Direct callers awaiting an earlier query must follow the winner too.
@@ -388,6 +463,7 @@ export async function signIn(src: Sources, email: string, code: string) {
   if (login !== request) return { kind: 'unreachable' } as const
   login = undefined
   if (a.kind !== 'ok') return a
+  school = src
   exits.verified()
   notifyTabs('signed-in')
   const now = setAccount(Promise.resolve(accountOf(a, email)))
