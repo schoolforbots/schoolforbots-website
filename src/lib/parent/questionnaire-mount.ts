@@ -117,18 +117,20 @@ export function mountQuestionnaire(): void {
 
   async function open(fresh: boolean): Promise<void> {
     const mine = ++turn
-    const found = await whileLoading(read(fresh), { show: () => mine === turn && waiting() })
+    const found = await whileLoading(read(fresh, mine), { show: () => mine === turn && waiting() })
     if (mine === turn) found()
   }
 
   /** Asks the school; what to show then. */
-  async function read(fresh: boolean): Promise<() => void> {
+  async function read(fresh: boolean, mine: number): Promise<() => void> {
     const who = await account(src, fresh)
+    if (mine !== turn) return () => {}
     if (!who.signedIn && who.unreachable) return () => failed(who.limited ? LIMITED : UNREACHABLE)
     if (!who.signedIn && who.verifyAgain) return () => show(notice(VERIFY_AGAIN, { tone: 'info' }), actions(signInLink()))
     if (!who.questionnaire) return closed
     if (!who.signedIn) return signedOut
     const a = await ask<unknown>(src, 'GET', '/v1/parent/questionnaire')
+    if (mine !== turn) return () => {}
     if (a.kind === 'unreachable') return () => failed(UNREACHABLE)
     if (a.kind === 'refused') {
       if (a.status !== 401) return () => failed(a.status === 429 ? LIMITED : UNREADABLE)

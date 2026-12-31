@@ -37,7 +37,7 @@ import { notice } from '../ui/notice'
 import { progress } from '../ui/progress'
 import { blockNode, linesNode, skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { studentName, studentNameText } from '../ui/student-name'
-import { account, parentActionAllowed, parentView, VERIFY_AGAIN, ask, canSignIn, signedOutHere, signInHref, sources, watchAccount, type Answer } from './account'
+import { account, parentActionAllowed, parentView, VERIFY_AGAIN, ask, canSignIn, signInHref, sources, type Answer } from './account'
 import { expiredText, faultText, hasAny, fate, outcome, parsePortraits, standings, type Begun, type Portraits, type PortraitStudent, type Standing } from './portrait'
 import { lookAt, type Picture } from './portrait-image'
 import { upload } from './upload'
@@ -53,7 +53,7 @@ const NONE = '这个邮箱名下现在没有在校学生，所以不能交图。
 const UNREACHABLE = '暂时连不上学校，学生和图片没有读到。'
 const LIMITED = '请求太频繁了，过一会儿再试。'
 const UNREADABLE = '学生和图片没有读到，过一会儿再试。'
-const OTHER = '这个浏览器现在登录的是另一位家长。刚才那位家长的内容已经从这一页清掉了。'
+
 /** The school breaks an upload off at 120 seconds. Over HTTP/1.1 the browser does not pass its answer on: it sends the
  *  whole file once more by itself. An upload that long and no answer is taken for one too slow. */
 const SLOW_MS = 110_000
@@ -709,7 +709,9 @@ export function mountPortrait(): void {
   const closed = () => show(notice(CLOSED, { tone: 'closed' }))
   // Closed or not, there may be a picture of theirs to take back.
   const signedOut = (isOpen: boolean) => show(notice(isOpen ? ABOUT : CLOSED_OUT, { tone: isOpen ? 'info' : 'closed' }), actions(signInLink()))
+  let showingExpiry = false
   const expired = () => {
+    showingExpiry = true
     turn++
     const begun = [...(page?.cards.values() ?? [])].map((c) => c.begun)
     show(notice(expiredText(begun), { tone: 'error' }), actions(signInLink()))
@@ -717,15 +719,17 @@ export function mountPortrait(): void {
   }
 
   async function open(fresh: boolean): Promise<void> {
+    showingExpiry = false
     const mine = ++turn
     const waiting = () => mine === turn && show(skeleton(portraitShapes(), { what: PORTRAIT_WHAT }))
-    const found = await whileLoading(read(fresh), { show: waiting })
+    const found = await whileLoading(read(fresh, mine), { show: waiting })
     if (mine === turn) found()
   }
 
   /** Asks the school; what to show then. */
-  async function read(fresh: boolean): Promise<() => void> {
+  async function read(fresh: boolean, mine: number): Promise<() => void> {
     const who = await account(src, fresh)
+    if (mine !== turn) return () => {}
     if (!who.signedIn && who.unreachable) return () => failed(who.limited ? LIMITED : UNREACHABLE)
     if (!who.signedIn && who.verifyAgain) return () => show(notice(VERIFY_AGAIN, { tone: 'info' }), actions(signInLink()))
     if (!who.signedIn || who.email !== selections?.email) selections = null
@@ -734,6 +738,7 @@ export function mountPortrait(): void {
     if (!said) return closed
     if (!who.signedIn) return () => signedOut(said.open)
     const a = await ask<unknown>(src, 'GET', '/v1/parent/portraits')
+    if (mine !== turn) return () => {}
     if (a.kind === 'unreachable') return () => failed(UNREACHABLE)
     if (a.kind === 'refused') {
       if (a.status !== 401) return () => failed(a.status === 429 ? LIMITED : UNREADABLE)
@@ -796,7 +801,8 @@ export function mountPortrait(): void {
   // One after another, so that each reading is from after what asked for it.
   let last: Promise<unknown> = Promise.resolve()
   function refresh(): Promise<Reading> {
-    const next = last.then(readAgain)
+    const owner = page
+    const next = last.then((): Promise<Reading> | Reading => owner && page === owner ? readAgain() : 'gone')
     last = next
     return next
   }
@@ -804,7 +810,7 @@ export function mountPortrait(): void {
     const mine = page
     if (!mine) return 'gone'
     const who = await account(src, true)
-    // Whoever is signed in now is not this parent: the page has seen to it already (below).
+    // A changed or unconfirmed identity retires this page before the read resumes.
     if (page !== mine) return 'gone'
     if (!who.signedIn) return 'failed'
     const a = await ask<unknown>(src, 'GET', '/v1/parent/portraits')
@@ -823,23 +829,15 @@ export function mountPortrait(): void {
     show(notice('这是网站的预览，不能交形象图。请到 www.schoolforbots.org 交。', { tone: 'closed' }))
     return
   }
-  watchAccount((a) => {
-    if (a.signedIn) {
-      if (!page || a.email === page.email) return
-      turn++
-      show(notice(OTHER, { tone: 'error' }), actions(again('看现在这位家长的')))
-      return gate.focus()
-    }
-    if (a.unreachable) return
-    if (signedOutHere()) {
-      // Whatever was being read for them stops as well; the page is about to load again.
-      turn++
-      return show(skeleton(portraitShapes(), { what: PORTRAIT_WHAT }))
-    }
-    if (page) expired()
-  })
   parentView((reason) => {
     turn++
+    // Keep the specific receipt for work already begun, never the old controls.
+    if (reason === 'expired') {
+      selections = null
+      if (page) return expired()
+      if (showingExpiry) return
+    }
+    showingExpiry = false
     if (reason === 'logout') selections = null
     else if (page) {
       const files = new Map<number, Selection>()
@@ -850,5 +848,5 @@ export function mountPortrait(): void {
       selections = { email: page.email, files }
     }
     show(skeleton(portraitShapes(), { what: PORTRAIT_WHAT }))
-  }, () => void open(false))
+  }, () => { if (!showingExpiry) void open(false) })
 }

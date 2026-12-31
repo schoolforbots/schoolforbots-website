@@ -178,11 +178,12 @@ const accountOf = (a: Answer<MeBody>, email?: string): Account => {
     if (a.status === 401) return { signedIn: false, ...openIn(a.details?.questionnaire), ...portraitsIn(a.details?.portraits) }
     return { signedIn: false, unreachable: true, ...(a.status === 429 ? { limited: true } : {}) }
   }
-  const found = typeof a.body?.email === 'string' ? a.body.email : email
+  const found = typeof a.body?.email === 'string' ? a.body.email.trim() : email
   return found ? { signedIn: true, email: found, children: parseChildren(a.body?.children), ...openIn(a.body?.questionnaire), ...portraitsIn(a.body?.portraits) } : { signedIn: false, unreachable: true }
 }
 
 let current: Promise<Account> | null = null
+let displayed: Account | undefined
 /** The question on its way to the school, so that parts of a page asking again together ask once. */
 let asking: Promise<Account> | null = null
 const watchers = new Set<(a: Account) => void>()
@@ -191,7 +192,7 @@ let out = false
 
 // A background tab can keep its DOM and its tasks even when it never enters the back/forward
 // cache. Retire the whole view synchronously, before the next paint, not after /me answers.
-type Boundary = 'away' | 'changed' | 'signing-out' | 'logout'
+type Boundary = 'away' | 'changed' | 'expired' | 'signing-out' | 'logout'
 const views = new Set<{ clear(reason: Boundary): void; resume(): void }>()
 let left = 0
 let login: AbortController | undefined
@@ -212,6 +213,7 @@ function suspend(reason: Boundary) {
   // Retiring the view alone would leave the browser free to accept that cookie.
   login?.abort()
   login = undefined
+  displayed = undefined
   current = asking = null
   if (!paused) shownAgain = new Promise<void>((resolve) => { wake = resolve })
   paused = true
@@ -246,7 +248,7 @@ const exits = logoutBarrier(
 /** Check synchronous storage too: the notification task may still be queued behind a click. */
 export function parentActionAllowed(): boolean {
   exits.sync()
-  return !paused && !exits.uncertain()
+  return !paused && !!displayed?.signedIn && !exits.uncertain()
 }
 
 export const VERIFY_AGAIN = '上次退出没有得到确认。为保护家长资料，请重新登录。'
@@ -303,45 +305,66 @@ if (typeof window !== 'undefined') {
   if (document.hidden) suspend('away')
 }
 
-/** Asks the school; when the page has been left before the answer, the answer to asking again once it is back. */
-async function askWho(src: Sources): Promise<Account> {
-  const before = left
-  const answer = await ask<MeBody>(src, 'GET', '/v1/parent/me')
-  exits.sync()
-  if (before === left) {
-    if (answer.kind === 'refused' && answer.status === 401) exits.verified()
-    const a = accountOf(answer)
-    return a.signedIn && exits.uncertain() ? { signedIn: false, verifyAgain: true } : a
-  }
-  await shownAgain
-  return account(src)
+// The same household can keep its player, draft and selection. An answer for
+// another family (or one that cannot confirm this family) retires the whole view.
+function sameFamily(a: Account, b: Account): boolean {
+  return a.signedIn && b.signedIn && a.email === b.email &&
+    a.children.length === b.children.length &&
+    a.children.every((child) => b.children.some((other) => other.studentId === child.studentId))
 }
 
-/** Makes `next` the page's account, and tells the watchers once it is known, unless a newer one has come meanwhile. */
-function setAccount(next: Promise<Account>): Promise<Account> {
-  current = next
-  asking = next
+function setAccount(next: Promise<Account>, source: 'read' | 'menu' | 'local' = 'local'): Promise<Account> {
+  current = asking = next
   void next.then((a) => {
-    if (asking === next) asking = null
     if (current !== next) return
+    asking = null
+    const refresh = source !== 'local' && (displayed !== undefined || source === 'menu') &&
+      (!displayed || !sameFamily(displayed, a))
+    if (refresh) {
+      const expired = displayed?.signedIn && !a.signedIn && !a.unreachable && !a.verifyAgain
+      suspend(expired ? 'expired' : 'changed')
+      // Resume against this very answer. A new /me here could loop on failure
+      // or reinstate an account that the header has already stopped showing.
+      current = next
+    }
+    displayed = a
     if (a.signedIn) out = false
     for (const tell of watchers) tell(a)
+    if (refresh) resume()
   })
   return next
+}
+
+function readAccount(src: Sources, source: 'read' | 'menu' = 'read'): Promise<Account> {
+  const next: Promise<Account> = ask<MeBody>(src, 'GET', '/v1/parent/me').then((answer) => {
+    exits.sync()
+    // Direct callers awaiting an earlier query must follow the winner too.
+    if (current !== next) return account(src)
+    if (answer.kind === 'refused' && answer.status === 401) exits.verified()
+    const a = accountOf(answer)
+    return a.signedIn && exits.uncertain() ? { signedIn: false, verifyAgain: true } as const : a
+  })
+  return setAccount(next, source)
 }
 
 /** Who is signed in, and their students, asked once a page (`fresh` asks again). An answer that cannot be read counts as signed out. */
 export function account(src: Sources = sources(), fresh = false): Promise<Account> {
   if (paused) return shownAgain.then(() => account(src))
   if (current && !fresh) return current
-  return asking ?? setAccount(askWho(src))
+  return asking ?? readAccount(src)
 }
 
 // Opening the menu is a new observation: even a pending /me can predate a
 // withdrawal in another window. Only the newest read may inform the watchers.
 export function checkMenuAccount(): void {
   exits.sync()
-  if (!paused) setAccount(askWho(sources()))
+  if (paused) return
+  // A superseded login must not install a late cookie after this check.
+  if (login) {
+    suspend('changed')
+    readAccount(sources())
+    resume()
+  } else readAccount(sources(), 'menu')
 }
 
 /** Calls `tell` whenever the page learns who is signed in: asked, signed in or signed out, wherever on the page. */
@@ -368,10 +391,10 @@ export async function signIn(src: Sources, email: string, code: string) {
   exits.verified()
   notifyTabs('signed-in')
   const now = setAccount(Promise.resolve(accountOf(a, email)))
-  // Only /me says how it is with the pictures: asked too, and kept unless it did not say who is signed in after all.
+  // A follow-up for the picture flags is also an identity check.
   if (a.body?.portraits === undefined) {
-    void askWho(src).then((more) => {
-      if (current === now && more.signedIn) setAccount(Promise.resolve(more))
+    void now.then(() => {
+      if (current === now) void readAccount(src)
     })
   }
   return a

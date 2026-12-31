@@ -107,8 +107,8 @@ for (const detail of [false, true]) {
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function holdLogout(t) {
-  const other = await t.context.newPage()
+async function holdLogout(t, other = null) {
+  other ??= await t.context.newPage()
   await other.goto(ORIGIN + '/login/')
   await other.locator(loginOut).waitFor()
   const start = Promise.withResolvers()
@@ -124,7 +124,7 @@ async function holdLogout(t) {
     } })
   })
   return {
-    other,
+    other, started: start.promise,
     async click() {
       await other.locator(loginOut).evaluate((button) => button.click())
       await start.promise
@@ -230,7 +230,7 @@ scenarios['old sign-in held until a second family signs in and out'] = async (t)
   assert.equal(await page.locator('#login-email').inputValue(), '')
   const fresh = await context.newPage()
   await fresh.goto(ORIGIN + '/portrait/')
-  await fresh.getByText('家长可以在这里').waitFor()
+  await fresh.getByText(/家长可以在这里|现在没有开放交形象图/).waitFor()
   assert.equal(await fresh.locator(accountEmail).textContent(), '')
   await t.signIn(first, '')
   assert.equal(await page.locator(accountEmail).textContent(), first)
@@ -239,10 +239,19 @@ scenarios['old sign-in held until a second family signs in and out'] = async (t)
 scenarios['overlapping logout requests must both finish before a fresh read'] = async (t) => {
   await t.signIn(first, '/replays/')
   await t.page.locator(oldList).first().waitFor()
-  const one = await holdLogout(t)
-  const two = await holdLogout(t)
-  // Start both requests in one turn, before the windows can receive each other's events.
-  await Promise.all([one.click(), two.click()])
+  // Use same-origin popups so both active buttons are clicked in a single
+  // browser task. Separate automation calls can race the storage event.
+  const popup = async () => {
+    const opened = t.page.waitForEvent('popup')
+    await t.page.evaluate(() => { (window.logoutWindows ??= []).push(window.open('about:blank')) })
+    return holdLogout(t, await opened)
+  }
+  const one = await popup()
+  const two = await popup()
+  await t.page.evaluate((selector) => {
+    for (const w of window.logoutWindows) w.document.querySelector(selector).click()
+  }, loginOut)
+  await Promise.all([one.started, two.started])
   await protectedReplay(t.page)
   one.finish(429)
   await pause(350)
@@ -291,6 +300,164 @@ for (const width of [390, 1280]) {
     assert.equal(await address.textContent(), second)
     assert(!(await page.locator('[data-parent-account]').allTextContents()).join('').includes(first))
   }
+}
+
+const mePath = '**/parent/me'
+const cors = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Credentials': 'true' }
+const accountButton = '.wide-account summary'
+const compactButton = 'details.menu > summary'
+
+for (const result of ['expired', 'offline', 'switched']) {
+  scenarios[`identity check during playback: ${result}`] = async (t) => {
+    const { page } = t
+    await t.signIn(first, '/replays/')
+    await page.locator(oldList).first().click()
+    const player = page.locator('[data-replay] .ui-replay[data-enhanced]')
+    await player.locator('.ui-replay__play').click()
+    const original = await player.elementHandle()
+    const oldTitle = await page.title()
+    const reads = []
+    page.on('request', (r) => { if (r.url().endsWith('/parent/me')) reads.push(true) })
+    await page.locator(accountButton).click()
+    await page.locator(accountEmail).waitFor()
+    assert(await original.evaluate((node) => node.isConnected && node.dataset.state === 'playing'))
+    await page.locator(accountButton).press('Escape')
+    if (result === 'expired') await t.context.clearCookies()
+    if (result === 'offline') await page.route(mePath, (route) => route.abort())
+    if (result === 'switched') await page.route(mePath, (route) => route.fulfill({
+      headers: cors, json: { email: second, children: [], portraits: { open: false, kept: false } },
+    }))
+    await page.locator(accountButton).press('Enter')
+    await page.getByText(result === 'offline' ? /暂时读不到回放/ : result === 'expired' ? /登录后可以看自家孩子/ : /还没有学生/).waitFor()
+    if (result !== 'switched') await protectedReplay(page)
+    else assert.equal(await page.locator(accountEmail).textContent(), second)
+    for (const selector of ['[data-items]', '[data-children]', '[data-replay]']) assert.equal(await page.locator(selector).textContent(), '')
+    assert.notEqual(await page.title(), oldTitle)
+    assert.equal(await page.title(), '回放 · 机器人校园 School for Bots')
+    assert(await original.evaluate((node) => !node.isConnected && !node.hasAttribute('data-enhanced')))
+    await original.dispose()
+    await pause(150)
+    assert.equal(reads.length, 2)
+  }
+}
+
+scenarios['identity check after expiry clears the list and rejects an older classroom answer'] = async (t) => {
+  const { page } = t
+  await t.signIn(first, '/replays/')
+  const link = page.locator(oldList).first()
+  const response = page.waitForResponse((r) => r.url().includes('/parent/replays/classes/'))
+  await link.click()
+  const body = await (await response).body()
+  await t.back()
+  await link.waitFor()
+  const asked = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  await page.route('**/parent/replays/classes/*', async (route) => {
+    asked.resolve()
+    await release.promise
+    await route.fulfill({ body, headers: cors, contentType: 'application/json' })
+  })
+  await link.click()
+  await asked.promise
+  await t.context.clearCookies()
+  await page.locator(accountButton).click()
+  await protectedReplay(page)
+  const late = page.waitForResponse((r) => r.url().includes('/parent/replays/classes/'))
+  release.resolve()
+  assert.equal((await late).status(), 200)
+  await pause(150)
+  await protectedReplay(page)
+  assert.equal(await page.title(), '回放 · 机器人校园 School for Bots')
+}
+
+scenarios['identity check clears login and code when confirmation fails'] = async (t) => {
+  const { page } = t
+  await t.signIn(first, '')
+  await t.context.clearCookies()
+  await page.locator(accountButton).click()
+  await page.locator('#login-email').waitFor()
+  assert(!(await page.locator('[data-signed-in]').textContent()).includes(first))
+  await page.locator('#login-email').fill(first)
+  await page.locator('[data-email-form] button').click()
+  await page.locator('#login-code').fill('123456')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.route(mePath, (r) => r.abort(), { times: 1 })
+  await page.locator(compactButton).press('Enter')
+  await page.getByText(/暂时无法确认登录状态/).waitFor()
+  assert.equal(await page.locator('#login-code').inputValue(), '')
+  assert.equal(await page.locator('#login-email').inputValue(), '')
+  assert(!(await page.locator('[data-parent-login]').textContent()).includes(first))
+  assert(!(await page.locator('[data-message]').textContent()).includes('已经退出'))
+  await page.locator(compactButton).click()
+  await t.signIn(second, '')
+  assert.equal(await page.locator(accountEmail).textContent(), second)
+}
+
+scenarios['identity check cancels a login that has not received its cookie'] = async (t) => {
+  const { page } = t
+  await page.setViewportSize({ width: 390, height: 844 })
+  await t.open('/login/')
+  const held = await t.stop('**/parent/login')
+  await page.locator('#login-email').fill(first)
+  await page.locator('[data-email-form] button').click()
+  await page.locator('#login-code').fill('123456')
+  await page.locator('[data-code-form] button').click()
+  await held.asked
+  const aborted = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/parent/login'))
+  await page.locator(compactButton).click()
+  await page.locator('#login-email').waitFor()
+  held.go()
+  await aborted
+  assert.equal(await page.locator('#login-code').inputValue(), '')
+  assert.equal(await page.locator(accountEmail).textContent(), '')
+}
+
+scenarios['identity check on the closed questionnaire does not read or submit answers'] = async (t) => {
+  const { page } = t
+  let forms = 0
+  page.on('request', (r) => { if (r.url().includes('/parent/questionnaire')) forms++ })
+  await t.signIn(first, '')
+  let reads = 0
+  await page.route(mePath, (r) => ++reads === 2 ? r.abort() : r.fulfill({
+    headers: cors, json: { email: first, children: [], questionnaire: { open: false } },
+  }))
+  await t.open('/questionnaire/')
+  await page.getByText('问卷现在没有开放。').waitFor()
+  await page.locator(accountButton).click()
+  await page.getByText(/暂时连不上学校，问卷没有读到/).waitFor()
+  assert.equal(await page.locator('[data-questionnaire] textarea').count(), 0)
+  await page.locator('[data-questionnaire]').getByRole('button', { name: '重试' }).click()
+  await page.getByText('问卷现在没有开放。').waitFor()
+  assert.equal(forms, 0)
+  assert.equal(reads, 3)
+}
+
+scenarios['identity check expires a visible list and ignores an older successful check'] = async (t) => {
+  const { page } = t
+  await t.signIn(first, '/replays/')
+  await page.locator(oldList).first().waitFor()
+  const waiting = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  let reads = 0
+  await page.route(mePath, async (r) => {
+    if (++reads > 1) return r.continue()
+    waiting.resolve()
+    await release.promise
+    await r.fulfill({ headers: cors, json: { email: first, children: [], portraits: { open: false, kept: true } } })
+  })
+  const summary = page.locator(accountButton)
+  await summary.click()
+  await waiting.promise
+  await summary.press('Escape')
+  await t.context.clearCookies()
+  await summary.press('Enter')
+  await protectedReplay(page)
+  const delivered = page.waitForResponse((r) => r.url().endsWith('/parent/me'))
+  release.resolve()
+  assert.equal((await delivered).status(), 200)
+  await pause(150)
+  await protectedReplay(page)
+  assert.equal(reads, 2)
 }
 
 await runAll({

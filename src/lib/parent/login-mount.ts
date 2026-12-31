@@ -112,6 +112,12 @@ export function mountParentLogin(): void {
         pending = false
         show('email')
         say(VERIFY_AGAIN)
+      } else if (a.unreachable) {
+        clear()
+        email = ''
+        pending = false
+        show('email')
+        say('暂时无法确认登录状态，请稍后再试。')
       } else if (mine !== 0) {
         clear()
         if (pending && email && !a.unreachable) {
@@ -136,6 +142,7 @@ export function mountParentLogin(): void {
   })
 
   const send = async () => {
+    if (!email) return
     const mine = ++turn
     codeInput.value = ''
     const button = emailForm.querySelector('button')!
@@ -169,6 +176,7 @@ export function mountParentLogin(): void {
 
   codeForm.addEventListener('submit', async (e) => {
     e.preventDefault()
+    if (steps.code.hidden || !email) return
     const code = parseCode(codeInput.value)
     if (!code) return say('验证码是 6 位数字。')
     const button = codeForm.querySelector('button')!
@@ -190,6 +198,7 @@ export function mountParentLogin(): void {
   })
 
   root.querySelector('[data-sign-out]')?.addEventListener('click', async () => {
+    if (steps.done.hidden) return
     say('正在退出…')
     const leaving = signOut(src)
     const mine = generation
