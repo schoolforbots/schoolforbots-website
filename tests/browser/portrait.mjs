@@ -2273,7 +2273,7 @@ for (const width of [1280, 390]) {
   }
 }
 
-async function checkMenu(t, width, late) {
+async function closedPictures(t) {
   const headers = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Credentials': 'true' }
   const at = new Date().toISOString()
   const student = { studentId: DOU, aiName: '豆豆', shown: { id: 1, receivedAt: at }, waiting: { id: 2, receivedAt: at }, ended: [] }
@@ -2291,6 +2291,73 @@ async function checkMenu(t, width, late) {
   })
   await t.open()
   await t.ready()
+  return me
+}
+
+for (const result of ['expired', 'offline', 'offline after expiry']) {
+  scenarios[`identity check with a pending confirmation: ${result}`] = async (t) => {
+    if (result === 'offline after expiry') await t.signIn(JIA, '')
+    await closedPictures(t)
+    const { page } = t
+    const summary = page.locator('.wide-account summary')
+    const card = t.card()
+    await card.el.getByRole('button', { name: /^撤下 / }).click()
+    const yes = card.el.getByRole('button', { name: '确定撤下' })
+    await yes.evaluate((node) => { window.oldConfirmation = node })
+    await summary.click()
+    await page.locator('.wide-account [data-account-email]').waitFor()
+    await summary.press('Escape')
+    assert(await yes.evaluate((node) => node === window.oldConfirmation))
+    if (result === 'offline after expiry') {
+      await t.context.unroute('**/parent/me')
+      await t.context.clearCookies()
+    }
+    let reads = 0
+    let deletes = 0
+    page.on('request', (r) => {
+      if (r.method() === 'DELETE') deletes++
+      if (r.url().endsWith('/parent/me')) reads++
+    })
+    await page.route('**/parent/me', async (route) => {
+      if (result !== 'expired') return route.abort()
+      await route.fulfill({
+        status: 401, json: { error: { code: 'not_logged_in', portraits: { open: false } } },
+        headers: { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Credentials': 'true' },
+      })
+    }, { times: 1 })
+    await summary.press('Enter')
+    await page.locator('.wide-account [data-account-out]').waitFor()
+    await yes.waitFor({ state: 'detached' })
+    await t.nothingLeft()
+    await page.evaluate(() => window.oldConfirmation.click())
+    await page.waitForTimeout(120)
+    assert.equal(reads, 1)
+    assert.equal(deletes, 0)
+    if (result !== 'expired') {
+      await t.gate.getByText(/暂时连不上学校/).waitFor()
+      if (result === 'offline after expiry') {
+        const checked = page.waitForResponse((r) => r.url().endsWith('/parent/me'))
+        await t.gate.getByRole('button', { name: '重试' }).click()
+        assert.equal((await checked).status(), 401)
+        await t.gate.getByText(/现在没有开放交形象图/).waitFor()
+        await t.nothingLeft()
+        assert.equal(reads, 2)
+        assert.equal(deletes, 0)
+        return
+      }
+      await t.gate.getByRole('button', { name: '重试' }).click()
+      await t.ready()
+      assert(await yes.isHidden())
+      await card.takeBack('撤下')
+      await card.says('已经撤下')
+      assert.equal(deletes, 1)
+    }
+  }
+}
+
+async function checkMenu(t, width, late) {
+  const headers = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Credentials': 'true' }
+  const me = await closedPictures(t)
   const { page, problems } = await t.beside()
   await page.setViewportSize({ width, height: 844 })
   await page.goto(ORIGIN + '/wall/')

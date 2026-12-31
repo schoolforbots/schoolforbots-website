@@ -20,13 +20,17 @@ function page() {
     </div>`
 }
 
-/** The school: signed out, and `answers` for the paths the page posts to. */
+/** The school, including the account check after a successful login. */
 function school(answers: Record<string, [number, unknown]>) {
+  let member: unknown
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname
+      if (path === '/v1/parent/me' && member) return new Response(JSON.stringify(member))
       const [status, body] = answers[path] ?? (path === '/v1/parent/me' ? [401, failure('not_logged_in')] : [404, failure('not_found')])
+      if (path === '/v1/parent/login' && status === 200) member = body
+      if (path === '/v1/parent/logout') member = undefined
       return new Response(JSON.stringify(body), { status })
     }),
   )

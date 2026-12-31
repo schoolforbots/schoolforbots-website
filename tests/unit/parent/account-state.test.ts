@@ -76,7 +76,7 @@ describe('whether there are pictures to hand in or take back', () => {
     expect(asked).toEqual(['/v1/parent/login', me])
   })
 
-  it('no answer to that leaves the parent signed in', async () => {
+  it('protects the page if that account check fails', async () => {
     replies['/v1/parent/login'] = said()
     replies[me] = 'lost'
     const { signIn, watchAccount } = await load()
@@ -84,7 +84,7 @@ describe('whether there are pictures to hand in or take back', () => {
     watchAccount((a) => told.push(a.signedIn))
     await signIn(src, 'a@example.com', '123456')
     await new Promise((r) => setTimeout(r, 20))
-    expect(told).toEqual([true])
+    expect(told).toEqual([true, false])
   })
 })
 
@@ -104,17 +104,43 @@ describe('what the page knows of who is signed in', () => {
     expect(told).toEqual([true, true, false, false])
   })
 
+  it('resumes every view from the winning check, without rechecking or disturbing a confirmed family', async () => {
+    const { account, parentView } = await load()
+    replies[me] = inn()
+    const cleared = vi.fn()
+    const seen: Account[] = []
+    const resume = vi.fn(() => { void account(src).then((a) => seen.push(a)) })
+    parentView(cleared, resume)
+    await account(src)
+    await account(src, true)
+    expect(cleared).not.toHaveBeenCalled()
+    replies[me] = 'lost'
+    await account(src, true)
+    await Promise.resolve()
+    expect(seen.at(-1)).toEqual({ signedIn: false, unreachable: true })
+    replies[me] = inn()
+    await account(src, true)
+    replies[me] = [200, { email: 'b@example.com' }]
+    await account(src, true)
+    await Promise.resolve()
+    expect(cleared).toHaveBeenCalledTimes(3)
+    expect(seen.at(-1)).toMatchObject({ signedIn: true, email: 'b@example.com' })
+    expect(asked).toHaveLength(5)
+    resume.mockImplementation(() => {}) // The next test shares this window but loads a new module.
+  })
+
   it('an answer that comes after signing in is not believed', async () => {
     let late!: (r: Response) => void
     const { account, signIn, watchAccount } = await load()
     const told: Account[] = []
     watchAccount((a) => told.push(a))
-    void account({ ...src, fetch: () => new Promise<Response>((r) => (late = r)) })
-    replies['/v1/parent/login'] = inn({ open: true })
+    const waiting = account({ ...src, fetch: () => new Promise<Response>((r) => (late = r)) })
+    replies['/v1/parent/login'] = [200, { email: 'a@example.com', questionnaire: { open: true }, portraits: { open: false, kept: false } }]
     await signIn(src, 'a@example.com', '123456')
     late(new Response(JSON.stringify(out()[1]), { status: 401 }))
+    expect((await waiting).signedIn).toBe(true)
     await new Promise((r) => setTimeout(r, 10))
-    expect(told).toEqual([{ signedIn: true, email: 'a@example.com', children: [], questionnaire: true }])
+    expect(told).toEqual([{ signedIn: true, email: 'a@example.com', children: [], questionnaire: true, portraits: { open: false, kept: false } }])
     expect((await account(src)).signedIn).toBe(true)
   })
 })
