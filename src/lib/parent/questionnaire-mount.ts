@@ -17,7 +17,7 @@ import { choices } from '../ui/choices'
 import { notice } from '../ui/notice'
 import { blockNode, linesNode, skeleton, whileLoading, type SkeletonNode } from '../ui/skeleton'
 import { textField } from '../ui/text-field'
-import { account, parentView, ask, canSignIn, signedOutHere, signInHref, sources, type Answer } from './account'
+import { account, parentActionAllowed, parentView, VERIFY_AGAIN, ask, canSignIn, signedOutHere, signInHref, sources, type Answer } from './account'
 import { measure, parseQuestionnaire, sameAnswers, textAnswer, type Answers, type Question, type Questionnaire } from './questionnaire'
 import { dropDraft, hasDraft, saveDraft, takeDraft, type Draft, type Sent } from './questionnaire-draft'
 
@@ -125,6 +125,7 @@ export function mountQuestionnaire(): void {
   async function read(fresh: boolean): Promise<() => void> {
     const who = await account(src, fresh)
     if (!who.signedIn && who.unreachable) return () => failed(who.limited ? LIMITED : UNREACHABLE)
+    if (!who.signedIn && who.verifyAgain) return () => show(notice(VERIFY_AGAIN, { tone: 'info' }), actions(signInLink()))
     if (!who.questionnaire) return closed
     if (!who.signedIn) return signedOut
     const a = await ask<unknown>(src, 'GET', '/v1/parent/questionnaire')
@@ -336,7 +337,7 @@ export function mountQuestionnaire(): void {
 
   form.addEventListener('submit', (e) => {
     e.preventDefault()
-    if (page && !page.locked && !submit.disabled) void handIn(page)
+    if (page && !page.locked && !submit.disabled && parentActionAllowed()) void handIn(page)
   })
 
   if (!canSignIn(location.hostname)) {

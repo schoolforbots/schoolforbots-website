@@ -18,7 +18,7 @@ describe('what the school says of the pictures', () => {
   })
 
   it('says every state there is, several at once', () => {
-    expect(badges(student())).toEqual(['还没交'])
+    expect(badges(student())).toEqual(['暂无图片'])
     expect(badges(student({ waiting: pic(1) }))).toEqual(['等审核'])
     expect(badges(student({ shown: pic(1), waiting: pic(2) }))).toEqual(['展示中', '等审核'])
     expect(badges(student({ shown: pic(1), ended: [ended(2, 'rejected')] }))).toEqual(['展示中', '没通过'])

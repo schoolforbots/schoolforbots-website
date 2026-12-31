@@ -116,7 +116,7 @@ const why = (e: Ended): string => {
 }
 
 /** All that holds of a student at once, the picture shown first. */
-export function standings(s: PortraitStudent, open: boolean, now = new Date(), withdrawals?: ReadonlyMap<number, 'waiting' | 'shown'>): Standing[] {
+export function standings(s: PortraitStudent, open: boolean, now = new Date()): Standing[] {
   const out: Standing[] = []
   const when = (d: Date) => schoolDateTime(d, now)
   if (s.shown) {
@@ -135,10 +135,8 @@ export function standings(s: PortraitStudent, open: boolean, now = new Date(), w
   }
   for (const e of s.ended) {
     if (e.result === 'withdrawn') {
-      // Past records do not say whether the picture was waiting or already approved.
-      const kind = withdrawals?.get(e.id)
-      const action = kind === 'waiting' ? '撤回' : kind === 'shown' ? '撤下' : '撤销'
-      out.push({ badge: '已' + action, tone: 'quiet', text: `${when(e.at)}由家长${action}。` })
+      // Only the immediate receipt knows which action the parent took.
+      out.push({ badge: '已撤销', tone: 'quiet', text: `${when(e.at)}由家长撤销。` })
     } else
       out.push({
         badge: e.result === 'rejected' ? '没通过' : '已被学校取下',
@@ -147,7 +145,7 @@ export function standings(s: PortraitStudent, open: boolean, now = new Date(), w
         ...(e.note ? { note: e.note } : {}),
       })
   }
-  if (!hasAny(s)) out.push({ badge: '还没交', tone: 'soft', text: '还没有给这名学生交过图。' })
+  if (!hasAny(s)) out.push({ badge: '暂无图片', tone: 'soft', text: '目前没有待审或已通过的形象图。' })
   if (s.anonymous) out.push({ badge: '匿名，所以不展示', tone: 'quiet', text: '图可以照常交，也照常审核，取消匿名以后才展示。' })
   if (!s.assigned) out.push({ badge: '正在等分班，暂时不展示', tone: 'quiet', text: '分好班以后自动恢复，不用重新交。这段时间不能交新图，已经交的可以撤。' })
   return out

@@ -105,6 +105,152 @@ for (const detail of [false, true]) {
   }
 }
 
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function holdLogout(t) {
+  const other = await t.context.newPage()
+  await other.goto(ORIGIN + '/login/')
+  await other.locator(loginOut).waitFor()
+  const start = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  await other.route('**/parent/logout', async (route) => {
+    start.resolve()
+    const status = await finish.promise
+    if (other.isClosed()) return
+    if (status === 'send') await route.continue()
+    else if (status === 'cut') await route.abort()
+    else await route.fulfill({ status, json: { error: { code: 'rate_limited' } }, headers: {
+      'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Credentials': 'true',
+    } })
+  })
+  return {
+    other,
+    async click() {
+      await other.locator(loginOut).evaluate((button) => button.click())
+      await start.promise
+    },
+    finish: finish.resolve,
+  }
+}
+
+const isVisible = (page) => page.evaluate(() => document.visibilityState === 'visible')
+const accountEmail = '.wide-account [data-account-email]'
+const oldList = '[data-items] [data-open]'
+async function protectedReplay(page) {
+  await page.waitForFunction(() => !document.querySelector('[data-children]').textContent)
+  for (const s of ['[data-children]', '[data-items]', '[data-replay]', accountEmail]) {
+    assert.equal(await page.locator(s).textContent(), '', s)
+  }
+  assert(await page.locator('[data-replay-view]').isHidden())
+}
+
+for (const result of ['send', 429, 'cut', 'close']) {
+  scenarios[`visible windows, held logout: ${result}`] = async (t) => {
+    const { page } = t
+    await t.signIn(first, '/replays/')
+    await page.locator(oldList).first().click()
+    await page.locator('[data-replay] .rv-title').waitFor()
+    const step = await holdLogout(t)
+    assert(await isVisible(page) && await isVisible(step.other))
+    await page.locator('.wide-account summary').click()
+    let reads = 0
+    page.on('request', (r) => { if (r.url().endsWith('/parent/me')) reads++ })
+    await step.click()
+    await protectedReplay(page)
+    assert(await isVisible(page) && await isVisible(step.other))
+    await pause(250)
+    await protectedReplay(page)
+    assert.equal(reads, 0, 'the old cookie must not restore this family during logout')
+    // A new document cannot rely on having received the first notification.
+    const fresh = await t.context.newPage()
+    await fresh.goto(ORIGIN + '/replays/')
+    await pause(150)
+    await protectedReplay(fresh)
+    if (result === 'close') await step.other.close()
+    step.finish(result)
+    if (result === 429) {
+      await page.locator('[data-replay] .rv-title').waitFor()
+      await fresh.locator(oldList).first().waitFor()
+      assert.equal(await page.locator(accountEmail).textContent(), first)
+      assert(reads > 0)
+      return
+    }
+    for (const p of [page, fresh]) {
+      await p.getByText('登录后可以看自家孩子的回放。').waitFor({ timeout: 10_000 })
+      await protectedReplay(p)
+    }
+    if (result === 'send') return
+    // No receipt. Even on reload the old cookie alone is not enough.
+    await page.reload()
+    await page.getByText('登录后可以看自家孩子的回放。').waitFor()
+    await protectedReplay(page)
+    await t.signIn(second, '')
+    await fresh.waitForFunction((address) => document.querySelector('.wide-account [data-account-email]').textContent === address, second)
+  }
+}
+
+scenarios['a classroom reply while logout is still pending'] = async (t) => {
+  const { page } = t
+  await t.signIn(first, '/replays/')
+  await page.locator(oldList).first().waitFor()
+  const step = await holdLogout(t)
+  const held = await t.stop('**/parent/replays/classes/*')
+  await page.locator(oldList).first().click()
+  await held.asked
+  await step.click()
+  await protectedReplay(page)
+  const reply = page.waitForResponse((r) => r.url().includes('/parent/replays/classes/'))
+  held.go()
+  assert.equal((await reply).status(), 200, 'the school still accepts the cookie')
+  await pause(120)
+  await protectedReplay(page)
+  step.finish('send')
+  await page.getByText('登录后可以看自家孩子的回放。').waitFor()
+}
+
+scenarios['old sign-in held until a second family signs in and out'] = async (t) => {
+  const { page, context } = t
+  await t.open('/login/')
+  const other = await visitor(context.browser(), { context })
+  await other.open('/login/')
+  const held = await t.stop('**/parent/login')
+  await page.locator('#login-email').fill(first)
+  await page.locator('[data-email-form] button').click()
+  await page.locator('#login-code').fill('123456')
+  await page.locator('[data-code-form] button').click()
+  await held.asked
+  const aborted = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/parent/login'))
+  await other.signIn(second, '')
+  await other.page.locator(loginOut).click()
+  await other.page.getByText('已经退出。').waitFor()
+  held.go()
+  await aborted
+  await page.locator('#login-email').waitFor()
+  assert.equal(await page.locator('#login-email').inputValue(), '')
+  const fresh = await context.newPage()
+  await fresh.goto(ORIGIN + '/portrait/')
+  await fresh.getByText('家长可以在这里').waitFor()
+  assert.equal(await fresh.locator(accountEmail).textContent(), '')
+  await t.signIn(first, '')
+  assert.equal(await page.locator(accountEmail).textContent(), first)
+}
+
+scenarios['overlapping logout requests must both finish before a fresh read'] = async (t) => {
+  await t.signIn(first, '/replays/')
+  await t.page.locator(oldList).first().waitFor()
+  const one = await holdLogout(t)
+  const two = await holdLogout(t)
+  // Start both requests in one turn, before the windows can receive each other's events.
+  await Promise.all([one.click(), two.click()])
+  await protectedReplay(t.page)
+  one.finish(429)
+  await pause(350)
+  await protectedReplay(t.page)
+  two.finish(429)
+  await t.page.locator(oldList).first().waitFor()
+  assert.equal(await t.page.locator(accountEmail).textContent(), first)
+}
+
 await runAll({
   scenarios, waits: () => false, shots: join(root, 'shots', 'parent-privacy', channel),
   file: 'parent-privacy.mjs', lots: 2, longest: 20_000,

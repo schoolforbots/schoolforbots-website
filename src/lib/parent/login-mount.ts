@@ -1,5 +1,5 @@
 // The parents' sign-in page (/login/): email, then code, then back where they came from.
-import { account, parentView, canSignIn, parseCode, parseEmail, requestCode, safeNext, signIn, signOut, signOutProblem, sources, watchAccount } from './account'
+import { account, parentView, canSignIn, parseCode, parseEmail, requestCode, safeNext, signIn, signOut, signOutProblem, sources, VERIFY_AGAIN, watchAccount } from './account'
 import { setButtonLabel } from '../ui/button'
 
 /** How long before the code may be asked for again (the school may hold it longer). */
@@ -106,6 +106,12 @@ export function mountParentLogin(): void {
       if (a.signedIn) {
         pending = false
         done(a.email)
+      } else if (a.verifyAgain) {
+        clear()
+        email = ''
+        pending = false
+        show('email')
+        say(VERIFY_AGAIN)
       } else if (mine !== 0) {
         clear()
         if (pending && email && !a.unreachable) {
@@ -191,6 +197,7 @@ export function mountParentLogin(): void {
     // A failed logout can still have cleared the cookie. Wait for the same fresh
     // account as the view before describing the outcome; never reinstate the old address.
     const who = await account(src)
-    if (mine === generation) say(!who.signedIn && !who.unreachable ? '已经退出。' : signOutProblem(a))
+    if (mine !== generation || (!who.signedIn && who.verifyAgain)) return
+    say(!who.signedIn && !who.unreachable ? '已经退出。' : signOutProblem(a))
   })
 }

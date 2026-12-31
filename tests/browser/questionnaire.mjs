@@ -920,14 +920,13 @@ for (const [why, says] of [['closed', '问卷已经关闭'], ['full', '今天交
 }
 
 // Signing out without an answer: [what becomes of the request, what handing in does then].
-for (const [fault, then] of [['lost', '登录已经过期'], ['hang', '学校已经收到']]) {
+for (const fault of ['lost', 'hang']) {
   for (const again of [true, false]) {
-    scenarios[`J4 signing out ${fault}, then ${again ? 'again' : 'handing in'}`] = async (t) => {
+    scenarios[`J4 signing out ${fault}, then sign in as ${again ? 'the same parent' : 'another parent'}`] = async (t) => {
       await t.start()
       await t.fill()
       await t.set(`fault=logout:${fault}&times=1`)
       await t.signOut()
-      const card = t.page.locator('.wide-account')
       if (fault === 'lost') {
         // Signed out despite the lost reply: no form or answer to retry here.
         await t.says('这份问卷请家长来填', t.gate)
@@ -937,16 +936,12 @@ for (const [fault, then] of [['lost', '登录已经过期'], ['hang', '学校已
         await t.ready()
         return t.nowhere()
       }
-      await card.getByText('可能还没退出，请再点一次').waitFor({ timeout: 15_000 })
-      await t.ready()
-      assert.equal(await t.text.inputValue(), TEXT)
-      if (!again) {
-        await t.submit.click()
-        return t.says(then)
-      }
-      await card.locator('[data-sign-out]').click()
-      await t.says('这份问卷请家长来填', t.gate)
-      await t.signIn(YI)
+      // The logout never reached the school. It would still recognise the old
+      // cookie, but this is not enough to return the answers to the screen.
+      await t.page.getByText('上次退出没有得到确认').waitFor({ timeout: 15_000 })
+      await t.nowhere()
+      assert.equal(await t.count(), 0)
+      await t.signIn(again ? JIA : YI)
       await t.ready()
       await t.nowhere()
     }
