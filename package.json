@@ -21,6 +21,7 @@
     "test:portrait": "node tests/browser/portrait.mjs",
     "test:crowd": "node tests/browser/crowd.mjs",
     "test:crowd-speed": "node tests/browser/crowd-speed.mjs",
+    "test:home-scene": "node tests/browser/home-scene.mjs",
     "check:placeholders": "node scripts/check-placeholders.mjs",
     "make:og": "node scripts/make-og.mjs",
     "mock:school": "node scripts/mock-school.mjs",

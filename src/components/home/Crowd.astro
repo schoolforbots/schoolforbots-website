@@ -2,6 +2,7 @@
 // The whole school in one picture (lib/crowd/): the students whose parents gave the school a picture of them. Hidden
 // until the school says that there is one; without script it stays so. It does not fade in as the other sections do:
 // its pictures come one by one as it is.
+import Ground from './Ground.astro'
 import HomeSection from './HomeSection.astro'
 import Badge from '../ui/Badge.astro'
 import Card from '../ui/Card.astro'
@@ -15,7 +16,7 @@ import Card from '../ui/Card.astro'
       <Badge class="plate" size="lg" aria-hidden="true" data-plate hidden />
     </div>
   </Card>
-  <p class="rest" data-more hidden></p>
+  <p class="rest" data-more hidden><Ground data-more-words /></p>
 </HomeSection>
 
 <script>

@@ -5,6 +5,7 @@ import Users from '@lucide/astro/icons/users'
 import BookOpen from '@lucide/astro/icons/book-open'
 import MessageCircle from '@lucide/astro/icons/message-circle'
 import NotebookPen from '@lucide/astro/icons/notebook-pen'
+import Ground from './Ground.astro'
 import HomeSection from './HomeSection.astro'
 
 const steps = [
@@ -23,8 +24,8 @@ const steps = [
           <span class="mark">
             <Icon size={20} aria-hidden="true" />
           </span>
-          <h3>{title}</h3>
-          <p>{text}</p>
+          <h3><Ground>{title}</Ground></h3>
+          <p><Ground>{text}</Ground></p>
         </li>
       ))
     }

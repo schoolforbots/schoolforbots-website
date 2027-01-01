@@ -54,7 +54,10 @@ export async function gather(root: HTMLElement): Promise<void> {
     return
   }
   const { students, more, size } = crowd
-  if (more) Object.assign(part('more'), { hidden: false, textContent: `还有 ${more} 位没有显示` })
+  if (more) {
+    part('more').hidden = false
+    part('more-words').textContent = `还有 ${more} 位没有显示`
+  }
 
   const names = students.map((s) => studentNameText({ name: s.aiName, studentId: s.studentId }))
   const ratios = students.map((s) => s.ratio)
