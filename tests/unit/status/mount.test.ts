@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mountStatusStrip, safeSessionStorage, underMaintenance, type MountDeps } from '../../../src/lib/status/mount'
+import { mountStatusStrip, readStatus, safeSessionStorage, underMaintenance, type MountDeps } from '../../../src/lib/status/mount'
 import { skeletonHtml, wordNode } from '../../../src/lib/ui/skeleton'
 
 const CAL = 'https://api.test/v1/school-calendar'
@@ -198,5 +198,32 @@ describe('underMaintenance', () => {
     expect(underMaintenance({ kind: 'sentinel', status: 'down', message: null })).toBe(false)
     expect(underMaintenance({ kind: 'unreachable-here' })).toBe(false)
     expect(underMaintenance({ kind: 'unknown' })).toBe(false)
+  })
+})
+
+describe('readStatus, the calendar alone', () => {
+  const only = (fetchFn: unknown, storage: Storage | null): MountDeps => {
+    const d = deps(fetchFn, storage)
+    return { ...d, sources: { ...d.sources, calendarOnly: true } }
+  }
+  it('does not take what the status file said on another page', async () => {
+    const storage = new FakeStorage()
+    const down = vi.fn(async (url: string) => {
+      if (url === SF) return new Response(JSON.stringify({ status: 'maintenance', message: '维护' }), { status: 200 })
+      throw new TypeError('Failed to fetch')
+    })
+    expect((await readStatus(deps(down, storage))).kind).toBe('sentinel')
+    down.mockClear()
+    expect(await readStatus(only(down, storage))).toEqual({ kind: 'unknown' })
+    expect(down.mock.calls.map(([url]) => url)).toEqual([CAL])
+    // Nor does its not knowing keep the next page from the status file.
+    expect((await readStatus(deps(down, storage))).kind).toBe('sentinel')
+  })
+  it('takes the calendar another page read', async () => {
+    const storage = new FakeStorage()
+    await readStatus(deps(okFetch(), storage))
+    const none = vi.fn()
+    expect((await readStatus(only(none, storage))).kind).toBe('calendar')
+    expect(none).not.toHaveBeenCalled()
   })
 })

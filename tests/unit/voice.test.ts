@@ -28,13 +28,10 @@ describe('voice', () => {
     expect(sources.some((f) => f.endsWith('.astro'))).toBe(true)
   })
 
-  it('addresses families directly only in the introduction and campus guide', () => {
-    const guide = 'src/lib/live/observer/copy.ts'
+  it('addresses families directly only in the introduction', () => {
     const hero = 'src/components/home/Hero.astro'
-    expect(find(scanned.filter(f => f !== guide && f !== hero), /你/)).toEqual([])
+    expect(find(scanned.filter((f) => f !== hero), /你/)).toEqual([])
     expect(find([hero], /你(?!家学生)/)).toEqual([])
-    expect(find([guide], /你(?!家(?:学生|孩子))/)).toEqual([])
-    expect(find([guide], /机器人|电子宠物/)).toEqual([])
     expect(find(sources, /让机器人去上学|把机器人送来上学|给聊天机器人上课|让聊天机器人/)).toEqual([])
   })
 

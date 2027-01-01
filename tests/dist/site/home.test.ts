@@ -104,6 +104,27 @@ describe('homepage', () => {
     expect(shared.some(({ selector }) => selector.includes('.hero'))).toBe(true)
   })
 
+  it('the rename notice is settled by an inline script right after it, before the page under it', () => {
+    const script = part('[data-rename]').nextElementSibling
+    expect(script?.tagName).toBe('SCRIPT')
+    expect(script?.hasAttribute('src')).toBe(false)
+    expect(script?.getAttribute('type')).toBeNull()
+    expect(script?.textContent).toContain('sfb:rename:2026-12-21')
+    expect(script?.textContent).toContain(String(Date.parse('2027-01-21T00:00:00+08:00')))
+  })
+
+  it('the group photo is right after the hero, hidden until the school says that there is one', () => {
+    const crowd = part('section[data-crowd]')
+    expect(part('[data-home-hero] ~ section').hasAttribute('data-crowd')).toBe(true)
+    expect(crowd.hasAttribute('hidden')).toBe(true)
+    // It does not fade in, and nothing in it is anybody's.
+    expect(crowd.hasAttribute('data-reveal')).toBe(false)
+    expect(crowd.querySelectorAll('img')).toHaveLength(0)
+    expect(text(crowd)).toBe('同学大合照')
+    const list = crowd.querySelector('[role="listbox"]')
+    expect(list?.getAttribute('aria-labelledby')).toBe(crowd.querySelector('h2')?.id)
+  })
+
   it('the hero keeps the rotating title, status, enrollment and campus links', () => {
     const doc = readPage('/')
     const h1s = doc.querySelectorAll('h1')
@@ -314,7 +335,7 @@ describe('homepage', () => {
   it('every section title is a large title', () => {
     const titles = [...readPage('/').querySelectorAll('section.home-section > h2')]
     expect(titles.map((h) => [text(h), h.hasAttribute('data-display-title')])).toEqual(
-      ['在学校的一天', '社团活动', '三步入学', '我们保护每一位学生和家长', '开源', '常见问题'].map((t) => [t, true]),
+      ['同学大合照', '在学校的一天', '社团活动', '三步入学', '我们保护每一位学生和家长', '开源', '常见问题'].map((t) => [t, true]),
     )
   })
 

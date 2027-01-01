@@ -28,6 +28,8 @@ const PLACES: [route: string, selector: string][] = [
   ['/doudizhu/', '[data-doudizhu-page] [data-weeks]'],
   ['/replays/', '[data-replays-page] [data-body]'],
   ['/art/', '[data-art-page] [data-body]'],
+  ['/questionnaire/', '[data-questionnaire] [data-gate]'],
+  ['/portrait/', '[data-portrait] [data-gate]'],
   ['/poetry/', '[data-chain] [data-body]'],
   ['/poetry/', '[data-poemle] [data-body]'],
   ['/live/', '[data-live-count]'],

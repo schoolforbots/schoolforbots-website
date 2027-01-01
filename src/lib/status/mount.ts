@@ -42,7 +42,7 @@ export async function readStatus(deps: MountDeps): Promise<StatusView> {
   const nowMs = deps.now().getTime()
   const { calendarCors } = deps.sources
   const cached = readCachedView(deps.storage, { now: nowMs, maxAgeMs: deps.cacheMs, calendarCors })
-  if (cached) return cached
+  if (cached && (cached.kind === 'calendar' || !deps.sources.calendarOnly)) return cached
   const view = await resolveStatus(deps.sources)
   writeCachedView(deps.storage, view, { now: nowMs, calendarCors })
   return view
@@ -79,7 +79,8 @@ const BANNER_EVERY_MS = 60_000
 export function mountMaintenanceBanner(): void {
   const el = document.querySelector<HTMLElement>('[data-maintenance-banner]')
   if (!el || document.querySelector('[data-status-strip]')) return
-  const deps = statusDeps()
+  // A page marked so reads nothing but the school (the parents' questionnaire): the banner goes by the calendar alone.
+  const deps = statusDeps(document.querySelector('[data-calendar-only]') !== null)
   const text = el.querySelector<HTMLElement>('[data-banner-text]')
   const check = async () => {
     if (document.hidden) return
@@ -97,10 +98,11 @@ export function mountMaintenanceBanner(): void {
   document.addEventListener('visibilitychange', () => void check())
 }
 
-function statusDeps(): MountDeps {
+function statusDeps(calendarOnly = false): MountDeps {
   return {
     sources: {
       calendarCors: site.calendarCors,
+      calendarOnly,
       calendarUrl: `${site.api}/v1/school-calendar`,
       statusFileUrl: site.statusFile,
       timeoutMs: site.statusTimeoutMs,

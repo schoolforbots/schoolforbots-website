@@ -1,0 +1,91 @@
+---
+// The parents' questionnaire (/questionnaire/): its questions come from the school, for a signed-in parent while it is
+// open (lib/parent/questionnaire-mount.ts). Before that the page only says what it is, not what it asks. It reads
+// nothing but the school: `data-calendar-only` keeps the maintenance banner from the status file.
+import Button from '../ui/Button.astro'
+import Card from '../ui/Card.astro'
+import Notice from '../ui/Notice.astro'
+import Skeleton from '../ui/Skeleton.astro'
+import { QUESTIONNAIRE_WHAT, questionnaireShapes } from '../../lib/parent/questionnaire-mount'
+import '../ui/choices.css'
+---
+
+<div class="questionnaire not-content" data-questionnaire data-calendar-only>
+  <Card as="section" pad="lg" flat class="sheet" aria-label="问卷">
+    <div class="gate" data-gate role="status" tabindex="-1">
+      <Skeleton shapes={questionnaireShapes()} what={QUESTIONNAIRE_WHAT} />
+    </div>
+    <form data-form novalidate autocomplete="off" hidden>
+      <div class="before" data-before></div>
+      <div class="fields" data-fields></div>
+      <div class="end">
+        <Button type="submit" variant="primary" size="lg" data-submit>提交</Button>
+        <div class="outcome" data-message role="status" tabindex="-1"></div>
+      </div>
+    </form>
+    <noscript><Notice tone="info">填问卷要用到浏览器的脚本，请打开脚本后再来填。</Notice></noscript>
+  </Card>
+</div>
+
+<script>
+  import { mountQuestionnaire } from '../../lib/parent/questionnaire-mount'
+  mountQuestionnaire()
+</script>
+
+<style>
+  .questionnaire {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 1.5rem 0 4rem;
+  }
+  .gate,
+  .before,
+  .outcome {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .gate[hidden],
+  form[hidden] {
+    display: none;
+  }
+  .gate:focus,
+  .outcome:focus {
+    outline: none;
+  }
+  .gate :global(.actions),
+  .outcome :global(.actions) {
+    margin: 0;
+  }
+  .before {
+    color: var(--sfb-ink);
+    font-size: 1rem;
+    line-height: 1.75;
+  }
+  .before :global(p),
+  .before :global(h2) {
+    margin: 0;
+  }
+  .before :global(h2) {
+    font-size: 1.25rem;
+  }
+  .fields {
+    display: grid;
+    gap: 2rem;
+    margin: 2rem 0;
+  }
+  .end {
+    display: grid;
+    gap: 1rem;
+    justify-items: start;
+  }
+  .outcome {
+    width: 100%;
+    /* Room under the message when it is brought into view. */
+    scroll-margin-block: 5rem 1.5rem;
+  }
+  @media (max-width: 30rem) {
+    .questionnaire :global(.sheet) {
+      padding: 1.25rem 1rem;
+    }
+  }
+</style>

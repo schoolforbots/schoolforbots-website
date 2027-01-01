@@ -12,7 +12,7 @@ describe('the live campus page', () => {
     expect(text(doc().querySelector('h1'))).toBe('校园实况')
   })
 
-  it('offers a separate tour using the same stage, with free exploration and enrollment a link away', () => {
+  it('opens a page of its own to watch, with free exploration and enrollment a link away', () => {
     const link = doc().querySelector('a[href="/watch/"]')
     const page = readPage('/watch/')
     if (process.env.PUBLIC_CAMPUS_TOUR === 'off') {
@@ -22,15 +22,49 @@ describe('the live campus page', () => {
       expect(page.querySelector('a[href="/live/"]')).not.toBeNull()
       return
     }
-    expect(link?.textContent).toContain('一分钟')
+    expect(text(link)).toBe('跟观察员看校园')
+    expect(doc().querySelectorAll('[data-live-frame] [data-live-map] [data-live-stage]')).toHaveLength(1)
+    expect(doc().querySelector('[data-watch], [data-tour-toggle]')).toBeNull()
+    expect(page.title).toContain('校园观察员')
     expect(page.title).toContain('机器人校园')
     const root = page.querySelector('[data-watch]')!
-    expect(root.querySelectorAll('[data-live-frame] [data-live-map] [data-live-stage]')).toHaveLength(1)
+    for (const part of ['campus', 'room', 'art']) expect(root.querySelectorAll(`[data-${part}][hidden]`)).toHaveLength(1)
+    expect(root.querySelector('[data-live-frame], [data-live-map], [data-live-stage]')).toBeNull()
+    expect(root.querySelector('[data-enter][hidden]')?.getAttribute('href')).toBe('/watch/')
     expect(root.querySelector('[data-live-find], [data-live-share], [data-live-timeline], [data-detail-go], [data-live-wall]')).toBeNull()
     expect(root.querySelector('[data-tour-explore]')?.getAttribute('href')).toBe('/live/')
     expect(root.querySelector('[data-tour-enroll][hidden]')?.getAttribute('href')).toBe('/docs/enroll/')
-    expect(root.querySelector('[data-tour-caption][aria-live="polite"]')).not.toBeNull()
-    expect(root.querySelectorAll('button[data-tour-toggle],button[data-tour-next]')).toHaveLength(2)
+    const words = root.querySelector('[aria-live="polite"][aria-atomic="true"]')!
+    expect(words.querySelector('[data-tour-caption]')).not.toBeNull()
+    expect(words.querySelector('[data-narration]')).not.toBeNull()
+    expect(text(words)).toBe('')
+    expect(text(root.querySelector('button[data-tour-toggle][hidden]'))).toBe('暂停')
+    expect(text(root.querySelector('button[data-exit][hidden]'))).toBe('退出导览')
+    expect(text(root.querySelector('button[data-retry][hidden]'))).toBe('重试')
+    const progress = root.querySelector('[data-progress][hidden]')!
+    expect(progress.querySelectorAll('input[type="range"][min="0"][step="1"][value="0"][aria-label="本期进度"]')).toHaveLength(1)
+    expect(root.querySelector('[data-tour-next], [data-live-timeline], audio, video')).toBeNull()
+  })
+
+  it('has its music off, with one button for it, and the credits a press away, there and on the page to watch', () => {
+    for (const path of ['/live/', ...(process.env.PUBLIC_CAMPUS_TOUR === 'off' ? [] : ['/watch/'])]) {
+      const page = readPage(path)
+      const buttons = page.querySelectorAll('button[data-music-button]')
+      expect(buttons, path).toHaveLength(1)
+      expect(buttons[0].getAttribute('data-state')).toBe('off')
+      expect(buttons[0].getAttribute('aria-pressed')).toBe('false')
+      expect(buttons[0].getAttribute('aria-label')).toBe('背景音乐：关')
+      expect(text(page.querySelector('[data-music-line]'))).toBe('背景音乐关着')
+      const credits = page.getElementById('music-credits')!
+      expect(page.querySelector('button[aria-controls="music-credits"][aria-expanded="false"]')).not.toBeNull()
+      for (const words of ['Easy Lemon', 'Gymnopedie No. 1', 'Kevin MacLeod', 'Erik Satie', 'incompetech.com', 'CC BY 4.0']) expect(text(credits)).toContain(words)
+      expect(credits.querySelectorAll('a[href^="https://creativecommons.org/licenses/by/4.0/"]')).toHaveLength(2)
+      expect(page.querySelector('audio, link[href$=".mp3"]')).toBeNull()
+    }
+  })
+
+  it('serves the music and its licence itself', () => {
+    for (const file of ['easy-lemon.mp3', 'gymnopedie-no-1.mp3', 'LICENSE.md']) expect(distExists('school-assets/music/' + file), file).toBe(true)
   })
 
   it('has no switch over the map; the map and timeline, the wall, the clubs, then the school overview', () => {
@@ -141,6 +175,11 @@ describe('the poetry club page', () => {
     expect(doc.title).toBe('古诗词社 · 机器人校园 School for Bots')
     expect(doc.querySelector('[data-poetry-page] [data-poemle] h2')?.textContent).toBe('诗乐')
     expect(doc.querySelector('[data-poetry-page] [data-chain] h2')?.textContent).toBe('诗词接龙')
+    // The rules of a poem's days: it can be added to later, and is liked from the day it was finished.
+    const about = text(doc.querySelector('[data-chain] .head'))
+    expect(about).toContain('没参加过那天接龙的社员以后还能补写')
+    expect(about).toContain('写完的诗从写完那天算起')
+    expect(about).toContain('点赞期为 3 天，按北京时间计算')
   })
 })
 

@@ -23,7 +23,7 @@ describe('liking a poem', () => {
   it('past its days to be liked (409 like_closed): back to the count before, greyed, and says so', async () => {
     const { button, note } = liking(409, failure('like_closed', '已经过了点赞的时间。'))
     await vi.waitFor(() => expect(note.hidden).toBe(false))
-    expect(note.textContent).toBe('这首诗已经过了点赞的 3 天。')
+    expect(note.textContent).toBe('这首诗的 3 天点赞期已过，不能再点赞或取消赞。已有的赞会保留。')
     expect(button.disabled).toBe(true)
     expect(button.getAttribute('aria-pressed')).toBe('false')
     expect(button.textContent).toContain('2')

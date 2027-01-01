@@ -110,6 +110,8 @@ const SWITCHES_ALLOWED: Counts = {
   // which aria-pressed is right for, not a switch between options. These stay.
   'styles/like.css': 2,
   'lib/parent/like.ts': 1,
+  // The campus music's button, on or off, likewise.
+  'lib/music/music-mount.ts': 1,
 }
 
 /* Buttons that are not the shared one, and why. */

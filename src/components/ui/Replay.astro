@@ -10,6 +10,7 @@ import RotateCcw from '@lucide/astro/icons/rotate-ccw'
 import StepBack from '@lucide/astro/icons/step-back'
 import StepForward from '@lucide/astro/icons/step-forward'
 import Button from './Button.astro'
+import ReplayScrubber from './ReplayScrubber.astro'
 import Segmented from './Segmented.astro'
 import { DEFAULT_SPEEDS, playButtonAttrs, REPLAY_ICON_SIZE, replayRootAttrs, speedOptions } from '../../lib/ui/replay'
 
@@ -34,7 +35,7 @@ const px = REPLAY_ICON_SIZE
       <button type="button" {...playButtonAttrs()}><Play size={px} aria-hidden="true" data-show="paused" /><Pause size={px} aria-hidden="true" data-show="playing" /><RotateCcw size={px} aria-hidden="true" data-show="ended" /><span class="ui-button__label">播放</span></button>
       <Button variant="quiet" size="sm" pill iconOnly icon={StepForward} iconSize={px} label="下一步" class="ui-replay__next" />
     </div>
-    <input type="range" class="ui-replay__scrubber" min="0" max="0" step="1" value="0" aria-label="跳到某一步" />
+    <ReplayScrubber />
     <span class="ui-replay__count" aria-hidden="true"></span>
     <Segmented class="ui-replay__speed" label="播放速度" options={speedOptions(speeds)} value={String(speed)} size="sm" />
   </div>

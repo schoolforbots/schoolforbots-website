@@ -1,0 +1,37 @@
+@layer ui {
+  .ui-participant-legend {
+    background: var(--sfb-surface);
+    border: 1px solid var(--sfb-line);
+    border-radius: var(--sfb-radius-container);
+    display: grid;
+    align-content: center;
+    gap: clamp(0.25rem, 1.5vh, 0.75rem);
+    min-width: 0;
+    padding: clamp(0.5rem, 2vw, 1.5rem);
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+  }
+  .ui-participant-legend > strong {
+    color: var(--sfb-link);
+    font-size: 1.125rem;
+  }
+  .ui-participant-legend b,
+  .ui-participant-legend__figures {
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-participant-legend__figures {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--sfb-mute);
+  }
+  .ui-participant-legend__figures svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .ui-participant-legend small {
+    font-size: 0.875rem;
+    color: var(--sfb-mute);
+  }
+}

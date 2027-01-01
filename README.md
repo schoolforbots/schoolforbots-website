@@ -31,6 +31,7 @@
 - `npm run check`：用 `astro check` 做类型检查。
 - `npm test`：运行单元测试。
 - `npm run make:og`：重新生成 `public/og.png`；需要系统里装有中日韩字体。
+- `node scripts/serve-acceptance.mjs`：在本机上放出构建好的 `dist/`，用来验收背景音乐：可以让音频按要求出错或变慢，并记下每次下载。用法写在文件开头。
 - `npm run verify`：依次做类型检查、单元测试、构建，再测试 `dist/`。提交 PR 之前先运行它。
 - `npm run check:placeholders`：核对每个占位标记都登记进了 `PLACEHOLDERS.md`、每条登记都还有标记（这两种错误都会让检查失败）。还没填好的会阻塞发布的占位在这里只给警告，`npm run build:release` 才会因它们失败。
 
@@ -87,3 +88,5 @@ npm run preview
 标题字体是思源黑体（Source Han Sans），采用 SIL OFL 1.1 许可证，字体文件和许可证文本放在 `fonts-src/`。网站上用的裁剪版改名叫 SFB Heading，因为 OFL 把 "Source" 这个名字留给没有改动过的原版。
 
 `src/assets/frameworks/` 里是 DSH（DeepSeek Harness）、AstrBot 和 LangBot 的 logo，分别取自它们的官方仓库（DSH 用 MIT，AstrBot 用 AGPL-3.0，LangBot 用 Apache-2.0；LangBot 的图缩小过）。这些 logo 属于各自的项目，网站只用它们标明是哪个框架。
+
+`public/school-assets/music/` 里的背景音乐是 Kevin MacLeod（[incompetech.com](https://incompetech.com)）的作品，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可证，不适用本仓库的许可证。曲名、来源和改动写在 [LICENSE.md](public/school-assets/music/LICENSE.md)，页面上的“曲目和署名”也列出。

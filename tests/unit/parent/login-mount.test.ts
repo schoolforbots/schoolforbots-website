@@ -15,18 +15,22 @@ function page() {
         <form data-code-form><input type="text" /><button type="submit">登录</button></form>
         <button data-resend>重新发送</button><button data-change>换一个邮箱</button>
       </section>
-      <section data-step="done" hidden><p data-signed-in></p><a data-replays-link href="/replays/">看回放</a><a data-back href="/">回去</a><button data-sign-out>退出登录</button></section>
+      <section data-step="done" hidden><p data-signed-in></p><a data-replays-link href="/replays/">看回放</a><a data-questionnaire-link href="/questionnaire/" hidden>填问卷</a><a data-back href="/">回去</a><button data-sign-out>退出登录</button></section>
       <p data-message hidden></p>
     </div>`
 }
 
-/** The school: signed out, and `answers` for the paths the page posts to. */
+/** The school, including the account check after a successful login. */
 function school(answers: Record<string, [number, unknown]>) {
+  let member: unknown
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname
+      if (path === '/v1/parent/me' && member) return new Response(JSON.stringify(member))
       const [status, body] = answers[path] ?? (path === '/v1/parent/me' ? [401, failure('not_logged_in')] : [404, failure('not_found')])
+      if (path === '/v1/parent/login' && status === 200) member = body
+      if (path === '/v1/parent/logout') member = undefined
       return new Response(JSON.stringify(body), { status })
     }),
   )
@@ -95,5 +99,41 @@ describe('the sign-in page, signed in', () => {
     expect(document.querySelector<HTMLElement>('[data-step="done"]')!.hidden).toBe(false)
     expect(document.activeElement).toBe(document.querySelector('[data-replays-link]'))
     expect(document.querySelector('[data-back]')!.getAttribute('href')).toBe('/')
+  })
+
+  it.each([
+    ['open', { questionnaire: { open: true } }, false],
+    ['closed', { questionnaire: { open: false } }, true],
+    ['a school before the questionnaire', {}, true],
+  ])('has the way to the questionnaire only while it is open: %s', async (_, more, hidden) => {
+    school({ '/v1/parent/login/code': [200, { sent: true }], '/v1/parent/login': [200, { email: 'name@example.com', ...more }] })
+    mountParentLogin()
+    await toCode()
+    await submit('code', '654321')
+    expect(document.querySelector<HTMLElement>('[data-questionnaire-link]')!.hidden).toBe(hidden)
+  })
+
+  it('does not restore the old email when logout failed and the fresh check says signed out', async () => {
+    school({ '/v1/parent/login/code': [200, { sent: true }], '/v1/parent/login': [200, { email: 'name@example.com' }], '/v1/parent/logout': [500, null] })
+    mountParentLogin()
+    await toCode()
+    await submit('code', '654321')
+    document.querySelector<HTMLElement>('[data-sign-out]')!.click()
+    await vi.waitFor(() => expect(message().textContent).toBe('已经退出。'))
+    expect(document.querySelector<HTMLElement>('[data-step="done"]')!.hidden).toBe(true)
+    expect(document.querySelector<HTMLInputElement>('[data-email-form] input')!.value).toBe('')
+  })
+
+  it('erases both credentials on logout and starts the next code step blank', async () => {
+    school({ '/v1/parent/login/code': [200, { sent: true }], '/v1/parent/login': [200, { email: 'name@example.com' }], '/v1/parent/logout': [200, {}] })
+    mountParentLogin()
+    await toCode()
+    await submit('code', '654321')
+    document.querySelector<HTMLElement>('[data-sign-out]')!.click()
+    await vi.waitFor(() => expect(message().textContent).toBe('已经退出。'))
+    expect(document.querySelector<HTMLInputElement>('[data-email-form] input')!.value).toBe('')
+    expect(document.body.textContent).not.toContain('name@example.com')
+    await submit('email', 'next@example.com')
+    expect(document.querySelector<HTMLInputElement>('[data-code-form] input')!.value).toBe('')
   })
 })

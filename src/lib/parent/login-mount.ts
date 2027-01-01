@@ -1,5 +1,5 @@
 // The parents' sign-in page (/login/): email, then code, then back where they came from.
-import { account, canSignIn, parseCode, parseEmail, requestCode, safeNext, signIn, signOut, sources } from './account'
+import { account, coverParent, waitForAccountCheck, parentView, canSignIn, parseCode, parseEmail, requestCode, safeNext, signIn, signOut, signOutProblem, sources, VERIFY_AGAIN, watchAccount } from './account'
 import { setButtonLabel } from '../ui/button'
 
 /** How long before the code may be asked for again (the school may hold it longer). */
@@ -17,6 +17,8 @@ export function mountParentLogin(): void {
   const emailInput = emailForm.querySelector('input')!
   const codeInput = codeForm.querySelector('input')!
   const resend = root.querySelector<HTMLButtonElement>('[data-resend]')!
+  const signedIn = root.querySelector('[data-signed-in]')!
+  const unnamed = signedIn.textContent
   let email = ''
   let timer: number | undefined
 
@@ -29,8 +31,24 @@ export function mountParentLogin(): void {
     const focus = step === 'email' ? emailInput : step === 'code' ? codeInput : root.querySelector<HTMLElement>('[data-replays-link]')
     focus?.focus()
   }
+  const sentTo = root.querySelector('[data-sent-to]')!
+  let turn = 0
+  const clear = () => {
+    ++turn
+    window.clearInterval(timer)
+    emailInput.value = codeInput.value = ''
+    sentTo.textContent = ''
+    signedIn.textContent = unnamed
+    for (const step of Object.values(steps)) step.hidden = true
+    for (const form of [emailForm, codeForm]) form.querySelector('button')!.disabled = false
+    resend.disabled = false
+    setButtonLabel(resend, '重新发送')
+    say(null)
+  }
   const done = (who: string) => {
-    root.querySelector('[data-signed-in]')!.textContent = `已经用 ${who} 登录。`
+    clear()
+    email = ''
+    signedIn.textContent = `已经用 ${who} 登录。`
     const back = root.querySelector<HTMLAnchorElement>('[data-back]')!
     back.href = next
     setButtonLabel(back, next === '/' ? '回到首页' : '回到原来的页面')
@@ -68,16 +86,71 @@ export function mountParentLogin(): void {
     return
   }
 
-  // Already signed in: say so, with the way back and out.
-  void account(src).then((a) => {
-    if (a.signedIn) done(a.email)
+  watchAccount((a) => {
+    root.querySelector<HTMLElement>('[data-questionnaire-link]')?.toggleAttribute('hidden', !(a.signedIn && a.questionnaire))
+  })
+  // A parent can leave to read their mail. Keep the pending destination only in the
+  // closure for that round trip; never put the previous address or digits back on screen.
+  let pending = false
+  let generation = 0
+  parentView((reason) => {
+    if (reason !== 'logout') generation++
+    pending = reason === 'away' && (pending || !steps.code.hidden)
+    if (!pending) email = ''
+    clear()
+    root.querySelector<HTMLElement>('[data-questionnaire-link]')?.setAttribute('hidden', '')
+  }, () => {
+    const mine = turn
+    void account(src).then((a) => {
+      if (mine !== turn) return
+      if (a.signedIn) {
+        pending = false
+        done(a.email)
+      } else if (a.verifyAgain) {
+        clear()
+        email = ''
+        pending = false
+        show('email')
+        say(VERIFY_AGAIN)
+      } else if (a.unreachable) {
+        clear()
+        email = ''
+        pending = false
+        show('email')
+        say('暂时无法确认登录状态，请稍后再试。')
+      } else if (mine !== 0) {
+        clear()
+        if (pending && email && !a.unreachable) {
+          sentTo.textContent = '请填写刚才收到的验证码。'
+          show('code')
+          countdown()
+        } else {
+          email = ''
+          show('email')
+        }
+        pending = false
+      }
+    })
+  }, () => coverParent(root))
+
+  // History traversal may restore form values after pageshow, even on a new document.
+  window.addEventListener('pageshow', () => {
+    requestAnimationFrame(() => {
+      if (steps.code.hidden) codeInput.value = ''
+      if (steps.email.hidden) emailInput.value = ''
+    })
   })
 
   const send = async () => {
+    if (!email) return
+    const mine = ++turn
+    codeInput.value = ''
     const button = emailForm.querySelector('button')!
     button.disabled = true
     say('正在发送…')
     const a = await requestCode(src, email)
+    await waitForAccountCheck()
+    if (mine !== turn) return
     button.disabled = false
     if (a.kind === 'unreachable') return say('连不上学校，过一会儿再试。')
     if (a.kind === 'refused') return say(refused(a.status, a.code))
@@ -96,20 +169,24 @@ export function mountParentLogin(): void {
   })
   resend.addEventListener('click', () => void send())
   root.querySelector('[data-change]')?.addEventListener('click', () => {
-    window.clearInterval(timer)
-    codeInput.value = ''
+    clear()
+    email = ''
     say(null)
     show('email')
   })
 
   codeForm.addEventListener('submit', async (e) => {
     e.preventDefault()
+    if (steps.code.hidden || !email) return
     const code = parseCode(codeInput.value)
     if (!code) return say('验证码是 6 位数字。')
     const button = codeForm.querySelector('button')!
     button.disabled = true
     say('正在登录…')
+    const mine = ++turn
     const a = await signIn(src, email, code)
+    await waitForAccountCheck()
+    if (mine !== turn) return
     button.disabled = false
     if (a.kind === 'unreachable') return say('连不上学校，过一会儿再试。')
     if (a.kind === 'refused') {
@@ -123,9 +200,15 @@ export function mountParentLogin(): void {
   })
 
   root.querySelector('[data-sign-out]')?.addEventListener('click', async () => {
-    const a = await signOut(src)
-    if (a.kind !== 'ok') return say('退出没有成功，过一会儿再试。')
-    say('已经退出。')
-    show('email')
+    if (steps.done.hidden) return
+    say('正在退出…')
+    const leaving = signOut(src)
+    const mine = generation
+    const a = await leaving
+    // A failed logout can still have cleared the cookie. Wait for the same fresh
+    // account as the view before describing the outcome; never reinstate the old address.
+    const who = await account(src)
+    if (mine !== generation || (!who.signedIn && who.verifyAgain)) return
+    say(!who.signedIn && !who.unreachable ? '已经退出。' : signOutProblem(a))
   })
 }

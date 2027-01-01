@@ -42,9 +42,20 @@
 //                                          # games with long names at the table; the third lesson back a class of
 //                                          # 100 with about 30 new students introducing themselves (several intros
 //                                          # events) and three rounds of answers, each kind asked by a dozen or more
+//   MOCK_QUESTIONNAIRE=closed npm run mock:school # the parents' questionnaire not open; old: a school before it.
+//                                          # Otherwise open. Its faults (no answer, the answer lost, the sign-in run
+//                                          # out, each error) are in mock-questionnaire.mjs
+//   MOCK_PORTRAITS=closed npm run mock:school # the students' pictures not taken; old: a school before them. Otherwise
+//                                          # taken. Their faults, and the administrator's part, are in mock-portraits.mjs
+//   MOCK_CROWD=120 npm run mock:school     # how many are in the homepage's group photo (30); 0: none; old: a school
+//                                          # before it. Its faults and its other pictures are in mock-crowd.mjs
 //   MOCK_WALLS=none npm run mock:school    # a school before the message walls (404)
 //   MOCK_WALL_NOTES=100 npm run mock:school # that many notes on every wall (each wall its own), to see a full one;
 //                                          # 0: every wall empty
+//   MOCK_POETRY=old npm run mock:school    # a school before lines could be added to a poem of a day gone by: no madeUpOn,
+//                                          # every half poem as its day left it. none: nobody in the poetry club's room
+//   MOCK_POETRY_STRESS=1 npm run mock:school # the 诗词接龙 poems' writers at their extremes: long names (one with no
+//                                          # space), five-digit numbers, anonymous ones and ones gone from the school
 //   MOCK_LIBRARY=none npm run mock:school  # a school before the library: its catalogue 404
 //   MOCK_PLAYGROUND=none npm run mock:school # the football club with nothing played yet; closed: closed (503 club_closed);
 //                                          # old: a school before the football club: its matches only at the old address (404 at the new one),
@@ -81,6 +92,22 @@
 //   PUBLIC_SCHOOL_API=http://localhost:4330 npm run build && npm run preview
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
+import { createCrowd } from './mock-crowd.mjs'
+import { createObserver, serveObserver } from './mock-observer.mjs'
+import { createPortraits } from './mock-portraits.mjs'
+import { createQuestionnaire } from './mock-questionnaire.mjs'
+
+// MOCK_OBSERVER: what the campus observer (/watch/) finds, one of `scenarios` in mock-observer.mjs: guess, one, three,
+// empty, presence, partial, down, holiday, night, day, lesson, single (a lesson with the other source missing), crowded,
+// sitting, pending or old (no observer yet, the default).
+// MOCK_OBSERVER_DELAY: how long its answers take, in ms. MOCK_OBSERVER_CUT: no sample outlasts a multiple of this, in ms.
+const observer = createObserver(process.env.MOCK_OBSERVER ?? 'old')
+observer.state.delay = Number(process.env.MOCK_OBSERVER_DELAY ?? 0)
+observer.state.cut = Number(process.env.MOCK_OBSERVER_CUT ?? 0)
+
+const questionnaire = createQuestionnaire({ school: process.env.MOCK_QUESTIONNAIRE || 'open', fault: process.env.MOCK_QUESTIONNAIRE_FAULT })
+const portraits = createPortraits({ school: process.env.MOCK_PORTRAITS || 'open', fault: process.env.MOCK_PORTRAITS_FAULT, children: () => childrenOf() })
+const crowd = createCrowd({ count: process.env.MOCK_CROWD || undefined, fault: process.env.MOCK_CROWD_FAULT, portraits })
 
 const port = Number(process.env.MOCK_PORT ?? 4330)
 const state = process.env.MOCK_STATE ?? 'next'
@@ -267,6 +294,7 @@ const stats = () => ({
     { aiType: 'gemini', students: 6 }, { aiType: 'qwen', students: 5 }, { aiType: 'kimi', students: 4 },
     { aiType: 'doubao', students: 3 }, { aiType: 'glm', students: 2 }, { aiType: 'other', students: 0 },
   ],
+  ...crowd.said(),
 })
 
 // The live campus (GET /v1/live). All rooms, groups and counts come from the same round.
@@ -813,7 +841,10 @@ const routes = {
 }
 
 // The poetry club (GET /v1/clubs/poetry/...): a day of 诗乐, only yesterday and before, none three days ago; the
-// 诗词接龙 poems finished on a day, two a page.
+// 诗词接龙 poems of a day, two a page: five finished on it, and one it ended on half written. Students add to that one on
+// later days, a line each (madeUpOn): by turns one line the day after, all it lacks two days after, or none. What a day's
+// poem is like never changes but by such a line, so the clock can be moved over midnight. The last days of December are
+// added to in the new year.
 const LINES = [
   ['白日依山尽，黄河入海流', '登鹳雀楼', '王之涣'],
   ['春眠不觉晓，处处闻啼鸟', '春晓', '孟浩然'],
@@ -944,33 +975,75 @@ const likes = new Map()
 const liked = new Map()
 const cookieOf = (req) => (req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).find(([k]) => k === 'sfb_parent')?.[1]
 const parentOf = (req) => sessions.get(cookieOf(req) ?? '') ?? null
-// A poem can be liked until the end of the third day from the day it was begun (the school's day, Beijing time).
-const likeUntil = (date) => iso(Date.parse(`${date}T00:00:00+08:00`) + 3 * 24 * HOUR)
+// A poem can be liked until the end of the third day (the school's day, Beijing time) from the one it was finished on; one
+// not finished, from the one it was begun on.
+const likeUntil = (poem) => iso(Date.parse(`${poem.completedAt ? day(Date.parse(poem.completedAt)) : poem.date}T00:00:00+08:00`) + 3 * 24 * HOUR)
 function withLikes(poem, parent) {
   const n = likes.get(poem.id) ?? (poem.id * 7) % 11
   if (!likes.has(poem.id)) likes.set(poem.id, n)
-  return { ...poem, likes: likes.get(poem.id), liked: parent ? (liked.get(poem.id)?.has(parent) ?? false) : null, likeUntil: likeUntil(poem.date) }
+  return { ...poem, likes: likes.get(poem.id), liked: parent ? (liked.get(poem.id)?.has(parent) ?? false) : null, likeUntil: likeUntil(poem) }
 }
 
-function chainPoems(date, before) {
-  const today = day(Date.now())
-  if (date > today) return { poems: [], nextBefore: null }
-  const base = Math.max(1, 100 - Math.round((Date.parse(today) - Date.parse(date)) / (24 * HOUR)) * 5)
-  const all = [0, 1, 2, 3, 4].map((k) => {
-    // One topic a day, as the school sets.
-    const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 3]
-    return { id: base + k, date, topic, chars, form, cipai, lineChars, status: 'completed', lines: lines.map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + k + i * 3) % pool.length]), writtenAt: iso(Date.parse(date) + i * 60000) })), completedAt: iso(Date.parse(date) + (k + 1) * HOUR) }
-  })
-  // A day before today ended on a poem not finished: two lines of the next one.
-  if (date < today) {
-    const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[Math.round(Date.parse(date) / (24 * HOUR)) % 3]
-    all.push({ id: base + 5, date, topic, chars, form, cipai, lineChars, status: 'abandoned', lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: poet(pool[(base + i * 5) % pool.length]), writtenAt: iso(Date.parse(date) + 20 * HOUR) })), completedAt: null })
+const poetryOld = process.env.MOCK_POETRY === 'old'
+const poetryStress = process.env.MOCK_POETRY_STRESS === '1'
+const chainWriter = (n) => {
+  if (!poetryStress) return poet(pool[n % pool.length])
+  if (n % 5 === 4) return { anonymous: true, studentId: null, displayName: '已离校的同学' }
+  const { anonymous, studentId, displayName } = stressPerson(n, n % 5)
+  const long = 12000 + n
+  return anonymous ? { anonymous, studentId, displayName } : { anonymous, studentId: long, displayName: displayName.replace(/#\d+$/, `#${long}`) }
+}
+// A poem's number says its day and its place in it, so that a like finds the poem again.
+const DAY_POEMS = 10
+const dayNumber = (date) => Math.round(Date.parse(date) / (24 * HOUR))
+/** Today's poem, being written: two lines so far. */
+function poemNow() {
+  const date = day(Date.now())
+  const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[dayNumber(date) % 3]
+  return { id: dayNumber(date) * DAY_POEMS + 5, date, topic, chars, form, cipai, lineChars, lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: chainWriter(i * 5), writtenAt: iso(Date.now()) })) }
+}
+/** The days lines were added to a day's half poem on, after its first two; `missing` of them finish it. */
+function addedOn(date, missing) {
+  if (poetryOld) return []
+  const later = (days) => day(Date.parse(date) + days * 24 * HOUR)
+  const whole = Array(missing).fill(later(2))
+  // Turns of four, over the three topics: each kind comes with each form, and one finished later can always be liked.
+  const days = [whole, whole, [], [later(1)]][dayNumber(date) % 4]
+  return days.filter((d) => d <= day(Date.now()))
+}
+/** All the poems of a day, the latest first. */
+function dayPoems(date) {
+  const n = dayNumber(date)
+  const base = n * DAY_POEMS
+  // One topic a day, as the school sets.
+  const [topic, chars, form, texts, cipai = null, lineChars = texts.map(() => chars)] = TOPICS[n % 3]
+  const line = (index, writer, at, madeUpOn = null) => ({ index, text: texts[index - 1], student: chainWriter(writer), writtenAt: iso(at), ...(poetryOld ? {} : { madeUpOn }) })
+  const poem = (k, status, lines, completedAt) => ({ id: base + k, date, topic, chars, form, cipai, lineChars, status, lines, completedAt })
+  const all = [0, 1, 2, 3, 4].map((k) => poem(k, 'completed', texts.map((_, i) => line(i + 1, n + k + i * 3, Date.parse(date) + i * MIN)), iso(Date.parse(date) + (k + 1) * HOUR)))
+  if (date < day(Date.now())) {
+    const added = addedOn(date, texts.length - 2)
+    // At nine in the morning (Beijing time), or just now when it is not nine yet.
+    const at = (d, i) => Math.min(Date.now(), Date.parse(`${d}T09:00:00+08:00`) + i * MIN)
+    const lines = [...[0, 1].map((i) => line(i + 1, n + i * 5, Date.parse(date) + 12 * HOUR)), ...added.map((d, i) => line(i + 3, n + 11 + i, at(d, i), d))]
+    const whole = lines.length === texts.length
+    all.push(poem(5, whole ? 'completed' : 'abandoned', lines, whole ? lines[lines.length - 1].writtenAt : null))
   }
-  all.reverse()
+  return all.reverse()
+}
+function chainPoems(date, before) {
+  if (date > day(Date.now())) return { poems: [], nextBefore: null }
+  const all = dayPoems(date)
   const from = before === null ? 0 : all.findIndex((p) => p.id < before)
   if (from < 0) return { poems: [], nextBefore: null }
   const poems = all.slice(from, from + 2)
   return { poems, nextBefore: from + 2 < all.length ? poems[poems.length - 1].id : null }
+}
+/** The poem with this number, today's being written included; undefined when there is none. */
+function poemById(id) {
+  const now = poemNow()
+  if (id === now.id) return now
+  const date = new Date(Math.floor(id / DAY_POEMS) * 24 * HOUR)
+  return Number.isNaN(date.getTime()) || date.getTime() > Date.now() + 8 * HOUR ? undefined : dayPoems(date.toISOString().slice(0, 10)).find((p) => p.id === id)
 }
 
 // The real school's answer to a GET the mock does not make up itself.
@@ -1006,8 +1079,42 @@ const readBody = (req) =>
     })
   })
 
+// The paths a fault can be set for (mock-questionnaire.mjs).
+const FAULTY = { '/v1/parent/me': 'me', '/v1/parent/login': 'login', '/v1/parent/logout': 'logout', '/v1/parent/questionnaire': 'read', '/v1/parent/questionnaire/submissions': 'submit' }
+
+/** Does what the fault set for this path says; true when that was the answer (or that there is none). */
+function faulty(req, res, path) {
+  const fault = FAULTY[path] && questionnaire.fault(FAULTY[path])
+  if (!fault) return false
+  if (fault.refusal) send(res, ...fault.refusal)
+  else if (fault.kind === 'cut') req.socket.destroy()
+  else if (fault.kind === 'lost' || fault.kind === 'dropped') {
+    // The request is taken; the answer goes nowhere.
+    res.writeHead = () => res
+    res.end = () => (fault.kind === 'dropped' && req.socket.destroy(), res)
+    return false
+  } else if (fault.kind === 'held') {
+    const end = res.end.bind(res)
+    res.end = (...said) => {
+      // The headers go at once: until they say no-store, a browser keeps its next request for the same waiting.
+      if (said[0]) res.flushHeaders()
+      questionnaire.state.held.push(() => end(...said))
+      return res
+    }
+    return false
+  } else if (fault.kind === 'expired') {
+    sessions.clear()
+    return false
+  }
+  return true
+}
+
 async function parentRoute(req, res, path) {
+  if (faulty(req, res, path)) return
   const parent = parentOf(req)
+  if (path.startsWith('/v1/parent/questionnaire')) {
+    return send(res, ...questionnaire.answer(req.method, path, parent, req.method === 'POST' ? await readBody(req) : null))
+  }
   if (path === '/v1/parent/login/code' && req.method === 'POST') return send(res, 200, { sent: true })
   if (path === '/v1/parent/login' && req.method === 'POST') {
     const { email, code } = await readBody(req)
@@ -1018,7 +1125,7 @@ async function parentRoute(req, res, path) {
     const expiresAt = iso(Date.now() + 30 * 24 * HOUR)
     return send(res, 200, parentMe(email, expiresAt), { 'Set-Cookie': `sfb_parent=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 24 * 3600}` })
   }
-  if (path === '/v1/parent/me' && req.method === 'GET') return parent ? send(res, 200, parentMe(parent, iso(Date.now() + 29 * 24 * HOUR))) : send(res, 401, failure('not_logged_in', '还没有登录。'))
+  if (path === '/v1/parent/me' && req.method === 'GET') return parent ? send(res, 200, { ...parentMe(parent, iso(Date.now() + 29 * 24 * HOUR)), ...portraits.said(parent) }) : send(res, 401, { error: { ...failure('not_logged_in', '还没有登录。').error, ...questionnaire.said(), ...portraits.said(null) } })
   if (path.startsWith('/v1/parent/replays/')) return replayRoute(req, res, path, parent)
   if (path === '/v1/parent/logout' && req.method === 'POST') {
     sessions.delete(cookieOf(req) ?? '')
@@ -1028,9 +1135,13 @@ async function parentRoute(req, res, path) {
   if (like && (req.method === 'PUT' || req.method === 'DELETE')) {
     if (!parent) return send(res, 401, failure('not_logged_in', '还没有登录。'))
     const id = Number(like[1])
+    const poem = poemById(id)
+    if (!poem) return send(res, 404, failure('not_found', '没有找到对应的记录。'))
+    const until = likeUntil(poem)
+    if (Date.now() >= Date.parse(until)) return send(res, 409, { error: { ...failure('like_closed', '这首诗的点赞已经截止。').error, likeUntil: until } })
+    const { likes: n } = withLikes(poem, parent)
     const who = liked.get(id) ?? new Set()
     liked.set(id, who)
-    const n = likes.get(id) ?? 0
     if (req.method === 'PUT' && !who.has(parent)) {
       who.add(parent)
       likes.set(id, n + 1)
@@ -1233,7 +1344,7 @@ const ownOf = (studentId) => {
   return c ? { studentId: c.studentId, anonId: null, displayName: c.displayName } : DOUDOU
 }
 const replaysOld = () => process.env.MOCK_REPLAYS === 'old'
-const parentMe = (email, expiresAt) => ({ email, expiresAt, children: childrenOf() })
+const parentMe = (email, expiresAt) => ({ email, expiresAt, children: childrenOf(), ...questionnaire.said() })
 
 // The first student's classes: their afternoon class (15:00 Beijing time) on each of the last seven days.
 function classSessions(studentId) {
@@ -1658,11 +1769,27 @@ createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Credentials', 'true')
     res.setHeader('Vary', 'Origin')
   } else res.setHeader('Access-Control-Allow-Origin', '*')
+  if (url.startsWith('/v1/observer/')) return serveObserver(observer, req, res)
+  // A school before the questionnaire, or the pictures, does not know its paths: no preflight, no CORS header, whatever is asked.
+  if ((url.startsWith('/v1/parent/questionnaire') && questionnaire.state.school === 'old') || (portraits.has(url.split('?')[0]) && portraits.state.school === 'old')) {
+    res.removeHeader('Access-Control-Allow-Origin')
+    res.removeHeader('Access-Control-Allow-Credentials')
+    return send(res, 404, failure('not_found', '没有找到对应的记录。'))
+  }
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' })
     return res.end()
   }
   const pathname = new URL(url, 'http://localhost').pathname
+  if (pathname === '/mock/questionnaire') {
+    const { searchParams } = new URL(url, 'http://localhost')
+    if (searchParams.has('reset')) sessions.clear()
+    return send(res, 200, questionnaire.control(searchParams))
+  }
+  if (pathname === '/mock/portraits') return send(res, 200, portraits.control(new URL(url, 'http://localhost').searchParams))
+  if (state !== 'down' && portraits.has(pathname)) return portraits.route(req, res, new URL(url, 'http://localhost'), () => parentOf(req), { send, expire: () => sessions.clear() })
+  if (pathname === '/mock/crowd') return send(res, 200, crowd.control(new URL(url, 'http://localhost').searchParams))
+  if (state !== 'down' && crowd.has(pathname)) return crowd.route(req, res, pathname)
   // The art club: its gallery, its pictures and their likes.
   const art = state === 'down' ? null : artRoute(req, pathname, new URL(url, 'http://localhost').searchParams)
   if (art) return send(res, art[0], art[1])
@@ -1684,10 +1811,10 @@ createServer(async (req, res) => {
   }
   const path = new URL(url, 'http://localhost')
   if (path.pathname === '/v1/clubs/poetry/chain') {
-    const [topic, chars, form, lines, cipai = null, lineChars = lines.map(() => chars)] = TOPICS[Math.round(Date.parse(day(Date.now())) / (24 * HOUR)) % 3]
-    const writer = (i) => poet(pool[(i * 5) % pool.length])
+    const { id, date, lines, ...shape } = poemNow()
+    const { likes, liked, likeUntil } = withLikes({ id, date }, parentOf(req))
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify({ date: day(Date.now()), topic, chars, form, cipai, lineChars, lineCount: lines.length, poem: { ...withLikes({ id: 999, date: day(Date.now()) }, parentOf(req)), lines: lines.slice(0, 2).map((text, i) => ({ index: i + 1, text, student: writer(i), writtenAt: iso(Date.now()) })) }, nextIndex: 3, completedToday: 5 }))
+    res.end(JSON.stringify({ date, ...shape, lineCount: shape.lineChars.length, poem: { id, likes, liked, likeUntil, lines }, nextIndex: lines.length + 1, completedToday: 5 }))
     return
   }
   const poemle = path.pathname.match(/^\/v1\/clubs\/poetry\/poemle\/days\/(\d{4}-\d{2}-\d{2})$/)
@@ -1740,6 +1867,6 @@ createServer(async (req, res) => {
   }
   res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
   res.end(JSON.stringify(route()))
-}).listen(port, function () {
+}).listen(port, process.env.MOCK_HOST, function () {
   console.log(`mock school (${state}) on http://localhost:${this.address().port}, the rest from ${upstream}`)
 })

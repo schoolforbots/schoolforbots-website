@@ -14,6 +14,8 @@ export interface SchoolStats {
   clubs: { doudizhu: { gamesToday: number } }
   /** Students in school by robot type, in the school's order of the types. */
   aiTypes: { aiType: string; students: number }[]
+  /** How many are in the homepage's group photo; 0 when there is none, or from a school before it. */
+  crowd: number
 }
 
 export type StatsView = { kind: 'stats'; stats: SchoolStats } | { kind: 'unreachable' }
@@ -69,6 +71,7 @@ export function parseStats(body: unknown): SchoolStats | undefined {
     classes: { total: classes.total, bySlotAndDivision: groups },
     clubs: { doudizhu: { gamesToday: doudizhu.gamesToday } },
     aiTypes,
+    crowd: isCount(body.crowd) ? body.crowd : 0,
   }
 }
 

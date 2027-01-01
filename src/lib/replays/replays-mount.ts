@@ -5,7 +5,7 @@
 // list. A parent with a few
 // students picks one on a switch; with more, from a menu (`childPicker()`); a replay says whose it is when there are
 // several.
-import { account, canSignIn, signInHref, sources, type ParentChild, type Sources } from '../parent/account'
+import { account, coverParent, waitForAccountCheck, parentView, canSignIn, signInHref, sources, type ParentChild, type Sources } from '../parent/account'
 import { badge } from '../ui/badge'
 import { button, setButtonDisabled, setButtonLabel } from '../ui/button'
 import { notice } from '../ui/notice'
@@ -303,7 +303,25 @@ export function mountReplaysPage(): void {
     body.hidden = false
     body.replaceChildren(node)
   }
-  const signedOut = () => showGate(signedOutBody(here()))
+  let turn = 0
+  const clear = () => {
+    ++turn
+    ++asked
+    open = student = nextBefore = null
+    children = []
+    childrenBox.replaceChildren()
+    items.replaceChildren()
+    replayBox.replaceChildren()
+    back.removeAttribute('href')
+    more.hidden = true
+    setButtonDisabled(more, false)
+    document.title = PAGE_TITLE
+    showGate(skeleton(listShapes(), { what: REPLAYS_WHAT }))
+  }
+  const signedOut = () => {
+    clear()
+    showGate(signedOutBody(here()))
+  }
 
   const listHref = () => replaysHref({ student: student?.studentId ?? null, kind })
 
@@ -329,7 +347,8 @@ export function mountReplaysPage(): void {
     const id = student.studentId
     more.hidden = true
     setButtonLabel(more, MORE[kind])
-    const answer = await whileLoading(readList(src, kind, id), { show: () => items.replaceChildren(skeleton(listShapes(), { what: REPLAYS_WHAT })) })
+    const answer = await whileLoading(readList(src, kind, id), { show: () => mine === asked && items.replaceChildren(skeleton(listShapes(), { what: REPLAYS_WHAT })) })
+    await waitForAccountCheck()
     if (mine !== asked) return
     if (answer.kind === 'signed-out') return signedOut()
     items.replaceChildren(listBody(kind, answer, id))
@@ -343,8 +362,9 @@ export function mountReplaysPage(): void {
     const id = student.studentId
     setButtonDisabled(more, true)
     const answer = await readList(src, kind, id, nextBefore)
-    setButtonDisabled(more, false)
+    await waitForAccountCheck()
     if (mine !== asked) return
+    setButtonDisabled(more, false)
     if (answer.kind === 'signed-out') return signedOut()
     if (answer.kind !== 'ok') {
       items.querySelector('.more-failed')?.remove()
@@ -363,6 +383,7 @@ export function mountReplaysPage(): void {
 
   const showReplay = async (w: { session: number | null; game: number | null; match: number | null }, focus: boolean) => {
     if (!student) return
+    const mine = turn
     const key = w.match ? `match:${w.match}` : w.game ? `game:${w.game}` : `session:${w.session}`
     player?.destroy()
     player = null
@@ -377,8 +398,9 @@ export function mountReplaysPage(): void {
       : w.game
         ? readGameRecord(src, id, w.game)
         : readClassReplay(src, id, w.session!)
-    const answer = await whileLoading(read, { show: () => replayBox.replaceChildren(skeleton(replayShapes(), { what: REPLAYS_WHAT })) })
-    if (open !== key) return
+    const answer = await whileLoading(read, { show: () => mine === turn && open === key && replayBox.replaceChildren(skeleton(replayShapes(), { what: REPLAYS_WHAT })) })
+    await waitForAccountCheck()
+    if (mine !== turn || open !== key) return
     if (answer.kind === 'signed-out') return signedOut()
     if (answer.kind === 'not-found') return void replayBox.replaceChildren(notice(NOT_FOUND, { tone: 'empty' }))
     if (answer.kind === 'unreachable') return void replayBox.replaceChildren(notice(UNREACHABLE, { tone: 'error' }))
@@ -439,7 +461,10 @@ export function mountReplaysPage(): void {
       if (!hadList) void loadList()
     }
   })
-  addEventListener('popstate', () => {
+  addEventListener('popstate', async () => {
+    const mine = turn
+    await waitForAccountCheck()
+    if (mine !== turn) return
     const w = wantedFrom(location.search)
     if (!student) return
     const next = chooseChild(children, w.student)
@@ -454,6 +479,7 @@ export function mountReplaysPage(): void {
       return void loadList()
     }
     showList(open)
+    if (!items.hasChildNodes()) void loadList()
   })
 
   if (!canSignIn(location.hostname)) {
@@ -461,7 +487,10 @@ export function mountReplaysPage(): void {
     return
   }
 
-  void account(src).then((a) => {
+  parentView(clear, async () => {
+    const mine = ++turn
+    const a = await account(src)
+    if (mine !== turn) return
     if (!a.signedIn) {
       if (a.unreachable) return showGate(notice(UNREACHABLE, { tone: 'error', center: true }))
       return signedOut()
@@ -472,7 +501,7 @@ export function mountReplaysPage(): void {
     student = chooseChild(children, w.student)!
     kind = w.kind
     drawChildren()
-    kinds = enhanceSegmented(kindsBox, {
+    kinds ??= enhanceSegmented(kindsBox, {
       onChange: (v) => {
         kind = v === 'doudizhu' || v === 'football' ? v : 'class'
         history.replaceState(null, '', listHref())
@@ -491,5 +520,18 @@ export function mountReplaysPage(): void {
     history.replaceState(null, '', listHref())
     showList(null)
     void loadList()
+  }, () => {
+    const before = player
+    const playing = before?.playing
+    const title = document.title
+    before?.pause()
+    document.title = PAGE_TITLE
+    const uncover = coverParent(root)
+    return (restore) => {
+      uncover(restore)
+      if (!restore || before !== player) return
+      document.title = title
+      if (playing) before?.play()
+    }
   })
 }
