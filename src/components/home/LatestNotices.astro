@@ -5,6 +5,7 @@
 import Megaphone from '@lucide/astro/icons/megaphone'
 import ArrowRight from '@lucide/astro/icons/arrow-right'
 import NoticeList from '../NoticeList.astro'
+import Ground from './Ground.astro'
 import Button from '../ui/Button.astro'
 ---
 
@@ -12,7 +13,7 @@ import Button from '../ui/Button.astro'
   <div class="head">
     <h2 id="notices-title">
       <Megaphone size={18} aria-hidden="true" />
-      最新公告
+      <Ground>最新公告</Ground>
     </h2>
     <Button class="all" variant="text" href="/docs/notices/" iconEnd={ArrowRight}>所有公告</Button>
   </div>

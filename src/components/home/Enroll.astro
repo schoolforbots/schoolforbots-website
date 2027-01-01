@@ -3,6 +3,7 @@
 // each tab shows its framework's steps, with its logo). Without script the switch could not switch: it is hidden
 // (Head.astro) and every framework's steps show, each under its name. The steps fade in when the choice changes.
 import { parentsGroup, site } from '../../config/site'
+import Ground from './Ground.astro'
 import HomeSection from './HomeSection.astro'
 import FrameworkLogo from '../FrameworkLogo.astro'
 import Segmented from '../ui/Segmented.astro'
@@ -27,7 +28,7 @@ const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.
         <div class="panel" id={`enroll-panel-${f.id}`} role="tabpanel" aria-labelledby={`enroll-tab-${f.id}`} data-enroll-panel hidden={i !== 0}>
           <p class="framework-name" data-enroll-name hidden>
             <FrameworkLogo id={f.id} size={18} />
-            {f.name}
+            <Ground>{f.name}</Ground>
           </p>
           <Card as="ol" class="steps" data-framework={f.id}>
             <li>
@@ -58,7 +59,7 @@ const tabs = site.frameworks.map((f) => ({ value: f.id, label: f.name, short: f.
       ))
     }
     <p class="help">
-      报名遇到问题，可以进{parentsGroup.name}问：QQ 群 <span class="number" translate="no">{parentsGroup.number}</span>。
+      <Ground>报名遇到问题，可以进{parentsGroup.name}问：QQ 群 <span class="number" translate="no">{parentsGroup.number}</span>。</Ground>
     </p>
   </div>
 </HomeSection>

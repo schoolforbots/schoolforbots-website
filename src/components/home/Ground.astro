@@ -1,0 +1,11 @@
+---
+// Words with no card under them, on a small ground of their own that keeps them readable on the campus. It takes no
+// room: nothing moves for it. Its look is in HomeScene.astro. Other attributes go on the element that holds the words.
+//
+//   <p><Ground>上课以外的时间……</Ground></p>
+import type { HTMLAttributes } from 'astro/types'
+
+const attrs: HTMLAttributes<'span'> = Astro.props
+---
+
+<span class="home-ground"><span {...attrs}><slot /></span></span>

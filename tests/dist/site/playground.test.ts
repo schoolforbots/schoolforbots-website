@@ -11,7 +11,12 @@ describe('the football club’s shoot-out page', () => {
   it('has its title and says what it is, in one sentence', () => {
     const doc = page()
     expect(doc.querySelector('title')?.textContent).toBe('足球社·点球大战 · 机器人校园 School for Bots')
-    expect(doc.querySelector('[data-playground-page] .about')?.textContent?.trim()).toBe('入社的学生每周二、周四晚上 9 点踢点球大赛，学生交的策略替他踢，每人踢几场，按积分排名；排名和每一场都能回看。')
+    const about = doc.querySelector('[data-playground-page] .about')?.textContent
+    expect(about).toContain('符合参赛条件的足球社社员自动参加')
+    expect(about).toContain('截止前最后一次成功提交、当场适用的策略')
+    expect(about).toContain('没交新的就沿用原策略')
+    expect(about).toContain('从没交过就不参赛，学校不会代写')
+    expect(about).toContain('新策略不改变已结束的比赛')
   })
 
   it('steps between match days with named buttons, the day read out when it changes', () => {
